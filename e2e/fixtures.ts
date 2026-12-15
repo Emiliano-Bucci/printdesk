@@ -2,9 +2,9 @@
 // prova generati al volo e misura degli spostamenti del layout.
 import { deflateSync } from "node:zlib";
 import { test as base, expect, type Page } from "@playwright/test";
-import type { SentPage } from "../src/e2e/mockBackend";
+import type { E2EControl, SentPage } from "../src/e2e/mockBackend";
 import type { ScenarioName } from "../src/e2e/scenarios";
-import { FOUND, SCENARIOS } from "../src/e2e/scenarios";
+import { FOUND, SCAN_NOW, SCENARIOS } from "../src/e2e/scenarios";
 
 export type { ScenarioName };
 export { expect };
@@ -57,6 +57,35 @@ export async function openApp(page: Page, opts: OpenOptions = {}) {
   await page.addInitScript(watchLayout);
   await page.goto("/");
 }
+
+/** La parola grande della zona stampante ("Pronta.", "In scansione.") */
+export const zoneWord = (page: Page) =>
+  page.getByRole("region", { name: "Stato della stampante" }).getByRole("heading", { level: 1 });
+
+/**
+ * Apre l'app all'ora fissa SCAN_NOW (nomi e date delle scansioni sempre
+ * uguali, anche negli screenshot) e va a Scansione o Archivio. Da Stato la
+ * zona si stringe (voluto, dopo un clic): la misura degli spostamenti
+ * riparte da lì, così vale per tutto quello che la schermata fa da sola.
+ */
+export async function openSection(page: Page, section: "Scansione" | "Archivio", opts: OpenOptions = {}) {
+  await page.clock.setFixedTime(SCAN_NOW);
+  await openApp(page, opts);
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await goTo(page, section);
+  await restartLayoutWatch(page);
+}
+
+/** Passa a un'altra sezione con il menu della zona stampante */
+export async function goTo(page: Page, section: "Stato" | "Stampa" | "Scansione" | "Archivio") {
+  await page.getByRole("navigation", { name: "Sezioni" }).getByRole("button", { name: section, exact: true }).click();
+  const heading = section === "Stato" ? page.getByRole("main") : page.getByRole("heading", { name: section, level: 2 });
+  await expect(heading).toBeVisible();
+}
+
+/** Lo stato del finto backend: archivio, scansioni partite, file aperti… */
+export const backend = <K extends keyof E2EControl>(page: Page, key: K) =>
+  page.evaluate((k) => window.__e2e[k as keyof E2EControl] as unknown, key as string) as Promise<E2EControl[K]>;
 
 export async function setScenario(page: Page, name: ScenarioName) {
   await page.evaluate((n) => window.__e2e.setScenario(n), name);

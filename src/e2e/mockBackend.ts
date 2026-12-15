@@ -5,8 +5,20 @@
 // Il test sceglie lo scenario prima dell'avvio con `window.__E2E_SCENARIO__`
 // (page.addInitScript) e lo cambia durante la prova con `window.__e2e`.
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type { CommandError, JobStatus, PrinterStatus, PrintOptions } from "../api";
+import type {
+  ArchiveEntry,
+  CommandError,
+  JobStatus,
+  PrinterStatus,
+  PrintOptions,
+  SaveFormat,
+  ScanEvent,
+  ScanOutcome,
+  ScanSettings,
+} from "../api";
 import { readImageSize } from "../lib/imageSize";
+// L'anteprima che archive.rs ricava dalla prima pagina: un JPEG vero
+import previewUrl from "./scan-preview.jpg";
 import {
   CAPABILITIES,
   isScenario,
@@ -56,7 +68,10 @@ export interface SendFault {
 
 export interface E2EControl {
   setScenario: (name: ScenarioName) => void;
-  /** Con true i lavori restano fermi dove sono, per guardare uno stato intermedio */
+  /**
+   * Con true i lavori di stampa restano fermi dove sono, e la scansione resta
+   * sulla pagina che sta leggendo: per guardare uno stato intermedio
+   */
   hold: (on: boolean) => void;
   /** Guasti sugli invii, vedi SendFault */
   faults: SendFault[];
@@ -72,6 +87,16 @@ export interface E2EControl {
   overlaps: string[];
   /** Comandi sconosciuti: un test che li trova fallisce */
   unknown: string[];
+  /** L'archivio sul "disco", dalla più recente: start_scan aggiunge, delete_scan toglie */
+  archive: ArchiveEntry[];
+  /** Le scansioni partite, con le impostazioni ricevute */
+  scans: { settings: ScanSettings; format: SaveFormat; name: string }[];
+  /** Gli avanzamenti mandati sul Channel di start_scan, nell'ordine */
+  scanEvents: ScanEvent[];
+  /** id passati a open_scan, reveal_scan e delete_scan */
+  opened: string[];
+  revealed: string[];
+  deleted: string[];
 }
 
 declare global {
@@ -84,6 +109,12 @@ declare global {
 /** Ritardo finto di rete, perché l'interfaccia mostri davvero gli stati di attesa */
 const LATENCY_MS = { discover: 400, status: 120, page: 250, job: 40 };
 
+/** Tempi finti della scansione: preparazione, una pagina, salvataggio */
+const SCAN_MS = { start: 250, page: 350, save: 250 };
+
+/** Byte di una pagina arrivata: diversi per pagina, plausibili per 300 dpi */
+const pageBytes = (page: number) => 412_000 + page * 7_300;
+
 /** Il lavoro nasce in coda; alla prima lettura esce, dalla seconda è finito */
 const JOB_STEPS: JobStatus["state"][] = ["pending", "processing", "completed"];
 
@@ -93,6 +124,40 @@ const unreachable = (): CommandError => ({
   kind: "unreachable",
   message: "la stampante non risponde (operation timed out)",
 });
+
+const notFound = (): CommandError => ({ kind: "not-found", message: "scansione non trovata nell'archivio" });
+
+interface TauriInternals {
+  runCallback: (id: number, data: unknown) => void;
+}
+
+/**
+ * Il lato Rust di un `Channel` di Tauri: nel finto backend arriva l'oggetto
+ * Channel stesso, e i messaggi passano dalla sua callback con l'indice
+ * d'ordine, come fa Tauri. Alla fine il messaggio `end`, come quando Rust
+ * lascia il canale.
+ */
+function channelSender<T>(channel: unknown) {
+  const id = (channel as { id?: unknown } | null)?.id;
+  if (typeof id !== "number") throw new Error("start_scan vuole un Channel in onEvent");
+  const internals = (window as unknown as { __TAURI_INTERNALS__: TauriInternals }).__TAURI_INTERNALS__;
+  let index = 0;
+  return {
+    send: (message: T) => internals.runCallback(id, { index: index++, message }),
+    end: () => internals.runCallback(id, { index: index++, end: true }),
+  };
+}
+
+/** Un nome di file libero, come archive.rs: "Nome.pdf", poi "Nome (2).pdf" */
+function scanFiles(archive: ArchiveEntry[], name: string, format: SaveFormat, pages: number): string[] {
+  const taken = new Set(archive.flatMap((e) => e.files));
+  for (let n = 1; ; n++) {
+    const base = n === 1 ? name : `${name} (${n})`;
+    const files =
+      format === "pdf" ? [`${base}.pdf`] : Array.from({ length: pages }, (_, i) => `${base} – ${i + 1}.jpg`);
+    if (!files.some((f) => taken.has(f))) return files;
+  }
+}
 
 /** Il corpo di print_page: lunghezza, intestazione JSON, JPEG (api.ts, framePage). */
 function readPage(body: ArrayBuffer) {
@@ -112,6 +177,9 @@ export function installMockBackend() {
   let nextJobId = 101;
   let sends = 0;
   const jobs = new Map<number, Job>();
+  /** La scansione in corso: come scan_slot.rs, una sola alla volta */
+  let scan: { cancelled: boolean } | null = null;
+  let nextScanSeq = 1;
 
   const control: E2EControl = {
     setScenario(name) {
@@ -127,8 +195,79 @@ export function installMockBackend() {
     canceled: [],
     overlaps: [],
     unknown: [],
+    archive: [...(scenario.archive ?? [])],
+    scans: [],
+    scanEvents: [],
+    opened: [],
+    revealed: [],
+    deleted: [],
   };
   window.__e2e = control;
+
+  /** Aspetta `ms`, e intanto resta fermo finché i lavori sono fermi (hold) */
+  async function scanStep(ms: number, current: { cancelled: boolean }) {
+    await sleep(ms);
+    while (held && !current.cancelled) await sleep(50);
+    if (current.cancelled) throw { kind: "cancelled", message: "scansione annullata" } satisfies CommandError;
+  }
+
+  const entryOf = (id: unknown) => {
+    const entry = control.archive.find((e) => e.id === id);
+    if (!entry) throw notFound();
+    return entry;
+  };
+
+  /** Come start_scan in lib.rs: avanzamento sul Channel, poi salva e restituisce la scansione */
+  async function startScan(request: { settings: ScanSettings; format: SaveFormat; name: string }, onEvent: unknown) {
+    const channel = channelSender<ScanEvent>(onEvent);
+    if (scan) throw { kind: "busy", message: "lo scanner è occupato: riprova tra poco" } satisfies CommandError;
+    const current = { cancelled: false };
+    scan = current;
+    const send = (e: ScanEvent) => {
+      control.scanEvents.push(e);
+      channel.send(e);
+    };
+    try {
+      control.scans.push(request);
+      await sleep(SCAN_MS.start);
+      if (!scenario.status) throw unreachable();
+      const feeder = request.settings.source === "feeder";
+      if (feeder && scenario.adf === "empty") {
+        throw { kind: "feeder-empty", message: "non ci sono fogli nell'alimentatore" } satisfies CommandError;
+      }
+      send({ event: "started" });
+      const sheets = feeder ? (scenario.feederSheets ?? 3) : 1;
+      const stop = feeder ? scenario.feederStop : undefined;
+      const pages = stop ? Math.min(stop.pages, sheets) : sheets;
+      let bytes = 0;
+      for (let page = 1; page <= pages; page++) {
+        send({ event: "scanning", page });
+        await scanStep(SCAN_MS.page, current);
+        bytes += pageBytes(page);
+        send({ event: "pageReceived", page, bytes: pageBytes(page) });
+      }
+      send({ event: "saving" });
+      await sleep(SCAN_MS.save);
+      const createdAt = Date.now();
+      const entry: ArchiveEntry = {
+        id: `${createdAt}-${nextScanSeq++}`,
+        name: request.name,
+        files: scanFiles(control.archive, request.name, request.format, pages),
+        format: request.format,
+        pages,
+        resolution: request.settings.resolution,
+        color: request.settings.color,
+        createdAt,
+        bytes: request.format === "pdf" ? bytes + 2_100 : bytes,
+      };
+      control.archive.unshift(entry);
+      const outcome: ScanOutcome = { entry, incomplete: stop ? { pages, reason: stop.reason } : null };
+      return outcome;
+    } finally {
+      scan = null;
+      channel.end();
+    }
+  }
 
   /** Come la coda seriale della parte Rust (queue.rs): una richiesta alla volta */
   let queue: Promise<unknown> = Promise.resolve();
@@ -229,10 +368,41 @@ export function installMockBackend() {
       case "plugin:opener|open_url":
         return null;
 
-      // Scansione e archivio: solo quello che serve per aprire le schermate.
-      // L'archivio si legge all'avvio; lo scanner quando si apre Scansione.
+      // Scansione e archivio. L'archivio si legge all'avvio; lo scanner
+      // quando si apre Scansione.
       case "list_scans":
-        return [];
+        // Come archive.rs: dalla più recente
+        return [...control.archive].sort((x, y) => y.createdAt - x.createdAt);
+
+      case "scan_preview": {
+        entryOf(a.id);
+        // Come la Response di Rust: i byte arrivano come ArrayBuffer
+        return (await fetch(previewUrl)).arrayBuffer();
+      }
+
+      case "open_scan":
+        entryOf(a.id);
+        control.opened.push(String(a.id));
+        return null;
+
+      case "reveal_scan":
+        entryOf(a.id);
+        control.revealed.push(String(a.id));
+        return null;
+
+      case "delete_scan": {
+        const entry = entryOf(a.id);
+        control.archive.splice(control.archive.indexOf(entry), 1);
+        control.deleted.push(entry.id);
+        return null;
+      }
+
+      case "start_scan":
+        return startScan(a.request as Parameters<typeof startScan>[0], a.onEvent);
+
+      case "cancel_scan":
+        if (scan) scan.cancelled = true;
+        return null;
 
       case "find_scanner":
         await sleep(LATENCY_MS.discover);
@@ -248,7 +418,7 @@ export function installMockBackend() {
       case "scanner_status":
         return toPrinter(LATENCY_MS.status, () => {
           if (!scenario.status) throw unreachable();
-          return { state: "Idle", adf: "empty" };
+          return { state: "Idle", adf: scenario.adf ?? "loaded" };
         });
 
       default:

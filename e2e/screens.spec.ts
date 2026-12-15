@@ -3,7 +3,7 @@
 //
 // Aggiornare i riferimenti dopo un cambio voluto: pnpm test:e2e:update
 import type { Page } from "@playwright/test";
-import { expect, expectNoLayoutShift, holdJobs, makePdf, openApp, restartLayoutWatch, test } from "./fixtures";
+import { expect, expectNoLayoutShift, holdJobs, makePdf, openApp, openSection, restartLayoutWatch, test } from "./fixtures";
 
 const zoneWord = (page: Page) =>
   page.getByRole("region", { name: "Stato della stampante" }).getByRole("heading", { level: 1 });
@@ -112,5 +112,61 @@ test.describe("schermate", () => {
     await holdJobs(page, false);
     await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
     await snap(page, "stampa-finita");
+  });
+});
+
+// Scansione e Archivio all'ora fissa delle prove (openSection): nomi e date
+// delle scansioni non cambiano da un giro all'altro.
+test.describe("schermate di scansione e archivio", () => {
+  const scanButton = (page: Page) => page.getByRole("button", { name: "Scansiona", exact: true });
+  const statusLine = (page: Page) => page.getByRole("main").getByRole("status");
+  const preview = (page: Page) => page.getByRole("region", { name: "Ultima scansione" }).getByRole("img");
+  const feeder = (page: Page) =>
+    page.getByRole("group", { name: "Da dove" }).getByRole("button", { name: "Alimentatore" }).click();
+
+  test("scansione: pronta, in corso e salvata", async ({ page }) => {
+    await openSection(page, "Scansione");
+    await expect(scanButton(page)).toBeEnabled();
+    await snap(page, "scansione-pronta");
+
+    await holdJobs(page, true);
+    await scanButton(page).click();
+    await expect(statusLine(page)).toHaveText("Scansiono…");
+    await snap(page, "scansione-in-corso");
+
+    await holdJobs(page, false);
+    await expect(statusLine(page)).toHaveText(/^Salvata nell'archivio/, { timeout: 5_000 });
+    await expect(preview(page)).toBeVisible();
+    await expect.poll(() => preview(page).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    await snap(page, "scansione-salvata");
+  });
+
+  test("scansione: incompleta", async ({ page }) => {
+    await openSection(page, "Scansione", { scenario: "alimentatore-inceppato" });
+    await feeder(page);
+    await scanButton(page).click();
+    await expect(statusLine(page)).toHaveText(/^Scansione incompleta/, { timeout: 8_000 });
+    await expect.poll(() => preview(page).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    await snap(page, "scansione-incompleta");
+  });
+
+  test("scansione: alimentatore vuoto", async ({ page }) => {
+    await openSection(page, "Scansione", { scenario: "alimentatore-vuoto" });
+    await feeder(page);
+    await scanButton(page).click();
+    await expect(statusLine(page)).toHaveText(/^Non ci sono fogli nell'alimentatore/);
+    await snap(page, "alimentatore-vuoto");
+  });
+
+  test("archivio", async ({ page }) => {
+    await openSection(page, "Archivio", { scenario: "archivio" });
+    await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(3);
+    await snap(page, "archivio");
+  });
+
+  test("archivio vuoto", async ({ page }) => {
+    await openSection(page, "Archivio");
+    await expect(page.getByText("Ancora nessuna scansione.")).toBeVisible();
+    await snap(page, "archivio-vuoto");
   });
 });

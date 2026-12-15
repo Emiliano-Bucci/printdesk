@@ -1,6 +1,15 @@
 // Scenari del finto backend: come si presenta la stampante in ogni prova.
 // Valori ricalcati sulla HP OfficeJet 3833 vera (ipptool, 2026-12-15).
-import type { Capabilities, Endpoint, FoundPrinter, PrinterStatus, Reason, ScannerCapabilities } from "../api";
+import type {
+  AdfKind,
+  ArchiveEntry,
+  Capabilities,
+  Endpoint,
+  FoundPrinter,
+  PrinterStatus,
+  Reason,
+  ScannerCapabilities,
+} from "../api";
 
 export const HOST = "192.168.1.33";
 
@@ -82,9 +91,61 @@ export interface Scenario {
   found: FoundPrinter[];
   /** Print-Job rifiutato con questo errore */
   rejectPrint?: { kind: "rejected" | "busy"; message: string };
+  /** Stato dell'alimentatore (scanner_status); senza, ci sono fogli */
+  adf?: AdfKind;
+  /** Fogli nell'alimentatore: le pagine di una scansione da lì (di solito 3) */
+  feederSheets?: number;
+  /**
+   * L'alimentatore si ferma dopo `pages` pagine: la scansione si salva lo
+   * stesso, incompleta. `reason` è il frammento già tradotto di escl/stop.rs.
+   */
+  feederStop?: { pages: number; reason: string };
+  /** Scansioni già nell'archivio all'avvio (dalla più recente) */
+  archive?: ArchiveEntry[];
 }
 
 const ready: Scenario = { status: status(), found: [FOUND] };
+
+/** 15 dicembre 2026, ora di Roma: l'ora fissa delle prove di Scansione e Archivio */
+export const SCAN_NOW = Date.parse("2026-12-15T10:12:00+01:00");
+const HOUR = 3_600_000;
+
+/** Tre scansioni come le salva archive.rs: un PDF di oggi, due JPG di ieri, un PDF vecchio */
+export const ARCHIVE: ArchiveEntry[] = [
+  {
+    id: `${SCAN_NOW - HOUR}-3`,
+    name: "Bolletta luce",
+    files: ["Bolletta luce.pdf"],
+    format: "pdf",
+    pages: 2,
+    resolution: 300,
+    color: "color",
+    createdAt: SCAN_NOW - HOUR,
+    bytes: 842_000,
+  },
+  {
+    id: `${SCAN_NOW - 17 * HOUR}-2`,
+    name: "Ricetta nonna",
+    files: ["Ricetta nonna – 1.jpg", "Ricetta nonna – 2.jpg"],
+    format: "jpeg",
+    pages: 2,
+    resolution: 200,
+    color: "gray",
+    createdAt: SCAN_NOW - 17 * HOUR,
+    bytes: 1_380_000,
+  },
+  {
+    id: `${SCAN_NOW - 33 * 24 * HOUR}-1`,
+    name: "Contratto affitto",
+    files: ["Contratto affitto.pdf"],
+    format: "pdf",
+    pages: 6,
+    resolution: 600,
+    color: "gray",
+    createdAt: SCAN_NOW - 33 * 24 * HOUR,
+    bytes: 5_400_000,
+  },
+];
 
 export const SCENARIOS = {
   pronta: ready,
@@ -121,6 +182,13 @@ export const SCENARIOS = {
       message: "la stampante non accetta queste opzioni o questo formato (codice IPP 0x040B)",
     },
   },
+  "alimentatore-vuoto": { ...ready, adf: "empty" },
+  /** Si inceppa dopo due pagine (FeederProblem::Jam in escl/stop.rs) */
+  "alimentatore-inceppato": {
+    ...ready,
+    feederStop: { pages: 2, reason: "un foglio si è inceppato nell'alimentatore" },
+  },
+  archivio: { ...ready, archive: ARCHIVE },
 } satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

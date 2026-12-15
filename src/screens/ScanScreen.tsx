@@ -215,7 +215,10 @@ function LastScan(props: {
     <section className={css(cardRaw)} aria-label="Ultima scansione">
       <div className={css({ display: "flex", justifyContent: "space-between", alignItems: "center" })}>
         <h3 className={label}>Ultima scansione</h3>
-        <span className={css({ fontSize: "13px", color: "muted" })}>{entry ? formatWhen(entry.createdAt) : ""}</span>
+        {/* Riga piena e alta una riga anche vuota: la data compare senza spostare la casella */}
+        <span className={css({ flex: 1, textAlign: "right", fontSize: "13px", color: "muted" })}>
+          {entry ? formatWhen(entry.createdAt) : " "}
+        </span>
       </div>
 
       <div
