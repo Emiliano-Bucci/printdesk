@@ -1,5 +1,5 @@
 // Capacità della stampante: quelle salvate subito, poi quelle lette dal vivo.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { asCommandError, printerCapabilities, type Capabilities, type CommandError } from "../api";
 import { loadCapabilities, saveCapabilities, type SavedPrinter } from "./storage";
 
@@ -12,6 +12,8 @@ export interface CapabilitiesState {
   retry: () => void;
 }
 
+/** Come la `key` di Sections in App.tsx: un'altra stampante rimonta tutto,
+ *  quindi qui la chiave non cambia mai */
 export const printerKey = (p: SavedPrinter) => p.uuid ?? p.target.host;
 
 export function useCapabilities(printer: SavedPrinter): CapabilitiesState {
@@ -22,17 +24,6 @@ export function useCapabilities(printer: SavedPrinter): CapabilitiesState {
   const fetchedFor = useRef<string | null>(null);
   const targetRef = useRef(printer.target);
   targetRef.current = printer.target;
-
-  // Stampante cambiata: si riparte da quelle salvate per lei. Al montaggio
-  // useState le ha già lette.
-  const shownFor = useRef(key);
-  useEffect(() => {
-    if (shownFor.current === key) return;
-    shownFor.current = key;
-    setCaps(loadCapabilities(key));
-    setError(null);
-    fetchedFor.current = null;
-  }, [key]);
 
   const load = useCallback(async () => {
     fetchedFor.current = key;

@@ -3,11 +3,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   asCommandError,
   discoverPrinters,
+  endpointKey,
+  endpointOf,
   printerStatus,
+  sameEndpoint,
   type CommandError,
   type PrinterStatus,
 } from "../api";
 import { loadLastStatus, normalizeUuid, saveLastStatus, savePrinter, type SavedPrinter } from "./storage";
+import { usePoll } from "./usePoll";
 
 // Nelle prove e2e il tempo scorre dieci volte più in fretta
 const TIME = import.meta.env.DEV && import.meta.env.MODE === "e2e" ? 0.1 : 1;
@@ -57,12 +61,8 @@ export function usePrinterStatus(
   const [refreshing, setRefreshing] = useState(false);
   const [moved, setMoved] = useState<SavedPrinter | null>(null);
 
-  // Una sola richiesta alla volta: il server della stampante ha pochi posti.
-  const inFlight = useRef(false);
-  const timer = useRef<number | undefined>(undefined);
   const failures = useRef(0);
-  const lastPollAt = useRef(0);
-  // Una richiesta che finisce dopo lo smontaggio non deve far ripartire il giro
+  // Una richiesta che finisce dopo lo smontaggio non deve toccare lo stato
   const alive = useRef(true);
   const lastRediscover = useRef(0);
   const printerRef = useRef(printer);
@@ -72,15 +72,15 @@ export function usePrinterStatus(
 
   // Durante una stampa o una scansione la destinazione non cambia: il lavoro si ferma, non si sposta
   const tryRediscover = useCallback(async () => {
-    const wanted = normalizeUuid(printerRef.current.uuid);
+    const wanted = printerRef.current.uuid;
     if (!wanted || busyRef.current || Date.now() - lastRediscover.current < REDISCOVER_EVERY_MS) return;
     lastRediscover.current = Date.now();
     try {
       const found = await discoverPrinters(3000);
       if (!alive.current || busyRef.current) return;
       const same = found.find((f) => normalizeUuid(f.uuid) === wanted);
-      const target = same && { host: same.address, port: same.port, path: same.path };
-      if (target && JSON.stringify(target) !== JSON.stringify(printerRef.current.target)) {
+      const target = same && endpointOf(same);
+      if (target && !sameEndpoint(target, printerRef.current.target)) {
         setMoved({ ...printerRef.current, target });
       }
     } catch {
@@ -96,71 +96,48 @@ export function usePrinterStatus(
   }, [moved, onPrinterMoved]);
   const dismissMove = useCallback(() => setMoved(null), []);
 
-  const poll = useCallback(async (manual = false) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    lastPollAt.current = Date.now();
-    window.clearTimeout(timer.current);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  // Riparte da capo quando cambia l'indirizzo (prima del giro qui sotto, che
+  // con `key` riparte anche lui)
+  const key = endpointKey(printer.target);
+  useEffect(() => {
+    failures.current = 0;
+    setMoved(null);
+    setStatus(null);
+    setError(null);
+  }, [key]);
+
+  // Con `key` fra le dipendenze un indirizzo nuovo fa ripartire il giro
+  const read = useCallback(async (manual: boolean) => {
     if (manual) setRefreshing(true);
     let next = busyRef.current ? POLL_BUSY_MS : POLL_OK_MS;
     try {
       const s = await printerStatus(printerRef.current.target);
-      if (!alive.current) return;
+      if (!alive.current) return next;
       failures.current = 0;
       setStatus(s);
       setLastGood(s);
       setError(null);
       saveLastStatus(s);
     } catch (e) {
-      if (!alive.current) return;
+      next = POLL_ERROR_MS;
+      if (!alive.current) return next;
       failures.current += 1;
       setStatus(null);
       setError(asCommandError(e));
-      next = POLL_ERROR_MS;
       if (failures.current >= REDISCOVER_AFTER) void tryRediscover();
     } finally {
-      inFlight.current = false;
       if (alive.current) setRefreshing(false);
-      if (alive.current && document.visibilityState === "visible") {
-        timer.current = window.setTimeout(poll, next);
-      }
     }
-  }, [tryRediscover]);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      window.clearTimeout(timer.current);
-    };
-  }, []);
-
-  // Riparte da capo quando cambia la stampante
-  const targetKey = JSON.stringify(printer.target);
-  useEffect(() => {
-    failures.current = 0;
-    setMoved(null);
-    setStatus(null);
-    setError(null);
-    void poll();
-    return () => window.clearTimeout(timer.current);
-  }, [targetKey, poll]);
-
-  // In secondo piano non interroga la stampante; al ritorno rilegge subito.
-  // Tornando in primo piano arrivano sia "visibilitychange" sia "focus":
-  // basta un controllo, e niente se ne è appena stato fatto uno.
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState !== "visible") window.clearTimeout(timer.current);
-      else if (Date.now() - lastPollAt.current > RECHECK_ON_FOCUS_MS) void poll();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-    };
-  }, [poll]);
+    return next;
+  }, [key, tryRediscover]);
+  const poll = usePoll(read, POLL_OK_MS, true, RECHECK_ON_FOCUS_MS);
 
   return {
     status,
@@ -168,7 +145,7 @@ export function usePrinterStatus(
     error,
     loading: !status && !error,
     refreshing,
-    refresh: () => void poll(true),
+    refresh: () => poll(true),
     // Una proposta arrivata prima della stampa o della scansione non si mostra durante
     moved: busy ? null : moved,
     acceptMove,

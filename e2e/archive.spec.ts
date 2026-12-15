@@ -3,7 +3,7 @@
 // anteprima nella schermata Scansione.
 import type { Page } from "@playwright/test";
 import { ARCHIVE } from "../src/e2e/scenarios";
-import { backend, expect, expectBackendHealthy, expectNoLayoutShift, goTo, openSection, test } from "./fixtures";
+import { backend, expect, expectBackendHealthy, expectNoLayoutShift, goTo, openSection, scanButton, test } from "./fixtures";
 
 const [bolletta, ricetta, contratto] = ARCHIVE;
 
@@ -95,7 +95,7 @@ test("Scansione mostra l'ultima dell'archivio con l'anteprima, Apri e Finder", a
   expect(await preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   await expect(last).toContainText("PDF · 2 pagine · 300 dpi · a colori · 842 KB");
   await expect(last).toContainText("oggi, 09:12");
-  await expect(page.getByRole("button", { name: "Scansiona", exact: true })).toBeEnabled();
+  await expect(scanButton(page)).toBeEnabled();
   await expectNoLayoutShift(page);
 
   await last.getByRole("button", { name: "Apri" }).click();

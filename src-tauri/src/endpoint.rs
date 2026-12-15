@@ -58,6 +58,12 @@ impl TryFrom<RawEndpoint> for Endpoint {
 }
 
 impl Endpoint {
+    /// Una destinazione costruita nell'app (mDNS, porta e percorso
+    /// predefiniti): passa dagli stessi controlli di quelle dell'interfaccia.
+    pub(crate) fn new(host: String, port: Option<u16>, path: Option<String>) -> Result<Self, InvalidEndpoint> {
+        Endpoint::try_from(RawEndpoint { host, port, path })
+    }
+
     /// "host:porta", con le parentesi quadre per gli indirizzi IPv6.
     pub(crate) fn authority(&self, defaults: &Defaults) -> String {
         let port = self.port.unwrap_or(defaults.port);

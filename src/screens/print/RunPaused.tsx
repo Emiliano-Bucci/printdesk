@@ -5,9 +5,9 @@ import { token } from "../../../styled-system/tokens";
 import type { Alert } from "../../lib/describe";
 import type { RunState } from "../../lib/printRun";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
-import { accent, buttonPrimary, card, Spinner } from "../../ui";
+import { accent, buttonPrimary, card, sectionTitle, Spinner } from "../../ui";
 import { AlertRow } from "../StatusScreen";
-import { CancelButton, FileLine, KEEP_OPEN, pausedAt, sectionTitle, Steps } from "./parts";
+import { CancelButton, FileLine, KEEP_OPEN, pausedAt, Steps } from "./parts";
 
 export function RunPaused({
   run,

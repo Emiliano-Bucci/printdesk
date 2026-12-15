@@ -112,7 +112,7 @@ impl From<BodyError> for EsclError {
 
 /// Fixture della OfficeJet vera e un finto scanner, per le prove dei moduli.
 #[cfg(test)]
-mod testing {
+pub(crate) mod testing {
     use std::sync::Arc;
 
     use crate::endpoint::Endpoint;
@@ -120,7 +120,7 @@ mod testing {
     use crate::test_support::fake_http::{FakeServer, Handler, Stats};
 
     pub(super) const CAPS: &str = include_str!("../tests/fixtures/escl/officejet3830-capabilities.xml");
-    pub(super) const STATUS_IDLE: &str = include_str!("../tests/fixtures/escl/officejet3830-status-idle.xml");
+    pub(crate) const STATUS_IDLE: &str = include_str!("../tests/fixtures/escl/officejet3830-status-idle.xml");
     pub(super) const STATUS_DONE: &str = include_str!("../tests/fixtures/escl/officejet3830-status-job-completed.xml");
     pub(super) const PAGE: &[u8] = include_bytes!("../tests/fixtures/escl/officejet3830-platen-75dpi.jpg");
 

@@ -118,6 +118,10 @@ const pageBytes = (page: number) => 412_000 + page * 7_300;
 /** Il lavoro nasce in coda; alla prima lettura esce, dalla seconda è finito */
 const JOB_STEPS: JobStatus["state"][] = ["pending", "processing", "completed"];
 
+/** Gli stati da cui un lavoro non si muove più */
+const FINISHED: readonly JobStatus["state"][] = ["completed", "canceled", "aborted"];
+const finished = (state: JobStatus["state"]) => FINISHED.includes(state);
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const unreachable = (): CommandError => ({
@@ -204,9 +208,29 @@ export function installMockBackend() {
   };
   window.__e2e = control;
 
-  /** Aspetta `ms`, e intanto resta fermo finché i lavori sono fermi (hold) */
-  async function scanStep(ms: number, current: { cancelled: boolean }) {
-    await sleep(ms);
+  /**
+   * Come la coda seriale della parte Rust (queue.rs): una richiesta alla
+   * volta, e il turno dura finché `work` non ha finito. Una stampante che non
+   * risponde fa fallire ogni richiesta; a `work` arriva il suo stato.
+   */
+  let queue: Promise<unknown> = Promise.resolve();
+  function toPrinter<T>(latency: number, work: (status: PrinterStatus) => T | Promise<T>): Promise<T> {
+    const next = queue.then(async () => {
+      await sleep(latency);
+      return work(reachable());
+    });
+    queue = next.catch(() => {});
+    return next;
+  }
+
+  /** Lo stato dello scenario, o l'errore di una stampante che non risponde */
+  const reachable = (): PrinterStatus => {
+    if (!scenario.status) throw unreachable();
+    return scenario.status;
+  };
+
+  /** Una pagina che arriva: resta ferma finché i lavori sono fermi (hold) */
+  async function scanPage(current: { cancelled: boolean }) {
     while (held && !current.cancelled) await sleep(50);
     if (current.cancelled) throw { kind: "cancelled", message: "scansione annullata" } satisfies CommandError;
   }
@@ -217,7 +241,12 @@ export function installMockBackend() {
     return entry;
   };
 
-  /** Come start_scan in lib.rs: avanzamento sul Channel, poi salva e restituisce la scansione */
+  /**
+   * Come start_scan in lib.rs: avanzamento sul Channel, poi salva e
+   * restituisce la scansione. Come in escl/job.rs passa dalla coda della
+   * stampante: la preparazione (capacità e lavoro) e l'attesa di ogni pagina,
+   * che tiene la coda finché la pagina non arriva.
+   */
   async function startScan(request: { settings: ScanSettings; format: SaveFormat; name: string }, onEvent: unknown) {
     const channel = channelSender<ScanEvent>(onEvent);
     if (scan) throw { kind: "busy", message: "lo scanner è occupato: riprova tra poco" } satisfies CommandError;
@@ -229,12 +258,12 @@ export function installMockBackend() {
     };
     try {
       control.scans.push(request);
-      await sleep(SCAN_MS.start);
-      if (!scenario.status) throw unreachable();
       const feeder = request.settings.source === "feeder";
-      if (feeder && scenario.adf === "empty") {
-        throw { kind: "feeder-empty", message: "non ci sono fogli nell'alimentatore" } satisfies CommandError;
-      }
+      await toPrinter(SCAN_MS.start, () => {
+        if (feeder && scenario.adf === "empty") {
+          throw { kind: "feeder-empty", message: "non ci sono fogli nell'alimentatore" } satisfies CommandError;
+        }
+      });
       send({ event: "started" });
       const sheets = feeder ? (scenario.feederSheets ?? 3) : 1;
       const stop = feeder ? scenario.feederStop : undefined;
@@ -242,7 +271,7 @@ export function installMockBackend() {
       let bytes = 0;
       for (let page = 1; page <= pages; page++) {
         send({ event: "scanning", page });
-        await scanStep(SCAN_MS.page, current);
+        await toPrinter(SCAN_MS.page, () => scanPage(current));
         bytes += pageBytes(page);
         send({ event: "pageReceived", page, bytes: pageBytes(page) });
       }
@@ -269,22 +298,6 @@ export function installMockBackend() {
     }
   }
 
-  /** Come la coda seriale della parte Rust (queue.rs): una richiesta alla volta */
-  let queue: Promise<unknown> = Promise.resolve();
-  function toPrinter<T>(latency: number, work: () => T): Promise<T> {
-    const next = queue.then(async () => {
-      await sleep(latency);
-      return work();
-    });
-    queue = next.catch(() => {});
-    return next;
-  }
-
-  const printerStatus = (): PrinterStatus => {
-    if (!scenario.status) throw unreachable();
-    return { ...scenario.status, checkedAt: Date.now() };
-  };
-
   /** La carta finita o lo sportello aperto fermano i lavori, come sulla stampante vera */
   const printerStopped = () => scenario.status?.state === "stopped";
 
@@ -303,18 +316,14 @@ export function installMockBackend() {
         return { host: String(a.input).trim(), port: 631, path: "ipp/print" };
 
       case "printer_status":
-        return toPrinter(LATENCY_MS.status, printerStatus);
+        return toPrinter(LATENCY_MS.status, (status): PrinterStatus => ({ ...status, checkedAt: Date.now() }));
 
       case "printer_capabilities":
-        return toPrinter(LATENCY_MS.status, () => {
-          if (!scenario.status) throw unreachable();
-          return CAPABILITIES;
-        });
+        return toPrinter(LATENCY_MS.status, () => CAPABILITIES);
 
       case "print_page": {
         if (!(payload instanceof ArrayBuffer)) throw new Error("print_page vuole un corpo binario");
         return toPrinter(LATENCY_MS.page, async () => {
-          if (!scenario.status) throw unreachable();
           if (scenario.rejectPrint) throw scenario.rejectPrint;
           sends += 1;
           const fault = control.faults.find((f) => f.send === sends);
@@ -322,7 +331,7 @@ export function installMockBackend() {
           const { options, jpeg } = readPage(payload);
           const size = jpeg[0] === 0xff && jpeg[1] === 0xd8 ? await readImageSize(new Blob([jpeg])) : null;
           if (!size) throw { kind: "invalid-request", message: "la pagina non è un'immagine JPEG" };
-          const open = [...jobs.values()].filter((j) => !["completed", "canceled", "aborted"].includes(j.state));
+          const open = [...jobs.values()].filter((j) => !finished(j.state));
           if (open.length > 0) control.overlaps.push(`${options.jobName} con il lavoro ${open[0].id} ancora aperto`);
           const id = nextJobId++;
           jobs.set(id, { id, name: options.jobName, polls: 0, state: "pending" });
@@ -334,31 +343,27 @@ export function installMockBackend() {
 
       case "print_job_status":
         return toPrinter(LATENCY_MS.job, (): JobStatus => {
-          if (!scenario.status) throw unreachable();
           const job = jobs.get(Number(a.jobId));
           if (!job) return { state: "gone", message: null, finished: true, reasons: [] };
-          const done = (s: JobStatus["state"]) => s === "completed" || s === "canceled" || s === "aborted";
-          if (!held && !printerStopped() && !done(job.state)) {
+          if (!held && !printerStopped() && !finished(job.state)) {
             job.polls += 1;
             job.state = JOB_STEPS[Math.min(job.polls, JOB_STEPS.length - 1)];
             const nth = control.pages.findIndex((p) => p.jobId === job.id) + 1;
             if (job.state === "completed" && control.abortPages.includes(nth)) job.state = "aborted";
           }
-          const reasons = printerStopped() && !done(job.state) ? ["printer-stopped"] : [];
+          const reasons = printerStopped() && !finished(job.state) ? ["printer-stopped"] : [];
           const message = job.state === "aborted" ? "errore interno della stampante" : null;
-          return { state: job.state, message, finished: done(job.state), reasons };
+          return { state: job.state, message, finished: finished(job.state), reasons };
         });
 
       case "find_print_job":
         return toPrinter(LATENCY_MS.job, () => {
-          if (!scenario.status) throw unreachable();
           const job = [...jobs.values()].find((j) => j.name === a.jobName);
           return job?.id ?? null;
         });
 
       case "cancel_print_job":
         return toPrinter(LATENCY_MS.job, () => {
-          if (!scenario.status) throw unreachable();
           const job = jobs.get(Number(a.jobId));
           if (job) job.state = "canceled";
           control.canceled.push(Number(a.jobId));
@@ -404,22 +409,17 @@ export function installMockBackend() {
         if (scan) scan.cancelled = true;
         return null;
 
+      // Ricerca mDNS, fuori dalla coda come in lib.rs
       case "find_scanner":
         await sleep(LATENCY_MS.discover);
-        if (!scenario.status) throw unreachable();
+        reachable();
         return { target: SCANNER };
 
       case "scanner_capabilities":
-        return toPrinter(LATENCY_MS.status, () => {
-          if (!scenario.status) throw unreachable();
-          return SCANNER_CAPABILITIES;
-        });
+        return toPrinter(LATENCY_MS.status, () => SCANNER_CAPABILITIES);
 
       case "scanner_status":
-        return toPrinter(LATENCY_MS.status, () => {
-          if (!scenario.status) throw unreachable();
-          return { state: "Idle", adf: scenario.adf ?? "loaded" };
-        });
+        return toPrinter(LATENCY_MS.status, () => ({ state: "Idle", adf: scenario.adf ?? "loaded" }));
 
       default:
         // Finestra ed eventi di Tauri: niente da fare in un browser

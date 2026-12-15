@@ -6,9 +6,7 @@ import type { JobStatus } from "../../api";
 import { isPdfName } from "../../lib/pages";
 import { plural } from "../../lib/printOptions";
 import { totalSheets, type RunState, type Sheet } from "../../lib/printRun";
-import { buttonSoft, h2Raw, iconTile, Spinner } from "../../ui";
-
-export const sectionTitle = css(h2Raw, { fontSize: "34px" });
+import { buttonSoft, iconTile, Spinner } from "../../ui";
 
 export const KEEP_OPEN = "Tieni PrintDesk aperto finché tutte le pagine sono state inviate.";
 

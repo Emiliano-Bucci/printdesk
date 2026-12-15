@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { FOUND, SCENARIOS } from "../src/e2e/scenarios";
-import { makePdf, makePng } from "./fixtures";
+import { makePdf, makePng, printButton, zoneWord } from "./fixtures";
 
 const load = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`./replay/officejet/${name}.json`, import.meta.url), "utf8"));
@@ -69,13 +69,13 @@ async function openBuiltApp(page: Page) {
     { printer: PRINTER, status: SCENARIOS.pronta.status, caps: load("capabilities") },
   );
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Stato della stampante" }).getByRole("heading", { level: 1 })).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta.");
   await page.getByText("Stampa un file").click();
   return console;
 }
 
 async function printAndCheck(page: Page, consoleViolations: string[], sheets: number) {
-  await page.getByRole("main").getByRole("button", { name: "Stampa", exact: true }).click();
+  await printButton(page).click();
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
   const w = await page.evaluate(() => {
     const w = window as unknown as CspWindow;

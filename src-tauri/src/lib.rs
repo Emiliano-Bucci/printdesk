@@ -26,7 +26,7 @@ use tauri_plugin_opener::OpenerExt;
 use archive::{Archive, ArchiveEntry, SaveFormat, ScanMeta, SpoolError};
 use capabilities::Capabilities;
 use discovery::FoundPrinter;
-use endpoint::Endpoint;
+use endpoint::{Endpoint, InvalidEndpoint};
 use escl::{ScanEvent, ScanSettings, ScannerCapabilities, ScannerStatus, StopReason};
 use jobs::JobStatus;
 use printer::{PrinterStatus, StatusError};
@@ -173,6 +173,18 @@ impl AppState {
             .run(async |http| jobs::cancel_job(http, target, job_id).await)
             .await?)
     }
+
+    async fn scanner_capabilities(&self, target: &Endpoint) -> Result<ScannerCapabilities, escl::EsclError> {
+        self.printer
+            .run(async |http| escl::fetch_capabilities(http, target).await)
+            .await
+    }
+
+    async fn scanner_status(&self, target: &Endpoint) -> Result<ScannerStatus, escl::EsclError> {
+        self.printer
+            .run(async |http| escl::fetch_status(http, target).await)
+            .await
+    }
 }
 
 /// Errore mandato all'interfaccia: una categoria e un messaggio leggibile.
@@ -186,6 +198,15 @@ impl From<escl::EsclError> for CommandError {
     fn from(e: escl::EsclError) -> Self {
         CommandError {
             kind: e.kind(),
+            message: e.to_string(),
+        }
+    }
+}
+
+impl From<InvalidEndpoint> for CommandError {
+    fn from(e: InvalidEndpoint) -> Self {
+        CommandError {
+            kind: "invalid-address",
             message: e.to_string(),
         }
     }
@@ -333,17 +354,9 @@ async fn find_scanner(printer: Endpoint, uuid: Option<String>) -> Result<Scanner
         .map_err(internal)?
         .unwrap_or_default();
     let target = match discovery::match_scanner(&found, &printer.host, uuid.as_deref()) {
-        Some(s) => Endpoint {
-            host: s.address.to_string(),
-            port: Some(s.port),
-            path: Some(s.path.clone()),
-        },
-        None => Endpoint {
-            host: printer.host,
-            port: Some(escl::ESCL.port),
-            path: Some(escl::ESCL.path.into()),
-        },
-    };
+        Some(s) => s.endpoint(),
+        None => Endpoint::new(printer.host, Some(escl::ESCL.port), Some(escl::ESCL.path.into())),
+    }?;
     Ok(ScannerLocation { target })
 }
 
@@ -352,18 +365,12 @@ async fn scanner_capabilities(
     state: State<'_, AppState>,
     target: Endpoint,
 ) -> Result<ScannerCapabilities, CommandError> {
-    Ok(state
-        .printer
-        .run(async |c| escl::fetch_capabilities(c, &target).await)
-        .await?)
+    Ok(state.scanner_capabilities(&target).await?)
 }
 
 #[tauri::command]
 async fn scanner_status(state: State<'_, AppState>, target: Endpoint) -> Result<ScannerStatus, CommandError> {
-    Ok(state
-        .printer
-        .run(async |c| escl::fetch_status(c, &target).await)
-        .await?)
+    Ok(state.scanner_status(&target).await?)
 }
 
 #[derive(Debug, Deserialize)]
@@ -404,10 +411,7 @@ async fn start_scan(
     // arriva durante la preparazione trova già il segnale di questa scansione
     let turn = state.scan.enter().ok_or(escl::EsclError::Busy)?;
 
-    let caps = state
-        .printer
-        .run(async |c| escl::fetch_capabilities(c, &target).await)
-        .await?;
+    let caps = state.scanner_capabilities(&target).await?;
     let scan = escl::resolve(&request.settings, &caps)?;
     // Le pagine vanno su disco man mano che arrivano; il deposito sparisce
     // comunque finisca (salvataggio, errore, annullamento)
@@ -545,11 +549,7 @@ mod live_tests {
             .unwrap();
         println!("trovate: {found:#?}");
         let first = found.first().expect("nessuna stampante trovata");
-        let target = Endpoint {
-            host: first.address.clone(),
-            port: Some(first.port),
-            path: Some(first.path.clone()),
-        };
+        let target = first.endpoint().unwrap();
         let status = printer::fetch_status(&http::client().unwrap(), &target).await.unwrap();
         println!("stato: {status:#?}");
         assert!(!status.markers.is_empty());
@@ -566,18 +566,11 @@ mod live_tests {
             .unwrap();
         println!("scanner: {found:#?}");
         let s = found.first().expect("nessuno scanner trovato");
-        let target = Endpoint {
-            host: s.address.to_string(),
-            port: Some(s.port),
-            path: Some(s.path.clone()),
-        };
-        let queue = PrinterQueue::new(http::client().unwrap());
-        let caps = queue
-            .run(async |c| escl::fetch_capabilities(c, &target).await)
-            .await
-            .unwrap();
+        let target = s.endpoint().unwrap();
+        let state = AppState::new(http::client().unwrap());
+        let caps = state.scanner_capabilities(&target).await.unwrap();
         println!("capacità: {caps:#?}");
-        let status = queue.run(async |c| escl::fetch_status(c, &target).await).await.unwrap();
+        let status = state.scanner_status(&target).await.unwrap();
         println!("stato: {status:#?}");
         let settings = ScanSettings {
             source: escl::ScanSource::Platen,
@@ -589,7 +582,7 @@ mod live_tests {
         let archive = Archive::open(dir.clone());
         let mut spool = archive.spool().unwrap();
         let outcome = escl::run_scan(
-            &queue,
+            &state.printer,
             &target,
             &scan,
             &escl::CancelToken::default(),

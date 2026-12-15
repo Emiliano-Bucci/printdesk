@@ -119,11 +119,10 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
   const resumeFrom = state?.phase === "failed" ? state.resumeFrom : null;
   const resume = useCallback(() => {
     if (controller.current || !job.current || !resumeFrom) return;
-    // Se nel frattempo la stessa stampante ha cambiato indirizzo (e l'utente
-    // l'ha accettato), si riprende al nuovo; mai su un'altra stampante
-    const now = printerRef.current;
-    const same = !!now.uuid && now.uuid === job.current.printer.uuid;
-    if (same) job.current = { ...job.current, printer: now };
+    // Se nel frattempo la stampante ha cambiato indirizzo (e l'utente l'ha
+    // accettato), si riprende al nuovo. È sempre la stessa: un'altra
+    // stampante rimonta le sezioni (App.tsx), e questo giro con loro.
+    job.current = { ...job.current, printer: printerRef.current };
     go(job.current, resumeFrom);
   }, [go, resumeFrom]);
 

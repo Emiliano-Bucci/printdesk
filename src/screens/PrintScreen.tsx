@@ -2,7 +2,6 @@
 // e Mac-Errore.dc.html. Il modulo, la stampa in corso e il risultato hanno
 // ognuno una struttura fissa: le letture di stato cambiano solo i testi.
 import { useEffect, type ReactNode } from "react";
-import { css } from "../../styled-system/css";
 import { MovedCard } from "../components/MovedCard";
 import { PrinterZone, type Nav } from "../components/PrinterZone";
 import { blockingAlerts, describe, type Alert } from "../lib/describe";
@@ -18,8 +17,7 @@ import { PrintForm } from "./print/PrintForm";
 import { RunPaused } from "./print/RunPaused";
 import { RunProgress } from "./print/RunProgress";
 import { RunResult } from "./print/RunResult";
-import { mainRaw } from "../ui";
-import { Layout } from "./StatusScreen";
+import { Layout, sectionMain } from "../ui";
 
 interface Props {
   printer: SavedPrinter;
@@ -30,6 +28,9 @@ interface Props {
   nav: Nav;
   /** Assente durante la stampa: la stampante non si cambia a metà */
   onSearch?: () => void;
+  /** Perché ora non si stampa: una scansione in corso (stampa e scansione
+   *  usano la stessa coda della stampante, e la scansione la tiene a lungo) */
+  blocked?: string;
 }
 
 const UNREACHABLE: Alert = {
@@ -67,7 +68,7 @@ export function haltFor(rs: RunState, status: PrinterStatus | null, unreachable:
   return undefined;
 }
 
-export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch }: Props) {
+export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch, blocked }: Props) {
   const { ensure } = caps;
   useEffect(() => ensure(), [ensure]);
 
@@ -123,6 +124,7 @@ export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch }:
         }}
         onBack={run.dismiss}
         onResume={run.resume}
+        blocked={blocked}
       />
     );
   } else if (rs && halt) {
@@ -155,6 +157,7 @@ export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch }:
         printerDown={unreachable}
         printerBusy={status?.state === "processing"}
         notice={<MovedCard state={state} />}
+        blocked={blocked}
         onPrint={(settings, c) => {
           if (draft.file && draft.pages) run.start(draft.file, draft.pages, settings, c);
         }}
@@ -180,5 +183,3 @@ export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch }:
     </Layout>
   );
 }
-
-const sectionMain = css(mainRaw, { gap: "18px", pt: "54px", px: "40px" });

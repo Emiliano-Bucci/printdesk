@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use mdns_sd::{ResolvedService, ServiceDaemon, ServiceEvent};
 use serde::Serialize;
 
-use crate::endpoint::{is_lan_ip, valid_path};
+use crate::endpoint::{Endpoint, InvalidEndpoint, is_lan_ip, valid_path};
 
 const IPP_SERVICE: &str = "_ipp._tcp.local.";
 const USCAN_SERVICE: &str = "_uscan._tcp.local.";
@@ -45,6 +45,22 @@ pub(crate) struct FoundScanner {
     pub(crate) path: String,
     /// Lo stesso UUID della stampante: aiuta ad abbinarli
     pub(crate) uuid: Option<String>,
+}
+
+/// L'interfaccia costruisce la destinazione dal JSON: qui serve solo alla
+/// prova con la stampante vera.
+#[cfg(test)]
+impl FoundPrinter {
+    pub(crate) fn endpoint(&self) -> Result<Endpoint, InvalidEndpoint> {
+        Endpoint::new(self.address.clone(), Some(self.port), Some(self.path.clone()))
+    }
+}
+
+impl FoundScanner {
+    /// Dove mandare le richieste eSCL.
+    pub(crate) fn endpoint(&self) -> Result<Endpoint, InvalidEndpoint> {
+        Endpoint::new(self.address.to_string(), Some(self.port), Some(self.path.clone()))
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -284,6 +300,16 @@ mod tests {
         assert!(match_scanner(&v6, "2001:db8:1:2::33", Some(IPP_UUID)).is_some());
         assert!(match_scanner(&v6, "2001:db8:1:3::33", Some(IPP_UUID)).is_none());
         assert!(match_scanner(&v6, "192.168.1.33", Some(IPP_UUID)).is_none());
+    }
+
+    #[test]
+    fn scanner_endpoints() {
+        let t = scanner("192.168.1.33", None).endpoint().unwrap();
+        assert_eq!(t.base_url("http", &crate::escl::ESCL), "http://192.168.1.33:8080/eSCL");
+        let t = scanner("fe80::1", None).endpoint().unwrap();
+        assert_eq!(t.base_url("http", &crate::escl::ESCL), "http://[fe80::1]:8080/eSCL");
+        // Le stesse regole delle destinazioni che arrivano dall'interfaccia
+        assert!(scanner("8.8.8.8", None).endpoint().is_err());
     }
 
     #[test]

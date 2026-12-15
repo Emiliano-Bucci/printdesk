@@ -1,5 +1,15 @@
 // Logica della schermata Scansione senza React: scelte offerte, parole e date.
-import type { AdfKind, ArchiveEntry, CommandError, InputCaps, ScanColor, ScannerCapabilities, ScanSettings, ScanSource } from "../api";
+import type {
+  AdfKind,
+  ArchiveEntry,
+  CommandError,
+  InputCaps,
+  SaveFormat,
+  ScanColor,
+  ScannerCapabilities,
+  ScanSettings,
+  ScanSource,
+} from "../api";
 
 export interface QualityOption {
   dpi: number;
@@ -116,7 +126,7 @@ export type ScanPhase =
   | { step: "starting" }
   | { step: "scanning"; page: number }
   | { step: "received"; page: number; bytes: number }
-  | { step: "saving"; format: "pdf" | "jpeg" };
+  | { step: "saving"; format: SaveFormat };
 
 export function progressText(phase: ScanPhase): string {
   switch (phase.step) {

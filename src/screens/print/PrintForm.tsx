@@ -18,9 +18,7 @@ import {
 import { loadPrintSettings, savePrintSettings } from "../../lib/storage";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
 import { formatBytes, type PrintDraft } from "../../lib/usePrintDraft";
-import { buttonPrimary, buttonSoft, card, field, iconTile, label, Spinner, title } from "../../ui";
-import { sectionTitle } from "./parts";
-
+import { buttonPrimary, buttonSoft, card, field, iconTile, label, sectionTitle, Spinner, title } from "../../ui";
 
 export function PrintForm({
   caps,
@@ -28,6 +26,7 @@ export function PrintForm({
   printerDown,
   printerBusy,
   notice,
+  blocked,
   onPrint,
 }: {
   caps: CapabilitiesState;
@@ -37,6 +36,8 @@ export function PrintForm({
   printerBusy: boolean;
   /** Un avviso sotto il titolo (la stampante ha cambiato indirizzo) */
   notice?: ReactNode;
+  /** Perché ora non si stampa, anche con tutto pronto: una scansione in corso */
+  blocked?: string;
   onPrint: (settings: PrintSettings, choices: PrintChoices) => void;
 }) {
   const c = caps.caps;
@@ -62,6 +63,8 @@ export function PrintForm({
   if (draft.error) {
     hint = draft.error;
     hintError = true;
+  } else if (blocked) {
+    hint = blocked;
   } else if (!choices && caps.error) {
     hint = (
       <>
@@ -227,6 +230,7 @@ export function PrintForm({
             className={buttonPrimary}
             style={{ minHeight: 48 }}
             disabled={!ready}
+            title={blocked}
             onClick={() => settings && choices && onPrint(settings, choices)}
           >
             <Printer size={18} strokeWidth={2} aria-hidden="true" />

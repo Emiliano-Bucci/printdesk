@@ -1,7 +1,7 @@
 // Le sezioni della stampante scelta (Stato, Stampa, Scansione, Archivio) e lo
 // stato che condividono.
 import { useState, type ReactNode } from "react";
-import type { PrinterStatus, PrinterTarget } from "../api";
+import type { Endpoint, PrinterStatus } from "../api";
 import type { Nav, Section } from "../components/PrinterZone";
 import type { SavedPrinter } from "../lib/storage";
 import { useArchive } from "../lib/useArchive";
@@ -28,7 +28,7 @@ export function Sections(props: {
   search: ReactNode;
   onMoved: (p: SavedPrinter) => void;
   onSearch: () => void;
-  onManual: (target: PrinterTarget, status: PrinterStatus) => void;
+  onManual: (target: Endpoint, status: PrinterStatus) => void;
 }) {
   const run = usePrintRun(props.printer);
   const printing = isRunning(run.state);
@@ -48,7 +48,19 @@ export function Sections(props: {
   if (props.search) return props.search;
   switch (section) {
     case "stampa":
-      return <PrintScreen printer={props.printer} state={state} caps={caps} run={run} draft={draft} nav={nav} onSearch={onSearch} />;
+      return (
+        <PrintScreen
+          printer={props.printer}
+          state={state}
+          caps={caps}
+          run={run}
+          draft={draft}
+          nav={nav}
+          onSearch={onSearch}
+          // Stampa e scansione non vanno insieme: la stampante ne fa una alla volta
+          blocked={scanning ? "Non durante una scansione" : undefined}
+        />
+      );
     case "scansione":
       return (
         <ScanScreen
@@ -58,6 +70,7 @@ export function Sections(props: {
           entries={archive.entries}
           nav={nav}
           onSearch={onSearch}
+          blocked={printing ? "Non durante una stampa" : undefined}
         />
       );
     case "archivio":

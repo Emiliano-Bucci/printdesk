@@ -26,6 +26,32 @@ export const mainRaw = css.raw({
 });
 export const mainStyle = css(mainRaw);
 
+/** La colonna del contenuto accanto alla zona stretta (avvisi, Stampa, Scansione, Archivio) */
+export const sectionMainRaw = css.raw(mainRaw, { gap: "18px", pt: "54px", px: "40px" });
+export const sectionMain = css(sectionMainRaw);
+
+/** Il titolo della colonna accanto alla zona stretta: "Stampa", "Scansione"… */
+export const sectionTitle = css(h2Raw, { fontSize: "34px" });
+
+/**
+ * Zona della stampante a sinistra e contenuto a destra: 500 px per la zona
+ * larga (Stato, tutto a posto), 340 per quella stretta. Con `animate` il
+ * passaggio dall'una all'altra scorre.
+ */
+export function Layout({ wide, animate = false, children }: { wide?: boolean; animate?: boolean; children: ReactNode }) {
+  return (
+    <div
+      className={css({ display: "grid", h: "100%" })}
+      style={{
+        gridTemplateColumns: wide ? "500px 1fr" : "340px 1fr",
+        transition: animate ? "grid-template-columns .3s ease" : "none",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export const label = css({
   fontSize: "13px",
   fontWeight: "semibold",

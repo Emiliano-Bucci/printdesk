@@ -1,31 +1,37 @@
 // Indirizzo IP inserito a mano, quando la ricerca in rete non la trova.
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { css } from "../../styled-system/css";
-import { asCommandError, parsePrinterAddress, printerStatus, type PrinterStatus, type PrinterTarget } from "../api";
+import { asCommandError, parsePrinterAddress, printerStatus, type Endpoint, type PrinterStatus } from "../api";
 import { buttonPrimary, buttonSoft, card, field, label, Spinner } from "../ui";
 
 interface Props {
   title: string;
   primary?: boolean;
   hint?: boolean;
-  onConnected: (target: PrinterTarget, status: PrinterStatus) => void;
+  /** Perché ora la stampante non si cambia (stampa o scansione in corso):
+   *  il riquadro resta al suo posto, spento, con il motivo accanto al titolo */
+  disabled?: string;
+  onConnected: (target: Endpoint, status: PrinterStatus) => void;
 }
 
-export function ManualAddress({ title, primary, hint, onConnected }: Props) {
+export function ManualAddress({ title, primary, hint, disabled, onConnected }: Props) {
   const id = useId();
+  // Un lavoro partito mentre si aspettava la risposta: la stampante non si cambia più
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!value.trim() || busy) return;
+    if (!value.trim() || busy || disabled) return;
     setBusy(true);
     setError(null);
     try {
       const target = await parsePrinterAddress(value);
       const status = await printerStatus(target);
-      onConnected(target, status);
+      if (!disabledRef.current) onConnected(target, status);
     } catch (err) {
       const { kind, message } = asCommandError(err);
       setError(
@@ -40,7 +46,10 @@ export function ManualAddress({ title, primary, hint, onConnected }: Props) {
 
   return (
     <form className={card} onSubmit={submit} noValidate>
-      <span className={label}>{title}</span>
+      <div className={css({ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "12px" })}>
+        <span className={label}>{title}</span>
+        {disabled && <span className={css({ fontSize: "13px", color: "muted" })}>{disabled}</span>}
+      </div>
       <div className={css({ display: "flex", gap: "10px", alignItems: "flex-end" })}>
         <label
           htmlFor={id}
@@ -58,11 +67,17 @@ export function ManualAddress({ title, primary, hint, onConnected }: Props) {
             placeholder="es. 192.168.1.20"
             value={value}
             onChange={(e) => setValue(e.target.value)}
+            disabled={!!disabled}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-err` : undefined}
           />
         </label>
-        <button type="submit" className={primary ? buttonPrimary : buttonSoft} disabled={busy || !value.trim()}>
+        <button
+          type="submit"
+          className={primary ? buttonPrimary : buttonSoft}
+          disabled={busy || !value.trim() || !!disabled}
+          title={disabled}
+        >
           {busy && <Spinner />}
           Collega
         </button>

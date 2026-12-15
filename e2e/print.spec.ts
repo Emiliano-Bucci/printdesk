@@ -6,22 +6,24 @@ import {
   expect,
   expectBackendHealthy,
   expectNoLayoutShift,
+  goTo,
   holdJobs,
   makePdf,
   makePng,
   openApp,
+  printButton,
   restartLayoutWatch,
+  scanButton,
   sentPages,
   setScenario,
+  statusLine,
   test,
   waitForCalls,
+  zoneWord,
 } from "./fixtures";
 
 /** Limite della stampante per un JPEG (jpeg-k-octets-supported) */
 const MAX_JPEG_BYTES = 12_288 * 1024;
-
-const zoneWord = (page: Page) =>
-  page.getByRole("region", { name: "Stato della stampante" }).getByRole("heading", { level: 1 });
 
 async function openPrint(page: Page, scenario: Parameters<typeof openApp>[1] = {}) {
   await openApp(page, scenario);
@@ -32,8 +34,6 @@ async function openPrint(page: Page, scenario: Parameters<typeof openApp>[1] = {
   await restartLayoutWatch(page);
 }
 
-/** Il pulsante Stampa della schermata (non la voce Stampa del menu) */
-const printButton = (page: Page) => page.getByRole("main").getByRole("button", { name: "Stampa", exact: true });
 
 /** Il riepilogo sopra il pulsante, quando il file è pronto */
 const summaryText = (page: Page, text: string) => page.getByRole("main").getByText(text, { exact: true });
@@ -358,4 +358,49 @@ test("scegliere un file mentre il precedente si apre: vince l'ultimo", async ({ 
   await page.waitForTimeout(1_500);
   await expect(page.getByText("breve.pdf")).toBeVisible();
   await expect(summaryText(page, "2 pagine · a colori · A4 · carta comune")).toBeVisible();
+});
+
+test("durante una stampa non si scansiona: Scansiona spento, con il motivo", async ({ page }) => {
+  await openPrint(page);
+  await choose(page, "relazione.pdf", "application/pdf", pdf3);
+  await holdJobs(page, true);
+  await printButton(page).click();
+  await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
+
+  await goTo(page, "Scansione");
+  await expect(scanButton(page)).toBeDisabled();
+  await expect(scanButton(page)).toHaveAttribute("title", "Non durante una stampa");
+  await expect(statusLine(page)).toHaveText("Non durante una stampa");
+
+  // Finita la stampa si può scansionare, e il motivo se ne va senza spostare niente
+  await restartLayoutWatch(page);
+  await holdJobs(page, false);
+  await expect(scanButton(page)).toBeEnabled({ timeout: 15_000 });
+  await expect(statusLine(page)).toHaveText("Metti il foglio sul vetro a faccia in giù, contro l'angolo segnato.");
+  await expect(scanButton(page)).not.toHaveAttribute("title");
+  await expectNoLayoutShift(page);
+  await expectBackendHealthy(page);
+});
+
+test("durante una stampa l'IP a mano resta al suo posto, spento, con il motivo", async ({ page }) => {
+  await openPrint(page);
+  await choose(page, "relazione.pdf", "application/pdf", pdf3);
+  await holdJobs(page, true);
+  await printButton(page).click();
+  await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
+
+  await setScenario(page, "non-risponde");
+  await goTo(page, "Stato");
+  await expect(zoneWord(page)).toHaveText("Non risponde.", { timeout: 5_000 });
+  const manual = page.locator("form").filter({ hasText: "Inserisci IP a mano" });
+  await expect(manual).toContainText("Non durante una stampa");
+  await expect(manual.getByLabel("Indirizzo IP o nome della stampante")).toBeDisabled();
+  await expect(manual.getByRole("button", { name: "Collega" })).toBeDisabled();
+  await expect(manual.getByRole("button", { name: "Collega" })).toHaveAttribute("title", "Non durante una stampa");
+  expect(await page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "parse_printer_address").length)).toBe(0);
+
+  await setScenario(page, "pronta");
+  await holdJobs(page, false);
+  await goTo(page, "Stampa");
+  await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
 });

@@ -26,11 +26,15 @@ pnpm test:e2e:update   # rigenera gli screenshot di riferimento dopo un cambio v
 **e2e dell'interfaccia** (`e2e/`). Vite parte in modalità `e2e` e al posto di Tauri
 risponde `src/e2e/mockBackend.ts` (`mockIPC`), con gli scenari nominati di
 `src/e2e/scenarios.ts`: `pronta`, `carta-finita`, `coperchio-aperto`, `carta-inceppata`,
-`inchiostro-basso`, `in-stampa`, `non-risponde`, `nessuna-stampante`, `stampa-rifiutata`.
+`inchiostro-basso`, `in-stampa`, `carta-finita-in-stampa`, `non-risponde`,
+`nuovo-indirizzo`, `nessuna-stampante`, `stampa-rifiutata`, `alimentatore-vuoto`,
+`alimentatore-inceppato`, `archivio`.
 Il test sceglie lo scenario con `openApp(page, { scenario })` e lo cambia a metà con
-`setScenario`. Di scansione e archivio conosce per ora solo `list_scans`, `find_scanner`,
-`scanner_capabilities` e `scanner_status`: le schermate si aprono, ma non scansionano.
-Il finto backend serializza le richieste come la coda vera e conta le pagine
+`setScenario`. Il finto backend scansiona anche: `start_scan` manda l'avanzamento sul
+`Channel`, salva nell'archivio finto e restituisce la scansione, e `holdJobs` la tiene
+ferma su una pagina come tiene fermi i lavori di stampa.
+Il finto backend serializza le richieste come la coda vera (anche la preparazione della
+scansione e l'attesa di ogni pagina, che tengono la coda) e conta le pagine
 mandate (misure e peso dei JPEG), gli annullamenti e i comandi sconosciuti: alla fine di
 ogni test (fixture automatica in `e2e/fixtures.ts`) non devono esserci comandi sconosciuti
 né pagine sovrapposte. I test importano `test` ed `expect` da `./fixtures`, non da
@@ -61,11 +65,12 @@ Print-Job, Get-Job-Attributes, Cancel-Job), con guasti programmabili: IPP taglia
 web al posto dell'IPP, errori HTTP, corpo interrotto, connessione chiusa, silenzio, un corpo
 qualsiasi, lavoro accettato e risposta persa. `printer_tests.rs` prova l'app contro di lei
 attraverso gli stessi metodi dei comandi Tauri (`AppState`), compresa la coda: mai due
-richieste insieme. Un finto scanner eSCL sarà un altro handler sullo stesso server:
-`FakePrinter::new()` e `handle` permettono di montarli insieme.
+richieste insieme. I finti scanner eSCL delle prove di `escl` sono altri handler: con il
+`Router` di `fake_http.rs` stampante e scanner stanno sullo stesso server, scelti dal
+percorso, come sulla OfficeJet vera.
 
 Il client HTTP non segue i reindirizzamenti, perché un 3xx è un errore. Le risposte si
-leggono con un tetto di 1 MiB (`printer::read_body_limited`): `Content-Length` si controlla
+leggono con un tetto (`http::read_body`, 1 MiB per le risposte IPP): `Content-Length` si controlla
 prima di leggere e i byte durante la lettura. Il parser IPP regge risposte tagliate,
 manomesse, con lunghezze false o valori ripetuti, senza panic e senza allocare in base
 alle lunghezze dichiarate.
@@ -81,23 +86,32 @@ cd src-tauri && cargo test -- --ignored --nocapture
 
 - `src-tauri/src/ipp.rs`: codifica e decodifica dei messaggi IPP.
 - `src-tauri/src/discovery.rs`: ricerca mDNS dei servizi `_ipp._tcp` e `_uscan._tcp`.
-- `src-tauri/src/printer.rs`: destinazione (controllata), invio IPP, `Get-Printer-Attributes`
-  e traduzione dello stato.
+- `src-tauri/src/endpoint.rs`: la destinazione (host, porta e percorso di IPP o eSCL) e
+  tutte le regole sugli indirizzi: solo la rete di casa.
+- `src-tauri/src/http.rs`: il trasporto HTTP, uguale per IPP e eSCL (client, invio,
+  lettura del corpo con un tetto).
+- `src-tauri/src/printer.rs`: invio IPP, `Get-Printer-Attributes` e traduzione dello stato.
 - `src-tauri/src/capabilities.rs`: formati, tipi di carta, qualità e colore dichiarati.
 - `src-tauri/src/jobs.rs`: `Print-Job` con una pagina JPEG, `Get-Job-Attributes`, `Cancel-Job`.
-- `src-tauri/src/queue.rs`: coda generica, una richiesta per volta al dispositivo.
+- `src-tauri/src/queue.rs`: la coda del dispositivo, una richiesta per volta, condivisa da
+  IPP ed eSCL.
 - `src-tauri/src/escl.rs`: scanner eSCL (capacità, stato, lavori di scansione).
+- `src-tauri/src/scan_slot.rs`: la scansione in corso, una alla volta, con il suo annullamento.
+- `src-tauri/src/xml.rs`: lettura prudente dell'XML delle risposte eSCL.
 - `src-tauri/src/pdf.rs`: PDF con le pagine JPEG dello scanner.
 - `src-tauri/src/archive.rs`: archivio delle scansioni nella cartella dati dell'app (`scans/`).
 - `src/lib/describe.ts`: dallo stato IPP alle parole dell'interfaccia (Pronta., Serve carta., …).
 - `src/lib/pages.ts`: PDF (pdf.js) e foto trasformati in JPEG della misura del foglio.
 - `src/lib/printOptions.ts`: opzioni di stampa validate su quello che la stampante dichiara.
 - `src/lib/printRun.ts`: il giro di stampa, una pagina alla volta (vedi sotto).
-- `src/lib/scan.ts`, `src/lib/useScanner.ts`: impostazioni, avanzamento e archivio della scansione.
+- `src/lib/scan.ts`, `src/lib/useScanner.ts`: impostazioni e avanzamento della scansione.
+- `src/lib/useArchive.ts`: l'archivio delle scansioni (elenco, apri, Finder, elimina).
+- `src/lib/useFeederStatus.ts`: fogli nell'alimentatore, riletti mentre Scansione è aperta.
 - `src-tauri/src/test_support/`: finto server HTTP e finta stampante IPP per i test.
 - `src/screens/`: schermate Ricerca, Stato, Stampa, Scansione e Archivio. `Sections.tsx` le
   tiene insieme: durante una stampa o una scansione la stampante non si cambia (né a mano
-  né con il nuovo indirizzo ritrovato in rete, che aspetta la fine del lavoro).
+  né con il nuovo indirizzo ritrovato in rete, che aspetta la fine del lavoro), e stampa e
+  scansione non partono insieme.
 - `src/e2e/` ed `e2e/`: finto backend e test Playwright (vedi Prove).
 
 ## Note sulla stampante

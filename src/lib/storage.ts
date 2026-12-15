@@ -3,7 +3,6 @@ import type {
   Capabilities,
   Endpoint,
   PrinterStatus,
-  PrinterTarget,
   SaveFormat,
   ScannerCapabilities,
   ScanSettings,
@@ -11,10 +10,11 @@ import type {
 import type { PrintSettings } from "./printOptions";
 
 export interface SavedPrinter {
-  target: PrinterTarget;
+  target: Endpoint;
   /** Nome da mostrare, per esempio "OfficeJet 3833" */
   label: string;
-  /** Per ritrovarla se cambia indirizzo IP */
+  /** Per ritrovarla se cambia indirizzo IP. Già normalizzato (normalizeUuid):
+   *  si confronta così com'è */
   uuid: string | null;
 }
 
@@ -34,7 +34,11 @@ function read<T>(key: string): T | null {
   }
 }
 
-export const loadPrinter = () => read<SavedPrinter>(PRINTER_KEY);
+/** Anche quella salvata da una versione che teneva "urn:uuid:…" */
+export function loadPrinter(): SavedPrinter | null {
+  const p = read<SavedPrinter>(PRINTER_KEY);
+  return p && { ...p, uuid: normalizeUuid(p.uuid) };
+}
 export const savePrinter = (p: SavedPrinter) => localStorage.setItem(PRINTER_KEY, JSON.stringify(p));
 
 export const loadLastStatus = () => read<PrinterStatus>(STATUS_KEY);
@@ -60,7 +64,7 @@ export function shortLabel(name: string | null | undefined): string {
 
 /** "urn:uuid:1c85…" e "1c85…" sono la stessa stampante */
 export const normalizeUuid = (u: string | null | undefined) =>
-  u ? u.toLowerCase().replace(/^urn:uuid:/, "") : null;
+  u?.trim() ? u.trim().toLowerCase().replace(/^urn:uuid:/, "") : null;
 
 /** Lo scanner trovato e le sue capacità: all'avvio la schermata Scansione
  *  si disegna subito con le scelte giuste, senza aspettare la rete. */

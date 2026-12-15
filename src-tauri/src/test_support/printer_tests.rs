@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::capabilities::fetch_capabilities;
 use crate::endpoint::Endpoint;
+use crate::escl::testing::STATUS_IDLE;
 use crate::ipp::{self, IppError};
 use crate::jobs::{self, JobStatus, PrintOptions, Quality};
 use crate::printer::{StatusError, fetch_status, send_ipp};
@@ -594,7 +595,6 @@ async fn a_refused_connection_is_not_a_lost_page() {
 /// mai; senza coda sì.
 #[tokio::test]
 async fn printer_and_scanner_share_the_queue() {
-    const SCANNER_STATUS: &str = include_str!("../../tests/fixtures/escl/officejet3830-status-idle.xml");
     let start = async || {
         let printer = FakePrinter::new();
         printer.set_latency(Duration::from_millis(80));
@@ -607,7 +607,7 @@ async fn printer_and_scanner_share_the_queue() {
                     Box::new(Reply::raw_http(
                         "200 OK",
                         "Content-Type: text/xml\r\n",
-                        SCANNER_STATUS.as_bytes(),
+                        STATUS_IDLE.as_bytes(),
                     )),
                 ),
                 _ => Reply::status(404),
@@ -631,12 +631,7 @@ async fn printer_and_scanner_share_the_queue() {
     let server = start().await;
     let (printer, scanner) = (server.target(), server.scanner_target());
     let state = AppState::new(new_client());
-    let (status, scan) = tokio::join!(
-        state.status(&printer),
-        state
-            .printer
-            .run(async |c| crate::escl::fetch_status(c, &scanner).await)
-    );
+    let (status, scan) = tokio::join!(state.status(&printer), state.scanner_status(&scanner));
     status.unwrap();
     scan.unwrap();
     assert_eq!(server.stats.max_concurrent(), 1);

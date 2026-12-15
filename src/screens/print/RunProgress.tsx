@@ -1,8 +1,8 @@
 // La stampa in corso (design/Mac-StampaInCorso.dc.html).
 import { css } from "../../../styled-system/css";
 import type { RunState } from "../../lib/printRun";
-import { accent, cardRaw } from "../../ui";
-import { CancelButton, FileLine, KEEP_OPEN, sectionTitle, Steps } from "./parts";
+import { accent, cardRaw, sectionTitle } from "../../ui";
+import { CancelButton, FileLine, KEEP_OPEN, Steps } from "./parts";
 
 export function RunProgress({
   run,

@@ -1,6 +1,6 @@
 // Schermata Stato: design/Main.dc.html (vista Stato), Mac-Errore.dc.html e
 // Mac-NonTrovata.dc.html.
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef } from "react";
 import {
   CircleAlert,
   DoorOpen,
@@ -17,21 +17,36 @@ import {
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { token } from "../../styled-system/tokens";
 import { css, cx } from "../../styled-system/css";
-import type { PrinterStatus, PrinterTarget } from "../api";
+import type { Endpoint, PrinterStatus } from "../api";
 import { ManualAddress } from "../components/ManualAddress";
 import { MovedCard } from "../components/MovedCard";
 import { PrinterZone, type Nav } from "../components/PrinterZone";
 import { blockingAlerts, describe, formatContact, type Alert, type AlertIcon } from "../lib/describe";
 import type { SavedPrinter } from "../lib/storage";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
-import { accent, buttonPrimary, buttonSoft, card, cardRaw, h2Raw, iconTile, label, mainRaw, Spinner, title } from "../ui";
+import {
+  accent,
+  buttonPrimary,
+  buttonSoft,
+  card,
+  cardRaw,
+  h2,
+  iconTile,
+  label,
+  Layout,
+  mainRaw,
+  sectionMain,
+  sectionTitle,
+  Spinner,
+  title,
+} from "../ui";
 
 interface Props {
   printer: SavedPrinter;
   state: PrinterStatusState;
   /** Assente durante la stampa: la stampante non si cambia a metà */
   onSearch?: () => void;
-  onManual: (target: PrinterTarget, status: PrinterStatus) => void;
+  onManual: (target: Endpoint, status: PrinterStatus) => void;
   nav?: Nav;
 }
 
@@ -91,8 +106,8 @@ export function StatusScreen({ printer, state, onSearch, onManual, nav }: Props)
           onChangePrinter={onSearch}
           nav={nav}
         />
-        <main className={css(mainRaw, { gap: "18px", pt: "54px", px: "40px" })}>
-          <h2 className={css(h2Raw, { fontSize: "34px" })}>
+        <main className={sectionMain}>
+          <h2 className={sectionTitle}>
             Proviamo a <span className={accent}>ritrovarla</span>
           </h2>
           <MovedCard state={state} />
@@ -119,7 +134,7 @@ export function StatusScreen({ printer, state, onSearch, onManual, nav }: Props)
               </p>
             )}
           </section>
-          <ManualAddress title="Inserisci IP a mano" primary hint onConnected={onManual} />
+          <ManualAddress title="Inserisci IP a mano" primary hint disabled={nav?.locked} onConnected={onManual} />
         </main>
       </Layout>
     );
@@ -152,8 +167,8 @@ export function StatusScreen({ printer, state, onSearch, onManual, nav }: Props)
           onChangePrinter={onSearch}
           nav={nav}
         />
-        <main className={css(mainRaw, { gap: "18px", pt: "54px", px: "40px" })}>
-          <h2 className={css(h2Raw, { fontSize: "34px" })}>
+        <main className={sectionMain}>
+          <h2 className={sectionTitle}>
             {first} <span className={accent}>{highlighted}</span>
           </h2>
           <div className={css({ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "18px", alignItems: "start" })}>
@@ -205,25 +220,11 @@ export function StatusScreen({ printer, state, onSearch, onManual, nav }: Props)
   );
 }
 
-export function Layout({ wide, animate, children }: { wide?: boolean; animate: boolean; children: ReactNode }) {
-  return (
-    <div
-      className={css({ display: "grid", h: "100%" })}
-      style={{
-        gridTemplateColumns: wide ? "500px 1fr" : "340px 1fr",
-        transition: animate ? "grid-template-columns .3s ease" : "none",
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 /** "Cosa stampiamo oggi?" con le due tessere: portano a Stampa e a Scansione. */
 function Welcome({ onPrint, onScan }: { onPrint?: () => void; onScan?: () => void }) {
   return (
     <>
-      <h2 className={css(h2Raw)}>
+      <h2 className={h2}>
         Cosa stampiamo <span className={accent}>oggi?</span>
       </h2>
       <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", mt: "24px" })}>

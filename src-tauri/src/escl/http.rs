@@ -64,7 +64,7 @@ impl JobUrl {
 /// `GET` di un documento XML, entro `xml::MAX_BYTES`.
 async fn get_xml(client: &reqwest::Client, url: String) -> Result<String, EsclError> {
     let response = client.get(url).send().await.map_err(unreachable)?;
-    // Senza reindirizzamenti (vedi `http_client`) anche un 3xx finisce qui
+    // Senza reindirizzamenti (vedi `crate::http::client`) anche un 3xx finisce qui
     if !response.status().is_success() {
         return Err(EsclError::Http(response.status().as_u16()));
     }
@@ -174,10 +174,6 @@ mod tests {
     use crate::escl::testing::{PAGE, fake_scanner};
     use crate::test_support::fake_http::{Reply, Request};
 
-    fn reply(status: &str, headers: &str, body: &[u8]) -> Reply {
-        Reply::raw_http(status, headers, body)
-    }
-
     const WAIT: Duration = Duration::from_secs(2);
 
     fn target(host: &str, port: Option<u16>, path: Option<&str>) -> Endpoint {
@@ -231,18 +227,19 @@ mod tests {
     #[tokio::test]
     async fn create_job_answers() {
         let client = crate::http::client().unwrap();
-        let (t, _) = fake_scanner(|_: &Request| reply("503 Service Unavailable", "", b"")).await;
+        let (t, _) = fake_scanner(|_: &Request| Reply::raw_http("503 Service Unavailable", "", b"")).await;
         assert!(matches!(
             create_job(&client, &t, "<x/>", WAIT).await,
             Err(EsclError::Busy)
         ));
-        let (t, _) = fake_scanner(|_: &Request| reply("201 Created", "", b"")).await;
+        let (t, _) = fake_scanner(|_: &Request| Reply::raw_http("201 Created", "", b"")).await;
         assert!(matches!(
             create_job(&client, &t, "<x/>", WAIT).await,
             Err(EsclError::BadLocation)
         ));
         // Un reindirizzamento non si segue
-        let redirect = |_: &Request| reply("307 Temporary Redirect", "Location: http://127.0.0.1:1/x\r\n", b"");
+        let redirect =
+            |_: &Request| Reply::raw_http("307 Temporary Redirect", "Location: http://127.0.0.1:1/x\r\n", b"");
         let (t, log) = fake_scanner(redirect).await;
         assert!(matches!(
             create_job(&client, &t, "<x/>", WAIT).await,
@@ -257,13 +254,13 @@ mod tests {
     async fn location_on_another_host_stays_on_the_scanner() {
         let (t, log) = fake_scanner(|req: &Request| {
             if req.method == "POST" {
-                reply(
+                Reply::raw_http(
                     "201 Created",
                     "Location: http://officejet.example:8080/eSCL/ScanJobs/x\r\n",
                     b"",
                 )
             } else {
-                reply("404 Not Found", "", b"")
+                Reply::raw_http("404 Not Found", "", b"")
             }
         })
         .await;
@@ -284,11 +281,11 @@ mod tests {
     async fn pages_must_be_jpeg_and_fit() {
         let (t, _) = fake_scanner(|req: &Request| {
             if req.path.contains("/html/") {
-                reply("200 OK", "Content-Type: text/html\r\n", b"<html>")
+                Reply::raw_http("200 OK", "Content-Type: text/html\r\n", b"<html>")
             } else if req.path.contains("/untyped/") {
-                reply("200 OK", "", b"bytes")
+                Reply::raw_http("200 OK", "", b"bytes")
             } else {
-                reply("200 OK", "Content-Type: image/JPEG; charset=binary\r\n", PAGE)
+                Reply::raw_http("200 OK", "Content-Type: image/JPEG; charset=binary\r\n", PAGE)
             }
         })
         .await;
@@ -318,7 +315,7 @@ mod tests {
             if req.path.contains("/slow/") {
                 Reply::Silent
             } else {
-                reply("404 Not Found", "", b"")
+                Reply::raw_http("404 Not Found", "", b"")
             }
         })
         .await;
@@ -338,13 +335,13 @@ mod tests {
     async fn oversized_malformed_and_redirected_xml() {
         let client = crate::http::client().unwrap();
         let big = vec![b'a'; xml::MAX_BYTES + 1];
-        let (t, _) = fake_scanner(move |_: &Request| reply("200 OK", "", &big)).await;
+        let (t, _) = fake_scanner(move |_: &Request| Reply::raw_http("200 OK", "", &big)).await;
         assert!(matches!(fetch_status(&client, &t).await, Err(EsclError::TooLarge)));
 
-        let (t, _) = fake_scanner(|_: &Request| reply("200 OK", "", b"<scan:ScannerStatus><oops")).await;
+        let (t, _) = fake_scanner(|_: &Request| Reply::raw_http("200 OK", "", b"<scan:ScannerStatus><oops")).await;
         assert!(matches!(fetch_status(&client, &t).await, Err(EsclError::Xml(_))));
 
-        let moved = |_: &Request| reply("301 Moved Permanently", "Location: http://127.0.0.1:1/\r\n", b"");
+        let moved = |_: &Request| Reply::raw_http("301 Moved Permanently", "Location: http://127.0.0.1:1/\r\n", b"");
         let (t, _) = fake_scanner(moved).await;
         assert!(matches!(
             fetch_capabilities(&client, &t).await,

@@ -123,6 +123,13 @@ impl<F: Fn(&Request) -> Reply + Send + Sync + 'static> Handler for F {
     }
 }
 
+/// La stessa risposta a ogni richiesta.
+impl Handler for Reply {
+    fn handle(&self, _: &Request) -> Reply {
+        self.clone()
+    }
+}
+
 /// Più servizi sullo stesso host e sulla stessa porta, scelti dal percorso:
 /// per esempio la finta stampante su "/ipp/print" e un finto scanner su
 /// "/eSCL". Un percorso che nessuno conosce risponde 404.
@@ -164,7 +171,8 @@ pub struct Stats {
     requests: AtomicUsize,
     busy: AtomicUsize,
     max_busy: AtomicUsize,
-    received: Mutex<Vec<Request>>,
+    /// Condivise, senza copiare i corpi (anche pagine da qualche MB)
+    received: Mutex<Vec<Arc<Request>>>,
     /// Pausa dopo ogni pezzo di corpo letto, in millisecondi: un upload lento
     read_pause_ms: AtomicU64,
 }
@@ -188,11 +196,14 @@ impl Stats {
 
     /// "POST /ipp/print" per ogni richiesta, nell'ordine di arrivo
     pub fn log(&self) -> Vec<String> {
-        self.received().iter().map(Request::line).collect()
+        self.received
+            .lock()
+            .map(|l| l.iter().map(|r| r.line()).collect())
+            .unwrap_or_default()
     }
 
     /// Le richieste intere, intestazioni e corpo, nell'ordine di arrivo
-    pub fn received(&self) -> Vec<Request> {
+    pub fn received(&self) -> Vec<Arc<Request>> {
         self.received.lock().map(|l| l.clone()).unwrap_or_default()
     }
 }
@@ -270,6 +281,7 @@ async fn serve(mut socket: TcpStream, handler: Arc<impl Handler>, stats: Arc<Sta
     let Some(request) = read_request(&mut socket, pause).await else {
         return;
     };
+    let request = Arc::new(request);
     stats.requests.fetch_add(1, Ordering::SeqCst);
     if let Ok(mut received) = stats.received.lock() {
         received.push(request.clone());

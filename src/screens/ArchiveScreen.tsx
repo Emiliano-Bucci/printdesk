@@ -10,7 +10,7 @@ import { entryMeta, fileLabel, formatWhen, type ScanPhase } from "../lib/scan";
 import type { SavedPrinter } from "../lib/storage";
 import { openEntry, revealEntry, type ArchiveState } from "../lib/useArchive";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
-import { buttonPrimary, h2Raw, Spinner } from "../ui";
+import { buttonPrimary, sectionTitle, Spinner } from "../ui";
 
 interface Props {
   printer: SavedPrinter;
@@ -35,7 +35,7 @@ export function ArchiveScreen({ printer, printerState, phase, archive, nav, onSe
 
   return (
     <SectionLayout printer={printer} state={printerState} phase={phase} nav={nav} onChangePrinter={onSearch}>
-      <h2 className={css(h2Raw, { fontSize: "34px" })}>Archivio</h2>
+      <h2 className={sectionTitle}>Archivio</h2>
       <MessageLine error={archive.message} />
 
       {/* Ancora da leggere (succede solo nei primi istanti dopo l'avvio):

@@ -19,7 +19,32 @@ export interface Endpoint {
   port?: number | null;
   path?: string | null;
 }
-export type PrinterTarget = Endpoint;
+
+/** Porta e percorso quando l'indirizzo non li dice (endpoint.rs, Defaults) */
+export interface EndpointDefaults {
+  port: number;
+  path: string;
+}
+export const IPP: EndpointDefaults = { port: 631, path: "ipp/print" };
+export const ESCL: EndpointDefaults = { port: 8080, path: "eSCL" };
+
+/**
+ * L'indirizzo in una forma sola, per confrontarlo: host minuscolo e senza
+ * parentesi quadre, porta e percorso con i valori predefiniti, percorso senza
+ * le barre ai lati. Così `{host, port: null}` scritto a mano e
+ * `{host, port: 631, path: "ipp/print"}` trovato in rete sono uguali.
+ */
+export function endpointKey(e: Endpoint, defaults: EndpointDefaults = IPP): string {
+  const host = e.host.trim().toLowerCase().replace(/^\[(.*)\]$/, "$1");
+  const path = (e.path ?? defaults.path).replace(/^\/+|\/+$/g, "");
+  return `${host}|${e.port ?? defaults.port}|${path}`;
+}
+
+export const sameEndpoint = (a: Endpoint, b: Endpoint, defaults: EndpointDefaults = IPP) =>
+  endpointKey(a, defaults) === endpointKey(b, defaults);
+
+/** L'indirizzo IPP di una stampante trovata in rete */
+export const endpointOf = (f: FoundPrinter): Endpoint => ({ host: f.address, port: f.port, path: f.path });
 
 export interface Reason {
   /** Parola chiave IPP senza suffisso, per esempio "media-empty" */
@@ -92,9 +117,9 @@ export const discoverPrinters = (timeoutMs = 4000) =>
   invoke<FoundPrinter[]>("discover_printers", { timeoutMs });
 
 export const parsePrinterAddress = (input: string) =>
-  invoke<PrinterTarget>("parse_printer_address", { input });
+  invoke<Endpoint>("parse_printer_address", { input });
 
-export const printerStatus = (target: PrinterTarget) =>
+export const printerStatus = (target: Endpoint) =>
   invoke<PrinterStatus>("printer_status", { target });
 
 // Scansione eSCL (src-tauri/src/escl.rs) e archivio (archive.rs)
@@ -144,7 +169,7 @@ export interface ArchiveEntry {
   bytes: number;
 }
 
-export const findScanner = (printer: PrinterTarget, uuid: string | null) =>
+export const findScanner = (printer: Endpoint, uuid: string | null) =>
   invoke<{ target: Endpoint }>("find_scanner", { printer, uuid });
 
 export const scannerCapabilities = (target: Endpoint) =>
@@ -224,7 +249,7 @@ export interface JobStatus {
   reasons: string[];
 }
 
-export const printerCapabilities = (target: PrinterTarget) =>
+export const printerCapabilities = (target: Endpoint) =>
   invoke<Capabilities>("printer_capabilities", { target });
 
 /**
@@ -232,7 +257,7 @@ export const printerCapabilities = (target: PrinterTarget) =>
  * (little endian), l'intestazione JSON, poi il JPEG. Così i megabyte della
  * pagina non passano per JSON, e il JPEG si copia una volta sola.
  */
-export function framePage(target: PrinterTarget, options: PrintOptions, jpeg: Blob): Promise<ArrayBuffer> {
+export function framePage(target: Endpoint, options: PrintOptions, jpeg: Blob): Promise<ArrayBuffer> {
   const header = new TextEncoder().encode(JSON.stringify({ target, options }));
   const length = new Uint8Array(4);
   new DataView(length.buffer).setUint32(0, header.length, true);
@@ -240,13 +265,13 @@ export function framePage(target: PrinterTarget, options: PrintOptions, jpeg: Bl
 }
 
 /** Manda una pagina come lavoro a sé; restituisce il numero del lavoro. */
-export const printPage = async (target: PrinterTarget, options: PrintOptions, jpeg: Blob) =>
+export const printPage = async (target: Endpoint, options: PrintOptions, jpeg: Blob) =>
   invoke<number>("print_page", await framePage(target, options, jpeg));
 
-export const printJobStatus = (target: PrinterTarget, jobId: number) =>
+export const printJobStatus = (target: Endpoint, jobId: number) =>
   invoke<JobStatus>("print_job_status", { target, jobId });
 
-export const cancelPrintJob = (target: PrinterTarget, jobId: number) =>
+export const cancelPrintJob = (target: Endpoint, jobId: number) =>
   invoke<void>("cancel_print_job", { target, jobId });
 
 /**
@@ -254,5 +279,5 @@ export const cancelPrintJob = (target: PrinterTarget, jobId: number) =>
  * stampante non ce l'ha: serve quando una pagina è partita ma la risposta
  * della stampante non è arrivata.
  */
-export const findPrintJob = (target: PrinterTarget, jobName: string) =>
+export const findPrintJob = (target: Endpoint, jobName: string) =>
   invoke<number | null>("find_print_job", { target, jobName });

@@ -9,7 +9,13 @@ import {
   expectNoLayoutShift,
   goTo,
   holdJobs,
+  lastScan,
+  makePdf,
   openSection,
+  printButton,
+  restartLayoutWatch,
+  scanButton,
+  statusLine,
   test,
   zoneWord,
   type ScenarioName,
@@ -18,10 +24,6 @@ import {
 /** Con l'ora fissa delle prove (SCAN_NOW) */
 const NAME = "Scansione 2026-12-15 10.12";
 
-const scanButton = (page: Page) => page.getByRole("button", { name: "Scansiona", exact: true });
-/** La riga sopra il pulsante: avanzamento, esito o consiglio */
-const statusLine = (page: Page) => page.getByRole("main").getByRole("status");
-const lastScan = (page: Page) => page.getByRole("region", { name: "Ultima scansione" });
 const choose = (page: Page, group: string, option: string) =>
   page.getByRole("group", { name: group }).getByRole("button", { name: option, exact: true }).click();
 
@@ -194,4 +196,28 @@ test("durante una scansione la stampante non si cambia, in nessuna sezione", asy
   await expect(change).toBeEnabled({ timeout: 5_000 });
   await goTo(page, "Scansione");
   await expect(statusLine(page)).toHaveText(`Salvata nell'archivio: ${NAME}.pdf.`);
+});
+
+test("durante una scansione non si stampa: Stampa spento, con il motivo", async ({ page }) => {
+  await openScan(page);
+  await holdJobs(page, true);
+  await scanButton(page).click();
+  await expect(zoneWord(page)).toHaveText("In scansione.");
+
+  await goTo(page, "Stampa");
+  await page.locator('input[type="file"]').setInputFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
+  await expect(page.getByText("relazione.pdf")).toBeVisible();
+  await expect(printButton(page)).toBeDisabled();
+  await expect(printButton(page)).toHaveAttribute("title", "Non durante una scansione");
+  await expect(page.getByRole("main").getByText("Non durante una scansione", { exact: true })).toBeVisible();
+
+  // Finita la scansione si può stampare, e il motivo se ne va senza spostare niente
+  await restartLayoutWatch(page);
+  await holdJobs(page, false);
+  await expect(printButton(page)).toBeEnabled({ timeout: 10_000 });
+  await expect(page.getByRole("main").getByText(/^3 pagine · a colori/)).toBeVisible();
+  await expect(printButton(page)).not.toHaveAttribute("title");
+  await expectNoLayoutShift(page);
+  expect(await backend(page, "pages")).toEqual([]);
+  await expectBackendHealthy(page);
 });

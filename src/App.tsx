@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { css } from "../styled-system/css";
-import type { FoundPrinter, PrinterStatus, PrinterTarget } from "./api";
+import { endpointOf, type Endpoint, type FoundPrinter, type PrinterStatus } from "./api";
 import {
   clearLastStatus,
   loadPrinter,
@@ -17,7 +17,9 @@ export default function App() {
   const [printer, setPrinter] = useState<SavedPrinter | null>(() => loadPrinter());
   const [searching, setSearching] = useState(() => !loadPrinter());
 
-  const choose = useCallback((p: SavedPrinter, status?: PrinterStatus) => {
+  const choose = useCallback((chosen: SavedPrinter, status?: PrinterStatus) => {
+    // L'UUID si normalizza qui, una volta: mDNS lo dà nudo, IPP con "urn:uuid:"
+    const p = { ...chosen, uuid: normalizeUuid(chosen.uuid) };
     clearLastStatus();
     if (status) saveLastStatus(status);
     savePrinter(p);
@@ -27,12 +29,12 @@ export default function App() {
 
   const onFound = (f: FoundPrinter) =>
     choose({
-      target: { host: f.address, port: f.port, path: f.path },
+      target: endpointOf(f),
       label: shortLabel(f.model ?? f.name),
       uuid: f.uuid,
     });
 
-  const onManual = (target: PrinterTarget, status: PrinterStatus) =>
+  const onManual = (target: Endpoint, status: PrinterStatus) =>
     choose({ target, label: shortLabel(status.model ?? status.name), uuid: status.uuid }, status);
 
   const search = (
@@ -50,7 +52,7 @@ export default function App() {
         // Un'altra stampante riparte da zero (stato, stampa, scanner, sezione);
         // la stessa con un indirizzo nuovo no
         <Sections
-          key={normalizeUuid(printer.uuid) ?? printer.target.host}
+          key={printer.uuid ?? printer.target.host}
           printer={printer}
           search={searching ? search : null}
           onMoved={setPrinter}

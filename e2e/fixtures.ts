@@ -58,9 +58,20 @@ export async function openApp(page: Page, opts: OpenOptions = {}) {
   await page.goto("/");
 }
 
+/** La zona della stampante, a sinistra */
+export const zone = (page: Page) => page.getByRole("region", { name: "Stato della stampante" });
 /** La parola grande della zona stampante ("Pronta.", "In scansione.") */
-export const zoneWord = (page: Page) =>
-  page.getByRole("region", { name: "Stato della stampante" }).getByRole("heading", { level: 1 });
+export const zoneWord = (page: Page) => zone(page).getByRole("heading", { level: 1 });
+
+/** Il pulsante Stampa della schermata Stampa */
+export const printButton = (page: Page) => page.getByRole("main").getByRole("button", { name: "Stampa", exact: true });
+/** Il pulsante Scansiona della schermata Scansione */
+export const scanButton = (page: Page) => page.getByRole("button", { name: "Scansiona", exact: true });
+/** In Scansione, la riga sopra il pulsante: avanzamento, esito o consiglio */
+export const statusLine = (page: Page) => page.getByRole("main").getByRole("status");
+/** In Scansione, il riquadro dell'ultima scansione e la sua anteprima */
+export const lastScan = (page: Page) => page.getByRole("region", { name: "Ultima scansione" });
+export const preview = (page: Page) => lastScan(page).getByRole("img");
 
 /**
  * Apre l'app all'ora fissa SCAN_NOW (nomi e date delle scansioni sempre

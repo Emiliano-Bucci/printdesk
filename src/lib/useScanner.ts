@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   asCommandError,
   cancelScan,
+  ESCL,
   findScanner,
+  sameEndpoint,
   scannerCapabilities,
   startScan,
   type ArchiveEntry,
@@ -51,8 +53,6 @@ export interface ScannerState {
   cancel: () => void;
 }
 
-const sameTarget = (a: Endpoint, b: Endpoint) => a.host === b.host && a.port === b.port && a.path === b.path;
-
 /** `onSaved` riceve ogni scansione salvata, per metterla nell'archivio. */
 export function useScanner(printer: SavedPrinter, onSaved: (entry: ArchiveEntry) => void): ScannerState {
   const host = printer.target.host;
@@ -96,7 +96,7 @@ export function useScanner(printer: SavedPrinter, onSaved: (entry: ArchiveEntry)
       if (!current()) return;
       // Stesso scanner: si tiene lo stesso oggetto, così chi lo usa non riparte
       const same = found;
-      setTarget((t) => (t && sameTarget(t, same) ? t : same));
+      setTarget((t) => (t && sameEndpoint(t, same, ESCL) ? t : same));
       setCaps(read);
       saveScanner({ target: found, caps: read });
     } catch (e) {
@@ -106,15 +106,14 @@ export function useScanner(printer: SavedPrinter, onSaved: (entry: ArchiveEntry)
     }
   }, []);
 
-  // Stampante cambiata (scelta un'altra, o ha cambiato IP): si riparte da
-  // quello che si sa di lei e, se la schermata Scansione l'aveva già
-  // cercato, si cerca di nuovo lo scanner.
+  // La stampante ha cambiato IP (un'altra rimonta le sezioni, App.tsx): si
+  // riparte da quello che si sa di lei e, se la schermata Scansione l'aveva
+  // già cercato, si cerca di nuovo lo scanner. Mai a metà scansione: il nuovo
+  // indirizzo si accetta solo a stampante libera (usePrinterStatus).
   const shownHost = useRef(host);
   useEffect(() => {
     if (shownHost.current === host) return;
     shownHost.current = host;
-    // Una scansione partita sulla stampante di prima non deve restare appesa
-    if (scanning.current) void cancelScan();
     setTarget(cached?.target ?? null);
     setCaps(cached?.caps ?? null);
     setLoadError(null);

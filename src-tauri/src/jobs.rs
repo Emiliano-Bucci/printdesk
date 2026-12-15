@@ -417,23 +417,32 @@ pub(crate) mod tests {
     }
 
     use crate::printer::test_server;
+    use crate::test_support::fake_http::{FakeServer, Reply};
 
     #[tokio::test]
     async fn printer_errors_on_job_operations() {
         // Lavoro uscito dalla cronologia: finito
-        let target = test_server::reply_once(test_server::ipp_reply(0x0406, &[])).await;
+        let target = FakeServer::start(Reply::Raw(test_server::ipp_reply(0x0406, &[])))
+            .await
+            .target();
         let s = job_status(&crate::http::client().unwrap(), &target, 42).await.unwrap();
         assert_eq!((s.state, s.finished), ("gone", true));
         // Annullare un lavoro già finito o sparito non è un errore
         for code in [ipp::STATUS_NOT_POSSIBLE, ipp::STATUS_NOT_FOUND, ipp::STATUS_GONE] {
-            let target = test_server::reply_once(test_server::ipp_reply(code, &[])).await;
+            let target = FakeServer::start(Reply::Raw(test_server::ipp_reply(code, &[])))
+                .await
+                .target();
             assert!(cancel_job(&crate::http::client().unwrap(), &target, 42).await.is_ok());
         }
         // Altri rifiuti invece sì
-        let target = test_server::reply_once(test_server::ipp_reply(0x0400, &[])).await;
+        let target = FakeServer::start(Reply::Raw(test_server::ipp_reply(0x0400, &[])))
+            .await
+            .target();
         assert!(cancel_job(&crate::http::client().unwrap(), &target, 42).await.is_err());
         // Stampante occupata: l'errore arriva con il suo codice
-        let target = test_server::reply_once(test_server::ipp_reply(0x0507, &[])).await;
+        let target = FakeServer::start(Reply::Raw(test_server::ipp_reply(0x0507, &[])))
+            .await
+            .target();
         let err = print_jpeg(
             &crate::http::client().unwrap(),
             &target,
@@ -444,7 +453,9 @@ pub(crate) mod tests {
         .unwrap_err();
         assert!(matches!(err, StatusError::Ipp(ipp::IppError::Status(0x0507))));
         // Print-Job riuscito ma senza job-id
-        let target = test_server::reply_once(test_server::ipp_reply(0x0000, &[])).await;
+        let target = FakeServer::start(Reply::Raw(test_server::ipp_reply(0x0000, &[])))
+            .await
+            .target();
         let err = print_jpeg(
             &crate::http::client().unwrap(),
             &target,
@@ -457,7 +468,7 @@ pub(crate) mod tests {
         // Risposta IPP troncata
         let mut cut = test_server::ipp_reply(0x0000, &[]);
         cut.truncate(cut.len() - 3);
-        let target = test_server::reply_once(cut).await;
+        let target = FakeServer::start(Reply::Raw(cut)).await.target();
         assert!(job_status(&crate::http::client().unwrap(), &target, 42).await.is_err());
     }
 

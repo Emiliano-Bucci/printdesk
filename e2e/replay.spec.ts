@@ -3,7 +3,7 @@
 // salvate in e2e/replay/officejet, passate all'interfaccia così com'erano.
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, makePdf, openApp, test } from "./fixtures";
+import { expect, makePdf, openApp, printButton, test, zone, zoneWord } from "./fixtures";
 
 const load = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`./replay/officejet/${name}.json`, import.meta.url), "utf8"));
@@ -61,8 +61,6 @@ async function replay(page: Page) {
 const moment = (page: Page, m: Moment) =>
   page.evaluate((v) => ((window as unknown as ReplayWindow).__moment = v), m);
 
-const zone = (page: Page) => page.getByRole("region", { name: "Stato della stampante" });
-const zoneWord = (page: Page) => zone(page).getByRole("heading", { level: 1 });
 
 test("vassoio vuoto a riposo (media-empty report), poi ferma (media-empty error)", async ({ page }) => {
   await openApp(page);
@@ -87,7 +85,7 @@ test("in stampa con il vassoio vuoto: pausa subito, poi annulla", async ({ page 
   await page
     .locator('input[type="file"]')
     .setInputFiles({ name: "prova.pdf", mimeType: "application/pdf", buffer: makePdf(1) });
-  const print = page.getByRole("main").getByRole("button", { name: "Stampa", exact: true });
+  const print = printButton(page);
   await expect(print).toBeEnabled({ timeout: 15_000 });
 
   await moment(page, "printing");

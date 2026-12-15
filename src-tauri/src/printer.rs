@@ -371,25 +371,15 @@ mod tests {
         assert_eq!(request.header("content-type"), Some("application/ipp"));
     }
 
+    /// Il tetto delle risposte IPP; come si legge un corpo con un tetto lo
+    /// provano i test di `http`.
     #[tokio::test]
     async fn oversized_responses_are_refused() {
-        // Corpo da 2 MB senza Content-Length: si scopre leggendo
+        use crate::test_support::fake_http::{FakeServer, Reply};
+        // Oltre `MAX_RESPONSE_BYTES`, senza Content-Length: si scopre leggendo
         let mut reply = b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nConnection: close\r\n\r\n".to_vec();
-        reply.resize(reply.len() + 2 * 1024 * 1024, 0);
-        let target = test_server::reply_once(reply).await;
-        let body = ipp::get_printer_attributes_request(1, &target.ipp_uri(), &[]);
-        let err = send_ipp(&http::client().unwrap(), &target, body, None)
-            .await
-            .unwrap_err();
-        assert!(matches!(err, StatusError::Ipp(IppError::Malformed(_))), "{err:?}");
-    }
-
-    #[tokio::test]
-    async fn announced_oversized_responses_are_refused_before_reading() {
-        // Content-Length enorme, corpo minuscolo: si rifiuta senza aspettare
-        let reply =
-            b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nContent-Length: 4294967296\r\n\r\nxx".to_vec();
-        let target = test_server::reply_once(reply).await;
+        reply.resize(reply.len() + MAX_RESPONSE_BYTES + 1, 0);
+        let target = FakeServer::start(Reply::Raw(reply)).await.target();
         let body = ipp::get_printer_attributes_request(1, &target.ipp_uri(), &[]);
         let err = send_ipp(&http::client().unwrap(), &target, body, None)
             .await
@@ -405,7 +395,7 @@ mod tests {
         for code in [301, 302, 303, 307, 308] {
             let location = format!("http://127.0.0.1:{}/ipp/print", elsewhere.port);
             let reply = format!("HTTP/1.1 {code} Moved\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n");
-            let target = test_server::reply_once(reply.into_bytes()).await;
+            let target = FakeServer::start(Reply::Raw(reply.into_bytes())).await.target();
             let body = ipp::get_printer_attributes_request(1, &target.ipp_uri(), &[]);
             let err = send_ipp(&http::client().unwrap(), &target, body, None)
                 .await
@@ -424,18 +414,10 @@ mod tests {
     }
 }
 
-/// Risposte fatte a mano, byte per byte, sul server finto di `test_support`.
+/// Risposte IPP fatte a mano, byte per byte, per il server finto di
+/// `test_support` (`Reply::Raw`).
 #[cfg(test)]
 pub(crate) mod test_server {
-    use super::Endpoint;
-    use crate::test_support::fake_http::{FakeServer, Reply, Request};
-
-    pub(crate) async fn reply_once(reply: Vec<u8>) -> Endpoint {
-        FakeServer::start(move |_: &Request| Reply::Raw(reply.clone()))
-            .await
-            .target()
-    }
-
     /// Risposta HTTP 200 con un corpo IPP minimo e lo stato IPP indicato.
     pub(crate) fn ipp_reply(status: u16, attrs: &[u8]) -> Vec<u8> {
         let mut body = vec![0x02, 0x00];

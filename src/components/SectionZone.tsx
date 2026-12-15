@@ -6,7 +6,7 @@ import { describe, formatContact } from "../lib/describe";
 import { progressText, type ScanPhase } from "../lib/scan";
 import type { SavedPrinter } from "../lib/storage";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
-import { mainRaw } from "../ui";
+import { Layout, sectionMainRaw } from "../ui";
 import { PrinterZone, type Nav } from "./PrinterZone";
 
 interface Props {
@@ -19,15 +19,18 @@ interface Props {
   onChangePrinter?: () => void;
 }
 
-/** Zona stretta a sinistra e contenuto a destra, come StatusScreen. */
+/** Zona stretta a sinistra e contenuto a destra, come Stato e Stampa. */
 export function SectionLayout({ children, ...zone }: Props & { children: ReactNode }) {
   return (
-    <div className={css({ display: "grid", gridTemplateColumns: "340px 1fr", h: "100%" })}>
+    <Layout>
       <SectionZone {...zone} />
-      <main className={css(mainRaw, { gap: "18px", pt: "54px", px: "40px", pb: "30px" })}>{children}</main>
-    </div>
+      <main className={sectionMainTight}>{children}</main>
+    </Layout>
   );
 }
+
+// Un po' meno spazio in fondo: la colonna delle impostazioni di Scansione sta nella finestra
+const sectionMainTight = css(sectionMainRaw, { pb: "30px" });
 
 function SectionZone({ printer, state, phase, nav, onChangePrinter }: Props) {
   const shown = state.status ?? state.lastGood;

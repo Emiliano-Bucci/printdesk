@@ -7,18 +7,23 @@ import type { SavedPrinter } from "./storage";
 import { useArchive } from "./useArchive";
 import { useScanner } from "./useScanner";
 
-vi.mock("../api", async (importOriginal) => ({
-  // asCommandError e i tipi restano veri; i comandi Tauri sono finti
-  asCommandError: (await importOriginal<typeof import("../api")>()).asCommandError,
-  cancelScan: vi.fn(),
-  deleteScan: vi.fn(),
-  findScanner: vi.fn(),
-  listScans: vi.fn(),
-  openScan: vi.fn(),
-  revealScan: vi.fn(),
-  scannerCapabilities: vi.fn(),
-  startScan: vi.fn(),
-}));
+vi.mock("../api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../api")>();
+  return {
+    // asCommandError, i confronti degli indirizzi e i tipi restano veri; i comandi Tauri sono finti
+    asCommandError: real.asCommandError,
+    ESCL: real.ESCL,
+    sameEndpoint: real.sameEndpoint,
+    cancelScan: vi.fn(),
+    deleteScan: vi.fn(),
+    findScanner: vi.fn(),
+    listScans: vi.fn(),
+    openScan: vi.fn(),
+    revealScan: vi.fn(),
+    scannerCapabilities: vi.fn(),
+    startScan: vi.fn(),
+  };
+});
 
 const mocked = vi.mocked(api);
 
@@ -131,17 +136,13 @@ suite("cambio di stampante", () => {
     expect(mocked.findScanner).not.toHaveBeenCalled();
   });
 
-  it("toglie l'esito di prima e annulla la scansione in corso", async () => {
+  it("toglie l'esito di prima", async () => {
     const { result, rerender } = await ready();
-    const scan = deferred<ScanOutcome>();
-    mocked.startScan.mockReturnValue(scan.promise);
-    act(() => void result.current.start());
-    expect(result.current.phase).toEqual({ step: "starting" });
+    act(() => result.current.report("Non riesco ad aprire il file"));
+    expect(result.current.message).not.toBeNull();
 
     rerender({ printer: printerAt("192.168.1.30") });
-    expect(mocked.cancelScan).toHaveBeenCalledTimes(1);
-    await act(async () => scan.reject({ kind: "cancelled", message: "scansione annullata" }));
-    expect(result.current.phase).toBeNull();
+    expect(result.current.message).toBeNull();
   });
 });
 

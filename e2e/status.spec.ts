@@ -8,9 +8,9 @@ import {
   setScenario,
   test,
   waitForCalls,
+  zone,
+  zoneWord,
 } from "./fixtures";
-
-const zone = (page: import("@playwright/test").Page) => page.getByRole("region", { name: "Stato della stampante" });
 
 test("primo avvio: ricerca, scelta della stampante, stato", async ({ page }) => {
   await openApp(page, { savedPrinter: false });
@@ -21,7 +21,7 @@ test("primo avvio: ricerca, scelta della stampante, stato", async ({ page }) => 
   await expectNoLayoutShift(page);
 
   await page.getByRole("button", { name: "Usa questa" }).click();
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta.");
   await expect(page.getByRole("heading", { name: "Cosa stampiamo oggi?" })).toBeVisible();
   await expect(zone(page)).toContainText("80%");
   await expectBackendHealthy(page);
@@ -37,7 +37,7 @@ test("nessuna stampante in rete: lo dice a parole e propone l'indirizzo", async 
 
 test("avvio con la stampante salvata: nessuno spostamento finché arrivano i dati", async ({ page }) => {
   await openApp(page);
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta.");
   await expect(page.getByText("Aggiornato alle")).toBeVisible();
   // Due giri di aggiornamento
   await waitForCalls(page, "printer_status", 2);
@@ -55,7 +55,7 @@ const PROBLEMS = [
 for (const p of PROBLEMS) {
   test(`${p.scenario}: avviso a parole`, async ({ page }) => {
     await openApp(page, { scenario: p.scenario });
-    await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText(p.word);
+    await expect(zoneWord(page)).toHaveText(p.word);
     await expect(page.getByRole("heading", { name: p.heading })).toBeVisible();
     await expect(page.getByText(p.title).first()).toBeVisible();
     await expectNoLayoutShift(page);
@@ -64,7 +64,7 @@ for (const p of PROBLEMS) {
 
 test("inchiostro basso: avviso che non ferma la stampa", async ({ page }) => {
   await openApp(page, { scenario: "inchiostro-basso" });
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta.");
   await expect(page.getByText("Inchiostro in esaurimento")).toBeVisible();
   await expect(page.getByText(/12%/).first()).toBeVisible();
   await expectNoLayoutShift(page);
@@ -72,19 +72,19 @@ test("inchiostro basso: avviso che non ferma la stampa", async ({ page }) => {
 
 test("in stampa da un altro computer", async ({ page }) => {
   await openApp(page, { scenario: "in-stampa" });
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("In stampa.");
+  await expect(zoneWord(page)).toHaveText("In stampa.");
   await expectNoLayoutShift(page);
 });
 
 test("non risponde, poi torna", async ({ page }) => {
   await openApp(page, { scenario: "non-risponde", savedStatus: "pronta" });
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non risponde.");
+  await expect(zoneWord(page)).toHaveText("Non risponde.");
   await expect(page.getByRole("heading", { name: "Proviamo a ritrovarla" })).toBeVisible();
   await expect(page.getByText(/Ultimo contatto/)).toBeVisible();
 
   // Torna: cambia disposizione (voluto), poi resta ferma
   await setScenario(page, "pronta");
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.", { timeout: 5_000 });
+  await expect(zoneWord(page)).toHaveText("Pronta.", { timeout: 5_000 });
   // Dopo l'animazione tra le due disposizioni (restartLayoutWatch la aspetta)
   await restartLayoutWatch(page);
   await waitForCalls(page, "printer_status", 2);
@@ -93,9 +93,9 @@ test("non risponde, poi torna", async ({ page }) => {
 
 test("la carta finisce mentre guardo lo stato: cambia schermata, poi resta ferma", async ({ page }) => {
   await openApp(page);
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta.");
   await setScenario(page, "carta-finita");
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Serve carta.", { timeout: 3_000 });
+  await expect(zoneWord(page)).toHaveText("Serve carta.", { timeout: 3_000 });
   await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible();
   await restartLayoutWatch(page);
   await waitForCalls(page, "printer_status", 2);
@@ -107,14 +107,14 @@ test("la carta finisce mentre guardo lo stato: cambia schermata, poi resta ferma
 // prima volta, appena scelta una stampante che ha già un problema.
 test("prima lettura senza stato salvato, con un avviso: la zona si stringe una volta", async ({ page }) => {
   await openApp(page, { scenario: "carta-finita", savedStatus: false });
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Serve carta.");
+  await expect(zoneWord(page)).toHaveText("Serve carta.");
   const sizes = await page.evaluate(() => window.__layout.zone);
   expect(sizes).toEqual(["500×720", "340×720"]);
 });
 
 test("la stampante cambia indirizzo: chiede prima di usare quello nuovo", async ({ page }) => {
   await openApp(page, { scenario: "nuovo-indirizzo", savedStatus: "pronta" });
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non risponde.");
+  await expect(zoneWord(page)).toHaveText("Non risponde.");
   const card = page.getByRole("alert", { name: "Nuovo indirizzo" });
   await expect(card).toContainText("192.168.1.40", { timeout: 10_000 });
   // Finché non si risponde l'indirizzo salvato resta quello di prima
@@ -123,7 +123,7 @@ test("la stampante cambia indirizzo: chiede prima di usare quello nuovo", async 
 
   await setScenario(page, "pronta");
   await card.getByRole("button", { name: "Usa il nuovo indirizzo" }).click();
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.", { timeout: 5_000 });
+  await expect(zoneWord(page)).toHaveText("Pronta.", { timeout: 5_000 });
   expect(await saved()).toContain("192.168.1.40");
   const hosts = await page.evaluate(() =>
     window.__e2e.calls

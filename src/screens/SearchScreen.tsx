@@ -2,14 +2,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Printer, RotateCw } from "lucide-react";
 import { css } from "../../styled-system/css";
-import { asCommandError, discoverPrinters, type FoundPrinter, type PrinterStatus, type PrinterTarget } from "../api";
+import { asCommandError, discoverPrinters, type Endpoint, type FoundPrinter, type PrinterStatus } from "../api";
 import { ManualAddress } from "../components/ManualAddress";
 import { PrinterZone } from "../components/PrinterZone";
 import { accent, buttonPrimary, buttonSoft, h2, mainStyle, Spinner } from "../ui";
 
 interface Props {
   onChoose: (printer: FoundPrinter) => void;
-  onManual: (target: PrinterTarget, status: PrinterStatus) => void;
+  onManual: (target: Endpoint, status: PrinterStatus) => void;
   onCancel?: () => void;
 }
 

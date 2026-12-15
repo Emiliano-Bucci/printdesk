@@ -115,5 +115,13 @@ mod tests {
         let url = format!("http://127.0.0.1:{}/", server.port);
         let response = client().unwrap().get(&url).send().await.unwrap();
         assert!(matches!(read_body(response, 10).await, Err(BodyError::TooLarge)));
+
+        // Content-Length enorme, corpo minuscolo: leggendo si vedrebbe solo
+        // una connessione interrotta, il rifiuto arriva prima
+        let lie = b"HTTP/1.1 200 OK\r\nContent-Length: 4294967296\r\n\r\nxx".to_vec();
+        let server = FakeServer::start(Reply::Raw(lie)).await;
+        let url = format!("http://127.0.0.1:{}/", server.port);
+        let response = client().unwrap().get(&url).send().await.unwrap();
+        assert!(matches!(read_body(response, 10).await, Err(BodyError::TooLarge)));
     }
 }

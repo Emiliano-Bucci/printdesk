@@ -363,10 +363,6 @@ mod tests {
     use crate::escl::testing::{CAPS, PAGE, STATUS_IDLE, fake_scanner, queue, status_xml};
     use crate::test_support::fake_http::{Reply, Request, Stats};
 
-    fn reply(status: &str, headers: &str, body: &[u8]) -> Reply {
-        Reply::raw_http(status, headers, body)
-    }
-
     const FAST: Limits = Limits {
         busy_retries: 3,
         busy_wait: Duration::from_millis(10),
@@ -431,19 +427,20 @@ mod tests {
         let (target, log) = fake_scanner(move |req: &Request| {
             let line = req.line();
             if line == POST {
-                reply("201 Created", "Location: /eSCL/ScanJobs/job\r\n", b"")
+                Reply::raw_http("201 Created", "Location: /eSCL/ScanJobs/job\r\n", b"")
             } else if line == NEXT {
                 let mut n = served.lock().unwrap();
                 *n += 1;
                 next(*n)
             } else if line == STATUS {
-                status
-                    .as_ref()
-                    .map_or_else(|| reply("500 X", "", b""), |s| reply("200 OK", XML, s.as_bytes()))
+                status.as_ref().map_or_else(
+                    || Reply::raw_http("500 X", "", b""),
+                    |s| Reply::raw_http("200 OK", XML, s.as_bytes()),
+                )
             } else if line == DELETE {
-                reply("200 OK", "", b"")
+                Reply::raw_http("200 OK", "", b"")
             } else {
-                reply("500 X", "", b"")
+                Reply::raw_http("500 X", "", b"")
             }
         })
         .await;
@@ -475,11 +472,11 @@ mod tests {
     }
 
     fn not_found() -> Reply {
-        reply("404 Not Found", "", b"")
+        Reply::raw_http("404 Not Found", "", b"")
     }
 
     fn page(body: &[u8]) -> Reply {
-        reply("200 OK", JPEG, body)
+        Reply::raw_http("200 OK", JPEG, body)
     }
 
     fn complete(pages: u32) -> ScanOutcome {
@@ -541,7 +538,11 @@ mod tests {
     /// Un vetro che non risponde 404 dopo la pagina: il lavoro si chiude con DELETE.
     #[tokio::test]
     async fn platen_job_without_404_is_deleted() {
-        for second in [reply("503 Service Unavailable", "", b""), Reply::Silent, page(b"again")] {
+        for second in [
+            Reply::raw_http("503 Service Unavailable", "", b""),
+            Reply::Silent,
+            page(b"again"),
+        ] {
             let out = scan_with(
                 ScanSource::Platen,
                 move |n| if n == 1 { page(PAGE) } else { second.clone() },
@@ -568,7 +569,7 @@ mod tests {
         let out = scan_with(
             ScanSource::Feeder,
             |n| match n {
-                1 => reply("503 Service Unavailable", "", b""),
+                1 => Reply::raw_http("503 Service Unavailable", "", b""),
                 2 => page(b"page-one"),
                 // Senza Content-Length, a pezzi
                 3 => Reply::chunked("200 OK", JPEG, &[b"page-", b"two"]),
@@ -649,7 +650,11 @@ mod tests {
         let out = scan_with(
             ScanSource::Feeder,
             |n| {
-                if n == 1 { page(b"p1") } else { reply("500 X", "", b"") }
+                if n == 1 {
+                    page(b"p1")
+                } else {
+                    Reply::raw_http("500 X", "", b"")
+                }
             },
             status,
         )
@@ -695,13 +700,13 @@ mod tests {
     #[tokio::test]
     async fn feeder_http_error_reads_the_feeder() {
         let jam = Some(status_xml("ScannerAdfJam", None));
-        let out = scan_with(ScanSource::Feeder, |_| reply("500 X", "", b""), jam).await;
+        let out = scan_with(ScanSource::Feeder, |_| Reply::raw_http("500 X", "", b""), jam).await;
         assert!(
             matches!(out.result, Err(EsclError::Feeder(FeederProblem::Jam))),
             "{:?}",
             out.result.err()
         );
-        let out = scan_with(ScanSource::Feeder, |_| reply("500 X", "", b""), None).await;
+        let out = scan_with(ScanSource::Feeder, |_| Reply::raw_http("500 X", "", b""), None).await;
         assert!(
             matches!(out.result, Err(EsclError::Http(500))),
             "{:?}",
@@ -712,7 +717,12 @@ mod tests {
 
     #[tokio::test]
     async fn page_never_ready_is_busy() {
-        let out = scan_with(ScanSource::Platen, |_| reply("503 Service Unavailable", "", b""), None).await;
+        let out = scan_with(
+            ScanSource::Platen,
+            |_| Reply::raw_http("503 Service Unavailable", "", b""),
+            None,
+        )
+        .await;
         assert!(matches!(out.result, Err(EsclError::Busy)), "{:?}", out.result.err());
         // Il primo tentativo e i tre di riserva, poi la pulizia
         assert_eq!(out.log.log(), vec![POST, NEXT, NEXT, NEXT, NEXT, DELETE]);
@@ -794,9 +804,9 @@ mod tests {
                 let mut n = counter.lock().unwrap();
                 *n += 1;
                 if *n < 3 {
-                    reply("503 Service Unavailable", "", b"")
+                    Reply::raw_http("503 Service Unavailable", "", b"")
                 } else {
-                    reply("201 Created", "Location: /eSCL/ScanJobs/job\r\n", b"")
+                    Reply::raw_http("201 Created", "Location: /eSCL/ScanJobs/job\r\n", b"")
                 }
             } else {
                 not_found()
@@ -814,7 +824,7 @@ mod tests {
         assert!(job.create().await.is_ok());
         assert_eq!(log.log(), vec![POST, POST, POST]);
 
-        let (target, log) = fake_scanner(|_: &Request| reply("503 Service Unavailable", "", b"")).await;
+        let (target, log) = fake_scanner(|_: &Request| Reply::raw_http("503 Service Unavailable", "", b"")).await;
         let job = Job { target: &target, ..job };
         assert!(matches!(job.create().await, Err(EsclError::Busy)));
         assert_eq!(log.log().len(), 1 + FAST.busy_retries as usize);
@@ -847,9 +857,9 @@ mod tests {
             let (target, log) = fake_scanner(move |req: &Request| {
                 let line = req.line();
                 match (line.as_str(), &status) {
-                    (POST, _) => reply("409 Conflict", "", b""),
-                    (STATUS, Some(s)) => reply("200 OK", XML, s.as_bytes()),
-                    _ => reply("500 X", "", b""),
+                    (POST, _) => Reply::raw_http("409 Conflict", "", b""),
+                    (STATUS, Some(s)) => Reply::raw_http("200 OK", XML, s.as_bytes()),
+                    _ => Reply::raw_http("500 X", "", b""),
                 }
             })
             .await;
@@ -867,11 +877,11 @@ mod tests {
         let (target, log) = fake_scanner(move |req: &Request| {
             let line = req.line();
             match line.as_str() {
-                POST => reply("201 Created", "Location: /eSCL/ScanJobs/job\r\n", b""),
+                POST => Reply::raw_http("201 Created", "Location: /eSCL/ScanJobs/job\r\n", b""),
                 // Lo scanner "lavora": la pagina non arriva
                 NEXT => Reply::Silent,
-                DELETE => reply("200 OK", "", b""),
-                _ => reply("500 X", "", b""),
+                DELETE => Reply::raw_http("200 OK", "", b""),
+                _ => Reply::raw_http("500 X", "", b""),
             }
         })
         .await;

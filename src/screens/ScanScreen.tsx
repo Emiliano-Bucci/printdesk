@@ -15,7 +15,7 @@ import { openEntry, revealEntry } from "../lib/useArchive";
 import { useFeederStatus } from "../lib/useFeederStatus";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import type { ScannerState } from "../lib/useScanner";
-import { buttonPrimary, buttonSoft, cardRaw, h2Raw, label, Spinner } from "../ui";
+import { buttonPrimary, buttonSoft, cardRaw, label, sectionTitle, Spinner } from "../ui";
 
 interface Props {
   printer: SavedPrinter;
@@ -26,9 +26,12 @@ interface Props {
   nav: Nav;
   /** Assente durante una stampa o una scansione: la stampante non si cambia a metà */
   onSearch?: () => void;
+  /** Perché ora non si scansiona: una stampa in corso (stampa e scansione
+   *  usano la stessa coda della stampante) */
+  blocked?: string;
 }
 
-export function ScanScreen({ printer, printerState, scanner, entries, nav, onSearch }: Props) {
+export function ScanScreen({ printer, printerState, scanner, entries, nav, onSearch, blocked }: Props) {
   const { caps, settings, phase } = scanner;
   const scanning = phase !== null;
 
@@ -42,7 +45,7 @@ export function ScanScreen({ printer, printerState, scanner, entries, nav, onSea
 
   return (
     <SectionLayout printer={printer} state={printerState} phase={phase} nav={nav} onChangePrinter={onSearch}>
-      <h2 className={css(h2Raw, { fontSize: "34px" })}>Scansione</h2>
+      <h2 className={sectionTitle}>Scansione</h2>
       {/* Come in Stampa: il nuovo indirizzo si usa solo dopo un sì, mai a metà scansione */}
       <MovedCard state={printerState} />
       <div
@@ -106,8 +109,8 @@ export function ScanScreen({ printer, printerState, scanner, entries, nav, onSea
             ]}
           />
           <span className={css({ flex: 1 })} />
-          <StatusLine scanner={scanner} adf={adf} />
-          <ScanButton scanner={scanner} />
+          <StatusLine scanner={scanner} adf={adf} blocked={blocked} />
+          <ScanButton scanner={scanner} blocked={blocked} />
         </section>
       </div>
     </SectionLayout>
@@ -115,7 +118,7 @@ export function ScanScreen({ printer, printerState, scanner, entries, nav, onSea
 }
 
 /** Una riga fissa sopra il pulsante: avanzamento, esito o consiglio. */
-function StatusLine({ scanner, adf }: { scanner: ScannerState; adf: AdfKind | null }) {
+function StatusLine({ scanner, adf, blocked }: { scanner: ScannerState; adf: AdfKind | null; blocked?: string }) {
   const { phase, message, target, finding, loadError, settings } = scanner;
   let text: string;
   let error = false;
@@ -123,6 +126,8 @@ function StatusLine({ scanner, adf }: { scanner: ScannerState; adf: AdfKind | nu
   if (phase) {
     text = scanner.cancelling ? "Annullo…" : progressText(phase);
     busy = true;
+  } else if (blocked) {
+    text = blocked;
   } else if (message) {
     text = message.text;
     error = message.tone === "error";
@@ -169,7 +174,7 @@ function StatusLine({ scanner, adf }: { scanner: ScannerState; adf: AdfKind | nu
   );
 }
 
-function ScanButton({ scanner }: { scanner: ScannerState }) {
+function ScanButton({ scanner, blocked }: { scanner: ScannerState; blocked?: string }) {
   const big = { minHeight: 48, width: "100%" };
   if (scanner.phase) {
     return (
@@ -185,7 +190,7 @@ function ScanButton({ scanner }: { scanner: ScannerState }) {
       </button>
     );
   }
-  if (scanner.loadError && !scanner.finding) {
+  if (scanner.loadError && !scanner.finding && !blocked) {
     return (
       <button type="button" className={buttonPrimary} style={big} onClick={() => void scanner.reload()}>
         Cerca di nuovo lo scanner
@@ -193,7 +198,14 @@ function ScanButton({ scanner }: { scanner: ScannerState }) {
     );
   }
   return (
-    <button type="button" className={buttonPrimary} style={big} onClick={() => void scanner.start()} disabled={!scanner.target}>
+    <button
+      type="button"
+      className={buttonPrimary}
+      style={big}
+      onClick={() => void scanner.start()}
+      disabled={!scanner.target || !!blocked}
+      title={blocked}
+    >
       <ScanLine size={18} strokeWidth={2} aria-hidden="true" />
       Scansiona
     </button>

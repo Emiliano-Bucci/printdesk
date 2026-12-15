@@ -3,10 +3,21 @@
 //
 // Aggiornare i riferimenti dopo un cambio voluto: pnpm test:e2e:update
 import type { Page } from "@playwright/test";
-import { expect, expectNoLayoutShift, holdJobs, makePdf, openApp, openSection, restartLayoutWatch, test } from "./fixtures";
-
-const zoneWord = (page: Page) =>
-  page.getByRole("region", { name: "Stato della stampante" }).getByRole("heading", { level: 1 });
+import {
+  expect,
+  expectNoLayoutShift,
+  holdJobs,
+  makePdf,
+  openApp,
+  openSection,
+  preview,
+  printButton,
+  restartLayoutWatch,
+  scanButton,
+  statusLine,
+  test,
+  zoneWord,
+} from "./fixtures";
 
 /** Ora e tempi relativi cambiano a ogni giro: si coprono */
 const moving = (page: Page) => [page.getByText(/^Aggiornato alle/), page.getByText(/^Ultimo contatto/)];
@@ -105,7 +116,7 @@ test.describe("schermate", () => {
     await page.getByText("Stampa un file").click();
     await page.locator('input[type="file"]').setInputFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
     await holdJobs(page, true);
-    await page.getByRole("main").getByRole("button", { name: "Stampa", exact: true }).click();
+    await printButton(page).click();
     await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
     await snap(page, "stampa-in-corso");
 
@@ -118,9 +129,6 @@ test.describe("schermate", () => {
 // Scansione e Archivio all'ora fissa delle prove (openSection): nomi e date
 // delle scansioni non cambiano da un giro all'altro.
 test.describe("schermate di scansione e archivio", () => {
-  const scanButton = (page: Page) => page.getByRole("button", { name: "Scansiona", exact: true });
-  const statusLine = (page: Page) => page.getByRole("main").getByRole("status");
-  const preview = (page: Page) => page.getByRole("region", { name: "Ultima scansione" }).getByRole("img");
   const feeder = (page: Page) =>
     page.getByRole("group", { name: "Da dove" }).getByRole("button", { name: "Alimentatore" }).click();
 

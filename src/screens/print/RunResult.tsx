@@ -4,8 +4,8 @@ import { Check, RotateCw, X } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
 import { totalSheets, type RunState } from "../../lib/printRun";
-import { accent, buttonPrimary, buttonSoft, cardRaw, iconTile } from "../../ui";
-import { FileLine, sectionTitle } from "./parts";
+import { accent, buttonPrimary, buttonSoft, cardRaw, iconTile, sectionTitle } from "../../ui";
+import { FileLine } from "./parts";
 
 /** "Riprendi da pagina 2" o "Riprendi da pagina 2, copia 1" */
 export function resumeLabel(run: Pick<RunState, "resumeFrom" | "copies">): string | null {
@@ -22,6 +22,7 @@ export function RunResult({
   onAnother,
   onBack,
   onResume,
+  blocked,
 }: {
   run: RunState;
   fileName: string;
@@ -29,6 +30,8 @@ export function RunResult({
   onAnother: () => void;
   onBack: () => void;
   onResume: () => void;
+  /** Perché ora non si può riprendere (una scansione in corso) */
+  blocked?: string;
 }) {
   const total = totalSheets(run);
   const failed = run.phase === "failed";
@@ -88,7 +91,7 @@ export function RunResult({
         </div>
         <div className={css({ display: "flex", gap: "10px", flexWrap: "wrap" })}>
           {resume ? (
-            <button type="button" className={buttonPrimary} onClick={onResume}>
+            <button type="button" className={buttonPrimary} onClick={onResume} disabled={!!blocked} title={blocked}>
               <RotateCw size={16} strokeWidth={2} aria-hidden="true" />
               {resume}
             </button>
