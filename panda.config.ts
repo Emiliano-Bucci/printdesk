@@ -77,6 +77,7 @@ export default defineConfig({
       colors: {
         prussian: { value: { base: "#12305C", _dark: "#0D2445" } },
         primary: { value: { base: "#1F4F96", _dark: "#2F6CC7" } },
+        primaryHover: { value: { base: "#1A4483", _dark: "#3F7AD0" } },
         zone: { value: { base: "#E8F0F9", _dark: "#0F213D" } },
         card: { value: { base: "#FFFFFF", _dark: "#172E52" } },
         text: { value: { base: "#12305C", _dark: "#EAF1FA" } },
@@ -84,6 +85,7 @@ export default defineConfig({
         fieldBorder: { value: { base: "#6F87AB", _dark: "#6F8DB8" } },
         divider: { value: { base: "#E1EAF5", _dark: "#22406B" } },
         soft: { value: { base: "#DCE8F5", _dark: "#22406B" } },
+        softHover: { value: { base: "#CFDFF1", _dark: "#2A4B7C" } },
         error: { value: { base: "#B4432F", _dark: "#F4A48E" } },
         errorSoft: { value: { base: "#FBEAE5", _dark: "#3A1E1A" } },
         // Sopra il blu di Prussia
@@ -96,6 +98,13 @@ export default defineConfig({
           track: { value: "rgba(207,224,245,.16)" },
           alert: { value: "#F4A48E" },
           alertText: { value: "#3A1208" },
+        },
+        // Sopra il blu primario (pulsanti, scelte attive)
+        onPrimary: {
+          DEFAULT: { value: "#FFFFFF" },
+          muted: { value: "#CFE0F5" },
+          tint: { value: "rgba(255,255,255,.14)" },
+          badge: { value: "rgba(255,255,255,.18)" },
         },
         // Ciano, magenta e giallo solo nei puntini della tricromia
         ink: {

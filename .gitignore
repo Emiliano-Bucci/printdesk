@@ -25,3 +25,10 @@ dist-ssr
 
 # Panda
 styled-system
+
+# TypeScript
+*.tsbuildinfo
+
+# Playwright (gli screenshot di riferimento in e2e/__screenshots__ restano nel repo)
+test-results
+playwright-report

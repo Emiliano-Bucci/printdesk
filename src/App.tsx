@@ -2,9 +2,8 @@ import { useCallback, useState } from "react";
 import { css } from "../styled-system/css";
 import type { FoundPrinter, PrinterStatus, PrinterTarget } from "./api";
 import { clearLastStatus, loadPrinter, saveLastStatus, savePrinter, shortLabel, type SavedPrinter } from "./lib/storage";
-import { usePrinterStatus } from "./lib/usePrinterStatus";
 import { SearchScreen } from "./screens/SearchScreen";
-import { StatusScreen } from "./screens/StatusScreen";
+import { Sections } from "./screens/Sections";
 
 export default function App() {
   const [printer, setPrinter] = useState<SavedPrinter | null>(() => loadPrinter());
@@ -42,18 +41,8 @@ export default function App() {
           onCancel={printer ? () => setSearching(false) : undefined}
         />
       ) : (
-        <Status printer={printer} onMoved={setPrinter} onSearch={() => setSearching(true)} onManual={onManual} />
+        <Sections printer={printer} onMoved={setPrinter} onSearch={() => setSearching(true)} onManual={onManual} />
       )}
     </>
   );
-}
-
-function Status(props: {
-  printer: SavedPrinter;
-  onMoved: (p: SavedPrinter) => void;
-  onSearch: () => void;
-  onManual: (target: PrinterTarget, status: PrinterStatus) => void;
-}) {
-  const state = usePrinterStatus(props.printer, props.onMoved);
-  return <StatusScreen printer={props.printer} state={state} onSearch={props.onSearch} onManual={props.onManual} />;
 }

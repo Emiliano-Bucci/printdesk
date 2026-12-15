@@ -1,0 +1,375 @@
+// Strumenti comuni delle prove e2e: avvio dell'app con uno scenario, file di
+// prova generati al volo e misura degli spostamenti del layout.
+import { deflateSync } from "node:zlib";
+import { test as base, expect, type Page } from "@playwright/test";
+import type { SentPage } from "../src/e2e/mockBackend";
+import type { ScenarioName } from "../src/e2e/scenarios";
+import { FOUND, SCENARIOS } from "../src/e2e/scenarios";
+
+export type { ScenarioName };
+export { expect };
+
+/**
+ * Il `test` di Playwright con un controllo in più alla fine di ogni prova:
+ * il finto backend non ha visto comandi sconosciuti né pagine sovrapposte.
+ */
+export const test = base.extend<{ healthyBackend: void }>({
+  healthyBackend: [
+    async ({ page }, use) => {
+      await use();
+      const installed = await page.evaluate(() => "__e2e" in window).catch(() => false);
+      if (installed) await expectBackendHealthy(page);
+    },
+    { auto: true },
+  ],
+});
+
+interface OpenOptions {
+  scenario?: ScenarioName;
+  /** Con false parte dalla ricerca, come al primo avvio */
+  savedPrinter?: boolean;
+  /**
+   * L'ultimo stato letto, salvato dall'avvio precedente: di solito è lo stesso
+   * dello scenario (true, il caso normale); false = nessuno, come appena scelta.
+   */
+  savedStatus?: boolean | ScenarioName;
+}
+
+/** La stampante come la salva l'app dopo averla scelta (lib/storage.ts) */
+const SAVED_PRINTER = {
+  target: { host: FOUND.address, port: FOUND.port, path: FOUND.path },
+  label: "OfficeJet 3830",
+  uuid: FOUND.uuid,
+};
+
+/** Apre l'app con il finto backend nello scenario scelto e avvia la misura del layout. */
+export async function openApp(page: Page, opts: OpenOptions = {}) {
+  const { scenario = "pronta", savedPrinter = true, savedStatus = savedPrinter } = opts;
+  const last = savedStatus === false ? null : SCENARIOS[savedStatus === true ? scenario : savedStatus].status;
+  await page.addInitScript(
+    ({ scenario, printer, last }) => {
+      window.__E2E_SCENARIO__ = scenario;
+      if (printer) localStorage.setItem("printdesk.printer", JSON.stringify(printer));
+      if (last) localStorage.setItem("printdesk.lastStatus", JSON.stringify({ ...last, checkedAt: Date.now() - 60_000 }));
+    },
+    { scenario, printer: savedPrinter ? SAVED_PRINTER : null, last },
+  );
+  await page.addInitScript(watchLayout);
+  await page.goto("/");
+}
+
+export async function setScenario(page: Page, name: ScenarioName) {
+  await page.evaluate((n) => window.__e2e.setScenario(n), name);
+}
+
+/**
+ * Riparte da zero con la misura degli spostamenti. Serve dopo un cambio di
+ * disposizione voluto (la stampante passa da pronta a un avviso): non è uno
+ * spostamento, è un'altra schermata.
+ */
+export async function restartLayoutWatch(page: Page) {
+  await settle(page);
+  // Due fotogrammi: il primo registra le posizioni da cui partire
+  await page.evaluate(() => {
+    window.__layout.reset();
+    return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+}
+
+/**
+ * Aspetta che animazioni e transizioni finite siano concluse (gli spinner,
+ * che girano per sempre, non contano), poi due fotogrammi.
+ */
+export async function settle(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().endTime !== Infinity).length,
+      ),
+    )
+    .toBe(0);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+/** Aspetta che l'app mandi altre `n` richieste `cmd` da adesso (giri di aggiornamento, letture del lavoro). */
+export async function waitForCalls(page: Page, cmd: string, n: number) {
+  const count = () => page.evaluate((c) => window.__e2e.calls.filter((call) => call.cmd === c).length, cmd);
+  const start = await count();
+  await expect.poll(async () => (await count()) - start, { timeout: 10_000 }).toBeGreaterThanOrEqual(n);
+}
+
+export async function holdJobs(page: Page, on: boolean) {
+  await page.evaluate((v) => window.__e2e.hold(v), on);
+}
+
+export const sentPages = (page: Page): Promise<SentPage[]> => page.evaluate(() => window.__e2e.pages);
+
+/** Una pagina alla volta (la successiva solo a lavoro finito) e nessun comando sconosciuto. */
+export async function expectBackendHealthy(page: Page) {
+  const { overlaps, unknown } = await page.evaluate(() => ({
+    overlaps: window.__e2e.overlaps,
+    unknown: window.__e2e.unknown,
+  }));
+  expect(unknown, "comandi che il finto backend non conosce").toEqual([]);
+  expect(overlaps, "pagine inviate con il lavoro precedente ancora aperto").toEqual([]);
+}
+
+// ——— Spostamenti del layout ———
+
+interface Shift {
+  at: number;
+  what: string;
+  from: string;
+  to: string;
+}
+
+declare global {
+  interface Window {
+    __layout: {
+      shifts: Shift[];
+      cls: number;
+      sources: string[];
+      zone: string[];
+      reset: () => void;
+      /** Legge subito i layout-shift che l'observer non ha ancora consegnato */
+      flush: () => void;
+    };
+  }
+}
+
+/**
+ * Gira nella pagina prima dell'app. Due misure:
+ * - `cls`: la somma dei layout-shift del browser (Layout Instability API,
+ *   c'è solo in Chromium);
+ * - `shifts`: a ogni fotogramma confronta la posizione di layout (senza
+ *   trasformazioni, come fa il browser) degli elementi già presenti. Funziona
+ *   anche in WebKit. Come il browser, ignora i 500 ms dopo un clic o un tasto.
+ *   Se React rimonta un pezzo di pagina gli elementi sono nuovi: titoli,
+ *   pulsanti, campi e sezioni con un nome si riconoscono anche dal testo, così
+ *   un salto si vede pure lì. Le posizioni sono in pixel interi
+ *   (offsetTop/offsetLeft): sotto il mezzo pixel la misura non vede.
+ * Registra anche le misure della zona stampante, che non devono mai cambiare.
+ */
+function watchLayout() {
+  const shifts: Shift[] = [];
+  const sources: string[] = [];
+  const zone: string[] = [];
+  let cls = 0;
+  let lastInput = -Infinity;
+
+  let observer: PerformanceObserver | null = null;
+  const record = (entries: PerformanceEntryList) => {
+    for (const entry of entries as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) {
+      if (entry.hadRecentInput) continue;
+      cls += entry.value;
+      type Source = { node?: Node; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly };
+      const rect = (r: DOMRectReadOnly) => `${r.x},${r.y} ${r.width}×${r.height}`;
+      for (const src of (entry as unknown as { sources?: Source[] }).sources ?? []) {
+        const el = src.node instanceof HTMLElement ? src.node : src.node?.parentElement;
+        sources.push(
+          `${Math.round(entry.startTime)} ms ${el ? describe(el) : "?"}: ${rect(src.previousRect)} → ${rect(src.currentRect)} (${entry.value.toPrecision(2)})`,
+        );
+      }
+    }
+  };
+  try {
+    observer = new PerformanceObserver((list) => record(list.getEntries()));
+    observer.observe({ type: "layout-shift", buffered: true });
+  } catch {
+    // WebKit: niente Layout Instability API, resta la misura per fotogrammi
+  }
+
+  for (const type of ["pointerdown", "keydown"]) {
+    addEventListener(type, () => (lastInput = performance.now()), true);
+  }
+
+  // Solo la posizione, come il CLS: un elemento che cresce verso il basso non sposta niente
+  const box = (el: HTMLElement) => {
+    let x = 0;
+    let y = 0;
+    for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) {
+      x += n.offsetLeft;
+      y += n.offsetTop;
+    }
+    return `${x},${y}`;
+  };
+  const describe = (el: HTMLElement) => {
+    const label = el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 40) ?? "";
+    return `<${el.tagName.toLowerCase()}> ${label}`;
+  };
+
+  /** Un nome che resta uguale se React rimonta l'elemento: ruolo e testo */
+  const LANDMARKS = "h1, h2, h3, button, input, select, label, [aria-label]";
+  const landmarkKey = (el: HTMLElement) =>
+    el.matches(LANDMARKS) ? `${el.tagName}|${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 60)}` : null;
+
+  let previous = new Map<HTMLElement, string>();
+  let previousByKey = new Map<string, string>();
+  const frame = () => {
+    const now = performance.now();
+    const current = new Map<HTMLElement, string>();
+    const currentByKey = new Map<string, string>();
+    const fresh: [HTMLElement, string, string][] = [];
+    const root = document.getElementById("root");
+    if (root) {
+      const seen = new Set<string>();
+      for (const el of root.querySelectorAll<HTMLElement>("*")) {
+        // Solo elementi visibili e disposti dal layout
+        if (!el.offsetParent && getComputedStyle(el).position !== "fixed") continue;
+        const b = box(el);
+        current.set(el, b);
+        let key = landmarkKey(el);
+        if (key) {
+          // Testi uguali (due "Stampa"): si distinguono dall'ordine
+          for (let n = 2; seen.has(key); n++) key = `${key.replace(/#\d+$/, "")}#${n}`;
+          seen.add(key);
+          currentByKey.set(key, b);
+          if (!previous.has(el)) fresh.push([el, key, b]);
+        }
+      }
+      const zoneEl = root.querySelector<HTMLElement>('section[aria-label="Stato della stampante"]');
+      if (zoneEl) {
+        const size = `${zoneEl.offsetWidth}×${zoneEl.offsetHeight}`;
+        if (zone[zone.length - 1] !== size) zone.push(size);
+      }
+    }
+    if (now - lastInput > 500) {
+      // Prima i rimontati: sono pochi e il messaggio mostra solo le prime voci
+      for (const [el, key, b] of fresh) {
+        const before = previousByKey.get(key);
+        if (before && before !== b) shifts.push({ at: Math.round(now), what: `${describe(el)} (rimontato)`, from: before, to: b });
+      }
+      for (const [el, b] of current) {
+        const before = previous.get(el);
+        if (before && before !== b) shifts.push({ at: Math.round(now), what: describe(el), from: before, to: b });
+      }
+    }
+    previous = current;
+    previousByKey = currentByKey;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+
+  window.__layout = {
+    shifts,
+    get cls() {
+      return cls;
+    },
+    zone,
+    sources,
+    reset: () => {
+      shifts.length = 0;
+      sources.length = 0;
+      zone.length = 0;
+      cls = 0;
+      previous = new Map();
+      previousByKey = new Map();
+    },
+    flush: () => {
+      if (observer) record(observer.takeRecords());
+    },
+  };
+}
+
+/** Nessuno spostamento dall'avvio a qui, e la zona stampante sempre della stessa misura. */
+export async function expectNoLayoutShift(page: Page) {
+  // Le ultime modifiche: animazioni finite, due fotogrammi, i layout-shift ancora in coda
+  await settle(page);
+  const { shifts, cls, sources, zone } = await page.evaluate(() => (window.__layout.flush(), {
+    sources: window.__layout.sources,
+    shifts: window.__layout.shifts.slice(0, 12).map((s) => `${s.at} ms ${s.what}: ${s.from} → ${s.to}`),
+    cls: window.__layout.cls,
+    zone: window.__layout.zone,
+  }));
+  expect(zone.length, `la zona stampante ha cambiato misura: ${zone.join(" → ")}`).toBeLessThanOrEqual(1);
+  expect(shifts, "elementi che si sono spostati").toEqual([]);
+  expect(cls, `Cumulative Layout Shift (solo Chromium): ${sources.join("; ")}`).toBe(0);
+}
+
+// ——— File di prova ———
+
+/** Un PDF A4 di `pages` pagine, ognuna con un riquadro e il suo numero. */
+export function makePdf(pages: number): Buffer {
+  const objects: string[] = [];
+  const add = (body: string) => objects.push(body) && objects.length;
+  const catalog = add("<< /Type /Catalog /Pages 2 0 R >>");
+  add(""); // Pages, scritto dopo
+  const font = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  const kids: number[] = [];
+  for (let n = 1; n <= pages; n++) {
+    const stream = `0.85 0.9 1 rg 60 60 475 722 re f 0 0 0 rg BT /F1 64 Tf 150 420 Td (Pagina ${n}) Tj ET`;
+    const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    kids.push(
+      add(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${content} 0 R ` +
+          `/Resources << /Font << /F1 ${font} 0 R >> >> >>`,
+      ),
+    );
+  }
+  objects[1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${pages} >>`;
+
+  let out = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((body, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  out += offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
+  out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+}
+
+/** Una "foto" PNG con un gradiente: orizzontale se width > height. */
+export function makePng(width: number, height: number): Buffer {
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 3 + 1);
+    raw[row] = 0; // nessun filtro
+    for (let x = 0; x < width; x++) {
+      const i = row + 1 + x * 3;
+      raw[i] = Math.round((x / width) * 255);
+      raw[i + 1] = Math.round((y / height) * 255);
+      raw[i + 2] = 160;
+    }
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit per canale
+  header[9] = 2; // RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(raw)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/** A4 a 300 dpi (lib/pages.ts, pagePixels) */
+export const A4_300DPI = { width: 2480, height: 3508 };

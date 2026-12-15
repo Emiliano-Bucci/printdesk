@@ -50,7 +50,20 @@ export interface PrinterStatus {
 }
 
 export interface CommandError {
-  kind: "unreachable" | "protocol" | "discovery" | "invalid-address" | "internal";
+  kind:
+    | "unreachable"
+    | "protocol"
+    | "discovery"
+    | "invalid-address"
+    | "internal"
+    | "invalid-request"
+    | "rejected"
+    /** La stampante sta finendo un altro lavoro */
+    | "busy"
+    /** La stampante non accetta lavori (ferma, in pausa) */
+    | "not-accepting"
+    /** La connessione non si è aperta: la richiesta non è partita */
+    | "not-connected";
   message: string;
 }
 
@@ -58,7 +71,7 @@ export function asCommandError(e: unknown): CommandError {
   if (e && typeof e === "object" && "message" in e && "kind" in e) {
     return e as CommandError;
   }
-  return { kind: "internal", message: String(e) };
+  return { kind: "internal", message: e instanceof Error ? e.message : String(e) };
 }
 
 export const discoverPrinters = (timeoutMs = 4000) =>
@@ -69,3 +82,78 @@ export const parsePrinterAddress = (input: string) =>
 
 export const printerStatus = (target: PrinterTarget) =>
   invoke<PrinterStatus>("printer_status", { target });
+
+export interface MediaSize {
+  /** Nome IPP, per esempio "iso_a4_210x297mm" */
+  keyword: string;
+  /** Centesimi di millimetro */
+  widthHmm: number;
+  heightHmm: number;
+}
+
+export type Quality = "draft" | "normal" | "high";
+
+/** Quello che la stampante dichiara di saper fare */
+export interface Capabilities {
+  jpeg: boolean;
+  media: MediaSize[];
+  defaultMedia: string | null;
+  /** Parole chiave IPP valide, così come la stampante le dichiara */
+  mediaTypes: string[];
+  defaultMediaType: string | null;
+  qualities: Quality[];
+  defaultQuality: Quality | null;
+  color: boolean;
+  monochrome: boolean;
+}
+
+/** Opzioni di una pagina (le copie sono giri ripetuti, non un'opzione IPP) */
+export interface PrintOptions {
+  widthHmm: number;
+  heightHmm: number;
+  mediaType: string;
+  quality: Quality;
+  color: boolean;
+  jobName: string;
+}
+
+export interface JobStatus {
+  state: "pending" | "held" | "processing" | "stopped" | "canceled" | "aborted" | "completed" | "gone" | "unknown";
+  message: string | null;
+  finished: boolean;
+  /** job-state-reasons, senza "none" (per esempio "job-canceled-by-user") */
+  reasons: string[];
+}
+
+export const printerCapabilities = (target: PrinterTarget) =>
+  invoke<Capabilities>("printer_capabilities", { target });
+
+/**
+ * Corpo binario di print_page: 4 byte con la lunghezza dell'intestazione
+ * (little endian), l'intestazione JSON, poi il JPEG. Così i megabyte della
+ * pagina non passano per JSON, e il JPEG si copia una volta sola.
+ */
+export function framePage(target: PrinterTarget, options: PrintOptions, jpeg: Blob): Promise<ArrayBuffer> {
+  const header = new TextEncoder().encode(JSON.stringify({ target, options }));
+  const length = new Uint8Array(4);
+  new DataView(length.buffer).setUint32(0, header.length, true);
+  return new Blob([length, header, jpeg]).arrayBuffer();
+}
+
+/** Manda una pagina come lavoro a sé; restituisce il numero del lavoro. */
+export const printPage = async (target: PrinterTarget, options: PrintOptions, jpeg: Blob) =>
+  invoke<number>("print_page", await framePage(target, options, jpeg));
+
+export const printJobStatus = (target: PrinterTarget, jobId: number) =>
+  invoke<JobStatus>("print_job_status", { target, jobId });
+
+export const cancelPrintJob = (target: PrinterTarget, jobId: number) =>
+  invoke<void>("cancel_print_job", { target, jobId });
+
+/**
+ * Il lavoro con questo nome fra quelli mandati da PrintDesk, o null se la
+ * stampante non ce l'ha: serve quando una pagina è partita ma la risposta
+ * della stampante non è arrivata.
+ */
+export const findPrintJob = (target: PrinterTarget, jobName: string) =>
+  invoke<number | null>("find_print_job", { target, jobName });

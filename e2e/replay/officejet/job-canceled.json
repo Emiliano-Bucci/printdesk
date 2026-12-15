@@ -1,0 +1,8 @@
+{
+  "state": "canceled",
+  "message": null,
+  "finished": true,
+  "reasons": [
+    "job-canceled-by-user"
+  ]
+}

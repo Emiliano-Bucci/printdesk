@@ -1,0 +1,143 @@
+// Ricerca della stampante e schermata di stato, in ogni scenario.
+import {
+  expect,
+  expectBackendHealthy,
+  expectNoLayoutShift,
+  openApp,
+  restartLayoutWatch,
+  setScenario,
+  test,
+  waitForCalls,
+} from "./fixtures";
+
+const zone = (page: import("@playwright/test").Page) => page.getByRole("region", { name: "Stato della stampante" });
+
+test("primo avvio: ricerca, scelta della stampante, stato", async ({ page }) => {
+  await openApp(page, { savedPrinter: false });
+
+  await expect(page.getByText("Cerco la tua stampante sulla rete Wi‑Fi.")).toBeVisible();
+  await expect(page.getByText("Ricerca finita.")).toBeVisible();
+  await expect(page.getByText("HP OfficeJet 3830 series").first()).toBeVisible();
+  await expectNoLayoutShift(page);
+
+  await page.getByRole("button", { name: "Usa questa" }).click();
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.");
+  await expect(page.getByRole("heading", { name: "Cosa stampiamo oggi?" })).toBeVisible();
+  await expect(zone(page)).toContainText("80%");
+  await expectBackendHealthy(page);
+});
+
+test("nessuna stampante in rete: lo dice a parole e propone l'indirizzo", async ({ page }) => {
+  await openApp(page, { scenario: "nessuna-stampante", savedPrinter: false });
+  await expect(page.getByText("Nessuna stampante trovata.")).toBeVisible();
+  await expect(page.getByText("Non ho trovato stampanti.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /Indirizzo IP/ })).toBeVisible();
+  await expectNoLayoutShift(page);
+});
+
+test("avvio con la stampante salvata: nessuno spostamento finché arrivano i dati", async ({ page }) => {
+  await openApp(page);
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.");
+  await expect(page.getByText("Aggiornato alle")).toBeVisible();
+  // Due giri di aggiornamento
+  await waitForCalls(page, "printer_status", 2);
+  await expectNoLayoutShift(page);
+  await expectBackendHealthy(page);
+});
+
+// Ogni problema si legge a parole, non solo dal colore
+const PROBLEMS = [
+  { scenario: "carta-finita", word: "Serve carta.", title: "Carta finita", heading: "Carica la carta" },
+  { scenario: "coperchio-aperto", word: "In pausa.", title: "Sportello aperto", heading: "Chiudi lo sportello" },
+  { scenario: "carta-inceppata", word: "In pausa.", title: "Carta inceppata", heading: "Togli il foglio" },
+] as const;
+
+for (const p of PROBLEMS) {
+  test(`${p.scenario}: avviso a parole`, async ({ page }) => {
+    await openApp(page, { scenario: p.scenario });
+    await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText(p.word);
+    await expect(page.getByRole("heading", { name: p.heading })).toBeVisible();
+    await expect(page.getByText(p.title).first()).toBeVisible();
+    await expectNoLayoutShift(page);
+  });
+}
+
+test("inchiostro basso: avviso che non ferma la stampa", async ({ page }) => {
+  await openApp(page, { scenario: "inchiostro-basso" });
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.");
+  await expect(page.getByText("Inchiostro in esaurimento")).toBeVisible();
+  await expect(page.getByText(/12%/).first()).toBeVisible();
+  await expectNoLayoutShift(page);
+});
+
+test("in stampa da un altro computer", async ({ page }) => {
+  await openApp(page, { scenario: "in-stampa" });
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("In stampa.");
+  await expectNoLayoutShift(page);
+});
+
+test("non risponde, poi torna", async ({ page }) => {
+  await openApp(page, { scenario: "non-risponde", savedStatus: "pronta" });
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non risponde.");
+  await expect(page.getByRole("heading", { name: "Proviamo a ritrovarla" })).toBeVisible();
+  await expect(page.getByText(/Ultimo contatto/)).toBeVisible();
+
+  // Torna: cambia disposizione (voluto), poi resta ferma
+  await setScenario(page, "pronta");
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.", { timeout: 5_000 });
+  // Dopo l'animazione tra le due disposizioni (restartLayoutWatch la aspetta)
+  await restartLayoutWatch(page);
+  await waitForCalls(page, "printer_status", 2);
+  await expectNoLayoutShift(page);
+});
+
+test("la carta finisce mentre guardo lo stato: cambia schermata, poi resta ferma", async ({ page }) => {
+  await openApp(page);
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.");
+  await setScenario(page, "carta-finita");
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Serve carta.", { timeout: 3_000 });
+  await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible();
+  await restartLayoutWatch(page);
+  await waitForCalls(page, "printer_status", 2);
+  await expectNoLayoutShift(page);
+});
+
+// Senza uno stato salvato la prima lettura non sa quale disposizione avrà:
+// si parte larghi ("Un attimo.") e un avviso stringe la zona. Succede solo la
+// prima volta, appena scelta una stampante che ha già un problema.
+test("prima lettura senza stato salvato, con un avviso: la zona si stringe una volta", async ({ page }) => {
+  await openApp(page, { scenario: "carta-finita", savedStatus: false });
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Serve carta.");
+  const sizes = await page.evaluate(() => window.__layout.zone);
+  expect(sizes).toEqual(["500×720", "340×720"]);
+});
+
+test("la stampante cambia indirizzo: chiede prima di usare quello nuovo", async ({ page }) => {
+  await openApp(page, { scenario: "nuovo-indirizzo", savedStatus: "pronta" });
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non risponde.");
+  const card = page.getByRole("alert", { name: "Nuovo indirizzo" });
+  await expect(card).toContainText("192.168.1.40", { timeout: 10_000 });
+  // Finché non si risponde l'indirizzo salvato resta quello di prima
+  const saved = () => page.evaluate(() => localStorage.getItem("printdesk.printer") ?? "");
+  expect(await saved()).not.toContain("192.168.1.40");
+
+  await setScenario(page, "pronta");
+  await card.getByRole("button", { name: "Usa il nuovo indirizzo" }).click();
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.", { timeout: 5_000 });
+  expect(await saved()).toContain("192.168.1.40");
+  const hosts = await page.evaluate(() =>
+    window.__e2e.calls
+      .filter((c) => c.cmd === "printer_status")
+      .map((c) => (c.args as { target: { host: string } }).target.host),
+  );
+  expect(hosts[hosts.length - 1]).toBe("192.168.1.40");
+});
+
+test("la stampante cambia indirizzo, rispondo No: resta quello salvato", async ({ page }) => {
+  await openApp(page, { scenario: "nuovo-indirizzo", savedStatus: "pronta" });
+  const card = page.getByRole("alert", { name: "Nuovo indirizzo" });
+  await expect(card).toBeVisible({ timeout: 10_000 });
+  await card.getByRole("button", { name: "No, lascia stare" }).click();
+  await expect(card).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("printdesk.printer") ?? "")).not.toContain("192.168.1.40");
+});

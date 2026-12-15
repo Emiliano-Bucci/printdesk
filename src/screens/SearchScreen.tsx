@@ -66,21 +66,19 @@ export function SearchScreen({ onChoose, onManual, onCancel }: Props) {
               alignItems: "center",
               gap: "10px",
               px: "18px",
-              py: "10px",
-              minH: "50px",
+              // Alta quanto il pulsante "Cerca di nuovo", che compare a ricerca finita
+              h: "65px",
               fontSize: "14px",
               color: "muted",
-              borderBottom: found.length > 0 ? "1px solid" : "none",
-              borderColor: "divider",
             })}
           >
             {searching ? (
-              <>
+              <span className={css({ flex: 1, display: "inline-flex", alignItems: "center", gap: "10px" })}>
                 <span className={accent}>
                   <Spinner />
                 </span>
                 Cerco sulla rete…
-              </>
+              </span>
             ) : (
               <>
                 <span className={css({ flex: 1, color: error ? "error" : "muted" })}>
@@ -102,9 +100,9 @@ export function SearchScreen({ onChoose, onManual, onCancel }: Props) {
                 gap: "14px",
                 px: "18px",
                 py: "16px",
-                borderTop: "1px solid",
-                borderColor: "divider",
-                _first: { borderTop: 0 },
+                // Il colore dentro la scorciatoia: un borderColor a parte perdeva
+                // contro il currentColor, e la riga veniva scura
+                borderTop: "1px solid token(colors.divider)",
               })}
             >
               <i
@@ -135,16 +133,14 @@ export function SearchScreen({ onChoose, onManual, onCancel }: Props) {
           ))}
         </div>
 
-        <div className={css({ mt: "18px" })}>
-          <ManualAddress title="Non la vedi?" hint={!searching && found.length === 0} onConnected={onManual} />
-        </div>
-
-        {onCancel && (
+        {/* In fondo: l'elenco che cresce non lo sposta */}
+        <div className={css({ mt: "auto", pt: "18px", display: "flex", flexDirection: "column", gap: "12px" })}>
+          <ManualAddress title="Non la vedi?" hint onConnected={onManual} />
+          {onCancel && (
           <button
             type="button"
             onClick={onCancel}
             className={css({
-              mt: "auto",
               alignSelf: "flex-start",
               minH: "touch",
               bg: "transparent",
@@ -157,7 +153,8 @@ export function SearchScreen({ onChoose, onManual, onCancel }: Props) {
           >
             Torna alla stampante di prima
           </button>
-        )}
+          )}
+        </div>
       </main>
     </div>
   );

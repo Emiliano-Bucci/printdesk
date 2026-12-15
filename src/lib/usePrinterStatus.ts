@@ -9,10 +9,14 @@ import {
 } from "../api";
 import { loadLastStatus, normalizeUuid, saveLastStatus, savePrinter, type SavedPrinter } from "./storage";
 
+// Nelle prove e2e il tempo scorre dieci volte più in fretta
+const TIME = import.meta.env.DEV && import.meta.env.MODE === "e2e" ? 0.1 : 1;
 /** Ogni quanto rileggere lo stato quando la stampante risponde */
-const POLL_OK_MS = 5_000;
+const POLL_OK_MS = 5_000 * TIME;
+/** …durante una stampa, che legge già lo stato del lavoro ogni 2 s */
+const POLL_PRINTING_MS = 10_000 * TIME;
 /** …e quando non risponde */
-const POLL_ERROR_MS = 10_000;
+const POLL_ERROR_MS = 10_000 * TIME;
 /** Dopo quanti errori di fila provare a ritrovarla in rete (IP cambiato) */
 const REDISCOVER_AFTER = 2;
 const REDISCOVER_EVERY_MS = 60_000;
@@ -29,16 +33,26 @@ export interface PrinterStatusState {
   /** Controllo chiesto da un pulsante ancora in corso (quelli automatici non si vedono) */
   refreshing: boolean;
   refresh: () => void;
+  /**
+   * La stessa stampante ritrovata a un altro indirizzo: si usa solo dopo il sì
+   * di chi usa l'app (acceptMove). Mai durante una stampa.
+   */
+  moved: SavedPrinter | null;
+  acceptMove: () => void;
+  dismissMove: () => void;
 }
 
 export function usePrinterStatus(
   printer: SavedPrinter,
   onPrinterMoved: (p: SavedPrinter) => void,
+  /** Stampa in corso: la coda verso la stampante è già occupata, si rilegge meno spesso */
+  printing = false,
 ): PrinterStatusState {
   const [status, setStatus] = useState<PrinterStatus | null>(null);
   const [lastGood, setLastGood] = useState<PrinterStatus | null>(() => loadLastStatus());
   const [error, setError] = useState<CommandError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [moved, setMoved] = useState<SavedPrinter | null>(null);
 
   // Una sola richiesta alla volta: il server della stampante ha pochi posti.
   const inFlight = useRef(false);
@@ -50,26 +64,34 @@ export function usePrinterStatus(
   const lastRediscover = useRef(0);
   const printerRef = useRef(printer);
   printerRef.current = printer;
+  const printingRef = useRef(printing);
+  printingRef.current = printing;
 
+  // Durante una stampa la destinazione non cambia: la stampa si ferma, non si sposta
   const tryRediscover = useCallback(async () => {
     const wanted = normalizeUuid(printerRef.current.uuid);
-    if (!wanted || Date.now() - lastRediscover.current < REDISCOVER_EVERY_MS) return;
+    if (!wanted || printingRef.current || Date.now() - lastRediscover.current < REDISCOVER_EVERY_MS) return;
     lastRediscover.current = Date.now();
     try {
       const found = await discoverPrinters(3000);
+      if (!alive.current || printingRef.current) return;
       const same = found.find((f) => normalizeUuid(f.uuid) === wanted);
-      if (same && same.address !== printerRef.current.target.host) {
-        const moved: SavedPrinter = {
-          ...printerRef.current,
-          target: { host: same.address, port: same.port, path: same.path },
-        };
-        savePrinter(moved);
-        onPrinterMoved(moved);
+      const target = same && { host: same.address, port: same.port, path: same.path };
+      if (target && JSON.stringify(target) !== JSON.stringify(printerRef.current.target)) {
+        setMoved({ ...printerRef.current, target });
       }
     } catch {
       // la ricerca è un tentativo in più: se fallisce resta l'errore di prima
     }
-  }, [onPrinterMoved]);
+  }, []);
+
+  const acceptMove = useCallback(() => {
+    if (!moved || printingRef.current) return;
+    setMoved(null);
+    savePrinter(moved);
+    onPrinterMoved(moved);
+  }, [moved, onPrinterMoved]);
+  const dismissMove = useCallback(() => setMoved(null), []);
 
   const poll = useCallback(async (manual = false) => {
     if (inFlight.current) return;
@@ -77,7 +99,7 @@ export function usePrinterStatus(
     lastPollAt.current = Date.now();
     window.clearTimeout(timer.current);
     if (manual) setRefreshing(true);
-    let next = POLL_OK_MS;
+    let next = printingRef.current ? POLL_PRINTING_MS : POLL_OK_MS;
     try {
       const s = await printerStatus(printerRef.current.target);
       if (!alive.current) return;
@@ -114,6 +136,7 @@ export function usePrinterStatus(
   const targetKey = JSON.stringify(printer.target);
   useEffect(() => {
     failures.current = 0;
+    setMoved(null);
     setStatus(null);
     setError(null);
     void poll();
@@ -143,5 +166,9 @@ export function usePrinterStatus(
     loading: !status && !error,
     refreshing,
     refresh: () => void poll(true),
+    // Una proposta arrivata prima della stampa non si mostra durante
+    moved: printing ? null : moved,
+    acceptMove,
+    dismissMove,
   };
 }

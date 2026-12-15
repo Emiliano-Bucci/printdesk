@@ -1,0 +1,40 @@
+{
+  "state": "idle",
+  "reasons": [
+    {
+      "keyword": "media-empty",
+      "severity": "report"
+    }
+  ],
+  "message": null,
+  "markers": [
+    {
+      "name": "tri-color ink",
+      "kind": "color",
+      "colors": [
+        "#00FFFF",
+        "#FF00FF",
+        "#FFFF00"
+      ],
+      "level": 20,
+      "lowLevel": 1
+    },
+    {
+      "name": "black ink",
+      "kind": "black",
+      "colors": [
+        "#000000"
+      ],
+      "level": 30,
+      "lowLevel": 1
+    }
+  ],
+  "mediaReady": [],
+  "defaultMedia": "A4",
+  "name": "HP OfficeJet 3830 series [670E03]",
+  "model": "HP OfficeJet 3830 series",
+  "moreInfoUrl": "http://192.168.1.33/#hId-pgAirPrint",
+  "uuid": "urn:uuid:1c852a4d-b800-1f08-abcd-c8d9d2670e03",
+  "uri": "ipp://192.168.1.33:631/ipp/print",
+  "checkedAt": 0
+}
