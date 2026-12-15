@@ -45,6 +45,7 @@ L'ordine consigliato, in tre ondate:
 1. **Ondata 1**: lotto 1, da solo.
 2. **Ondata 2**: lotti 2, 5 e 7, in tre worktree.
 3. **Ondata 3**: lotti 3 e 6 in parallelo, poi il 4.
+4. **Passo finale**: confronto 1:1 fra design e app (vedi «Passo finale» in fondo), solo a sviluppo finito.
 
 ---
 
@@ -530,3 +531,34 @@ Dopo il lotto 1 i file che più lotti toccano sono pochi, e ognuno ci aggiunge r
 | `src-tauri/src/archive.rs` | 3, 4, 5 | da non fare in parallelo: 5 prima, poi 3, poi 4 |
 
 Chi entra in `main` per secondo ribasa e tiene le righe di tutti e due. Gli screenshot di confronto si rifanno dopo ogni ingresso, perché la barra laterale compare in ognuno.
+
+---
+
+## Passo finale · Confronto 1:1 fra design e app
+
+Va fatto **una volta finito tutto lo sviluppo**, cioè con tutti i lotti in `main`. Chiesto dall'utente il 15/12.
+
+**Obiettivo.** Trovare ogni differenza fra il design approvato e l'interfaccia che l'app mostra davvero.
+
+- **Riferimento.** I mockup HTML di `design/proposte-ux/` (`b1`–`b10`, `c-barra-laterale`, `stile.css`) e le schermate in `screenshot/finale/`.
+- **Cosa si confronta.** Per ogni schermata e ogni stato disegnato (pronta, problemi, stampa in corso, barra stretta, telefono):
+  - struttura e ordine degli elementi;
+  - misure: barra, colonne, spaziature;
+  - colori e token;
+  - tipografia;
+  - icone;
+  - testi, parola per parola;
+  - stati e avvisi;
+  - comportamento da tastiera.
+- **Come.** Si affiancano gli screenshot e2e (chromium e webkit, dati finti) e i mockup resi alla stessa misura. Ogni scarto va in un elenco con:
+  - schermata;
+  - elemento;
+  - cosa dice il design;
+  - cosa fa l'app;
+  - gravità.
+- **Scelte già prese che non contano come scarti.** Sono quelle annotate nel piano: per esempio la barra a 256 px e la pagina di prova interna del lotto 7. Vanno elencate a parte, perché si veda che sono volute.
+- **Esito.**
+  - Un rapporto all'utente.
+  - Le correzioni in un lotto di rifinitura, con le solite review prima del commit.
+  - Uno scarto che si vuole tenere diventa una nota nel piano.
+
