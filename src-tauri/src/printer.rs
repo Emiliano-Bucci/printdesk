@@ -1,14 +1,21 @@
-//! Stato della stampante via IPP Get-Printer-Attributes.
+//! Stato della stampante via IPP Get-Printer-Attributes, e il client HTTP
+//! condiviso con la scansione.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
+use crate::endpoint::{Defaults, Endpoint};
 use crate::ipp::{self, Attributes, IppError, Value};
 
-pub const DEFAULT_PORT: u16 = 631;
-pub const DEFAULT_PATH: &str = "ipp/print";
+pub(crate) const IPP: Defaults = Defaults {
+    port: 631,
+    path: "ipp/print",
+};
+
+/// La risposta a Get-Printer-Attributes sta in pochi KB
+const MAX_IPP_BYTES: usize = 1 << 20;
 
 const REQUESTED: &[&str] = &[
     "printer-state",
@@ -29,43 +36,9 @@ const REQUESTED: &[&str] = &[
     "media-default",
 ];
 
-/// Dove si trova la stampante.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PrinterTarget {
-    pub host: String,
-    #[serde(default)]
-    pub port: Option<u16>,
-    #[serde(default)]
-    pub path: Option<String>,
-}
-
-impl PrinterTarget {
-    fn authority(&self) -> String {
-        let host = if self.host.contains(':') && !self.host.starts_with('[') {
-            format!("[{}]", self.host) // IPv6
-        } else {
-            self.host.clone()
-        };
-        format!("{host}:{}", self.port.unwrap_or(DEFAULT_PORT))
-    }
-
-    fn path(&self) -> &str {
-        self.path.as_deref().unwrap_or(DEFAULT_PATH).trim_start_matches('/')
-    }
-
-    pub fn http_url(&self) -> String {
-        format!("http://{}/{}", self.authority(), self.path())
-    }
-
-    pub fn ipp_uri(&self) -> String {
-        format!("ipp://{}/{}", self.authority(), self.path())
-    }
-}
-
 /// Interpreta un indirizzo scritto a mano: "192.168.1.20",
 /// "stampante.local", "192.168.1.20:631" oppure "ipp://host/ipp/print".
-pub fn parse_address(input: &str) -> Option<PrinterTarget> {
+pub(crate) fn parse_address(input: &str) -> Option<Endpoint> {
     let mut rest = input.trim();
     for scheme in ["ipp://", "ipps://", "http://", "https://"] {
         if rest.len() >= scheme.len() && rest[..scheme.len()].eq_ignore_ascii_case(scheme) {
@@ -92,7 +65,7 @@ pub fn parse_address(input: &str) -> Option<PrinterTarget> {
     if host.is_empty() || host.contains(char::is_whitespace) {
         return None;
     }
-    Some(PrinterTarget {
+    Some(Endpoint {
         host: host.to_string(),
         port,
         path: path.filter(|p| !p.is_empty()).map(String::from),
@@ -101,68 +74,70 @@ pub fn parse_address(input: &str) -> Option<PrinterTarget> {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Reason {
+pub(crate) struct Reason {
     /// Parola chiave senza suffisso, per esempio "media-empty"
-    pub keyword: String,
+    pub(crate) keyword: String,
     /// "report", "warning", "error" oppure "" se la stampante non lo dice
-    pub severity: String,
+    pub(crate) severity: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Marker {
-    pub name: String,
+pub(crate) struct Marker {
+    pub(crate) name: String,
     /// "black", "color" (tricromia) oppure "other"
-    pub kind: String,
+    pub(crate) kind: String,
     /// Colori in formato #RRGGBB
-    pub colors: Vec<String>,
+    pub(crate) colors: Vec<String>,
     /// Percentuale 0–100; `None` se la stampante non lo sa
-    pub level: Option<i32>,
-    pub low_level: Option<i32>,
+    pub(crate) level: Option<i32>,
+    pub(crate) low_level: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PrinterStatus {
+pub(crate) struct PrinterStatus {
     /// "idle", "processing", "stopped" oppure "unknown"
-    pub state: String,
-    pub reasons: Vec<Reason>,
-    pub message: Option<String>,
-    pub markers: Vec<Marker>,
-    pub media_ready: Vec<String>,
+    pub(crate) state: String,
+    pub(crate) reasons: Vec<Reason>,
+    pub(crate) message: Option<String>,
+    pub(crate) markers: Vec<Marker>,
+    pub(crate) media_ready: Vec<String>,
     /// Formato carta predefinito, già leggibile ("A4")
-    pub default_media: Option<String>,
-    pub name: Option<String>,
-    pub model: Option<String>,
-    pub more_info_url: Option<String>,
-    pub uuid: Option<String>,
-    pub uri: String,
+    pub(crate) default_media: Option<String>,
+    pub(crate) name: Option<String>,
+    pub(crate) model: Option<String>,
+    pub(crate) more_info_url: Option<String>,
+    pub(crate) uuid: Option<String>,
+    pub(crate) uri: String,
     /// Millisecondi dal 1970, momento della lettura
-    pub checked_at: u64,
+    pub(crate) checked_at: u64,
 }
 
 #[derive(Debug, thiserror::Error)]
-pub enum StatusError {
+pub(crate) enum StatusError {
     #[error("la stampante non risponde ({0})")]
     Unreachable(String),
     #[error("risposta HTTP {0} dalla stampante")]
     Http(u16),
+    #[error(transparent)]
+    Body(#[from] BodyError),
     #[error(transparent)]
     Ipp(#[from] IppError),
 }
 
 impl StatusError {
     /// Categoria semplice per l'interfaccia.
-    pub fn kind(&self) -> &'static str {
+    pub(crate) fn kind(&self) -> &'static str {
         match self {
-            StatusError::Unreachable(_) => "unreachable",
-            StatusError::Http(_) | StatusError::Ipp(_) => "protocol",
+            StatusError::Unreachable(_) | StatusError::Body(BodyError::Interrupted(_)) => "unreachable",
+            StatusError::Http(_) | StatusError::Body(BodyError::TooLarge) | StatusError::Ipp(_) => "protocol",
         }
     }
 }
 
 /// Client HTTP adatto al piccolo server web della stampante.
-pub fn http_client() -> reqwest::Client {
+pub(crate) fn http_client() -> Result<reqwest::Client, reqwest::Error> {
     reqwest::Client::builder()
         // Il server IPP della OfficeJet ignora le intestazioni in minuscolo
         // ("content-type"), che sono il default di reqwest: resta in attesa
@@ -170,25 +145,57 @@ pub fn http_client() -> reqwest::Client {
         .http1_title_case_headers()
         // Ha pochi posti per le connessioni: niente connessioni tenute aperte.
         .pool_max_idle_per_host(0)
+        // Un reindirizzamento porterebbe le richieste fuori dalla stampante:
+        // un 3xx resta una risposta, e chi chiama la tratta come errore.
+        .redirect(reqwest::redirect::Policy::none())
         .user_agent(concat!("PrintDesk/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(3))
         .timeout(Duration::from_secs(6))
         .build()
-        .expect("client HTTP")
+}
+
+/// Lettura di un corpo con un limite di dimensione.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum BodyError {
+    #[error("risposta troppo grande")]
+    TooLarge,
+    #[error("risposta interrotta ({0})")]
+    Interrupted(String),
+}
+
+/// Legge il corpo a pezzi, fermandosi oltre `max` byte. Vale anche senza
+/// `Content-Length` (risposta a pezzi).
+pub(crate) async fn read_body(mut response: reqwest::Response, max: usize) -> Result<Vec<u8>, BodyError> {
+    let declared = response.content_length().unwrap_or(0);
+    if declared > max as u64 {
+        return Err(BodyError::TooLarge);
+    }
+    let mut body = Vec::with_capacity(declared as usize);
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| BodyError::Interrupted(short_error(&e)))?
+    {
+        if body.len() + chunk.len() > max {
+            return Err(BodyError::TooLarge);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 static REQUEST_ID: AtomicU32 = AtomicU32::new(1);
 
-pub async fn fetch_status(
+pub(crate) async fn fetch_status(
     client: &reqwest::Client,
-    target: &PrinterTarget,
+    target: &Endpoint,
 ) -> Result<PrinterStatus, StatusError> {
-    let uri = target.ipp_uri();
+    let uri = target.base_url("ipp", &IPP);
     let id = REQUEST_ID.fetch_add(1, Ordering::Relaxed);
     let body = ipp::get_printer_attributes_request(id, &uri, REQUESTED);
 
     let response = client
-        .post(target.http_url())
+        .post(target.base_url("http", &IPP))
         .header("Content-Type", "application/ipp")
         .body(body)
         .send()
@@ -197,15 +204,12 @@ pub async fn fetch_status(
     if !response.status().is_success() {
         return Err(StatusError::Http(response.status().as_u16()));
     }
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|e| StatusError::Unreachable(short_error(&e)))?;
+    let bytes = read_body(response, MAX_IPP_BYTES).await?;
     let parsed = ipp::parse_response(&bytes)?;
     Ok(status_from_attributes(&parsed.attributes, uri))
 }
 
-fn short_error(e: &reqwest::Error) -> String {
+pub(crate) fn short_error(e: &reqwest::Error) -> String {
     if e.is_timeout() {
         "tempo scaduto".into()
     } else if e.is_connect() {
@@ -215,14 +219,14 @@ fn short_error(e: &reqwest::Error) -> String {
     }
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
 }
 
-pub fn status_from_attributes(attrs: &Attributes, uri: String) -> PrinterStatus {
+fn status_from_attributes(attrs: &Attributes, uri: String) -> PrinterStatus {
     let first_str = |name: &str| {
         attrs
             .get(name)
@@ -345,6 +349,7 @@ fn media_label(keyword: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fake_http::{chunked, reply, serve};
     use std::collections::BTreeMap;
 
     fn text(s: &str) -> Value {
@@ -390,7 +395,7 @@ mod tests {
     fn manual_addresses() {
         let t = parse_address(" 192.168.1.20 ").unwrap();
         assert_eq!((t.host.as_str(), t.port, t.path.as_deref()), ("192.168.1.20", None, None));
-        assert_eq!(t.http_url(), "http://192.168.1.20:631/ipp/print");
+        assert_eq!(t.base_url("http", &IPP), "http://192.168.1.20:631/ipp/print");
 
         let t = parse_address("ipp://HPC8D9D2670E03.local:631/ipp/print").unwrap();
         assert_eq!(t.host, "HPC8D9D2670E03.local");
@@ -398,32 +403,67 @@ mod tests {
         assert_eq!(t.path.as_deref(), Some("ipp/print"));
 
         let t = parse_address("[fe80::1]:631").unwrap();
-        assert_eq!(t.ipp_uri(), "ipp://[fe80::1]:631/ipp/print");
+        assert_eq!(t.base_url("ipp", &IPP), "ipp://[fe80::1]:631/ipp/print");
 
         assert!(parse_address("").is_none());
         assert!(parse_address("192.168.1.20:abc").is_none());
     }
 
+    fn local(port: u16) -> Endpoint {
+        Endpoint {
+            host: "127.0.0.1".into(),
+            port: Some(port),
+            path: None,
+        }
+    }
+
     /// La OfficeJet risponde solo a intestazioni scritte come "Content-Type".
     #[tokio::test]
     async fn request_headers_are_title_case() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let server = tokio::spawn(async move {
-            let (mut sock, _) = listener.accept().await.unwrap();
-            let mut buf = vec![0u8; 4096];
-            let n = sock.read(&mut buf).await.unwrap();
-            let _ = sock.write_all(b"HTTP/1.1 500 X\r\nContent-Length: 0\r\n\r\n").await;
-            String::from_utf8_lossy(&buf[..n]).into_owned()
-        });
-        let target = PrinterTarget { host: "127.0.0.1".into(), port: Some(port), path: None };
-        let _ = fetch_status(&http_client(), &target).await;
-        let raw = server.await.unwrap();
+        let (port, log) = serve(|_| reply("500 X", "", b"")).await;
+        let _ = fetch_status(&http_client().unwrap(), &local(port)).await;
+        let raw = log.requests().concat();
         assert!(raw.starts_with("POST /ipp/print HTTP/1.1\r\n"), "{raw}");
         assert!(raw.contains("\r\nContent-Type: application/ipp\r\n"), "{raw}");
         assert!(raw.contains("\r\nContent-Length: "), "{raw}");
         assert!(raw.contains("\r\nHost: 127.0.0.1:"), "{raw}");
+    }
+
+    /// Un reindirizzamento non si segue: resta un errore, e nessuna
+    /// richiesta parte verso l'indirizzo indicato.
+    #[tokio::test]
+    async fn redirects_are_errors() {
+        let (other, other_log) = serve(|_| reply("200 OK", "", b"")).await;
+        let location = format!("Location: http://127.0.0.1:{other}/ipp/print\r\n");
+        let (port, log) = serve(move |_| reply("307 Temporary Redirect", &location, b"")).await;
+        let err = fetch_status(&http_client().unwrap(), &local(port)).await.unwrap_err();
+        assert!(matches!(err, StatusError::Http(307)), "{err:?}");
+        assert_eq!(log.requests().len(), 1);
+        assert!(other_log.requests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn ipp_body_is_limited() {
+        let big = vec![0u8; MAX_IPP_BYTES + 1];
+        let (port, _) = serve(move |_| reply("200 OK", "Content-Type: application/ipp\r\n", &big)).await;
+        let err = fetch_status(&http_client().unwrap(), &local(port)).await.unwrap_err();
+        assert!(matches!(err, StatusError::Body(BodyError::TooLarge)), "{err:?}");
+        assert_eq!(err.kind(), "protocol");
+    }
+
+    /// Senza `Content-Length` (risposta a pezzi) il limite vale lo stesso.
+    #[tokio::test]
+    async fn chunked_body_without_length() {
+        let (port, _) = serve(|_| chunked("200 OK", "", &[b"uno-", b"due-", b"tre"])).await;
+        let url = format!("http://127.0.0.1:{port}/");
+        let client = http_client().unwrap();
+
+        let response = client.get(&url).send().await.unwrap();
+        assert_eq!(response.content_length(), None);
+        assert_eq!(read_body(response, 11).await.unwrap(), b"uno-due-tre");
+
+        let response = client.get(&url).send().await.unwrap();
+        assert!(matches!(read_body(response, 10).await, Err(BodyError::TooLarge)));
     }
 
     #[test]

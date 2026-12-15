@@ -20,10 +20,10 @@ import type { PrinterStatus, PrinterTarget } from "../api";
 import { ManualAddress } from "../components/ManualAddress";
 import { PrinterZone } from "../components/PrinterZone";
 import { blockingAlerts, describe, formatContact, type Alert, type AlertIcon } from "../lib/describe";
+import { useNav } from "../lib/nav";
 import type { SavedPrinter } from "../lib/storage";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
-import { accent, buttonPrimary, buttonSoft, card, cardRaw, h2Raw, iconTile, label, Spinner, title } from "../ui";
-import { mainRaw } from "./SearchScreen";
+import { accent, buttonPrimary, buttonSoft, card, cardRaw, h2Raw, iconTile, label, mainRaw, mainStyle, Spinner, title } from "../ui";
 
 interface Props {
   printer: SavedPrinter;
@@ -59,7 +59,7 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
           detail="Leggo lo stato della stampante."
           onChangePrinter={onSearch}
         />
-        <main className={css(mainRaw)}>
+        <main className={mainStyle}>
           <Welcome />
         </main>
       </Layout>
@@ -205,8 +205,9 @@ function Layout({ wide, animate, children }: { wide?: boolean; animate: boolean;
   );
 }
 
-/** "Cosa stampiamo oggi?" con le due tessere: arrivano alle tappe 2 e 4. */
+/** "Cosa stampiamo oggi?" con le due tessere: Stampa arriva con la tappa 2. */
 function Welcome() {
+  const nav = useNav();
   return (
     <>
       <h2 className={css(h2Raw)}>
@@ -214,18 +215,38 @@ function Welcome() {
       </h2>
       <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", mt: "24px" })}>
         <Tile icon={Printer} title="Stampa un file" text="PDF o foto, oppure trascinalo qui" primary />
-        <Tile icon={ScanLine} title="Scansiona" text="Dal vetro della stampante" />
+        <Tile
+          icon={ScanLine}
+          title="Scansiona"
+          text="Dal vetro o dall’alimentatore"
+          onClick={nav ? () => nav.go("scan") : undefined}
+        />
       </div>
     </>
   );
 }
 
-function Tile({ icon: Icon, title: t, text, primary }: { icon: LucideIcon; title: string; text: string; primary?: boolean }) {
+function Tile({
+  icon: Icon,
+  title: t,
+  text,
+  primary,
+  onClick,
+}: {
+  icon: LucideIcon;
+  title: string;
+  text: string;
+  primary?: boolean;
+  /** Senza: tessera spenta, "Prossimamente" */
+  onClick?: () => void;
+}) {
+  const soon = !onClick;
   return (
     <button
       type="button"
-      disabled
-      aria-describedby="soon"
+      disabled={soon}
+      onClick={onClick}
+      aria-describedby={soon ? "soon" : undefined}
       className={css({
         border: 0,
         borderRadius: "tile",
@@ -237,39 +258,50 @@ function Tile({ icon: Icon, title: t, text, primary }: { icon: LucideIcon; title
         textAlign: "left",
         minH: "150px",
         bg: primary ? "primary" : "card",
-        color: primary ? "white" : "text",
-        opacity: 0.55,
+        color: primary ? "onPrimary" : "text",
         position: "relative",
+        transition: "transform .2s, box-shadow .2s",
+        _enabled: { _hover: { transform: "translateY(-2px)", boxShadow: "tileHover" } },
+        _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
       })}
+      style={{ opacity: soon ? 0.55 : 1 }}
     >
       <i
-        className={css({ w: "46px", h: "46px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center" })}
-        style={{ background: primary ? "rgba(255,255,255,.14)" : "var(--colors-zone)", color: primary ? "#fff" : undefined }}
+        className={css({
+          w: "46px",
+          h: "46px",
+          borderRadius: "50%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          bg: primary ? "onPrimary.tint" : "zone",
+          color: primary ? "onPrimary" : undefined,
+        })}
       >
         <Icon size={22} strokeWidth={2} aria-hidden="true" />
       </i>
       <span>
         <strong className={css({ display: "block", fontSize: "22px", fontWeight: "semibold" })}>{t}</strong>
-        <span className={css({ fontSize: "14px" })} style={{ color: primary ? "#CFE0F5" : "var(--colors-muted)" }}>
-          {text}
+        <span className={css({ fontSize: "14px", color: primary ? "onPrimary.soft" : "muted" })}>{text}</span>
+      </span>
+      {soon && (
+        <span
+          id="soon"
+          className={css({
+            position: "absolute",
+            top: "18px",
+            right: "18px",
+            fontSize: "12px",
+            fontWeight: "semibold",
+            borderRadius: "pill",
+            px: "10px",
+            py: "4px",
+            bg: primary ? "onPrimary.pill" : "zone",
+          })}
+        >
+          Prossimamente
         </span>
-      </span>
-      <span
-        id="soon"
-        className={css({
-          position: "absolute",
-          top: "18px",
-          right: "18px",
-          fontSize: "12px",
-          fontWeight: "semibold",
-          borderRadius: "pill",
-          px: "10px",
-          py: "4px",
-        })}
-        style={{ background: primary ? "rgba(255,255,255,.18)" : "var(--colors-zone)" }}
-      >
-        Prossimamente
-      </span>
+      )}
     </button>
   );
 }

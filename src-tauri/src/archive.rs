@@ -1,0 +1,845 @@
+//! Archivio locale delle scansioni, nella cartella dati dell'app
+//! (`~/Library/Application Support/com.printdesk.app/scans` sul Mac).
+//!
+//! Dentro: i file salvati (PDF o JPEG), `index.json` con l'elenco,
+//! `.previews/` con l'anteprima ridotta della prima pagina e `.spool/` con
+//! le pagine delle scansioni in corso.
+//!
+//! Dell'elenco ci si fida poco: i nomi devono essere semplici, i
+//! collegamenti simbolici non si aprono né si cancellano, e i file di
+//! scansione che l'elenco non nomina vengono ritrovati.
+
+mod index;
+mod names;
+mod preview;
+mod recover;
+mod spool;
+
+use std::fs;
+use std::io::{self, BufWriter, Read};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+use crate::escl::ScanColor;
+use crate::pdf::{self, PageFile};
+
+pub(crate) use spool::{Spool, SpoolError};
+
+const PREVIEWS: &str = ".previews";
+/// Un'anteprima vera pesa qualche decina di KB
+const MAX_PREVIEW: u64 = 8 * 1024 * 1024;
+/// Depositi e file temporanei fermi da più di così sono avanzi di un crash
+const STALE: Duration = Duration::from_secs(3600);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SaveFormat {
+    Pdf,
+    Jpeg,
+}
+
+/// Una scansione salvata. Con il JPEG ogni pagina è un file a sé.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ArchiveEntry {
+    id: String,
+    /// Nome da mostrare, per esempio "Scansione 15-12-2026 10.12"
+    name: String,
+    /// Nomi dei file nella cartella dell'archivio
+    files: Vec<String>,
+    format: SaveFormat,
+    pages: u32,
+    resolution: u32,
+    color: ScanColor,
+    /// Millisecondi dal 1970
+    created_at: u64,
+    bytes: u64,
+}
+
+/// Come è stata fatta la scansione.
+#[derive(Debug, Clone)]
+pub(crate) struct ScanMeta {
+    pub(crate) name: String,
+    pub(crate) format: SaveFormat,
+    pub(crate) resolution: u32,
+    pub(crate) color: ScanColor,
+    /// Larghezza e altezza della pagina chiesta allo scanner, in pixel:
+    /// limitano la decodifica per l'anteprima
+    pub(crate) page_pixels: (u32, u32),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ArchiveError {
+    #[error("archivio: {0}")]
+    Io(#[from] io::Error),
+    #[error(transparent)]
+    Pdf(#[from] pdf::PdfError),
+    /// Il file è salvato, l'elenco no: alla lettura successiva lo ritrova
+    /// `recover`. Ha un tipo suo perché l'interfaccia non lo dica "non
+    /// salvata"; i nomi dei file e l'errore restano per i log (Debug).
+    #[error("scansione salvata ma non ancora nell'elenco")]
+    NotIndexed(String, io::Error),
+    #[error("scansione non trovata nell'archivio")]
+    NotFound,
+}
+
+impl ArchiveError {
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            ArchiveError::NotFound => "not-found",
+            ArchiveError::NotIndexed(..) => "not-indexed",
+            _ => "archive",
+        }
+    }
+}
+
+pub(crate) struct Archive {
+    dir: PathBuf,
+    /// Una modifica dell'elenco alla volta
+    lock: Mutex<()>,
+}
+
+static SEQ: AtomicU32 = AtomicU32::new(0);
+
+impl Archive {
+    /// Apre l'archivio e toglie gli avanzi di un'esecuzione interrotta.
+    pub(crate) fn open(dir: PathBuf) -> Self {
+        let archive = Archive {
+            dir,
+            lock: Mutex::new(()),
+        };
+        archive.remove_leftovers(STALE);
+        archive
+    }
+
+    /// Avanzi: depositi, elenchi e PDF temporanei mai finiti. Solo dentro
+    /// una cartella vera: dietro un collegamento si cancellerebbe altrove.
+    fn remove_leftovers(&self, max_age: Duration) {
+        if !is_dir(&self.dir) {
+            return;
+        }
+        spool::remove_stale(&self.dir.join(spool::SPOOL), max_age);
+        let Ok(list) = fs::read_dir(&self.dir) else {
+            return;
+        };
+        for item in list.flatten() {
+            let old = item
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|m| m.elapsed().ok())
+                .is_none_or(|age| age >= max_age);
+            let temp = item
+                .file_name()
+                .to_str()
+                .is_some_and(|n| index::is_temp_name(n) || names::is_pdf_temp_name(n));
+            if old && temp && item.file_type().is_ok_and(|t| t.is_file()) {
+                let _ = fs::remove_file(item.path());
+            }
+        }
+    }
+
+    /// Un deposito nuovo per le pagine di una scansione.
+    pub(crate) fn spool(&self) -> io::Result<Spool> {
+        ensure_dir(&self.dir)?;
+        Spool::create(&self.dir.join(spool::SPOOL))
+    }
+
+    /// Le scansioni, dalla più recente.
+    pub(crate) fn list(&self) -> Result<Vec<ArchiveEntry>, ArchiveError> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut entries = self.entries()?;
+        entries.sort_by_key(|e| std::cmp::Reverse(e.created_at));
+        Ok(entries)
+    }
+
+    /// L'elenco com'è sul disco: senza le scansioni i cui file sono spariti
+    /// (cancellati dal Finder), con quelle ritrovate nella cartella. Se
+    /// cambia lo riscrive; se non ci riesce lo mostra lo stesso, e ci
+    /// riproverà la volta dopo.
+    /// Passa di qui tutto quello che legge o tocca la cartella: se è un
+    /// collegamento che porta altrove, si rifiuta.
+    fn entries(&self) -> Result<Vec<ArchiveEntry>, ArchiveError> {
+        ensure_dir(&self.dir)?;
+        let loaded = index::load(&self.dir)?;
+        let (mut present, missing): (Vec<_>, Vec<_>) = loaded
+            .entries
+            .into_iter()
+            .partition(|e| e.files.iter().any(|f| is_regular(&self.dir.join(f))));
+        for e in &missing {
+            self.remove_preview(&e.id);
+        }
+        let adopted = recover::adopt_orphans(&self.dir, &mut present)?;
+        if loaded.dirty || adopted || !missing.is_empty() {
+            let _ = index::write(&self.dir, &present);
+        }
+        Ok(present)
+    }
+
+    /// Salva le pagine del deposito e aggiunge la scansione all'elenco. Il
+    /// deposito sparisce comunque vada.
+    pub(crate) fn save(&self, spool: Spool, meta: &ScanMeta, now_ms: u64) -> Result<ArchiveEntry, ArchiveError> {
+        let pages = spool.pages();
+        let first = pages.first().ok_or(pdf::PdfError::Empty)?;
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        ensure_dir(&self.dir)?;
+        let base = names::safe_name(&meta.name);
+        let id = format!("{now_ms}-{}", SEQ.fetch_add(1, Ordering::Relaxed));
+        // L'elenco si legge prima di scrivere qualsiasi file: se non si
+        // legge, non c'è niente da rimettere a posto
+        let mut entries = self.entries()?;
+
+        let mut files = Vec::new();
+        let bytes = match self.write_scan(pages, meta, &base, &mut files) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                // Niente file a metà: la scansione non è stata salvata
+                for f in &files {
+                    let _ = fs::remove_file(self.dir.join(f));
+                }
+                return Err(e);
+            }
+        };
+        index::sync_dir(&self.dir);
+        // Senza anteprima l'archivio funziona lo stesso
+        if let Ok(data) = preview::make(first, meta.page_pixels) {
+            let _ = self.write_preview(&id, &data);
+        }
+
+        let entry = ArchiveEntry {
+            id,
+            name: base,
+            files,
+            format: meta.format,
+            pages: u32::try_from(pages.len()).unwrap_or(u32::MAX),
+            resolution: meta.resolution,
+            color: meta.color,
+            created_at: now_ms,
+            bytes,
+        };
+        entries.push(entry.clone());
+        // I file sono al sicuro: se l'elenco non si scrive, non si cancellano.
+        // Al prossimo giro li ritrova `recover`, con un altro id: questa
+        // anteprima non servirebbe più a nessuno.
+        index::write(&self.dir, &entries).map_err(|e| {
+            self.remove_preview(&entry.id);
+            ArchiveError::NotIndexed(entry.files.join(", "), e)
+        })?;
+        Ok(entry)
+    }
+
+    /// Scrive i file della scansione, aggiungendo i nomi a `files` man mano.
+    /// Restituisce i byte scritti.
+    fn write_scan(
+        &self,
+        pages: &[PageFile],
+        meta: &ScanMeta,
+        base: &str,
+        files: &mut Vec<String>,
+    ) -> Result<u64, ArchiveError> {
+        match meta.format {
+            SaveFormat::Pdf => {
+                // Il PDF si scrive sotto un nome temporaneo e prende il suo
+                // nome solo quando è completo e sul disco: un crash a metà
+                // lascia un temporaneo, mai un PDF tagliato
+                let tmp = self.dir.join(names::pdf_temp_name());
+                let placed = write_pdf_file(&tmp, pages, meta.resolution)
+                    .and_then(|bytes| Ok((self.place_free(&tmp, base, "pdf")?, bytes)));
+                let _ = fs::remove_file(&tmp);
+                let (name, bytes) = placed?;
+                files.push(name);
+                Ok(bytes)
+            }
+            SaveFormat::Jpeg => {
+                let mut bytes = 0;
+                for (n, page) in pages.iter().enumerate() {
+                    let stem = if pages.len() == 1 {
+                        base.to_string()
+                    } else {
+                        format!("{base} – {}", n + 1)
+                    };
+                    files.push(self.place_free(&page.path, &stem, "jpg")?);
+                    bytes += page.len;
+                }
+                Ok(bytes)
+            }
+        }
+    }
+
+    /// Porta un file finito (pagina del deposito, PDF temporaneo)
+    /// nell'archivio con "Scansione.pdf", o "Scansione (2).pdf" se c'è già,
+    /// e così via. Un collegamento fisico non sovrascrive mai e non copia
+    /// niente; dove il disco non lo permette, si copia senza sovrascrivere.
+    fn place_free(&self, from: &Path, stem: &str, ext: &str) -> io::Result<String> {
+        self.place_free_with(from, stem, ext, |path| fs::File::open(path)?.sync_all())
+    }
+
+    fn place_free_with(
+        &self,
+        from: &Path,
+        stem: &str,
+        ext: &str,
+        sync: impl FnOnce(&Path) -> io::Result<()>,
+    ) -> io::Result<String> {
+        let (name, ()) = self.first_free(stem, ext, |path| match fs::hard_link(from, path) {
+            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => copy_new(from, path),
+            other => other,
+        })?;
+        let path = self.dir.join(&name);
+        if let Err(e) = sync(&path) {
+            // Un file che non è sicuro sul disco non resta: al riavvio
+            // `recover` lo adotterebbe, e l'utente ha letto "non salvata"
+            let _ = fs::remove_file(&path);
+            return Err(e);
+        }
+        Ok(name)
+    }
+
+    fn first_free<T>(
+        &self,
+        stem: &str,
+        ext: &str,
+        mut make: impl FnMut(&Path) -> io::Result<T>,
+    ) -> io::Result<(String, T)> {
+        for n in 1u32.. {
+            let name = if n == 1 {
+                format!("{stem}.{ext}")
+            } else {
+                format!("{stem} ({n}).{ext}")
+            };
+            match make(&self.dir.join(&name)) {
+                Ok(made) => return Ok((name, made)),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(io::Error::new(io::ErrorKind::AlreadyExists, "nessun nome libero"))
+    }
+
+    fn get(&self, id: &str) -> Result<ArchiveEntry, ArchiveError> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.entries()?
+            .into_iter()
+            .find(|e| e.id == id)
+            .ok_or(ArchiveError::NotFound)
+    }
+
+    /// I percorsi completi dei file della scansione: solo file veri, niente
+    /// collegamenti simbolici.
+    pub(crate) fn paths(&self, id: &str) -> Result<Vec<PathBuf>, ArchiveError> {
+        let entry = self.get(id)?;
+        let paths: Vec<PathBuf> = entry
+            .files
+            .iter()
+            .map(|f| self.dir.join(f))
+            .filter(|p| is_regular(p))
+            .collect();
+        if paths.is_empty() {
+            Err(ArchiveError::NotFound)
+        } else {
+            Ok(paths)
+        }
+    }
+
+    /// L'anteprima ridotta della prima pagina. Per le scansioni in JPEG
+    /// senza anteprima (ritrovate, o salvate quando non è riuscita) vale la
+    /// prima pagina, se non è troppo grande.
+    pub(crate) fn preview(&self, id: &str) -> Result<Vec<u8>, ArchiveError> {
+        let entry = self.get(id)?;
+        let path = self.preview_path(&entry.id);
+        // `.previews` deve essere una cartella vera, come quella dell'archivio
+        let path = match (entry.format, entry.files.first()) {
+            _ if is_dir(&self.dir.join(PREVIEWS)) && is_regular(&path) => path,
+            (SaveFormat::Jpeg, Some(first)) => self.dir.join(first),
+            _ => return Err(ArchiveError::NotFound),
+        };
+        read_limited(&path, MAX_PREVIEW)
+    }
+
+    /// Toglie la scansione dall'elenco e ne cancella i file. I collegamenti
+    /// simbolici non sono file dell'archivio: restano dove sono.
+    pub(crate) fn delete(&self, id: &str) -> Result<(), ArchiveError> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut entries = self.entries()?;
+        let pos = entries.iter().position(|e| e.id == id).ok_or(ArchiveError::NotFound)?;
+        let entry = entries.remove(pos);
+        for path in entry.files.iter().map(|f| self.dir.join(f)).filter(|p| is_regular(p)) {
+            match fs::remove_file(path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+                _ => {}
+            }
+        }
+        self.remove_preview(&entry.id);
+        Ok(index::write(&self.dir, &entries)?)
+    }
+
+    fn preview_path(&self, id: &str) -> PathBuf {
+        self.dir.join(PREVIEWS).join(format!("{id}.jpg"))
+    }
+
+    fn write_preview(&self, id: &str, data: &[u8]) -> io::Result<()> {
+        ensure_dir(&self.dir.join(PREVIEWS))?;
+        let path = self.preview_path(id);
+        if path.symlink_metadata().is_ok() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        fs::write(path, data)
+    }
+
+    fn remove_preview(&self, id: &str) {
+        let path = self.preview_path(id);
+        if is_dir(&self.dir.join(PREVIEWS)) && is_regular(&path) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+/// Crea la cartella se manca; se c'è deve essere una cartella vera, non un
+/// collegamento che porta altrove.
+fn ensure_dir(dir: &Path) -> io::Result<()> {
+    match dir.symlink_metadata() {
+        Ok(meta) if meta.is_dir() => Ok(()),
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("{} non è una cartella", dir.display()),
+        )),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => fs::create_dir_all(dir),
+        Err(e) => Err(e),
+    }
+}
+
+/// Un file vero: non una cartella, non un collegamento simbolico.
+fn is_regular(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|m| m.is_file())
+}
+
+/// Una cartella vera, non un collegamento simbolico.
+fn is_dir(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|m| m.is_dir())
+}
+
+/// Scrive il PDF in un file nuovo e lo porta sul disco. Restituisce i byte.
+fn write_pdf_file(path: &Path, pages: &[PageFile], dpi: u32) -> Result<u64, ArchiveError> {
+    let file = fs::OpenOptions::new().write(true).create_new(true).open(path)?;
+    let mut out = BufWriter::new(file);
+    let bytes = pdf::write_pdf(&mut out, pages, dpi)?;
+    out.into_inner().map_err(io::IntoInnerError::into_error)?.sync_all()?;
+    Ok(bytes)
+}
+
+/// Legge un file vero di al massimo `max` byte.
+fn read_limited(path: &Path, max: u64) -> Result<Vec<u8>, ArchiveError> {
+    let meta = path.symlink_metadata().map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => ArchiveError::NotFound,
+        _ => e.into(),
+    })?;
+    if !meta.is_file() || meta.len() > max {
+        return Err(ArchiveError::NotFound);
+    }
+    let mut data = Vec::new();
+    fs::File::open(path)?.take(max + 1).read_to_end(&mut data)?;
+    if data.len() as u64 > max {
+        return Err(ArchiveError::NotFound);
+    }
+    Ok(data)
+}
+
+/// Copia senza sovrascrivere.
+fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
+    let mut out = fs::OpenOptions::new().write(true).create_new(true).open(to)?;
+    let result = io::copy(&mut fs::File::open(from)?, &mut out);
+    if result.is_err() {
+        let _ = fs::remove_file(to);
+    }
+    result.map(|_| ())
+}
+
+#[cfg(test)]
+mod testing {
+    use std::path::PathBuf;
+
+    pub(super) const PAGE: &[u8] = include_bytes!("../tests/fixtures/escl/officejet3830-platen-75dpi.jpg");
+
+    /// Una cartella nuova per la prova, vuota.
+    pub(super) fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("printdesk-archive-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::{PAGE, temp_dir};
+    use super::*;
+
+    fn meta(name: &str, format: SaveFormat) -> ScanMeta {
+        // Un A4 a 75 dpi, come la pagina di prova
+        ScanMeta {
+            name: name.into(),
+            format,
+            resolution: 75,
+            color: ScanColor::Color,
+            page_pixels: (620, 877),
+        }
+    }
+
+    fn spool_of(archive: &Archive, pages: usize) -> Spool {
+        let mut spool = archive.spool().unwrap();
+        for _ in 0..pages {
+            spool.add(PAGE).unwrap();
+        }
+        spool
+    }
+
+    fn save(archive: &Archive, pages: usize, name: &str, format: SaveFormat, now: u64) -> ArchiveEntry {
+        archive
+            .save(spool_of(archive, pages), &meta(name, format), now)
+            .unwrap()
+    }
+
+    fn spool_is_empty(dir: &Path) -> bool {
+        fs::read_dir(dir.join(spool::SPOOL)).map_or(true, |mut d| d.next().is_none())
+    }
+
+    #[test]
+    fn unknown_or_tampered_ids_are_not_found() {
+        let dir = temp_dir("tampered");
+        fs::create_dir_all(&dir).unwrap();
+        let outside = dir.with_extension("secret.pdf");
+        fs::write(&outside, b"x").unwrap();
+        let escape = format!("../{}", outside.file_name().unwrap().to_string_lossy());
+        let entry = serde_json::json!([{
+            "id": "evil", "name": "x", "files": [escape], "format": "pdf", "pages": 1,
+            "resolution": 300, "color": "color", "createdAt": 1, "bytes": 1
+        }]);
+        fs::write(dir.join(index::INDEX), entry.to_string()).unwrap();
+        let archive = Archive::open(dir.clone());
+        for id in ["evil", "", "../x", "nope"] {
+            assert!(matches!(archive.delete(id), Err(ArchiveError::NotFound)), "{id}");
+            assert!(matches!(archive.paths(id), Err(ArchiveError::NotFound)), "{id}");
+        }
+        assert!(outside.exists());
+        let _ = fs::remove_file(&outside);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_list_preview_delete() {
+        let dir = temp_dir("cycle");
+        let archive = Archive::open(dir.clone());
+        assert!(archive.list().unwrap().is_empty());
+
+        let pdf = save(&archive, 2, "Ricevuta", SaveFormat::Pdf, 1000);
+        assert_eq!(pdf.files, vec!["Ricevuta.pdf"]);
+        assert_eq!(pdf.pages, 2);
+        let data = fs::read(dir.join("Ricevuta.pdf")).unwrap();
+        assert!(data.starts_with(b"%PDF-"));
+        assert_eq!(pdf.bytes, data.len() as u64);
+        assert!(pdf::jpeg_info(&archive.preview(&pdf.id).unwrap()).is_some());
+        assert!(spool_is_empty(&dir), "il deposito sparisce dopo il salvataggio");
+
+        let jpg = save(&archive, 2, "Ricevuta", SaveFormat::Jpeg, 2000);
+        assert_eq!(jpg.files, vec!["Ricevuta – 1.jpg", "Ricevuta – 2.jpg"]);
+        assert_eq!(jpg.bytes, 2 * PAGE.len() as u64);
+        assert_eq!(fs::read(dir.join("Ricevuta – 2.jpg")).unwrap(), PAGE);
+        assert!(spool_is_empty(&dir));
+
+        // Stesso nome: non sovrascrive
+        let again = save(&archive, 1, "Ricevuta", SaveFormat::Pdf, 3000);
+        assert_eq!(again.files, vec!["Ricevuta (2).pdf"]);
+
+        let list = archive.list().unwrap();
+        assert_eq!(
+            list.iter().map(|e| e.created_at).collect::<Vec<_>>(),
+            vec![3000, 2000, 1000]
+        );
+        assert_eq!(archive.paths(&jpg.id).unwrap().len(), 2);
+
+        archive.delete(&pdf.id).unwrap();
+        assert!(!dir.join("Ricevuta.pdf").exists());
+        assert!(!archive.preview_path(&pdf.id).exists());
+        assert!(matches!(archive.delete(&pdf.id), Err(ArchiveError::NotFound)));
+        assert_eq!(archive.list().unwrap().len(), 2);
+
+        // Un file cancellato dal Finder sparisce dall'elenco
+        fs::remove_file(dir.join("Ricevuta (2).pdf")).unwrap();
+        let list = archive.list().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, jpg.id);
+        // …anche dopo un nuovo avvio
+        assert_eq!(Archive::open(dir.clone()).list().unwrap().len(), 1);
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn single_jpeg_page_has_plain_name_and_small_preview() {
+        let dir = temp_dir("single");
+        let archive = Archive::open(dir.clone());
+        let e = save(&archive, 1, "Carta identità", SaveFormat::Jpeg, 1);
+        assert_eq!(e.files, vec!["Carta identità.jpg"]);
+        let info = pdf::jpeg_info(&archive.preview(&e.id).unwrap()).unwrap();
+        assert!(info.width.max(info.height) <= preview::PREVIEW_SIDE);
+        // Senza anteprima vale la prima pagina
+        fs::remove_file(archive.preview_path(&e.id)).unwrap();
+        assert_eq!(archive.preview(&e.id).unwrap(), PAGE);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn empty_spool_is_refused_and_removed() {
+        let dir = temp_dir("empty");
+        let archive = Archive::open(dir.clone());
+        let result = archive.save(archive.spool().unwrap(), &meta("Vuota", SaveFormat::Pdf), 1);
+        assert!(matches!(result, Err(ArchiveError::Pdf(pdf::PdfError::Empty))));
+        assert!(spool_is_empty(&dir));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Un errore mentre si scrive il PDF: nessun file a metà, deposito tolto.
+    #[test]
+    fn failed_write_leaves_no_files() {
+        let dir = temp_dir("orphans");
+        let archive = Archive::open(dir.clone());
+        let spool = spool_of(&archive, 2);
+        // La seconda pagina sparisce prima del salvataggio
+        fs::remove_file(&spool.pages()[1].path).unwrap();
+        assert!(archive.save(spool, &meta("Ricevuta", SaveFormat::Pdf), 1000).is_err());
+        assert!(!dir.join("Ricevuta.pdf").exists());
+        assert!(spool_is_empty(&dir));
+        assert!(archive.list().unwrap().is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// I file sono scritti ma l'elenco no: i file restano e tornano in elenco
+    /// appena si può.
+    /// `index.json` immutabile (`chflags uchg`, solo sul Mac): si legge, ma
+    /// `rename` non lo può sostituire, mentre i file della scansione si
+    /// creano normalmente.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn index_write_failure_keeps_the_files() {
+        fn chflags(flag: &str, path: &Path) -> bool {
+            std::process::Command::new("chflags")
+                .arg(flag)
+                .arg(path)
+                .status()
+                .is_ok_and(|s| s.success())
+        }
+        /// Toglie il blocco anche se la prova fallisce a metà
+        struct Unlock(PathBuf);
+        impl Drop for Unlock {
+            fn drop(&mut self) {
+                chflags("nouchg", &self.0);
+            }
+        }
+        let dir = temp_dir("not-indexed");
+        let archive = Archive::open(dir.clone());
+        save(&archive, 1, "Prima", SaveFormat::Pdf, 1000);
+        let index_path = dir.join(index::INDEX);
+        assert!(chflags("uchg", &index_path));
+        let unlock = Unlock(index_path);
+
+        let result = archive.save(spool_of(&archive, 1), &meta("Ricevuta", SaveFormat::Pdf), 2000);
+        let err = result.unwrap_err();
+        assert!(
+            matches!(err, ArchiveError::NotIndexed(ref f, _) if f == "Ricevuta.pdf"),
+            "{err}"
+        );
+        assert_eq!(err.kind(), "not-indexed");
+        assert_eq!(err.to_string(), "scansione salvata ma non ancora nell'elenco");
+        assert!(dir.join("Ricevuta.pdf").exists(), "il file salvato resta");
+        assert!(spool_is_empty(&dir));
+        assert_eq!(
+            fs::read_dir(dir.join(PREVIEWS)).unwrap().count(),
+            1,
+            "solo l'anteprima della prima"
+        );
+        // Anche senza poter scrivere l'elenco, la scansione si vede
+        let names: Vec<_> = archive.list().unwrap().into_iter().map(|e| e.name).collect();
+        assert_eq!(names, ["Ricevuta", "Prima"]);
+
+        drop(unlock);
+        // E appena si può, entra nell'elenco
+        archive.list().unwrap();
+        assert_eq!(index::load(&dir).unwrap().entries.len(), 2);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinks_are_not_opened_revealed_or_deleted() {
+        let dir = temp_dir("symlinks");
+        let archive = Archive::open(dir.clone());
+        let e = save(&archive, 1, "Vera", SaveFormat::Jpeg, 1);
+        // Il file della scansione sostituito da un collegamento verso fuori
+        let outside = dir.with_extension("outside.jpg");
+        fs::write(&outside, PAGE).unwrap();
+        fs::remove_file(dir.join("Vera.jpg")).unwrap();
+        std::os::unix::fs::symlink(&outside, dir.join("Vera.jpg")).unwrap();
+        fs::remove_file(archive.preview_path(&e.id)).unwrap();
+        std::os::unix::fs::symlink(&outside, archive.preview_path(&e.id)).unwrap();
+
+        // Per l'archivio la scansione non c'è più, e il collegamento non
+        // viene ritrovato come scansione nuova
+        assert!(matches!(archive.paths(&e.id), Err(ArchiveError::NotFound)));
+        assert!(matches!(archive.preview(&e.id), Err(ArchiveError::NotFound)));
+        assert!(matches!(archive.delete(&e.id), Err(ArchiveError::NotFound)));
+        assert!(archive.list().unwrap().is_empty());
+        assert!(
+            dir.join("Vera.jpg").symlink_metadata().is_ok(),
+            "il collegamento non si cancella"
+        );
+
+        // L'anteprima di un PDF sostituita da un collegamento non si legge
+        let pdf = save(&archive, 1, "Documento", SaveFormat::Pdf, 2);
+        fs::remove_file(archive.preview_path(&pdf.id)).unwrap();
+        std::os::unix::fs::symlink(&outside, archive.preview_path(&pdf.id)).unwrap();
+        assert!(matches!(archive.preview(&pdf.id), Err(ArchiveError::NotFound)));
+        assert_eq!(archive.paths(&pdf.id).unwrap().len(), 1);
+        archive.delete(&pdf.id).unwrap();
+        assert!(outside.exists());
+        let _ = fs::remove_file(&outside);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrupt_index_is_rebuilt_from_the_files() {
+        let dir = temp_dir("rebuild");
+        let archive = Archive::open(dir.clone());
+        save(&archive, 2, "Contratto", SaveFormat::Pdf, 1000);
+        save(&archive, 1, "Foto", SaveFormat::Jpeg, 2000);
+        fs::write(dir.join(index::INDEX), b"{ rotto").unwrap();
+
+        let list = archive.list().unwrap();
+        let mut names: Vec<_> = list.iter().map(|e| (e.name.as_str(), e.pages, e.resolution)).collect();
+        names.sort();
+        assert_eq!(names, [("Contratto", 2, 75), ("Foto", 1, 75)]);
+        // L'elenco rovinato resta da parte, quello nuovo è valido
+        let bad: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|n| n.starts_with("index.json.bad-"))
+            .collect();
+        assert_eq!(bad.len(), 1);
+        assert_eq!(fs::read(dir.join(&bad[0])).unwrap(), b"{ rotto");
+        assert_eq!(index::load(&dir).unwrap().entries.len(), 2);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn leftovers_are_removed_on_open() {
+        let dir = temp_dir("leftovers");
+        let archive = Archive::open(dir.clone());
+        let spool = spool_of(&archive, 1);
+        let tmp = dir.join("index.json.1-2-3.tmp");
+        fs::write(&tmp, b"[]").unwrap();
+        // Un PDF interrotto a metà dal crash, e uno finito ma mai rinominato
+        let pdf_tmp = dir.join(names::pdf_temp_name());
+        fs::write(&pdf_tmp, b"%PDF-1.4\n1 0 obj").unwrap();
+        let done_tmp = dir.join(names::pdf_temp_name());
+        fs::write(&done_tmp, b"%PDF-1.4\n%%EOF\n").unwrap();
+        std::mem::forget(spool); // come un crash: il deposito resta
+        assert!(!spool_is_empty(&dir));
+        // Finché ci sono, l'elenco non li prende per scansioni
+        assert!(archive.list().unwrap().is_empty());
+        archive.remove_leftovers(Duration::ZERO);
+        assert!(spool_is_empty(&dir) && !tmp.exists() && !pdf_tmp.exists() && !done_tmp.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Un PDF salvato non lascia temporanei, e non prende mai il posto di
+    /// un file che c'è già.
+    #[test]
+    fn pdf_is_written_aside_and_never_overwrites() {
+        let dir = temp_dir("pdf-aside");
+        let archive = Archive::open(dir.clone());
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("Doc.pdf"), b"di qualcun altro").unwrap();
+        let entry = save(&archive, 1, "Doc", SaveFormat::Pdf, 1);
+        assert_eq!(entry.files, ["Doc (2).pdf"]);
+        assert_eq!(fs::read(dir.join("Doc.pdf")).unwrap(), b"di qualcun altro");
+        assert!(fs::read(dir.join("Doc (2).pdf")).unwrap().ends_with(b"%%EOF\n"));
+        let names: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter_map(|i| i.file_name().into_string().ok())
+            .collect();
+        assert!(!names.iter().any(|n| names::is_pdf_temp_name(n)), "{names:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `.spool` e `.previews` che portano fuori dall'archivio: all'avvio
+    /// e alla cancellazione i file di fuori restano dove sono.
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_folders_inside_the_archive_are_not_followed() {
+        let dir = temp_dir("inner-links");
+        let elsewhere = temp_dir("inner-links-target");
+        fs::create_dir_all(&elsewhere).unwrap();
+        let archive = Archive::open(dir.clone());
+        let entry = save(&archive, 1, "Doc", SaveFormat::Pdf, 1);
+        fs::write(elsewhere.join("vecchio"), b"importante").unwrap();
+        fs::write(elsewhere.join(format!("{}.jpg", entry.id)), b"importante").unwrap();
+        fs::remove_dir_all(dir.join(spool::SPOOL)).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, dir.join(spool::SPOOL)).unwrap();
+        fs::remove_dir_all(dir.join(PREVIEWS)).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, dir.join(PREVIEWS)).unwrap();
+
+        archive.remove_leftovers(Duration::ZERO);
+        assert!(matches!(archive.preview(&entry.id), Err(ArchiveError::NotFound)));
+        archive.delete(&entry.id).unwrap();
+        assert!(elsewhere.join("vecchio").exists() && elsewhere.join(format!("{}.jpg", entry.id)).exists());
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&elsewhere);
+    }
+
+    /// La cartella delle scansioni stessa è un collegamento: niente si
+    /// legge, si cancella o si pulisce dietro di lei.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_archive_folder_is_refused() {
+        let base = temp_dir("outer-link");
+        let elsewhere = temp_dir("outer-link-target");
+        fs::create_dir_all(&base).unwrap();
+        let real = Archive::open(elsewhere.clone());
+        let entry = save(&real, 1, "Doc", SaveFormat::Jpeg, 1);
+        fs::write(elsewhere.join("index.json.1-2-3.tmp"), b"[]").unwrap();
+        let link = base.join("Scansioni");
+        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+
+        let archive = Archive::open(link);
+        archive.remove_leftovers(Duration::ZERO);
+        assert!(elsewhere.join("index.json.1-2-3.tmp").exists());
+        assert!(matches!(archive.list(), Err(ArchiveError::Io(_))));
+        assert!(matches!(archive.paths(&entry.id), Err(ArchiveError::Io(_))));
+        assert!(matches!(archive.delete(&entry.id), Err(ArchiveError::Io(_))));
+        assert!(archive.spool().is_err());
+        assert!(elsewhere.join("Doc.jpg").exists());
+        let _ = fs::remove_dir_all(&base);
+        let _ = fs::remove_dir_all(&elsewhere);
+    }
+
+    /// Se il file finale non arriva sul disco, non resta nell'archivio.
+    #[test]
+    fn failed_sync_removes_the_placed_file() {
+        let dir = temp_dir("sync");
+        let archive = Archive::open(dir.clone());
+        ensure_dir(&dir).unwrap();
+        let from = dir.join("pagina.tmp");
+        fs::write(&from, PAGE).unwrap();
+        let err = archive
+            .place_free_with(&from, "Scansione", "pdf", |_| Err(io::Error::other("disco")))
+            .unwrap_err();
+        assert_eq!(err.to_string(), "disco");
+        assert!(!dir.join("Scansione.pdf").exists());
+        assert!(from.exists());
+        assert_eq!(archive.place_free(&from, "Scansione", "pdf").unwrap(), "Scansione.pdf");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { css } from "../../styled-system/css";
 import type { Ink } from "../lib/describe";
+import { useNav, type Section } from "../lib/nav";
 import { LevelBar, Pill, title, titleRaw, TricolorDots } from "../ui";
 
 interface Props {
@@ -20,16 +21,20 @@ interface Props {
   children?: ReactNode;
 }
 
-const NAV = [
-  { label: "Stato", current: true },
+// Stampa arriva con la tappa 2
+const NAV: { label: string; section?: Section }[] = [
+  { label: "Stato", section: "status" },
   { label: "Stampa" },
-  { label: "Scansione" },
-  { label: "Archivio" },
+  { label: "Scansione", section: "scan" },
+  { label: "Archivio", section: "archive" },
 ];
 
 export function PrinterZone(props: Props) {
   const { variant, caption, word, detail, stopped, inks = [], stale, showNav = true } = props;
   const wide = variant === "wide";
+  const nav = useNav();
+  // Senza contesto (schermata isolata) si comporta come prima: solo Stato
+  const current = nav?.section ?? "status";
 
   return (
     <section
@@ -55,12 +60,23 @@ export function PrinterZone(props: Props) {
           className={css({ display: "flex", mt: "18px", position: "relative" })}
           style={{ gap: wide ? 26 : 18 }}
         >
-          {NAV.map((item) =>
-            item.current ? (
-              <span key={item.label} aria-current="page" className={navLink(true)}>
-                {item.label}
-              </span>
-            ) : (
+          {NAV.map((item) => {
+            if (item.section === current) {
+              return (
+                <span key={item.label} aria-current="page" className={navLink(true)}>
+                  {item.label}
+                </span>
+              );
+            }
+            const section = item.section;
+            if (nav && section) {
+              return (
+                <button key={item.label} type="button" onClick={() => nav.go(section)} className={navButton}>
+                  {item.label}
+                </button>
+              );
+            }
+            return (
               <span
                 key={item.label}
                 aria-disabled="true"
@@ -69,8 +85,8 @@ export function PrinterZone(props: Props) {
               >
                 {item.label}
               </span>
-            ),
-          )}
+            );
+          })}
         </nav>
       ) : (
         <div className={css({ h: "44px", mt: "18px" })} />
@@ -153,11 +169,31 @@ const navLink = (current: boolean) =>
     fontWeight: "medium",
     color: current ? "onPrussian" : "onPrussian.muted",
     opacity: current ? 1 : 0.6,
-    backgroundImage: "linear-gradient(#EEF3FA,#EEF3FA)",
+    backgroundImage: "token(gradients.underline)",
     backgroundPosition: "0 calc(100% - 10px)",
     backgroundRepeat: "no-repeat",
     backgroundSize: current ? "100% 1px" : "0 1px",
   });
+
+// Sezione raggiungibile: come nel design, chiara e sottolineata al passaggio
+const navButton = css({
+  minH: "touch",
+  display: "inline-flex",
+  alignItems: "center",
+  fontSize: "14px",
+  fontWeight: "medium",
+  color: "onPrussian.muted",
+  bg: "transparent",
+  border: 0,
+  p: 0,
+  backgroundImage: "token(gradients.underline)",
+  backgroundPosition: "0 calc(100% - 10px)",
+  backgroundRepeat: "no-repeat",
+  backgroundSize: "0 1px",
+  transition: "color .15s, background-size .2s",
+  _hover: { color: "onPrussian", backgroundSize: "100% 1px" },
+  _focusVisible: { color: "onPrussian", backgroundSize: "100% 1px" },
+});
 
 function InkName({ ink }: { ink: Ink }) {
   return (

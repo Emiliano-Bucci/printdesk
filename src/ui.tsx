@@ -13,6 +13,19 @@ export const h2 = css(h2Raw);
 
 export const accent = css({ color: "primary" });
 
+/** La colonna del contenuto, a destra della zona della stampante */
+export const mainRaw = css.raw({
+  bg: "zone",
+  display: "flex",
+  flexDirection: "column",
+  minW: 0,
+  overflowY: "auto",
+  px: "44px",
+  pt: "66px",
+  pb: "34px",
+});
+export const mainStyle = css(mainRaw);
+
 export const label = css({
   fontSize: "13px",
   fontWeight: "semibold",

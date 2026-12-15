@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use thiserror::Error;
 
-pub const OP_GET_PRINTER_ATTRIBUTES: u16 = 0x000B;
+const OP_GET_PRINTER_ATTRIBUTES: u16 = 0x000B;
 
 // Tag di delimitazione dei gruppi
 const TAG_OPERATION: u8 = 0x01;
@@ -34,7 +34,7 @@ const TAG_MIME_MEDIA_TYPE: u8 = 0x49;
 const TAG_MEMBER_ATTR_NAME: u8 = 0x4A;
 
 #[derive(Debug, Error)]
-pub enum IppError {
+pub(crate) enum IppError {
     #[error("risposta IPP troncata")]
     Truncated,
     #[error("la stampante ha risposto con il codice IPP 0x{0:04X}")]
@@ -43,7 +43,7 @@ pub enum IppError {
 
 /// Un valore IPP, ridotto ai tipi che usiamo davvero.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Value {
+pub(crate) enum Value {
     Integer(i32),
     Enum(i32),
     Boolean(bool),
@@ -56,7 +56,7 @@ pub enum Value {
 }
 
 impl Value {
-    pub fn as_int(&self) -> Option<i32> {
+    pub(crate) fn as_int(&self) -> Option<i32> {
         match self {
             Value::Integer(n) | Value::Enum(n) => Some(*n),
             _ => None,
@@ -64,7 +64,7 @@ impl Value {
     }
 
     /// Testo anche da un octetString (alcune stampanti lo usano per testo).
-    pub fn as_lossy_string(&self) -> Option<String> {
+    pub(crate) fn as_lossy_string(&self) -> Option<String> {
         match self {
             Value::Text(s) => Some(s.clone()),
             Value::OctetString(b) => Some(String::from_utf8_lossy(b).into_owned()),
@@ -74,15 +74,15 @@ impl Value {
 }
 
 /// Gli attributi della risposta, per nome (tutti i gruppi insieme).
-pub type Attributes = BTreeMap<String, Vec<Value>>;
+pub(crate) type Attributes = BTreeMap<String, Vec<Value>>;
 
 #[derive(Debug)]
-pub struct Response {
-    pub attributes: Attributes,
+pub(crate) struct Response {
+    pub(crate) attributes: Attributes,
 }
 
 /// Costruisce una richiesta Get-Printer-Attributes.
-pub fn get_printer_attributes_request(
+pub(crate) fn get_printer_attributes_request(
     request_id: u32,
     printer_uri: &str,
     requested: &[&str],
@@ -150,7 +150,7 @@ impl<'a> Reader<'a> {
 }
 
 /// Decodifica una risposta IPP. Un codice di stato di errore diventa `Err`.
-pub fn parse_response(data: &[u8]) -> Result<Response, IppError> {
+pub(crate) fn parse_response(data: &[u8]) -> Result<Response, IppError> {
     let mut r = Reader { data, pos: 0 };
     r.take(2)?; // versione
     let status = r.u16()?;

@@ -5,7 +5,7 @@ import { css } from "../../styled-system/css";
 import { asCommandError, discoverPrinters, type FoundPrinter, type PrinterStatus, type PrinterTarget } from "../api";
 import { ManualAddress } from "../components/ManualAddress";
 import { PrinterZone } from "../components/PrinterZone";
-import { accent, buttonPrimary, buttonSoft, h2, Spinner } from "../ui";
+import { accent, buttonPrimary, buttonSoft, h2, mainStyle, Spinner } from "../ui";
 
 interface Props {
   onChoose: (printer: FoundPrinter) => void;
@@ -162,15 +162,3 @@ export function SearchScreen({ onChoose, onManual, onCancel }: Props) {
     </div>
   );
 }
-
-export const mainRaw = css.raw({
-  bg: "zone",
-  display: "flex",
-  flexDirection: "column",
-  minW: 0,
-  overflowY: "auto",
-  px: "44px",
-  pt: "66px",
-  pb: "34px",
-});
-export const mainStyle = css(mainRaw);

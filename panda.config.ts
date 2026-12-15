@@ -47,6 +47,8 @@ export default defineConfig({
   theme: {
     keyframes: {
       spin: { to: { transform: "rotate(360deg)" } },
+      // La riga di luce che scorre sulla pagina durante la scansione
+      scanSweep: { from: { transform: "translateY(0)" }, to: { transform: "translateY(calc(100% - 3px))" } },
     },
     tokens: {
       fonts: {
@@ -97,6 +99,23 @@ export default defineConfig({
           alert: { value: "#F4A48E" },
           alertText: { value: "#3A1208" },
         },
+        // Sopra il blu primario (la scheda in evidenza della schermata Stato)
+        onPrimary: {
+          DEFAULT: { value: "#FFFFFF" },
+          soft: { value: "{colors.onPrussian.sky}" },
+          // Velo bianco: il cerchio dell'icona e l'etichetta "Prossimamente"
+          tint: { value: "rgba(255,255,255,.14)" },
+          pill: { value: "rgba(255,255,255,.18)" },
+        },
+        // Il foglio disegnato (anteprima vuota della scansione, foglietto dell'archivio):
+        // resta bianco anche al buio, come la carta
+        paper: {
+          DEFAULT: { value: "#FFFFFF" },
+          heading: { value: "#B9CCE4" },
+          line: { value: "#DCE6F2" },
+          edge: { value: "#CFDDEE" },
+          tint: { value: "#9CC3E4" },
+        },
         // Ciano, magenta e giallo solo nei puntini della tricromia
         ink: {
           cyan: { value: "#3FA9D6" },
@@ -104,11 +123,28 @@ export default defineConfig({
           yellow: { value: "#E9C443" },
         },
       },
+      shadows: {
+        // Il foglio sollevato sul riquadro dell'anteprima
+        paper: { value: "0 10px 24px -14px rgba(18,48,92,.6)" },
+        // Il bordo sottile del foglietto dell'archivio
+        paperEdge: { value: "0 0 0 1px {colors.paper.edge}" },
+        // Una scheda della schermata Stato sollevata al passaggio
+        tileHover: { value: "0 16px 30px -18px rgba(18,48,92,.55)" },
+        // L'alone della riga di luce durante la scansione
+        scanLight: { value: "0 0 14px 4px rgba(31,79,150,.35)" },
+      },
+      dropShadows: {
+        // L'anteprima vera segue la forma della pagina: drop-shadow, non box-shadow
+        preview: { value: "drop-shadow(0 10px 14px rgba(18,48,92,.28))" },
+      },
       gradients: {
         printerZone: {
           value:
             "radial-gradient(120% 80% at 0% 0%, #1E4A86 0%, #12305C 55%, #0E2749 100%)",
         },
+        // La sottolineatura delle voci di navigazione: tinta unita, ma come
+        // immagine di sfondo per poterla animare con background-size
+        underline: { value: "linear-gradient({colors.onPrussian}, {colors.onPrussian})" },
       },
     },
   },
