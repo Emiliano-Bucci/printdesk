@@ -1,6 +1,6 @@
 // Schermata Stato: design/Main.dc.html (vista Stato), Mac-Errore.dc.html e
 // Mac-NonTrovata.dc.html.
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import {
   CircleAlert,
   DoorOpen,
@@ -15,25 +15,30 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { token } from "../../styled-system/tokens";
 import { css, cx } from "../../styled-system/css";
 import type { PrinterStatus, PrinterTarget } from "../api";
 import { ManualAddress } from "../components/ManualAddress";
-import { PrinterZone } from "../components/PrinterZone";
+import { MovedCard } from "../components/MovedCard";
+import { PrinterZone, type Nav } from "../components/PrinterZone";
 import { blockingAlerts, describe, formatContact, type Alert, type AlertIcon } from "../lib/describe";
-import { useNav } from "../lib/nav";
 import type { SavedPrinter } from "../lib/storage";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
-import { accent, buttonPrimary, buttonSoft, card, cardRaw, h2Raw, iconTile, label, mainRaw, mainStyle, Spinner, title } from "../ui";
+import { accent, buttonPrimary, buttonSoft, card, cardRaw, h2Raw, iconTile, label, mainRaw, Spinner, title } from "../ui";
 
 interface Props {
   printer: SavedPrinter;
   state: PrinterStatusState;
-  onSearch: () => void;
+  /** Assente durante la stampa: la stampante non si cambia a metà */
+  onSearch?: () => void;
   onManual: (target: PrinterTarget, status: PrinterStatus) => void;
+  nav?: Nav;
 }
 
-export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
+export function StatusScreen({ printer, state, onSearch, onManual, nav }: Props) {
   const caption = `${printer.label} · ${printer.target.host}`;
+  const onPrint = nav?.available.includes("stampa") ? () => nav.go("stampa") : undefined;
+  const onScan = nav?.available.includes("scansione") ? () => nav.go("scansione") : undefined;
   const { status, lastGood, error } = state;
   // Prima lettura in corso: si disegna subito l'ultimo stato salvato, con la
   // sua stessa disposizione, così all'arrivo della risposta niente si sposta.
@@ -58,9 +63,10 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
           word="Un attimo."
           detail="Leggo lo stato della stampante."
           onChangePrinter={onSearch}
+          nav={nav}
         />
-        <main className={mainStyle}>
-          <Welcome />
+        <main className={css(mainRaw)}>
+          <Welcome onPrint={onPrint} onScan={onScan} />
         </main>
       </Layout>
     );
@@ -83,11 +89,13 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
           inks={old?.inks}
           stale
           onChangePrinter={onSearch}
+          nav={nav}
         />
         <main className={css(mainRaw, { gap: "18px", pt: "54px", px: "40px" })}>
           <h2 className={css(h2Raw, { fontSize: "34px" })}>
             Proviamo a <span className={accent}>ritrovarla</span>
           </h2>
+          <MovedCard state={state} />
           <section className={card} role="alert">
             <ol className={css({ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "14px" })}>
               <Step n={1} title="È accesa?" text="Il pulsante di accensione deve essere illuminato." />
@@ -99,9 +107,11 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
                 {state.refreshing ? <Spinner /> : <RotateCw size={16} strokeWidth={2} aria-hidden="true" />}
                 Riprova
               </button>
-              <button type="button" className={buttonSoft} onClick={onSearch}>
-                Cerca di nuovo in rete
-              </button>
+              {onSearch && (
+                <button type="button" className={buttonSoft} onClick={onSearch}>
+                  Cerca di nuovo in rete
+                </button>
+              )}
             </div>
             {error && (
               <p data-selectable className={css({ m: 0, fontSize: "12px", color: "muted" })}>
@@ -121,7 +131,9 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
   // Finché la prima lettura non risponde, la parola grande lo dice
   const word = firstRead ? "Un attimo." : d.word;
   const detail = firstRead ? "Leggo lo stato della stampante." : d.detail;
-  const stopped = !firstRead && d.stopped;
+  // L'etichetta "Ferma" segue la disposizione salvata, come l'avviso accanto:
+  // se comparisse solo dopo la lettura, spingerebbe giù il testo
+  const stopped = d.stopped;
 
   // Un avviso che chiede di fare qualcosa: zona stretta e avviso accanto
   if (blocking.length > 0) {
@@ -138,12 +150,13 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
           stopped={stopped}
           inks={d.inks}
           onChangePrinter={onSearch}
+          nav={nav}
         />
         <main className={css(mainRaw, { gap: "18px", pt: "54px", px: "40px" })}>
           <h2 className={css(h2Raw, { fontSize: "34px" })}>
             {first} <span className={accent}>{highlighted}</span>
           </h2>
-          <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "18px", alignItems: "start" })}>
+          <div className={css({ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "18px", alignItems: "start" })}>
             <section
               className={card}
               role="alert"
@@ -177,9 +190,10 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
         stopped={stopped}
         inks={d.inks}
         onChangePrinter={onSearch}
+        nav={nav}
       />
       <main className={css(mainRaw, { gap: "0" })}>
-        <Welcome />
+        <Welcome onPrint={onPrint} onScan={onScan} />
         {lowInk.length > 0 && (
           <div className={css({ mt: "18px" })}>
             <AlertList alerts={lowInk} />
@@ -191,7 +205,7 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
   );
 }
 
-function Layout({ wide, animate, children }: { wide?: boolean; animate: boolean; children: ReactNode }) {
+export function Layout({ wide, animate, children }: { wide?: boolean; animate: boolean; children: ReactNode }) {
   return (
     <div
       className={css({ display: "grid", h: "100%" })}
@@ -205,22 +219,16 @@ function Layout({ wide, animate, children }: { wide?: boolean; animate: boolean;
   );
 }
 
-/** "Cosa stampiamo oggi?" con le due tessere: Stampa arriva con la tappa 2. */
-function Welcome() {
-  const nav = useNav();
+/** "Cosa stampiamo oggi?" con le due tessere: portano a Stampa e a Scansione. */
+function Welcome({ onPrint, onScan }: { onPrint?: () => void; onScan?: () => void }) {
   return (
     <>
       <h2 className={css(h2Raw)}>
         Cosa stampiamo <span className={accent}>oggi?</span>
       </h2>
       <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", mt: "24px" })}>
-        <Tile icon={Printer} title="Stampa un file" text="PDF o foto, oppure trascinalo qui" primary />
-        <Tile
-          icon={ScanLine}
-          title="Scansiona"
-          text="Dal vetro o dall’alimentatore"
-          onClick={nav ? () => nav.go("scan") : undefined}
-        />
+        <Tile icon={Printer} title="Stampa un file" text="PDF o foto, oppure trascinalo qui" primary onClick={onPrint} />
+        <Tile icon={ScanLine} title="Scansiona" text="Dal vetro o dall’alimentatore" onClick={onScan} />
       </div>
     </>
   );
@@ -237,16 +245,17 @@ function Tile({
   title: string;
   text: string;
   primary?: boolean;
-  /** Senza: tessera spenta, "Prossimamente" */
+  /** Senza: la tessera arriva in una prossima versione */
   onClick?: () => void;
 }) {
   const soon = !onClick;
+  const soonId = useId();
   return (
     <button
       type="button"
       disabled={soon}
       onClick={onClick}
-      aria-describedby={soon ? "soon" : undefined}
+      aria-describedby={soon ? soonId : undefined}
       className={css({
         border: 0,
         borderRadius: "tile",
@@ -267,40 +276,34 @@ function Tile({
       style={{ opacity: soon ? 0.55 : 1 }}
     >
       <i
-        className={css({
-          w: "46px",
-          h: "46px",
-          borderRadius: "50%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          bg: primary ? "onPrimary.tint" : "zone",
-          color: primary ? "onPrimary" : undefined,
-        })}
+        className={css({ w: "46px", h: "46px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center" })}
+        style={{ background: token.var(primary ? "colors.onPrimary.tint" : "colors.zone"), color: primary ? token.var("colors.onPrimary") : undefined }}
       >
         <Icon size={22} strokeWidth={2} aria-hidden="true" />
       </i>
       <span>
         <strong className={css({ display: "block", fontSize: "22px", fontWeight: "semibold" })}>{t}</strong>
-        <span className={css({ fontSize: "14px", color: primary ? "onPrimary.soft" : "muted" })}>{text}</span>
+        <span className={css({ fontSize: "14px" })} style={{ color: token.var(primary ? "colors.onPrimary.muted" : "colors.muted") }}>
+          {text}
+        </span>
       </span>
       {soon && (
-        <span
-          id="soon"
-          className={css({
-            position: "absolute",
-            top: "18px",
-            right: "18px",
-            fontSize: "12px",
-            fontWeight: "semibold",
-            borderRadius: "pill",
-            px: "10px",
-            py: "4px",
-            bg: primary ? "onPrimary.pill" : "zone",
-          })}
-        >
-          Prossimamente
-        </span>
+      <span
+        id={soonId}
+        className={css({
+          position: "absolute",
+          top: "18px",
+          right: "18px",
+          fontSize: "12px",
+          fontWeight: "semibold",
+          borderRadius: "pill",
+          px: "10px",
+          py: "4px",
+        })}
+        style={{ background: token.var(primary ? "colors.onPrimary.badge" : "colors.zone") }}
+      >
+        Prossimamente
+      </span>
       )}
     </button>
   );
@@ -315,7 +318,7 @@ const ALERT_ICONS: Record<AlertIcon, LucideIcon> = {
   info: Info,
 };
 
-function AlertRow({ alert, large }: { alert: Alert; large?: boolean }) {
+export function AlertRow({ alert, large }: { alert: Alert; large?: boolean }) {
   const Icon = ALERT_ICONS[alert.icon];
   return (
     <div className={css({ display: "flex", gap: "12px", alignItems: "flex-start" })}>
@@ -350,7 +353,7 @@ function AlertList({ alerts }: { alerts: Alert[] }) {
         {alerts.map((a) => (
           <li
             key={a.id}
-            className={css({ py: "12px", borderTop: "1px solid", borderColor: "divider", _first: { borderTop: 0 } })}
+            className={css({ py: "12px", borderTop: "1px solid token(colors.divider)", _first: { borderTop: 0 } })}
           >
             <AlertRow alert={a} />
           </li>
@@ -404,9 +407,10 @@ function DetailsCard({ printer, status, state }: { printer: SavedPrinter; status
     <section className={card} aria-label="Dettagli">
       <div className={css({ display: "flex", justifyContent: "space-between", alignItems: "center" })}>
         <h3 className={label}>Dettagli</h3>
-        <span aria-live="polite" className={css({ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "13px", color: "muted" })}>
-          {state.refreshing && <Spinner size={13} />}
+        {/* Larghezza fissa e testo a sinistra: le cifre dell'ora e la rotellina non spostano niente */}
+        <span aria-live="polite" className={css({ display: "inline-flex", alignItems: "center", gap: "6px", minW: "170px", fontSize: "13px", color: "muted" })}>
           Aggiornato alle {time}
+          {state.refreshing && <Spinner size={13} />}
         </span>
       </div>
       <dl data-selectable className={css({ m: 0, display: "grid", gridTemplateColumns: "auto 1fr", columnGap: "16px", rowGap: "8px", fontSize: "14px" })}>

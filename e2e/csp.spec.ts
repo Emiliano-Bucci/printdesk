@@ -1,0 +1,124 @@
+// L'app vera (il build di produzione) sotto la CSP di tauri.conf.json, servita
+// da `vite preview`: pdf.js con il suo worker e le foto devono funzionare, e
+// nessuna risorsa deve essere bloccata. Il finto backend delle altre prove
+// esiste solo nel server di sviluppo: qui la parte Rust è una piccola
+// risposta fissa iniettata prima che la pagina parta (fuori dalla CSP).
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { FOUND, SCENARIOS } from "../src/e2e/scenarios";
+import { makePdf, makePng } from "./fixtures";
+
+const load = (name: string): Record<string, unknown> =>
+  JSON.parse(readFileSync(new URL(`./replay/officejet/${name}.json`, import.meta.url), "utf8"));
+
+const PRINTER = {
+  target: { host: FOUND.address, port: FOUND.port, path: FOUND.path },
+  label: "OfficeJet 3830",
+  uuid: FOUND.uuid,
+};
+
+interface CspWindow {
+  __violations: string[];
+  /** Le pagine ricevute: byte del JPEG e i suoi primi due */
+  __pages: { bytes: number; soi: boolean; name: string }[];
+  __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+}
+
+async function openBuiltApp(page: Page) {
+  const console: string[] = [];
+  page.on("console", (m) => {
+    if (/Content Security Policy|Refused to|fake worker/i.test(m.text())) console.push(m.text());
+  });
+  await page.addInitScript(
+    ({ printer, status, caps }) => {
+      const w = window as unknown as CspWindow;
+      w.__violations = [];
+      w.__pages = [];
+      document.addEventListener("securitypolicyviolation", (e) => w.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+      localStorage.setItem("printdesk.printer", JSON.stringify(printer));
+      let polls = 0;
+      w.__TAURI_INTERNALS__ = {
+        invoke: async (cmd, args) => {
+          switch (cmd) {
+            case "printer_status":
+              return { ...status, checkedAt: Date.now() };
+            case "printer_capabilities":
+              return caps;
+            // L'archivio delle scansioni, letto all'avvio
+            case "list_scans":
+              return [];
+            case "print_page": {
+              const body = new Uint8Array(args as ArrayBuffer);
+              const headerLength = new DataView(body.buffer).getUint32(0, true);
+              const header = JSON.parse(new TextDecoder().decode(body.subarray(4, 4 + headerLength)));
+              const jpeg = body.subarray(4 + headerLength);
+              w.__pages.push({ bytes: jpeg.length, soi: jpeg[0] === 0xff && jpeg[1] === 0xd8, name: header.options.jobName });
+              return w.__pages.length;
+            }
+            case "print_job_status":
+              polls += 1;
+              return polls % 2 === 0
+                ? { state: "completed", message: null, reasons: [], finished: true }
+                : { state: "processing", message: null, reasons: [], finished: false };
+            default:
+              throw { kind: "internal", message: `comando non previsto: ${cmd}` };
+          }
+        },
+      };
+    },
+    { printer: PRINTER, status: SCENARIOS.pronta.status, caps: load("capabilities") },
+  );
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Stato della stampante" }).getByRole("heading", { level: 1 })).toHaveText("Pronta.");
+  await page.getByText("Stampa un file").click();
+  return console;
+}
+
+async function printAndCheck(page: Page, consoleViolations: string[], sheets: number) {
+  await page.getByRole("main").getByRole("button", { name: "Stampa", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
+  const w = await page.evaluate(() => {
+    const w = window as unknown as CspWindow;
+    return { pages: w.__pages, violations: w.__violations };
+  });
+  expect(w.pages).toHaveLength(sheets);
+  for (const p of w.pages) {
+    expect(p.soi, `${p.name} non è un JPEG`).toBe(true);
+    expect(p.bytes).toBeGreaterThan(10_000);
+  }
+  expect(w.violations).toEqual([]);
+  expect(consoleViolations).toEqual([]);
+}
+
+test("PDF: pdf.js conta e rende le pagine con il suo worker, sotto la CSP", async ({ page }) => {
+  const workers: string[] = [];
+  page.on("worker", (w) => workers.push(w.url()));
+  const violations = await openBuiltApp(page);
+  await page.locator('input[type="file"]').setInputFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
+  await expect(page.getByRole("main").getByText("3 pagine · a colori · A4 · carta comune", { exact: true })).toBeVisible();
+  await printAndCheck(page, violations, 3);
+  // Il worker vero di pdf.js, non quello finto che gira nella pagina
+  expect(workers.some((u) => /pdf\.worker/.test(u))).toBe(true);
+});
+
+test("foto PNG: misura dall'intestazione, decodifica e JPEG, sotto la CSP", async ({ page }) => {
+  const violations = await openBuiltApp(page);
+  await page.locator('input[type="file"]').setInputFiles({ name: "mare.png", mimeType: "image/png", buffer: makePng(1600, 1200) });
+  await expect(page.getByRole("main").getByText(/^1 pagina · a colori/)).toBeVisible();
+  await printAndCheck(page, violations, 1);
+});
+
+test("la CSP è attiva: una richiesta verso internet viene bloccata", async ({ page }) => {
+  await openBuiltApp(page);
+  const blocked = await page.evaluate(async () => {
+    try {
+      await fetch("https://example.com/");
+      return false;
+    } catch {
+      return true;
+    }
+  });
+  expect(blocked).toBe(true);
+  const violations = await page.evaluate(() => (window as unknown as CspWindow).__violations);
+  expect(violations.some((v) => v.includes("connect-src") && v.includes("example.com"))).toBe(true);
+});

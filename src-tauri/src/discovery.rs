@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use mdns_sd::{ResolvedService, ServiceDaemon, ServiceEvent};
 use serde::Serialize;
 
+use crate::endpoint::{is_lan_ip, valid_path};
+
 const IPP_SERVICE: &str = "_ipp._tcp.local.";
 const USCAN_SERVICE: &str = "_uscan._tcp.local.";
 
@@ -62,7 +64,7 @@ pub(crate) fn discover(timeout: Duration) -> Result<Vec<FoundPrinter>, Discovery
             hostname: host_name(info),
             address: ip.to_string(),
             port: info.port,
-            path: txt("rp").unwrap_or_else(|| crate::printer::IPP.path.into()),
+            path: announced_path(txt("rp").as_deref(), crate::printer::IPP.path),
             uuid: txt("UUID"),
             admin_url: txt("adminurl"),
             can_scan: txt("Scan").is_some_and(|v| v.eq_ignore_ascii_case("T")),
@@ -75,23 +77,18 @@ pub(crate) fn discover_scanners(timeout: Duration) -> Result<Vec<FoundScanner>, 
     browse(USCAN_SERVICE, timeout, |info, address| FoundScanner {
         address,
         port: info.port,
-        path: escl_path(txt_value(info, "rs").as_deref()),
+        path: announced_path(txt_value(info, "rs").as_deref(), crate::escl::ESCL.path),
         uuid: txt_value(info, "UUID"),
     })
 }
 
-/// Il percorso eSCL annunciato (`rs`), se è un percorso semplice; altrimenti
-/// quello standard. Il TXT lo scrive chiunque sia in rete: niente `..`,
-/// niente caratteri da URL (`?`, `#`, `%`, `@`…), al massimo 64 caratteri.
-fn escl_path(rs: Option<&str>) -> String {
-    let plain = |p: &str| {
-        p.len() <= 64
-            && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"._~/-".contains(&b))
-            && !p.split('/').any(|segment| segment == "..")
-    };
-    match rs.filter(|p| plain(p)) {
+/// Il percorso annunciato nel TXT (`rp` per IPP, `rs` per eSCL), se è un
+/// percorso semplice (vedi [`valid_path`]); altrimenti quello standard. Il
+/// TXT lo scrive chiunque sia in rete.
+fn announced_path(value: Option<&str>, default: &str) -> String {
+    match value.filter(|p| valid_path(p)) {
         Some(p) => p.trim_matches('/').to_string(),
-        None => crate::escl::ESCL.path.to_string(),
+        None => default.to_string(),
     }
 }
 
@@ -128,25 +125,21 @@ fn browse<T>(
 }
 
 /// IPv4 prima: più semplice da mostrare e da usare negli URL. Solo
-/// indirizzi di un altro apparecchio in rete.
+/// indirizzi della rete di casa (vedi [`is_lan_ip`]): un annuncio mDNS può
+/// indicare qualsiasi indirizzo, e l'interfaccia non potrebbe comunque
+/// usarne uno diverso.
 fn preferred_address(info: &ResolvedService) -> Option<IpAddr> {
     let addresses: Vec<IpAddr> = info
         .get_addresses()
         .iter()
         .map(|a| a.to_ip_addr())
-        .filter(|a| is_device_address(*a))
+        .filter(|a| is_lan_ip(*a))
         .collect();
     addresses
         .iter()
         .find(|a| a.is_ipv4())
         .or_else(|| addresses.first())
         .copied()
-}
-
-/// Un annuncio mDNS può indicare qualsiasi indirizzo: niente loopback (i
-/// servizi di questo Mac), né indirizzi non specificati o multicast.
-fn is_device_address(ip: IpAddr) -> bool {
-    !(ip.is_loopback() || ip.is_unspecified() || ip.is_multicast())
 }
 
 fn txt_value(info: &ResolvedService, key: &str) -> Option<String> {
@@ -220,6 +213,7 @@ fn same_subnet(a: IpAddr, b: IpAddr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::endpoint::MAX_PATH_BYTES;
 
     #[test]
     fn instance_name_is_unescaped() {
@@ -299,21 +293,15 @@ mod tests {
     }
 
     #[test]
-    fn device_addresses_only() {
-        for bad in ["127.0.0.1", "::1", "0.0.0.0", "::", "224.0.0.251", "ff02::fb"] {
-            assert!(!is_device_address(bad.parse().unwrap()), "{bad}");
-        }
-        for good in ["192.168.1.33", "10.0.0.2", "fe80::1", "2001:db8::1"] {
-            assert!(is_device_address(good.parse().unwrap()), "{good}");
-        }
-    }
-
-    #[test]
-    fn escl_path_from_txt() {
-        assert_eq!(escl_path(Some("eSCL")), "eSCL");
-        assert_eq!(escl_path(Some("/eSCL/")), "eSCL");
-        assert_eq!(escl_path(Some("scan/v1.0_x~y-z")), "scan/v1.0_x~y-z");
-        assert_eq!(escl_path(None), "eSCL");
+    fn paths_from_txt() {
+        let escl = |rs| announced_path(rs, "eSCL");
+        assert_eq!(escl(Some("eSCL")), "eSCL");
+        assert_eq!(escl(Some("/eSCL/")), "eSCL");
+        assert_eq!(escl(Some("scan/v1.0_x~y-z")), "scan/v1.0_x~y-z");
+        assert_eq!(escl(None), "eSCL");
+        assert_eq!(announced_path(Some("ipp/print"), "ipp/print"), "ipp/print");
+        assert_eq!(announced_path(Some("ipp/x?y"), "ipp/print"), "ipp/print");
+        let too_long = "a".repeat(MAX_PATH_BYTES + 1);
         for bad in [
             "../admin",
             "eSCL/../x",
@@ -324,10 +312,11 @@ mod tests {
             "user@host",
             "a b",
             "è",
-            &"a".repeat(65),
+            &too_long,
         ] {
-            assert_eq!(escl_path(Some(bad)), "eSCL", "{bad}");
+            assert_eq!(escl(Some(bad)), "eSCL", "{bad}");
         }
-        assert_eq!(escl_path(Some(&"a".repeat(64))), "a".repeat(64));
+        let longest = "a".repeat(MAX_PATH_BYTES);
+        assert_eq!(escl(Some(&longest)), longest);
     }
 }

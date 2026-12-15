@@ -12,7 +12,7 @@ use super::settings::{ResolvedScan, ScanSource, scan_settings_xml};
 use super::status::{AdfState, ScannerStatus};
 use super::stop::StopReason;
 use crate::endpoint::Endpoint;
-use crate::turns::Turns;
+use crate::queue::PrinterQueue;
 
 /// Oltre questo numero di pagine il lavoro si chiude comunque.
 const MAX_PAGES: u32 = 60;
@@ -144,8 +144,8 @@ impl ScanOutcome {
 /// arrivano: qui non se ne tiene nessuna. Se qualcosa va storto (anche in
 /// `on_page`), o se arriva l'annullamento, il lavoro sulla stampante viene
 /// cancellato; se lo scanner si ferma a metà, le pagine arrivate valgono.
-pub(crate) async fn run_scan<Q: Turns>(
-    turns: &Q,
+pub(crate) async fn run_scan(
+    queue: &PrinterQueue,
     target: &Endpoint,
     scan: &ResolvedScan,
     cancel: &CancelToken,
@@ -153,7 +153,7 @@ pub(crate) async fn run_scan<Q: Turns>(
     on_page: impl FnMut(Vec<u8>) -> Result<(), EsclError>,
 ) -> Result<ScanOutcome, EsclError> {
     Job {
-        turns,
+        queue,
         target,
         scan,
         cancel,
@@ -163,15 +163,15 @@ pub(crate) async fn run_scan<Q: Turns>(
     .await
 }
 
-struct Job<'a, Q> {
-    turns: &'a Q,
+struct Job<'a> {
+    queue: &'a PrinterQueue,
     target: &'a Endpoint,
     scan: &'a ResolvedScan,
     cancel: &'a CancelToken,
     limits: &'a Limits,
 }
 
-impl<Q: Turns> Job<'_, Q> {
+impl Job<'_> {
     async fn run(
         &self,
         mut on_event: impl FnMut(ScanEvent),
@@ -198,8 +198,8 @@ impl<Q: Turns> Job<'_, Q> {
             // creato il lavoro, e senza il suo indirizzo non si potrebbe più
             // cancellarlo
             let created = self
-                .turns
-                .turn(async |c| create_job(c, self.target, &xml, self.limits.create).await)
+                .queue
+                .run(async |c| create_job(c, self.target, &xml, self.limits.create).await)
                 .await;
             match created {
                 Ok(job) if self.cancel.is_cancelled() => {
@@ -245,8 +245,8 @@ impl<Q: Turns> Job<'_, Q> {
             let next = self
                 .cancel
                 .guard(
-                    self.turns
-                        .turn(async |c| next_document(c, job, self.limits.page, max).await),
+                    self.queue
+                        .run(async |c| next_document(c, job, self.limits.page, max).await),
                 )
                 .await;
             match next {
@@ -312,8 +312,8 @@ impl<Q: Turns> Job<'_, Q> {
     async fn drain(&self, job: &JobUrl, used: usize) {
         let max = self.page_max(used);
         let drained = self
-            .turns
-            .turn(async |c| next_document(c, job, self.limits.cleanup, max).await)
+            .queue
+            .run(async |c| next_document(c, job, self.limits.cleanup, max).await)
             .await;
         if !matches!(drained, Ok(NextDocument::Done)) {
             self.delete(job).await;
@@ -342,12 +342,12 @@ impl<Q: Turns> Job<'_, Q> {
     }
 
     async fn status(&self) -> Option<ScannerStatus> {
-        self.turns.turn(async |c| fetch_status(c, self.target).await).await.ok()
+        self.queue.run(async |c| fetch_status(c, self.target).await).await.ok()
     }
 
     async fn delete(&self, job: &JobUrl) {
-        self.turns
-            .turn(async |c| delete_job(c, job, self.limits.cleanup).await)
+        self.queue
+            .run(async |c| delete_job(c, job, self.limits.cleanup).await)
             .await;
     }
 }
@@ -360,8 +360,12 @@ mod tests {
     use crate::escl::capabilities::parse_capabilities;
     use crate::escl::settings::{ScanColor, ScanSettings, resolve};
     use crate::escl::stop::FeederProblem;
-    use crate::escl::testing::{CAPS, PAGE, STATUS_IDLE, fake_scanner, status_xml, turns};
-    use crate::fake_http::{Log, chunked, reply};
+    use crate::escl::testing::{CAPS, PAGE, STATUS_IDLE, fake_scanner, queue, status_xml};
+    use crate::test_support::fake_http::{Reply, Request, Stats};
+
+    fn reply(status: &str, headers: &str, body: &[u8]) -> Reply {
+        Reply::raw_http(status, headers, body)
+    }
 
     const FAST: Limits = Limits {
         busy_retries: 3,
@@ -376,10 +380,10 @@ mod tests {
 
     const JPEG: &str = "Content-Type: image/jpeg\r\n";
     const XML: &str = "Content-Type: text/xml\r\n";
-    const POST: &str = "POST /eSCL/ScanJobs HTTP/1.1";
-    const NEXT: &str = "GET /eSCL/ScanJobs/job/NextDocument HTTP/1.1";
-    const STATUS: &str = "GET /eSCL/ScannerStatus HTTP/1.1";
-    const DELETE: &str = "DELETE /eSCL/ScanJobs/job HTTP/1.1";
+    const POST: &str = "POST /eSCL/ScanJobs";
+    const NEXT: &str = "GET /eSCL/ScanJobs/job/NextDocument";
+    const STATUS: &str = "GET /eSCL/ScannerStatus";
+    const DELETE: &str = "DELETE /eSCL/ScanJobs/job";
 
     /// L'errore atteso in una tabella di casi
     type Expected = fn(&EsclError) -> bool;
@@ -402,7 +406,7 @@ mod tests {
         result: Result<ScanOutcome, EsclError>,
         pages: Vec<Vec<u8>>,
         events: Vec<ScanEvent>,
-        log: Log,
+        log: Arc<Stats>,
     }
 
     /// Un finto scanner che crea sempre il lavoro "job": `next` risponde a
@@ -410,7 +414,7 @@ mod tests {
     /// `ScannerStatus`; `DELETE` risponde 200.
     async fn scan_with(
         source: ScanSource,
-        next: impl Fn(u32) -> Vec<u8> + Send + Sync + 'static,
+        next: impl Fn(u32) -> Reply + Send + Sync + 'static,
         status: Option<String>,
     ) -> Outcome {
         scan_full(scan(source, ScanColor::Color), &FAST, next, status, |_| Ok(())).await
@@ -419,13 +423,13 @@ mod tests {
     async fn scan_full(
         scan: ResolvedScan,
         limits: &Limits,
-        next: impl Fn(u32) -> Vec<u8> + Send + Sync + 'static,
+        next: impl Fn(u32) -> Reply + Send + Sync + 'static,
         status: Option<String>,
         mut on_page: impl FnMut(&[u8]) -> Result<(), EsclError>,
     ) -> Outcome {
         let served = Mutex::new(0);
-        let (target, log) = fake_scanner(move |req| {
-            let line = req.lines().next().unwrap_or("");
+        let (target, log) = fake_scanner(move |req: &Request| {
+            let line = req.line();
             if line == POST {
                 reply("201 Created", "Location: /eSCL/ScanJobs/job\r\n", b"")
             } else if line == NEXT {
@@ -446,7 +450,7 @@ mod tests {
         let mut pages = Vec::new();
         let mut events = Vec::new();
         let job = Job {
-            turns: &turns(),
+            queue: &queue(),
             target: &target,
             scan: &scan,
             cancel: &CancelToken::default(),
@@ -470,11 +474,11 @@ mod tests {
         }
     }
 
-    fn not_found() -> Vec<u8> {
+    fn not_found() -> Reply {
         reply("404 Not Found", "", b"")
     }
 
-    fn page(body: &[u8]) -> Vec<u8> {
+    fn page(body: &[u8]) -> Reply {
         reply("200 OK", JPEG, body)
     }
 
@@ -490,7 +494,7 @@ mod tests {
     }
 
     /// Due pagine, poi il 404 che chiude il lavoro.
-    fn two_pages(n: u32) -> Vec<u8> {
+    fn two_pages(n: u32) -> Reply {
         match n {
             1 => page(b"p1"),
             2 => page(b"p2"),
@@ -524,18 +528,20 @@ mod tests {
             ]
         );
         // POST, pagina, poi la richiesta che chiude il lavoro; nessun DELETE
-        assert_eq!(out.log.first_lines(), vec![POST, NEXT, NEXT]);
+        assert_eq!(out.log.log(), vec![POST, NEXT, NEXT]);
         // La OfficeJet vuole le intestazioni con le maiuscole
-        let post = &out.log.requests()[0];
-        assert!(post.contains("\r\nContent-Type: text/xml\r\n"), "{post}");
-        assert!(post.contains("<pwg:InputSource>Platen</pwg:InputSource>"), "{post}");
-        assert!(post.contains("<scan:Intent>Document</scan:Intent>"), "{post}");
+        let post = &out.log.received()[0];
+        assert!(post.has_exact_header("Content-Type"), "{post:?}");
+        assert_eq!(post.header("Content-Type"), Some("text/xml"));
+        let xml = post.text();
+        assert!(xml.contains("<pwg:InputSource>Platen</pwg:InputSource>"), "{xml}");
+        assert!(xml.contains("<scan:Intent>Document</scan:Intent>"), "{xml}");
     }
 
     /// Un vetro che non risponde 404 dopo la pagina: il lavoro si chiude con DELETE.
     #[tokio::test]
     async fn platen_job_without_404_is_deleted() {
-        for second in [reply("503 Service Unavailable", "", b""), Vec::new(), page(b"again")] {
+        for second in [reply("503 Service Unavailable", "", b""), Reply::Silent, page(b"again")] {
             let out = scan_with(
                 ScanSource::Platen,
                 move |n| if n == 1 { page(PAGE) } else { second.clone() },
@@ -543,7 +549,7 @@ mod tests {
             )
             .await;
             assert_eq!(out.result.unwrap(), complete(1));
-            assert_eq!(out.log.first_lines(), vec![POST, NEXT, NEXT, DELETE]);
+            assert_eq!(out.log.log(), vec![POST, NEXT, NEXT, DELETE]);
         }
     }
 
@@ -565,7 +571,7 @@ mod tests {
                 1 => reply("503 Service Unavailable", "", b""),
                 2 => page(b"page-one"),
                 // Senza Content-Length, a pezzi
-                3 => chunked("200 OK", JPEG, &[b"page-", b"two"]),
+                3 => Reply::chunked("200 OK", JPEG, &[b"page-", b"two"]),
                 _ => not_found(),
             },
             Some(done),
@@ -573,7 +579,7 @@ mod tests {
         .await;
         assert_eq!(out.result.unwrap(), complete(2));
         assert_eq!(out.pages, vec![b"page-one".to_vec(), b"page-two".to_vec()]);
-        assert_eq!(out.log.first_lines(), vec![POST, NEXT, NEXT, NEXT, NEXT, STATUS]);
+        assert_eq!(out.log.log(), vec![POST, NEXT, NEXT, NEXT, NEXT, STATUS]);
     }
 
     /// Un inceppamento a metà: le pagine arrivate si salvano, con il motivo.
@@ -589,7 +595,7 @@ mod tests {
             assert_eq!(out.result.unwrap(), incomplete(2, stop), "{adf}");
             assert_eq!(out.pages, vec![b"p1".to_vec(), b"p2".to_vec()]);
             // Il 404 ha già chiuso il lavoro: niente DELETE
-            assert_eq!(out.log.first_lines(), vec![POST, NEXT, NEXT, NEXT, STATUS]);
+            assert_eq!(out.log.log(), vec![POST, NEXT, NEXT, NEXT, STATUS]);
         }
     }
 
@@ -652,7 +658,7 @@ mod tests {
             out.result.unwrap(),
             incomplete(1, StopReason::Feeder(FeederProblem::Jam))
         );
-        assert_eq!(out.log.first_lines(), vec![POST, NEXT, NEXT, STATUS, DELETE]);
+        assert_eq!(out.log.log(), vec![POST, NEXT, NEXT, STATUS, DELETE]);
     }
 
     #[tokio::test]
@@ -701,7 +707,7 @@ mod tests {
             "{:?}",
             out.result.err()
         );
-        assert_eq!(out.log.first_lines(), vec![POST, NEXT, STATUS, DELETE]);
+        assert_eq!(out.log.log(), vec![POST, NEXT, STATUS, DELETE]);
     }
 
     #[tokio::test]
@@ -709,7 +715,7 @@ mod tests {
         let out = scan_with(ScanSource::Platen, |_| reply("503 Service Unavailable", "", b""), None).await;
         assert!(matches!(out.result, Err(EsclError::Busy)), "{:?}", out.result.err());
         // Il primo tentativo e i tre di riserva, poi la pulizia
-        assert_eq!(out.log.first_lines(), vec![POST, NEXT, NEXT, NEXT, NEXT, DELETE]);
+        assert_eq!(out.log.log(), vec![POST, NEXT, NEXT, NEXT, NEXT, DELETE]);
     }
 
     #[tokio::test]
@@ -725,7 +731,7 @@ mod tests {
         .await;
         assert!(matches!(&out.result, Err(EsclError::Storage(r)) if r == "disco pieno"));
         assert_eq!(out.result.unwrap_err().kind(), "storage");
-        assert_eq!(out.log.first_lines(), vec![POST, NEXT, DELETE]);
+        assert_eq!(out.log.log(), vec![POST, NEXT, DELETE]);
     }
 
     #[tokio::test]
@@ -735,14 +741,14 @@ mod tests {
         let big = vec![0u8; scan.page_limit() + 1];
         let out = scan_full(scan, &FAST, move |_| page(&big), None, |_| Ok(())).await;
         assert!(matches!(out.result, Err(EsclError::TooLarge)), "{:?}", out.result.err());
-        assert_eq!(out.log.first_lines(), vec![POST, NEXT, DELETE]);
+        assert_eq!(out.log.log(), vec![POST, NEXT, DELETE]);
     }
 
     #[test]
     fn budget_limits_the_next_page() {
         let scan = scan(ScanSource::Feeder, ScanColor::Color);
         let job = Job {
-            turns: &turns(),
+            queue: &queue(),
             target: &Endpoint {
                 host: "h".into(),
                 port: None,
@@ -774,7 +780,7 @@ mod tests {
         .await;
         assert_eq!(out.result.unwrap(), incomplete(2, StopReason::Limit));
         assert_eq!(out.pages, vec![b"page-one".to_vec(), b"page-two".to_vec()]);
-        assert_eq!(out.log.first_lines(), vec![POST, NEXT, NEXT, NEXT, DELETE]);
+        assert_eq!(out.log.log(), vec![POST, NEXT, NEXT, NEXT, DELETE]);
     }
 
     /// Creazione: 503 si riprova, poi si arrende.
@@ -782,8 +788,8 @@ mod tests {
     async fn busy_on_create_is_retried() {
         let tries = Arc::new(Mutex::new(0));
         let counter = tries.clone();
-        let (target, log) = fake_scanner(move |req| {
-            let line = req.lines().next().unwrap_or("");
+        let (target, log) = fake_scanner(move |req: &Request| {
+            let line = req.line();
             if line == POST {
                 let mut n = counter.lock().unwrap();
                 *n += 1;
@@ -799,19 +805,19 @@ mod tests {
         .await;
         let scan = scan(ScanSource::Platen, ScanColor::Color);
         let job = Job {
-            turns: &turns(),
+            queue: &queue(),
             target: &target,
             scan: &scan,
             cancel: &CancelToken::default(),
             limits: &FAST,
         };
         assert!(job.create().await.is_ok());
-        assert_eq!(log.first_lines(), vec![POST, POST, POST]);
+        assert_eq!(log.log(), vec![POST, POST, POST]);
 
-        let (target, log) = fake_scanner(|_| reply("503 Service Unavailable", "", b"")).await;
+        let (target, log) = fake_scanner(|_: &Request| reply("503 Service Unavailable", "", b"")).await;
         let job = Job { target: &target, ..job };
         assert!(matches!(job.create().await, Err(EsclError::Busy)));
-        assert_eq!(log.first_lines().len(), 1 + FAST.busy_retries as usize);
+        assert_eq!(log.log().len(), 1 + FAST.busy_retries as usize);
     }
 
     /// 409 alla creazione: decide lo stato dell'alimentatore.
@@ -838,9 +844,9 @@ mod tests {
             (ScanSource::Feeder, None, |e| matches!(e, EsclError::Http(409))),
         ];
         for (source, status, expected) in cases {
-            let (target, log) = fake_scanner(move |req| {
-                let line = req.lines().next().unwrap_or("");
-                match (line, &status) {
+            let (target, log) = fake_scanner(move |req: &Request| {
+                let line = req.line();
+                match (line.as_str(), &status) {
                     (POST, _) => reply("409 Conflict", "", b""),
                     (STATUS, Some(s)) => reply("200 OK", XML, s.as_bytes()),
                     _ => reply("500 X", "", b""),
@@ -848,22 +854,22 @@ mod tests {
             })
             .await;
             let scan = scan(source, ScanColor::Color);
-            let err = run_scan(&turns(), &target, &scan, &CancelToken::default(), |_| {}, |_| Ok(()))
+            let err = run_scan(&queue(), &target, &scan, &CancelToken::default(), |_| {}, |_| Ok(()))
                 .await
                 .unwrap_err();
             assert!(expected(&err), "{source:?}: {err:?}");
-            assert_eq!(log.first_lines(), vec![POST, STATUS]);
+            assert_eq!(log.log(), vec![POST, STATUS]);
         }
     }
 
     #[tokio::test]
     async fn cancel_deletes_the_job() {
-        let (target, log) = fake_scanner(move |req| {
-            let line = req.lines().next().unwrap_or("");
-            match line {
+        let (target, log) = fake_scanner(move |req: &Request| {
+            let line = req.line();
+            match line.as_str() {
                 POST => reply("201 Created", "Location: /eSCL/ScanJobs/job\r\n", b""),
                 // Lo scanner "lavora": la pagina non arriva
-                NEXT => Vec::new(),
+                NEXT => Reply::Silent,
                 DELETE => reply("200 OK", "", b""),
                 _ => reply("500 X", "", b""),
             }
@@ -876,10 +882,10 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
             canceller.cancel();
         });
-        let err = run_scan(&turns(), &target, &scan, &cancel, |_| {}, |_| Ok(()))
+        let err = run_scan(&queue(), &target, &scan, &cancel, |_| {}, |_| Ok(()))
             .await
             .unwrap_err();
         assert!(matches!(err, EsclError::Cancelled), "{err:?}");
-        assert_eq!(log.first_lines(), vec![POST, NEXT, DELETE]);
+        assert_eq!(log.log(), vec![POST, NEXT, DELETE]);
     }
 }

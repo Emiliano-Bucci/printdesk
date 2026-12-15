@@ -10,12 +10,15 @@
     "preview": "vite preview",
     "test:rust": "cd src-tauri && cargo test",
     "tauri": "tauri",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "tsc -p e2e && playwright test",
+    "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",
     "lucide-react": "^1.92.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
@@ -23,8 +26,10 @@
     "@pandacss/dev": "^2.7.0",
     "@pandacss/preset-base": "2.7.0",
     "@pandacss/preset-panda": "2.7.0",
+    "@playwright/test": "1.64.1",
     "@tauri-apps/cli": "^2",
     "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.8",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",

@@ -65,15 +65,15 @@ const buttonBase = {
 export const buttonPrimary = css({
   ...buttonBase,
   bg: "primary",
-  color: "white",
-  _hover: { _enabled: { bg: "#1A4483" } },
+  color: "onPrimary",
+  _hover: { _enabled: { bg: "primaryHover" } },
 });
 
 export const buttonSoft = css({
   ...buttonBase,
   bg: "soft",
   color: "primary",
-  _hover: { _enabled: { bg: "#CFDFF1" } },
+  _hover: { _enabled: { bg: "softHover" } },
 });
 
 export const field = css({

@@ -171,6 +171,24 @@
       "w": 390,
       "x": 1200,
       "y": 0
+    },
+    "Logo-Proposte.dc.html": {
+      "h": 2212,
+      "is_interactive": true,
+      "page": "logo",
+      "title": "Logo – sette proposte (con e senza HP)",
+      "w": 1960,
+      "x": 0,
+      "y": 1780
+    },
+    "Logo-Pronta.dc.html": {
+      "h": 1280,
+      "is_interactive": true,
+      "page": "logo",
+      "title": "Logo – Pronta, quattro varianti (scelta: 1a Frontale)",
+      "w": 1960,
+      "x": 0,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -189,7 +207,9 @@
     "tStatiMob",
     "tScuro",
     "s2E",
-    "v2EFred"
+    "v2EFred",
+    "tLogo",
+    "tLogo2"
   ],
   "notes": {
     "n1": {
@@ -255,6 +275,24 @@
       "w": 240,
       "x": 0,
       "y": -300
+    },
+    "tLogo": {
+      "kind": "title1",
+      "maxW": 1960,
+      "page": "logo",
+      "text": "Logo: Pronta in quattro varianti. Scelta: 1a Frontale",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tLogo2": {
+      "kind": "title1",
+      "maxW": 1960,
+      "page": "logo",
+      "text": "Le sette proposte di partenza",
+      "w": 240,
+      "x": 0,
+      "y": 1480
     }
   },
   "order": [
@@ -278,7 +316,9 @@
     "Mobile-Scuro.dc.html",
     "Sistema-Colori.dc.html",
     "V2E-Fredoka-Mac.dc.html",
-    "V2E-Fredoka-Tel.dc.html"
+    "V2E-Fredoka-Tel.dc.html",
+    "Logo-Pronta.dc.html",
+    "Logo-Proposte.dc.html"
   ],
   "pages": [
     {
@@ -288,6 +328,10 @@
     {
       "id": "varianti",
       "name": "Stile di riferimento"
+    },
+    {
+      "id": "logo",
+      "name": "Logo"
     }
   ],
   "title": "PrintDesk – interfaccia"

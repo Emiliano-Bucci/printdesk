@@ -2,9 +2,23 @@
 import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { css } from "../../styled-system/css";
+import { token } from "../../styled-system/tokens";
 import type { Ink } from "../lib/describe";
-import { useNav, type Section } from "../lib/nav";
-import { LevelBar, Pill, title, titleRaw, TricolorDots } from "../ui";
+import { LevelBar, Pill, Spinner, title, titleRaw, TricolorDots } from "../ui";
+
+export type Section = "stato" | "stampa" | "scansione" | "archivio";
+
+/** Navigazione tra le sezioni: quelle non elencate in `available` arrivano più avanti */
+export interface Nav {
+  current: Section;
+  available: Section[];
+  go: (s: Section) => void;
+  /**
+   * Stampa o scansione in corso: "Cambia stampante" resta al suo posto,
+   * spento, e questo è il perché (per esempio "Non durante una stampa")
+   */
+  locked?: string;
+}
 
 interface Props {
   /** "wide" (500 px, numeri grandi) o "compact" (340 px, con avvisi accanto) */
@@ -17,24 +31,24 @@ interface Props {
   /** Livelli vecchi (stampante che non risponde): più tenui */
   stale?: boolean;
   showNav?: boolean;
+  nav?: Nav;
+  /** Rotella accanto alla parola (In stampa.) */
+  busy?: boolean;
   onChangePrinter?: () => void;
   children?: ReactNode;
 }
 
-// Stampa arriva con la tappa 2
-const NAV: { label: string; section?: Section }[] = [
-  { label: "Stato", section: "status" },
-  { label: "Stampa" },
-  { label: "Scansione", section: "scan" },
-  { label: "Archivio", section: "archive" },
+const NAV: { id: Section; label: string }[] = [
+  { id: "stato", label: "Stato" },
+  { id: "stampa", label: "Stampa" },
+  { id: "scansione", label: "Scansione" },
+  { id: "archivio", label: "Archivio" },
 ];
 
 export function PrinterZone(props: Props) {
-  const { variant, caption, word, detail, stopped, inks = [], stale, showNav = true } = props;
+  const { variant, caption, word, detail, stopped, inks = [], stale, showNav = true, nav, busy } = props;
+  const current = nav?.current ?? "stato";
   const wide = variant === "wide";
-  const nav = useNav();
-  // Senza contesto (schermata isolata) si comporta come prima: solo Stato
-  const current = nav?.section ?? "status";
 
   return (
     <section
@@ -60,33 +74,21 @@ export function PrinterZone(props: Props) {
           className={css({ display: "flex", mt: "18px", position: "relative" })}
           style={{ gap: wide ? 26 : 18 }}
         >
-          {NAV.map((item) => {
-            if (item.section === current) {
-              return (
-                <span key={item.label} aria-current="page" className={navLink(true)}>
-                  {item.label}
-                </span>
-              );
-            }
-            const section = item.section;
-            if (nav && section) {
-              return (
-                <button key={item.label} type="button" onClick={() => nav.go(section)} className={navButton}>
-                  {item.label}
-                </button>
-              );
-            }
-            return (
-              <span
-                key={item.label}
-                aria-disabled="true"
-                title="Arriva in una prossima versione"
-                className={navLink(false)}
-              >
+          {NAV.map((item) =>
+            item.id === current ? (
+              <span key={item.id} aria-current="page" className={navLink(true)}>
                 {item.label}
               </span>
-            );
-          })}
+            ) : nav?.available.includes(item.id) ? (
+              <button key={item.id} type="button" onClick={() => nav.go(item.id)} className={navButton}>
+                {item.label}
+              </button>
+            ) : (
+              <span key={item.id} aria-disabled="true" title="Arriva in una prossima versione" className={navLink(false)}>
+                {item.label}
+              </span>
+            ),
+          )}
         </nav>
       ) : (
         <div className={css({ h: "44px", mt: "18px" })} />
@@ -102,6 +104,12 @@ export function PrinterZone(props: Props) {
           style={wide ? { fontSize: 84, lineHeight: 1 } : { fontSize: 46, lineHeight: 1.02 }}
         >
           {word}
+          {/* Dopo la parola: quando sparisce, la parola non si sposta */}
+          {busy && (
+            <span className={css({ display: "inline-flex", verticalAlign: "middle", ml: "10px", color: "onPrussian.bar" })}>
+              <Spinner size={wide ? 44 : 26} />
+            </span>
+          )}
         </h1>
         {stopped && (
           <div className={css({ mt: "10px" })}>
@@ -129,14 +137,16 @@ export function PrinterZone(props: Props) {
         </div>
       )}
 
-      {props.onChangePrinter && (
+      {(props.onChangePrinter || nav?.locked) && (
         <button
           type="button"
           onClick={props.onChangePrinter}
+          disabled={!props.onChangePrinter}
+          title={props.onChangePrinter ? undefined : nav?.locked}
           className={css({
             mt: inks.length > 0 ? "22px" : "auto",
             alignSelf: "flex-start",
-            minH: "40px",
+            minH: "touch",
             display: "inline-flex",
             alignItems: "center",
             gap: "8px",
@@ -150,6 +160,7 @@ export function PrinterZone(props: Props) {
             textDecoration: "underline",
             textUnderlineOffset: "3px",
             _hover: { color: "onPrussian" },
+            _disabled: { opacity: 0.45, cursor: "default", _hover: { color: "onPrussian.sky" } },
           })}
         >
           Cambia stampante
@@ -160,6 +171,9 @@ export function PrinterZone(props: Props) {
   );
 }
 
+/** La riga sotto il link della sezione */
+const ON_PRUSSIAN_LINE = `linear-gradient(${token.var("colors.onPrussian")},${token.var("colors.onPrussian")})`;
+
 const navLink = (current: boolean) =>
   css({
     minH: "touch",
@@ -169,13 +183,13 @@ const navLink = (current: boolean) =>
     fontWeight: "medium",
     color: current ? "onPrussian" : "onPrussian.muted",
     opacity: current ? 1 : 0.6,
-    backgroundImage: "token(gradients.underline)",
+    backgroundImage: ON_PRUSSIAN_LINE,
     backgroundPosition: "0 calc(100% - 10px)",
     backgroundRepeat: "no-repeat",
     backgroundSize: current ? "100% 1px" : "0 1px",
   });
 
-// Sezione raggiungibile: come nel design, chiara e sottolineata al passaggio
+// Sezione raggiungibile: chiara, la riga compare al passaggio del mouse
 const navButton = css({
   minH: "touch",
   display: "inline-flex",
@@ -186,7 +200,7 @@ const navButton = css({
   bg: "transparent",
   border: 0,
   p: 0,
-  backgroundImage: "token(gradients.underline)",
+  backgroundImage: ON_PRUSSIAN_LINE,
   backgroundPosition: "0 calc(100% - 10px)",
   backgroundRepeat: "no-repeat",
   backgroundSize: "0 1px",
@@ -262,7 +276,7 @@ function Rings() {
       height="460"
       viewBox="0 0 460 460"
       fill="none"
-      stroke="#CFE0F5"
+      stroke={token.var("colors.onPrussian.sky")}
       aria-hidden="true"
       className={css({ position: "absolute", right: "-170px", bottom: "-150px", opacity: 0.09, pointerEvents: "none" })}
     >

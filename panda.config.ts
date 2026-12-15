@@ -79,6 +79,7 @@ export default defineConfig({
       colors: {
         prussian: { value: { base: "#12305C", _dark: "#0D2445" } },
         primary: { value: { base: "#1F4F96", _dark: "#2F6CC7" } },
+        primaryHover: { value: { base: "#1A4483", _dark: "#3F7AD0" } },
         zone: { value: { base: "#E8F0F9", _dark: "#0F213D" } },
         card: { value: { base: "#FFFFFF", _dark: "#172E52" } },
         text: { value: { base: "#12305C", _dark: "#EAF1FA" } },
@@ -86,6 +87,7 @@ export default defineConfig({
         fieldBorder: { value: { base: "#6F87AB", _dark: "#6F8DB8" } },
         divider: { value: { base: "#E1EAF5", _dark: "#22406B" } },
         soft: { value: { base: "#DCE8F5", _dark: "#22406B" } },
+        softHover: { value: { base: "#CFDFF1", _dark: "#2A4B7C" } },
         error: { value: { base: "#B4432F", _dark: "#F4A48E" } },
         errorSoft: { value: { base: "#FBEAE5", _dark: "#3A1E1A" } },
         // Sopra il blu di Prussia
@@ -99,13 +101,13 @@ export default defineConfig({
           alert: { value: "#F4A48E" },
           alertText: { value: "#3A1208" },
         },
-        // Sopra il blu primario (la scheda in evidenza della schermata Stato)
+        // Sopra il blu primario (pulsanti, scelte attive, la scheda in evidenza della schermata Stato)
         onPrimary: {
           DEFAULT: { value: "#FFFFFF" },
-          soft: { value: "{colors.onPrussian.sky}" },
-          // Velo bianco: il cerchio dell'icona e l'etichetta "Prossimamente"
+          muted: { value: "{colors.onPrussian.sky}" },
+          // Veli bianchi: il cerchio dell'icona e l'etichetta "Prossimamente"
           tint: { value: "rgba(255,255,255,.14)" },
-          pill: { value: "rgba(255,255,255,.18)" },
+          badge: { value: "rgba(255,255,255,.18)" },
         },
         // Il foglio disegnato (anteprima vuota della scansione, foglietto dell'archivio):
         // resta bianco anche al buio, come la carta
@@ -142,9 +144,6 @@ export default defineConfig({
           value:
             "radial-gradient(120% 80% at 0% 0%, #1E4A86 0%, #12305C 55%, #0E2749 100%)",
         },
-        // La sottolineatura delle voci di navigazione: tinta unita, ma come
-        // immagine di sfondo per poterla animare con background-size
-        underline: { value: "linear-gradient({colors.onPrussian}, {colors.onPrussian})" },
       },
     },
   },

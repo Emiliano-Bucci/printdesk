@@ -11,7 +11,7 @@
 //! - `DELETE` su un lavoro concluso risponde `404` (va ignorato).
 //!
 //! Come per IPP: intestazioni con le maiuscole (`Content-Type`), una
-//! richiesta alla volta (vedi [`crate::turns::Turns`]), nessuna connessione
+//! richiesta alla volta (vedi [`crate::queue::PrinterQueue`]), nessuna connessione
 //! tenuta aperta.
 
 mod capabilities;
@@ -22,7 +22,7 @@ mod status;
 mod stop;
 
 use crate::endpoint::Defaults;
-use crate::printer::BodyError;
+use crate::http::BodyError;
 use crate::xml::XmlError;
 
 pub(crate) use capabilities::ScannerCapabilities;
@@ -113,30 +113,27 @@ impl From<BodyError> for EsclError {
 /// Fixture della OfficeJet vera e un finto scanner, per le prove dei moduli.
 #[cfg(test)]
 mod testing {
+    use std::sync::Arc;
+
     use crate::endpoint::Endpoint;
-    use crate::fake_http::{Log, serve};
-    use crate::turns::PrinterTurns;
+    use crate::queue::PrinterQueue;
+    use crate::test_support::fake_http::{FakeServer, Handler, Stats};
 
     pub(super) const CAPS: &str = include_str!("../tests/fixtures/escl/officejet3830-capabilities.xml");
     pub(super) const STATUS_IDLE: &str = include_str!("../tests/fixtures/escl/officejet3830-status-idle.xml");
     pub(super) const STATUS_DONE: &str = include_str!("../tests/fixtures/escl/officejet3830-status-job-completed.xml");
     pub(super) const PAGE: &[u8] = include_bytes!("../tests/fixtures/escl/officejet3830-platen-75dpi.jpg");
 
-    pub(super) async fn fake_scanner(respond: impl Fn(&str) -> Vec<u8> + Send + Sync + 'static) -> (Endpoint, Log) {
-        let (port, log) = serve(respond).await;
-        (
-            Endpoint {
-                host: "127.0.0.1".into(),
-                port: Some(port),
-                path: Some("eSCL".into()),
-            },
-            log,
-        )
+    /// Un finto scanner sul server delle prove: lo scanner e le richieste
+    /// che ha ricevuto.
+    pub(super) async fn fake_scanner(handler: impl Handler) -> (Endpoint, Arc<Stats>) {
+        let server = FakeServer::start(handler).await;
+        (server.scanner_target(), server.stats)
     }
 
-    /// Il turno vero, con un client nuovo per ogni prova.
-    pub(super) fn turns() -> PrinterTurns {
-        PrinterTurns::new(crate::printer::http_client().unwrap())
+    /// La coda vera, con un client nuovo per ogni prova.
+    pub(super) fn queue() -> PrinterQueue {
+        PrinterQueue::new(crate::http::client().unwrap())
     }
 
     /// Lo stato con un solo lavoro e lo stato dell'alimentatore dati.

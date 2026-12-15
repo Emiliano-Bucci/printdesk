@@ -7,14 +7,16 @@ import { progressText, type ScanPhase } from "../lib/scan";
 import type { SavedPrinter } from "../lib/storage";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { mainRaw } from "../ui";
-import { PrinterZone } from "./PrinterZone";
+import { PrinterZone, type Nav } from "./PrinterZone";
 
 interface Props {
   printer: SavedPrinter;
   state: PrinterStatusState;
   /** Durante una scansione la zona ne mostra l'avanzamento */
   phase: ScanPhase | null;
-  onChangePrinter: () => void;
+  nav: Nav;
+  /** Assente durante una stampa o una scansione: la stampante non si cambia a metà */
+  onChangePrinter?: () => void;
 }
 
 /** Zona stretta a sinistra e contenuto a destra, come StatusScreen. */
@@ -27,7 +29,7 @@ export function SectionLayout({ children, ...zone }: Props & { children: ReactNo
   );
 }
 
-function SectionZone({ printer, state, phase, onChangePrinter }: Props) {
+function SectionZone({ printer, state, phase, nav, onChangePrinter }: Props) {
   const shown = state.status ?? state.lastGood;
   const d = shown ? describe(shown) : null;
   const silent = !state.status && !!state.error;
@@ -45,10 +47,12 @@ function SectionZone({ printer, state, phase, onChangePrinter }: Props) {
       caption={printer.label}
       word={phase ? "In scansione." : w}
       detail={phase ? progressText(phase) : text}
+      busy={!!phase}
       stopped={!phase && !silent && !!d?.stopped}
       inks={d?.inks}
       stale={silent}
       onChangePrinter={onChangePrinter}
+      nav={nav}
     />
   );
 }

@@ -1,9 +1,10 @@
 // Archivio: vista "Archivio" della variante Rail di design/Main.dc.html.
-// Per ora solo le scansioni (le stampe arrivano con la tappa 2).
+// Per ora solo le scansioni: le stampe non si archiviano.
 import { useEffect, useRef, useState } from "react";
 import { Check, CircleAlert, ExternalLink, FolderOpen, Info, ScanLine, Trash2 } from "lucide-react";
 import { css } from "../../styled-system/css";
 import type { ArchiveEntry } from "../api";
+import type { Nav } from "../components/PrinterZone";
 import { SectionLayout } from "../components/SectionZone";
 import { entryMeta, fileLabel, formatWhen, type ScanPhase } from "../lib/scan";
 import type { SavedPrinter } from "../lib/storage";
@@ -17,11 +18,12 @@ interface Props {
   /** Una scansione in corso si vede nella zona della stampante */
   phase: ScanPhase | null;
   archive: ArchiveState;
-  onSearch: () => void;
-  onScan: () => void;
+  nav: Nav;
+  /** Assente durante una stampa o una scansione: la stampante non si cambia a metà */
+  onSearch?: () => void;
 }
 
-export function ArchiveScreen({ printer, printerState, phase, archive, onSearch, onScan }: Props) {
+export function ArchiveScreen({ printer, printerState, phase, archive, nav, onSearch }: Props) {
   const { entries } = archive;
 
   // All'apertura si rilegge l'archivio (file cancellati dal Finder);
@@ -32,7 +34,7 @@ export function ArchiveScreen({ printer, printerState, phase, archive, onSearch,
   }, [refresh]);
 
   return (
-    <SectionLayout printer={printer} state={printerState} phase={phase} onChangePrinter={onSearch}>
+    <SectionLayout printer={printer} state={printerState} phase={phase} nav={nav} onChangePrinter={onSearch}>
       <h2 className={css(h2Raw, { fontSize: "34px" })}>Archivio</h2>
       <MessageLine error={archive.message} />
 
@@ -54,7 +56,7 @@ export function ArchiveScreen({ printer, printerState, phase, archive, onSearch,
           <span className={css({ fontSize: "14px", color: "muted" })}>
             Quello che scansioni con PrintDesk compare qui, dal più recente.
           </span>
-          <button type="button" className={buttonPrimary} onClick={onScan}>
+          <button type="button" className={buttonPrimary} onClick={() => nav.go("scansione")}>
             <ScanLine size={16} strokeWidth={2} aria-hidden="true" />
             Vai a Scansione
           </button>

@@ -1,0 +1,156 @@
+{
+  "jpeg": true,
+  "media": [
+    {
+      "keyword": "na_executive_7.25x10.5in",
+      "widthHmm": 18415,
+      "heightHmm": 26670
+    },
+    {
+      "keyword": "na_letter_8.5x11in",
+      "widthHmm": 21590,
+      "heightHmm": 27940
+    },
+    {
+      "keyword": "na_legal_8.5x14in",
+      "widthHmm": 21590,
+      "heightHmm": 35560
+    },
+    {
+      "keyword": "na_govt-letter_8x10in",
+      "widthHmm": 20320,
+      "heightHmm": 25400
+    },
+    {
+      "keyword": "na_invoice_5.5x8.5in",
+      "widthHmm": 13970,
+      "heightHmm": 21590
+    },
+    {
+      "keyword": "iso_a5_148x210mm",
+      "widthHmm": 14800,
+      "heightHmm": 21000
+    },
+    {
+      "keyword": "iso_a4_210x297mm",
+      "widthHmm": 21000,
+      "heightHmm": 29700
+    },
+    {
+      "keyword": "jis_b5_182x257mm",
+      "widthHmm": 18200,
+      "heightHmm": 25700
+    },
+    {
+      "keyword": "jpn_hagaki_100x148mm",
+      "widthHmm": 10000,
+      "heightHmm": 14800
+    },
+    {
+      "keyword": "iso_a6_105x148mm",
+      "widthHmm": 10500,
+      "heightHmm": 14800
+    },
+    {
+      "keyword": "na_index-4x6_4x6in",
+      "widthHmm": 10160,
+      "heightHmm": 15240
+    },
+    {
+      "keyword": "na_index-5x8_5x8in",
+      "widthHmm": 12700,
+      "heightHmm": 20320
+    },
+    {
+      "keyword": "na_index-3x5_3x5in",
+      "widthHmm": 7620,
+      "heightHmm": 12700
+    },
+    {
+      "keyword": "na_monarch_3.875x7.5in",
+      "widthHmm": 9843,
+      "heightHmm": 19050
+    },
+    {
+      "keyword": "na_number-10_4.125x9.5in",
+      "widthHmm": 10478,
+      "heightHmm": 24130
+    },
+    {
+      "keyword": "iso_dl_110x220mm",
+      "widthHmm": 11000,
+      "heightHmm": 22000
+    },
+    {
+      "keyword": "iso_c5_162x229mm",
+      "widthHmm": 16200,
+      "heightHmm": 22900
+    },
+    {
+      "keyword": "iso_c6_114x162mm",
+      "widthHmm": 11400,
+      "heightHmm": 16200
+    },
+    {
+      "keyword": "na_a2_4.375x5.75in",
+      "widthHmm": 11113,
+      "heightHmm": 14605
+    },
+    {
+      "keyword": "jpn_chou3_120x235mm",
+      "widthHmm": 12000,
+      "heightHmm": 23500
+    },
+    {
+      "keyword": "jpn_chou4_90x205mm",
+      "widthHmm": 9000,
+      "heightHmm": 20500
+    },
+    {
+      "keyword": "oe_photo-l_3.5x5in",
+      "widthHmm": 8890,
+      "heightHmm": 12700
+    },
+    {
+      "keyword": "na_5x7_5x7in",
+      "widthHmm": 12700,
+      "heightHmm": 17780
+    },
+    {
+      "keyword": "na_personal_3.625x6.5in",
+      "widthHmm": 9208,
+      "heightHmm": 16510
+    },
+    {
+      "keyword": "iso_b5_176x250mm",
+      "widthHmm": 17600,
+      "heightHmm": 25000
+    },
+    {
+      "keyword": "om_small-photo_100x150mm",
+      "widthHmm": 10000,
+      "heightHmm": 15000
+    },
+    {
+      "keyword": "na_foolscap_8.5x13in",
+      "widthHmm": 21590,
+      "heightHmm": 33020
+    }
+  ],
+  "defaultMedia": "iso_a4_210x297mm",
+  "mediaTypes": [
+    "stationery",
+    "photographic-glossy",
+    "com.hp.specialty-glossy",
+    "com.hp.specialty-matte"
+  ],
+  "defaultMediaType": "stationery",
+  "qualities": [
+    "draft",
+    "normal",
+    "high"
+  ],
+  "defaultQuality": "normal",
+  "color": true,
+  "monochrome": true
+}

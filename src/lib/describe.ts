@@ -77,7 +77,7 @@ export function describe(status: PrinterStatus): Description {
     alerts.push({
       id: "paper",
       title: "Carta finita",
-      action: `Metti fogli ${media} nel vassoio${stopped ? ", poi la stampa riparte" : " prima di stampare"}.`,
+      action: `Metti fogli ${media} nel vassoio${stopped || state === "processing" ? ", poi la stampa riparte" : " prima di stampare"}.`,
       icon: "paper",
       stops: stopped || paper.severity === "error",
       heading: ["Carica", "la carta"],

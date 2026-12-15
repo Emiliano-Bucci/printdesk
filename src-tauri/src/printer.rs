@@ -1,5 +1,5 @@
-//! Stato della stampante via IPP Get-Printer-Attributes, e il client HTTP
-//! condiviso con la scansione.
+//! Stato della stampante via IPP Get-Printer-Attributes, e l'invio dei
+//! messaggi IPP che usano anche `capabilities` e `jobs`.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -7,15 +7,13 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::endpoint::{Defaults, Endpoint};
+use crate::http::{self, BodyError, short_error};
 use crate::ipp::{self, Attributes, IppError, Value};
 
 pub(crate) const IPP: Defaults = Defaults {
     port: 631,
     path: "ipp/print",
 };
-
-/// La risposta a Get-Printer-Attributes sta in pochi KB
-const MAX_IPP_BYTES: usize = 1 << 20;
 
 const REQUESTED: &[&str] = &[
     "printer-state",
@@ -36,40 +34,17 @@ const REQUESTED: &[&str] = &[
     "media-default",
 ];
 
-/// Interpreta un indirizzo scritto a mano: "192.168.1.20",
-/// "stampante.local", "192.168.1.20:631" oppure "ipp://host/ipp/print".
-pub(crate) fn parse_address(input: &str) -> Option<Endpoint> {
-    let mut rest = input.trim();
-    for scheme in ["ipp://", "ipps://", "http://", "https://"] {
-        if rest.len() >= scheme.len() && rest[..scheme.len()].eq_ignore_ascii_case(scheme) {
-            rest = &rest[scheme.len()..];
-            break;
-        }
+/// Gli indirizzi IPP della stampante (porta 631 e `ipp/print` se mancano).
+impl Endpoint {
+    /// Dove si manda la richiesta: "http://192.168.1.33:631/ipp/print"
+    pub(crate) fn http_url(&self) -> String {
+        self.base_url("http", &IPP)
     }
-    let (authority, path) = match rest.find('/') {
-        Some(i) => (&rest[..i], Some(rest[i + 1..].trim_end_matches('/'))),
-        None => (rest, None),
-    };
-    let (host, port) = if let Some(stripped) = authority.strip_prefix('[') {
-        // [IPv6]:porta
-        let end = stripped.find(']')?;
-        let port = stripped[end + 1..].strip_prefix(':').and_then(|p| p.parse().ok());
-        (&stripped[..end], port)
-    } else if authority.matches(':').count() == 1 {
-        let (h, p) = authority.split_once(':')?;
-        (h, Some(p.parse().ok()?))
-    } else {
-        (authority, None)
-    };
-    let host = host.trim();
-    if host.is_empty() || host.contains(char::is_whitespace) {
-        return None;
+
+    /// Come la stampante si chiama nei messaggi: "ipp://192.168.1.33:631/ipp/print"
+    pub(crate) fn ipp_uri(&self) -> String {
+        self.base_url("ipp", &IPP)
     }
-    Some(Endpoint {
-        host: host.to_string(),
-        port,
-        path: path.filter(|p| !p.is_empty()).map(String::from),
-    })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -118,10 +93,14 @@ pub(crate) struct PrinterStatus {
 pub(crate) enum StatusError {
     #[error("la stampante non risponde ({0})")]
     Unreachable(String),
+    /// La connessione non si è aperta: la richiesta non è partita
+    #[error("la stampante non risponde ({0})")]
+    NotConnected(String),
     #[error("risposta HTTP {0} dalla stampante")]
     Http(u16),
-    #[error(transparent)]
-    Body(#[from] BodyError),
+    /// Una stampante vera non rimanda altrove: un 3xx non si segue mai
+    #[error("la stampante ha risposto con un reindirizzamento (HTTP {0}), che non seguo")]
+    Redirect(u16),
     #[error(transparent)]
     Ipp(#[from] IppError),
 }
@@ -130,93 +109,76 @@ impl StatusError {
     /// Categoria semplice per l'interfaccia.
     pub(crate) fn kind(&self) -> &'static str {
         match self {
-            StatusError::Unreachable(_) | StatusError::Body(BodyError::Interrupted(_)) => "unreachable",
-            StatusError::Http(_) | StatusError::Body(BodyError::TooLarge) | StatusError::Ipp(_) => "protocol",
+            StatusError::Unreachable(_) => "unreachable",
+            StatusError::NotConnected(_) => "not-connected",
+            StatusError::Ipp(e) if e.is_rejection() => "rejected",
+            StatusError::Ipp(e) if e.is_busy() => "busy",
+            StatusError::Ipp(e) if e.is_not_accepting() => "not-accepting",
+            StatusError::Http(_) | StatusError::Redirect(_) | StatusError::Ipp(_) => "protocol",
         }
     }
-}
-
-/// Client HTTP adatto al piccolo server web della stampante.
-pub(crate) fn http_client() -> Result<reqwest::Client, reqwest::Error> {
-    reqwest::Client::builder()
-        // Il server IPP della OfficeJet ignora le intestazioni in minuscolo
-        // ("content-type"), che sono il default di reqwest: resta in attesa
-        // e la richiesta scade. Con "Content-Type" risponde subito.
-        .http1_title_case_headers()
-        // Ha pochi posti per le connessioni: niente connessioni tenute aperte.
-        .pool_max_idle_per_host(0)
-        // Un reindirizzamento porterebbe le richieste fuori dalla stampante:
-        // un 3xx resta una risposta, e chi chiama la tratta come errore.
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent(concat!("PrintDesk/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(Duration::from_secs(3))
-        .timeout(Duration::from_secs(6))
-        .build()
-}
-
-/// Lettura di un corpo con un limite di dimensione.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum BodyError {
-    #[error("risposta troppo grande")]
-    TooLarge,
-    #[error("risposta interrotta ({0})")]
-    Interrupted(String),
-}
-
-/// Legge il corpo a pezzi, fermandosi oltre `max` byte. Vale anche senza
-/// `Content-Length` (risposta a pezzi).
-pub(crate) async fn read_body(mut response: reqwest::Response, max: usize) -> Result<Vec<u8>, BodyError> {
-    let declared = response.content_length().unwrap_or(0);
-    if declared > max as u64 {
-        return Err(BodyError::TooLarge);
-    }
-    let mut body = Vec::with_capacity(declared as usize);
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| BodyError::Interrupted(short_error(&e)))?
-    {
-        if body.len() + chunk.len() > max {
-            return Err(BodyError::TooLarge);
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
 }
 
 static REQUEST_ID: AtomicU32 = AtomicU32::new(1);
+
+pub(crate) fn next_request_id() -> u32 {
+    REQUEST_ID.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Manda un messaggio IPP già codificato e decodifica la risposta.
+/// `timeout` sostituisce quello del client (serve per inviare pagine grandi).
+pub(crate) async fn send_ipp(
+    client: &reqwest::Client,
+    target: &Endpoint,
+    body: Vec<u8>,
+    timeout: Option<Duration>,
+) -> Result<Attributes, StatusError> {
+    Ok(send_ipp_response(client, target, body, timeout)
+        .await?
+        .attributes)
+}
+
+/// Come `send_ipp`, ma con i gruppi lavoro separati (per Get-Jobs).
+pub(crate) async fn send_ipp_response(
+    client: &reqwest::Client,
+    target: &Endpoint,
+    body: Vec<u8>,
+    timeout: Option<Duration>,
+) -> Result<ipp::Response, StatusError> {
+    let response = http::post_ipp(client, target.http_url(), body, timeout).await.map_err(|e| {
+        if e.is_connect() {
+            StatusError::NotConnected(short_error(&e))
+        } else {
+            StatusError::Unreachable(short_error(&e))
+        }
+    })?;
+    let status = response.status();
+    if status.is_redirection() {
+        return Err(StatusError::Redirect(status.as_u16()));
+    }
+    if !status.is_success() {
+        return Err(StatusError::Http(status.as_u16()));
+    }
+    let bytes = http::read_body(response, MAX_RESPONSE_BYTES)
+        .await
+        .map_err(|e| match e {
+            BodyError::TooLarge => StatusError::Ipp(IppError::Malformed("risposta troppo grande")),
+            BodyError::Interrupted(reason) => StatusError::Unreachable(reason),
+        })?;
+    Ok(ipp::parse_response(&bytes)?)
+}
+
+/// Una risposta IPP completa della OfficeJet pesa qualche decina di KB.
+const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
 pub(crate) async fn fetch_status(
     client: &reqwest::Client,
     target: &Endpoint,
 ) -> Result<PrinterStatus, StatusError> {
-    let uri = target.base_url("ipp", &IPP);
-    let id = REQUEST_ID.fetch_add(1, Ordering::Relaxed);
-    let body = ipp::get_printer_attributes_request(id, &uri, REQUESTED);
-
-    let response = client
-        .post(target.base_url("http", &IPP))
-        .header("Content-Type", "application/ipp")
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| StatusError::Unreachable(short_error(&e)))?;
-    if !response.status().is_success() {
-        return Err(StatusError::Http(response.status().as_u16()));
-    }
-    let bytes = read_body(response, MAX_IPP_BYTES).await?;
-    let parsed = ipp::parse_response(&bytes)?;
-    Ok(status_from_attributes(&parsed.attributes, uri))
-}
-
-pub(crate) fn short_error(e: &reqwest::Error) -> String {
-    if e.is_timeout() {
-        "tempo scaduto".into()
-    } else if e.is_connect() {
-        "connessione rifiutata o rete irraggiungibile".into()
-    } else {
-        e.to_string()
-    }
+    let uri = target.ipp_uri();
+    let body = ipp::get_printer_attributes_request(next_request_id(), &uri, REQUESTED);
+    let attributes = send_ipp(client, target, body, None).await?;
+    Ok(status_from_attributes(&attributes, uri))
 }
 
 pub(crate) fn now_ms() -> u64 {
@@ -226,21 +188,9 @@ pub(crate) fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-fn status_from_attributes(attrs: &Attributes, uri: String) -> PrinterStatus {
-    let first_str = |name: &str| {
-        attrs
-            .get(name)
-            .and_then(|v| v.first())
-            .and_then(Value::as_lossy_string)
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-    };
-    let strings = |name: &str| -> Vec<String> {
-        attrs
-            .get(name)
-            .map(|v| v.iter().filter_map(Value::as_lossy_string).collect())
-            .unwrap_or_default()
-    };
+pub(crate) fn status_from_attributes(attrs: &Attributes, uri: String) -> PrinterStatus {
+    let first_str = |name: &str| ipp::first_text(attrs, name);
+    let strings = |name: &str| ipp::strings(attrs, name);
     let ints = |name: &str| -> Vec<Option<i32>> {
         attrs
             .get(name)
@@ -248,7 +198,7 @@ fn status_from_attributes(attrs: &Attributes, uri: String) -> PrinterStatus {
             .unwrap_or_default()
     };
 
-    let state = match attrs.get("printer-state").and_then(|v| v.first()).and_then(Value::as_int) {
+    let state = match ipp::first_int(attrs, "printer-state") {
         Some(3) => "idle",
         Some(4) => "processing",
         Some(5) => "stopped",
@@ -269,7 +219,11 @@ fn status_from_attributes(attrs: &Attributes, uri: String) -> PrinterStatus {
     let markers = names
         .iter()
         .enumerate()
-        .filter(|(i, _)| types.get(*i).is_none_or(|t| t.contains("ink") || t.contains("toner")))
+        .filter(|(i, _)| {
+            types
+                .get(*i)
+                .is_none_or(|t| t.contains("ink") || t.contains("toner"))
+        })
         .map(|(i, name)| {
             let colors = split_colors(colors.get(i).map(String::as_str).unwrap_or(""));
             Marker {
@@ -277,7 +231,11 @@ fn status_from_attributes(attrs: &Attributes, uri: String) -> PrinterStatus {
                 name: name.clone(),
                 colors,
                 // -1 = sconosciuto, -2 = non so ma c'è, -3 = non vuoto: niente percentuale
-                level: levels.get(i).copied().flatten().filter(|l| (0..=100).contains(l)),
+                level: levels
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .filter(|l| (0..=100).contains(l)),
                 low_level: lows.get(i).copied().flatten().filter(|l| *l >= 0),
             }
         })
@@ -302,10 +260,16 @@ fn status_from_attributes(attrs: &Attributes, uri: String) -> PrinterStatus {
 fn split_reason(raw: &str) -> Reason {
     for severity in ["report", "warning", "error"] {
         if let Some(keyword) = raw.strip_suffix(&format!("-{severity}")) {
-            return Reason { keyword: keyword.into(), severity: severity.into() };
+            return Reason {
+                keyword: keyword.into(),
+                severity: severity.into(),
+            };
         }
     }
-    Reason { keyword: raw.into(), severity: String::new() }
+    Reason {
+        keyword: raw.into(),
+        severity: String::new(),
+    }
 }
 
 /// "#00FFFF#FF00FF#FFFF00" → ["#00FFFF", "#FF00FF", "#FFFF00"]
@@ -339,7 +303,9 @@ fn media_label(keyword: &str) -> String {
                 lower.to_ascii_uppercase()
             } else {
                 let mut c = lower.chars();
-                c.next().map(|f| f.to_ascii_uppercase().to_string() + c.as_str()).unwrap_or_default()
+                c.next()
+                    .map(|f| f.to_ascii_uppercase().to_string() + c.as_str())
+                    .unwrap_or_default()
             }
         }
         _ => keyword.to_string(),
@@ -349,7 +315,6 @@ fn media_label(keyword: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fake_http::{chunked, reply, serve};
     use std::collections::BTreeMap;
 
     fn text(s: &str) -> Value {
@@ -361,11 +326,26 @@ mod tests {
         // Valori letti dalla HP OfficeJet 3833 vera con ipptool
         let mut a: Attributes = BTreeMap::new();
         a.insert("printer-state".into(), vec![Value::Enum(3)]);
-        a.insert("printer-state-reasons".into(), vec![text("media-empty-report")]);
-        a.insert("marker-names".into(), vec![text("tri-color ink"), text("black ink")]);
-        a.insert("marker-colors".into(), vec![text("#00FFFF#FF00FF#FFFF00"), text("#000000")]);
-        a.insert("marker-types".into(), vec![text("ink-cartridge"), text("ink-cartridge")]);
-        a.insert("marker-levels".into(), vec![Value::Integer(20), Value::Integer(30)]);
+        a.insert(
+            "printer-state-reasons".into(),
+            vec![text("media-empty-report")],
+        );
+        a.insert(
+            "marker-names".into(),
+            vec![text("tri-color ink"), text("black ink")],
+        );
+        a.insert(
+            "marker-colors".into(),
+            vec![text("#00FFFF#FF00FF#FFFF00"), text("#000000")],
+        );
+        a.insert(
+            "marker-types".into(),
+            vec![text("ink-cartridge"), text("ink-cartridge")],
+        );
+        a.insert(
+            "marker-levels".into(),
+            vec![Value::Integer(20), Value::Integer(30)],
+        );
         a.insert("media-default".into(), vec![text("iso_a4_210x297mm")]);
 
         let s = status_from_attributes(&a, "ipp://x/ipp/print".into());
@@ -391,79 +371,89 @@ mod tests {
         assert_eq!(s.state, "unknown");
     }
 
-    #[test]
-    fn manual_addresses() {
-        let t = parse_address(" 192.168.1.20 ").unwrap();
-        assert_eq!((t.host.as_str(), t.port, t.path.as_deref()), ("192.168.1.20", None, None));
-        assert_eq!(t.base_url("http", &IPP), "http://192.168.1.20:631/ipp/print");
-
-        let t = parse_address("ipp://HPC8D9D2670E03.local:631/ipp/print").unwrap();
-        assert_eq!(t.host, "HPC8D9D2670E03.local");
-        assert_eq!(t.port, Some(631));
-        assert_eq!(t.path.as_deref(), Some("ipp/print"));
-
-        let t = parse_address("[fe80::1]:631").unwrap();
-        assert_eq!(t.base_url("ipp", &IPP), "ipp://[fe80::1]:631/ipp/print");
-
-        assert!(parse_address("").is_none());
-        assert!(parse_address("192.168.1.20:abc").is_none());
-    }
-
-    fn local(port: u16) -> Endpoint {
-        Endpoint {
-            host: "127.0.0.1".into(),
-            port: Some(port),
-            path: None,
-        }
-    }
-
     /// La OfficeJet risponde solo a intestazioni scritte come "Content-Type".
     #[tokio::test]
     async fn request_headers_are_title_case() {
-        let (port, log) = serve(|_| reply("500 X", "", b"")).await;
-        let _ = fetch_status(&http_client().unwrap(), &local(port)).await;
-        let raw = log.requests().concat();
-        assert!(raw.starts_with("POST /ipp/print HTTP/1.1\r\n"), "{raw}");
-        assert!(raw.contains("\r\nContent-Type: application/ipp\r\n"), "{raw}");
-        assert!(raw.contains("\r\nContent-Length: "), "{raw}");
-        assert!(raw.contains("\r\nHost: 127.0.0.1:"), "{raw}");
+        use crate::test_support::fake_http::{FakeServer, Reply, Request};
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let keep = seen.clone();
+        let server = FakeServer::start(move |r: &Request| {
+            *keep.lock().unwrap() = Some(r.clone());
+            Reply::status(500)
+        })
+        .await;
+        let _ = fetch_status(&http::client().unwrap(), &server.target()).await;
+        let request = seen.lock().unwrap().take().expect("richiesta arrivata");
+        assert_eq!(
+            (request.method.as_str(), request.path.as_str()),
+            ("POST", "/ipp/print")
+        );
+        for name in ["Content-Type", "Content-Length", "Host"] {
+            assert!(
+                request.has_exact_header(name),
+                "{name}: {:?}",
+                request.headers
+            );
+        }
+        assert_eq!(request.header("content-type"), Some("application/ipp"));
     }
 
-    /// Un reindirizzamento non si segue: resta un errore, e nessuna
-    /// richiesta parte verso l'indirizzo indicato.
     #[tokio::test]
-    async fn redirects_are_errors() {
-        let (other, other_log) = serve(|_| reply("200 OK", "", b"")).await;
-        let location = format!("Location: http://127.0.0.1:{other}/ipp/print\r\n");
-        let (port, log) = serve(move |_| reply("307 Temporary Redirect", &location, b"")).await;
-        let err = fetch_status(&http_client().unwrap(), &local(port)).await.unwrap_err();
-        assert!(matches!(err, StatusError::Http(307)), "{err:?}");
-        assert_eq!(log.requests().len(), 1);
-        assert!(other_log.requests().is_empty());
+    async fn oversized_responses_are_refused() {
+        // Corpo da 2 MB senza Content-Length: si scopre leggendo
+        let mut reply =
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nConnection: close\r\n\r\n"
+                .to_vec();
+        reply.resize(reply.len() + 2 * 1024 * 1024, 0);
+        let target = test_server::reply_once(reply).await;
+        let body = ipp::get_printer_attributes_request(1, &target.ipp_uri(), &[]);
+        let err = send_ipp(&http::client().unwrap(), &target, body, None)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, StatusError::Ipp(IppError::Malformed(_))),
+            "{err:?}"
+        );
     }
 
     #[tokio::test]
-    async fn ipp_body_is_limited() {
-        let big = vec![0u8; MAX_IPP_BYTES + 1];
-        let (port, _) = serve(move |_| reply("200 OK", "Content-Type: application/ipp\r\n", &big)).await;
-        let err = fetch_status(&http_client().unwrap(), &local(port)).await.unwrap_err();
-        assert!(matches!(err, StatusError::Body(BodyError::TooLarge)), "{err:?}");
-        assert_eq!(err.kind(), "protocol");
+    async fn announced_oversized_responses_are_refused_before_reading() {
+        // Content-Length enorme, corpo minuscolo: si rifiuta senza aspettare
+        let reply = b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nContent-Length: 4294967296\r\n\r\nxx"
+            .to_vec();
+        let target = test_server::reply_once(reply).await;
+        let body = ipp::get_printer_attributes_request(1, &target.ipp_uri(), &[]);
+        let err = send_ipp(&http::client().unwrap(), &target, body, None)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, StatusError::Ipp(IppError::Malformed(_))),
+            "{err:?}"
+        );
     }
 
-    /// Senza `Content-Length` (risposta a pezzi) il limite vale lo stesso.
     #[tokio::test]
-    async fn chunked_body_without_length() {
-        let (port, _) = serve(|_| chunked("200 OK", "", &[b"uno-", b"due-", b"tre"])).await;
-        let url = format!("http://127.0.0.1:{port}/");
-        let client = http_client().unwrap();
-
-        let response = client.get(&url).send().await.unwrap();
-        assert_eq!(response.content_length(), None);
-        assert_eq!(read_body(response, 11).await.unwrap(), b"uno-due-tre");
-
-        let response = client.get(&url).send().await.unwrap();
-        assert!(matches!(read_body(response, 10).await, Err(BodyError::TooLarge)));
+    async fn redirects_are_never_followed() {
+        use crate::test_support::fake_http::{FakeServer, Reply, Request};
+        // Dove la finta stampante vorrebbe mandarci: non deve ricevere niente
+        let elsewhere = FakeServer::start(|_: &Request| Reply::status(200)).await;
+        for code in [301, 302, 303, 307, 308] {
+            let location = format!("http://127.0.0.1:{}/ipp/print", elsewhere.port);
+            let reply = format!(
+                "HTTP/1.1 {code} Moved\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n"
+            );
+            let target = test_server::reply_once(reply.into_bytes()).await;
+            let body = ipp::get_printer_attributes_request(1, &target.ipp_uri(), &[]);
+            let err = send_ipp(&http::client().unwrap(), &target, body, None)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(err, StatusError::Redirect(c) if c == code),
+                "{code}: {err:?}"
+            );
+            assert_eq!(err.kind(), "protocol");
+        }
+        assert_eq!(elsewhere.stats.requests(), 0);
     }
 
     #[test]
@@ -471,5 +461,34 @@ mod tests {
         assert_eq!(media_label("iso_a4_210x297mm"), "A4");
         assert_eq!(media_label("na_letter_8.5x11in"), "Letter");
         assert_eq!(media_label("na_legal_8.5x14in"), "Legal");
+    }
+}
+
+/// Risposte fatte a mano, byte per byte, sul server finto di `test_support`.
+#[cfg(test)]
+pub(crate) mod test_server {
+    use super::Endpoint;
+    use crate::test_support::fake_http::{FakeServer, Reply, Request};
+
+    pub(crate) async fn reply_once(reply: Vec<u8>) -> Endpoint {
+        FakeServer::start(move |_: &Request| Reply::Raw(reply.clone()))
+            .await
+            .target()
+    }
+
+    /// Risposta HTTP 200 con un corpo IPP minimo e lo stato IPP indicato.
+    pub(crate) fn ipp_reply(status: u16, attrs: &[u8]) -> Vec<u8> {
+        let mut body = vec![0x02, 0x00];
+        body.extend_from_slice(&status.to_be_bytes());
+        body.extend_from_slice(&[0, 0, 0, 1, 0x01]);
+        body.extend_from_slice(attrs);
+        body.push(0x03);
+        let mut reply = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
+        reply.extend_from_slice(&body);
+        reply
     }
 }

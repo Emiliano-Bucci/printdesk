@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { CircleAlert, ExternalLink, FolderOpen, Info, ScanLine, X } from "lucide-react";
 import { css } from "../../styled-system/css";
 import { scanPreview, type AdfKind, type ArchiveEntry } from "../api";
+import { MovedCard } from "../components/MovedCard";
+import type { Nav } from "../components/PrinterZone";
 import { Segmented } from "../components/Segmented";
 import { SectionLayout } from "../components/SectionZone";
 import { entryMeta, feederHint, fileLabel, formatWhen, inputFor, progressText, qualityOptions, supportsColor, withCause } from "../lib/scan";
@@ -21,10 +23,12 @@ interface Props {
   scanner: ScannerState;
   /** Archivio, dalla più recente; null finché non è letto */
   entries: ArchiveEntry[] | null;
-  onSearch: () => void;
+  nav: Nav;
+  /** Assente durante una stampa o una scansione: la stampante non si cambia a metà */
+  onSearch?: () => void;
 }
 
-export function ScanScreen({ printer, printerState, scanner, entries, onSearch }: Props) {
+export function ScanScreen({ printer, printerState, scanner, entries, nav, onSearch }: Props) {
   const { caps, settings, phase } = scanner;
   const scanning = phase !== null;
 
@@ -37,8 +41,10 @@ export function ScanScreen({ printer, printerState, scanner, entries, onSearch }
   const adf = useFeederStatus(scanner.target, settings.source === "feeder" && !!caps?.adf && !scanning);
 
   return (
-    <SectionLayout printer={printer} state={printerState} phase={phase} onChangePrinter={onSearch}>
+    <SectionLayout printer={printer} state={printerState} phase={phase} nav={nav} onChangePrinter={onSearch}>
       <h2 className={css(h2Raw, { fontSize: "34px" })}>Scansione</h2>
+      {/* Come in Stampa: il nuovo indirizzo si usa solo dopo un sì, mai a metà scansione */}
+      <MovedCard state={printerState} />
       <div
         className={css({
           flex: 1,
