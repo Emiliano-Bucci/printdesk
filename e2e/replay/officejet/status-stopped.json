@@ -46,5 +46,6 @@
   "moreInfoUrl": "http://192.168.1.20/#hId-pgAirPrint",
   "uuid": "urn:uuid:00000000-0000-1000-8000-000000000001",
   "uri": "ipp://192.168.1.20:631/ipp/print",
+  "powerSave": false,
   "checkedAt": 0
 }

@@ -18,6 +18,7 @@ const officejet: PrinterStatus = {
   moreInfoUrl: null,
   uuid: null,
   uri: "ipp://192.168.1.20:631/ipp/print",
+  powerSave: false,
   checkedAt: 0,
 };
 

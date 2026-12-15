@@ -6,16 +6,20 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use crate::endpoint::Endpoint;
+use crate::ledm::PowerSave;
 use crate::printer::StatusError;
-use crate::stall::{Backoff, Stalls, Waiting};
-use crate::test_support::fake_http::{Reply, Request, Router};
+use crate::stall::{Ask, Backoff, Stalls, Waiting};
+use crate::test_support::fake_http::{Handler, Reply, Request, Router};
 use crate::test_support::fake_printer::FakePrinter;
 use crate::test_support::fake_slots::SlotServer;
 use crate::{AppState, CommandError, JobError};
 
 const SCANNER_STATUS: &str = include_str!("../../tests/fixtures/escl/officejet3830-status-idle.xml");
+const POWER_SAVE: &str = include_str!("../../tests/fixtures/ledm/officejet3830-status-power-save.xml");
+const READY: &str = include_str!("../../tests/fixtures/ledm/officejet3830-status-ready.xml");
 
-use super::printer_tests::quick_client;
+use super::printer_tests::{jpeg, options, quick_client};
 
 fn scanner(r: &Request) -> Reply {
     match r.path.as_str() {
@@ -24,14 +28,66 @@ fn scanner(r: &Request) -> Reply {
     }
 }
 
-/// La finta OfficeJet con `slots` posti: IPP su /ipp/print, eSCL su /eSCL.
+/// LEDM della OfficeJet in risparmio energetico (cattura vera).
+fn in_power_save() -> Reply {
+    Reply::raw_http("200 OK", "Content-Type: text/xml\r\n", POWER_SAVE.as_bytes())
+}
+
+/// LEDM della OfficeJet sveglia e pronta (cattura vera).
+fn ready() -> Reply {
+    Reply::raw_http("200 OK", "Content-Type: text/xml\r\n", READY.as_bytes())
+}
+
+/// LEDM in risparmio finché `awake` è falso, poi sveglia.
+fn waking(awake: Arc<AtomicBool>) -> impl Handler {
+    move |_: &Request| {
+        if awake.load(Ordering::SeqCst) {
+            ready()
+        } else {
+            in_power_save()
+        }
+    }
+}
+
+/// La finta OfficeJet con `slots` posti: IPP su /ipp/print, eSCL su /eSCL,
+/// LEDM (in risparmio energetico) su /DevMgmt, tutto sulla stessa porta.
 async fn officejet(slots: usize) -> (Arc<FakePrinter>, SlotServer) {
+    officejet_with_ledm(slots, in_power_save()).await
+}
+
+/// Come [`officejet`], ma LEDM risponde `ledm`.
+async fn officejet_with_ledm(slots: usize, ledm: impl Handler) -> (Arc<FakePrinter>, SlotServer) {
     let printer = FakePrinter::new();
     let ipp = printer.clone();
     let router = Router::new()
         .route("/ipp/print", move |r: &Request| ipp.handle(r))
-        .route("/eSCL", scanner);
+        .route("/eSCL", scanner)
+        .route("/DevMgmt", ledm);
     (printer, SlotServer::start(slots, router).await)
+}
+
+/// Un `AppState` che legge LEDM dal finto server.
+fn state_with_ledm(server: &SlotServer) -> AppState {
+    AppState::new(quick_client(), Some(server.port))
+}
+
+/// Lo stato, e il risparmio energetico che dice, dopo che la lettura di
+/// LEDM partita con lo stato prima è finita.
+async fn power_save(state: &AppState, printer: &Endpoint) -> Option<bool> {
+    state.power_save.settled().await;
+    let status = state.status(printer, false).await.unwrap();
+    state.power_save.settled().await;
+    status.power_save
+}
+
+/// Quante richieste LEDM ha ricevuto il finto server.
+fn ledm_requests(server: &SlotServer) -> usize {
+    server
+        .stats
+        .received()
+        .iter()
+        .filter(|r| r.path.starts_with("/DevMgmt"))
+        .count()
 }
 
 /// Il polling di un pomeriggio, in piccolo: stato, capacità e scanner molte
@@ -40,7 +96,7 @@ async fn officejet(slots: usize) -> (Arc<FakePrinter>, SlotServer) {
 async fn polling_never_uses_up_the_printer_slots() {
     let (_, server) = officejet(2).await;
     let (printer, scanner) = (server.target(), server.scanner_target());
-    let state = AppState::new(quick_client());
+    let state = state_with_ledm(&server);
     for round in 0..8 {
         state
             .status(&printer, false)
@@ -53,14 +109,331 @@ async fn polling_never_uses_up_the_printer_slots() {
             .await
             .unwrap();
     }
+    state.power_save.settled().await;
     assert_eq!(server.stats.leaked(), 0, "posti persi");
     assert_eq!(server.stats.max_taken(), 1, "mai due connessioni insieme");
-    assert_eq!(server.stats.connections(), 24);
+    // Per giro: stato IPP, capacità, scanner; il risparmio energetico (LEDM)
+    // una volta sola, poi vale un minuto
+    assert_eq!(server.stats.connections(), 25);
     let received = server.stats.received();
     assert!(
         received.iter().all(|r| r.header("Connection") == Some("close")),
         "ogni richiesta chiede alla stampante di chiudere lei"
     );
+}
+
+/// Il risparmio energetico arriva con lo stato del giro dopo (lo stato non
+/// aspetta LEDM), e per un minuto non si rilegge. Prima della lettura è
+/// "ancora da leggere", non "no".
+#[tokio::test]
+async fn the_status_says_when_the_printer_is_in_power_save() {
+    let (_, server) = officejet(2).await;
+    let printer = server.target();
+    let state = state_with_ledm(&server);
+    let first = state.status(&printer, false).await.unwrap();
+    assert_eq!(first.power_save, None, "ancora da leggere");
+    for _ in 0..3 {
+        assert_eq!(power_save(&state, &printer).await, Some(true));
+    }
+    assert_eq!(ledm_requests(&server), 1);
+    assert_eq!(server.stats.connections(), 5, "quattro stati IPP e un LEDM");
+}
+
+/// Uno stato chiesto mentre LEDM non risponde arriva subito: la lettura di
+/// LEDM va a parte, e il suo tempo scaduto (400 ms) non lo tocca.
+#[tokio::test]
+async fn the_status_does_not_wait_for_ledm() {
+    let (_, server) = officejet_with_ledm(2, Reply::Silent).await;
+    let printer = server.target();
+    let state = state_with_ledm(&server);
+    let started = std::time::Instant::now();
+    assert_eq!(state.status(&printer, false).await.unwrap().power_save, None);
+    assert!(
+        started.elapsed() < Duration::from_millis(300),
+        "{:?}",
+        started.elapsed()
+    );
+    state.power_save.settled().await;
+    assert_eq!(ledm_requests(&server), 1);
+}
+
+/// Due stati insieme: una sola lettura di LEDM.
+#[tokio::test]
+async fn two_statuses_at_once_read_ledm_once() {
+    let (_, server) = officejet(2).await;
+    let printer = server.target();
+    let state = state_with_ledm(&server);
+    let (a, b) = tokio::join!(state.status(&printer, false), state.status(&printer, false));
+    a.unwrap();
+    b.unwrap();
+    state.power_save.settled().await;
+    assert_eq!(ledm_requests(&server), 1);
+}
+
+/// Una HP appena svegliata risponde con calma: LEDM la aspetta col tempo del
+/// client, senza abbandonare la richiesta (e perdere un posto).
+#[tokio::test]
+async fn a_slow_ledm_is_waited_for() {
+    let slow = Reply::After(Duration::from_millis(250), Box::new(in_power_save()));
+    let (_, server) = officejet_with_ledm(2, slow).await;
+    let state = state_with_ledm(&server);
+    let printer = server.target();
+    state.status(&printer, false).await.unwrap();
+    assert_eq!(power_save(&state, &printer).await, Some(true));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(server.stats.leaked(), 0);
+}
+
+/// Un intoppo di LEDM (errore del server, o nessuna risposta in tempo): lo
+/// stato arriva lo stesso, il risparmio resta da leggere, e LEDM aspetta
+/// prima di essere richiesto.
+#[tokio::test]
+async fn after_a_ledm_hitch_the_status_comes_and_ledm_waits() {
+    let never = Reply::After(Duration::from_secs(5), Box::new(in_power_save()));
+    for (ledm, read_to_the_end) in [(Reply::status(500), true), (never, false)] {
+        let (_, server) = officejet_with_ledm(2, ledm).await;
+        let printer = server.target();
+        let state = state_with_ledm(&server);
+        for _ in 0..3 {
+            assert_eq!(power_save(&state, &printer).await, None);
+        }
+        assert_eq!(ledm_requests(&server), 1, "LEDM in pausa dopo l'intoppo");
+        if read_to_the_end {
+            // Il corpo del 500 si legge fino in fondo: chiude la stampante
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert_eq!(server.stats.leaked(), 0);
+        }
+    }
+}
+
+/// Una stampante senza LEDM (404): non in risparmio, e LEDM non si richiede.
+#[tokio::test]
+async fn without_ledm_the_status_comes_and_ledm_is_not_asked_again() {
+    let (_, server) = officejet_with_ledm(2, Reply::status(404)).await;
+    let printer = server.target();
+    let state = state_with_ledm(&server);
+    state.status(&printer, false).await.unwrap();
+    for _ in 0..3 {
+        assert_eq!(power_save(&state, &printer).await, Some(false));
+    }
+    assert_eq!(server.stats.connections(), 5, "quattro stati IPP e un LEDM");
+    assert_eq!(server.stats.leaked(), 0);
+}
+
+/// In stampa o ferma con un problema la stampante è sveglia: LEDM non si chiede.
+#[tokio::test]
+async fn a_printing_or_stopped_printer_is_not_asked_about_power_save() {
+    let (fake, server) = officejet(2).await;
+    let printer = server.target();
+    let state = state_with_ledm(&server);
+    fake.busy();
+    for _ in 0..2 {
+        let status = state.status(&printer, false).await.unwrap();
+        assert_eq!((status.state.as_str(), status.power_save), ("processing", Some(false)));
+    }
+    fake.stop("media-empty-error");
+    for _ in 0..2 {
+        let status = state.status(&printer, false).await.unwrap();
+        assert_eq!((status.state.as_str(), status.power_save), ("stopped", Some(false)));
+    }
+    state.power_save.settled().await;
+    assert_eq!(ledm_requests(&server), 0);
+}
+
+/// In risparmio, poi in stampa, poi di nuovo ferma: il risparmio letto prima
+/// non vale più, e per un minuto LEDM non si rilegge (la stampante lavora).
+#[tokio::test]
+async fn after_printing_the_old_power_save_is_forgotten() {
+    let (fake, server) = officejet(2).await;
+    let printer = server.target();
+    let state = state_with_ledm(&server);
+    state.status(&printer, false).await.unwrap();
+    assert_eq!(power_save(&state, &printer).await, Some(true));
+
+    fake.busy();
+    assert_eq!(state.status(&printer, false).await.unwrap().state, "processing");
+    fake.resume();
+    assert_eq!(power_save(&state, &printer).await, Some(false));
+    assert_eq!(power_save(&state, &printer).await, Some(false));
+    assert_eq!(ledm_requests(&server), 1);
+}
+
+/// Una pagina mandata sveglia la stampante, anche se IPP dice ancora `idle`.
+#[tokio::test]
+async fn sending_a_page_forgets_the_old_power_save() {
+    let (_, server) = officejet(2).await;
+    let printer = server.target();
+    let state = state_with_ledm(&server);
+    state.status(&printer, false).await.unwrap();
+    assert_eq!(power_save(&state, &printer).await, Some(true));
+
+    state.print(&printer, &options("p1"), &jpeg(1)).await.unwrap();
+    assert_eq!(power_save(&state, &printer).await, Some(false));
+    assert_eq!(ledm_requests(&server), 1);
+}
+
+/// Il controllo a mano (Riprova, "Fatto, controlla") rilegge LEDM anche
+/// con un valore fresco, e aspetta la lettura: il valore nuovo arriva subito.
+#[tokio::test]
+async fn a_manual_check_reads_ledm_again() {
+    let awake = Arc::new(AtomicBool::new(false));
+    let (_, server) = officejet_with_ledm(2, waking(awake.clone())).await;
+    let printer = server.target();
+    let mut state = state_with_ledm(&server);
+    let no_gap = Backoff {
+        manual_gap: Duration::ZERO,
+        ..crate::stall::BACKOFF
+    };
+    state.power_save = PowerSave::new(Some(server.port), no_gap);
+    state.status(&printer, false).await.unwrap();
+    assert_eq!(power_save(&state, &printer).await, Some(true));
+
+    awake.store(true, Ordering::SeqCst);
+    assert_eq!(
+        power_save(&state, &printer).await,
+        Some(true),
+        "il giro automatico non rilegge"
+    );
+    let checked = state.status(&printer, true).await.unwrap();
+    assert_eq!(checked.power_save, Some(false));
+    assert_eq!(ledm_requests(&server), 2);
+}
+
+/// Nessuna porta LEDM (le prove che non lo usano): non si chiede mai, e
+/// non è in risparmio.
+#[tokio::test]
+async fn without_a_ledm_port_ledm_is_never_asked() {
+    let (_, server) = officejet(2).await;
+    let state = AppState::new(quick_client(), None);
+    let printer = server.target();
+    for _ in 0..2 {
+        assert_eq!(state.status(&printer, true).await.unwrap().power_save, Some(false));
+    }
+    state.power_save.settled().await;
+    assert_eq!(ledm_requests(&server), 0);
+}
+
+/// Il risparmio è dell'apparecchio: una scansione (porta 8080) sveglia la
+/// stessa stampante letta con IPP (porta 631).
+#[tokio::test]
+async fn power_save_is_per_device_whatever_the_port() {
+    let (_, server) = officejet(2).await;
+    let printer = server.target();
+    let state = state_with_ledm(&server);
+    state.status(&printer, false).await.unwrap();
+    assert_eq!(power_save(&state, &printer).await, Some(true));
+    let scanner = Endpoint {
+        port: Some(crate::escl::ESCL.port),
+        ..server.scanner_target()
+    };
+    state.power_save.woke(&scanner);
+    assert_eq!(state.status(&printer, false).await.unwrap().power_save, Some(false));
+    state.power_save.settled().await;
+    assert_eq!(ledm_requests(&server), 1);
+}
+
+/// Cosa succede mentre una lettura di LEDM aspetta il suo turno in coda.
+enum Meanwhile {
+    Nothing,
+    Print,
+    Scan,
+    Stall,
+}
+
+/// Una lettura di LEDM già in coda non parte se intanto la stampante si è
+/// messa a lavorare (pagina mandata, scansione) o la stampa si è bloccata;
+/// neanche quella del Riprova, che non guarda la pausa del risveglio.
+#[tokio::test]
+async fn a_queued_ledm_read_does_not_run_once_the_printer_works() {
+    for ask in [Ask::Auto, Ask::Retry] {
+        for (meanwhile, expected) in [
+            (Meanwhile::Nothing, 1),
+            (Meanwhile::Print, 0),
+            (Meanwhile::Scan, 0),
+            (Meanwhile::Stall, 0),
+        ] {
+            let (_, server) = officejet(2).await;
+            let printer = server.target();
+            let mut state = state_with_ledm(&server);
+            // Il Riprova senza pausa minima: lo ferma solo il risveglio
+            let no_gap = Backoff {
+                manual_gap: Duration::ZERO,
+                ..QUICK
+            };
+            state.power_save = PowerSave::new(Some(server.port), no_gap);
+            // La coda è occupata: la lettura di LEDM aspetta dietro
+            let (release, hold) = tokio::sync::oneshot::channel::<()>();
+            let queue = state.printer.clone();
+            let blocker = tokio::spawn(async move { queue.run(async |_| drop(hold.await)).await });
+            tokio::task::yield_now().await;
+            let busy = state.busy_for_ledm(&printer);
+
+            // Il Riprova aspetta la lettura: intanto succede il resto
+            let (value, scan) = tokio::join!(state.power_save.current(&state.printer, &printer, ask, busy), async {
+                tokio::task::yield_now().await;
+                let mut scan = None;
+                match meanwhile {
+                    Meanwhile::Nothing => release.send(()).unwrap(),
+                    Meanwhile::Print => {
+                        let (options, page) = (options("p1"), jpeg(1));
+                        // La pagina si prenota prima, poi la coda si libera
+                        let (sent, ()) = tokio::join!(state.print(&printer, &options, &page), async {
+                            release.send(()).unwrap()
+                        });
+                        sent.unwrap();
+                    }
+                    Meanwhile::Scan => {
+                        scan = state.activity.enter_scan().ok();
+                        release.send(()).unwrap();
+                    }
+                    Meanwhile::Stall => {
+                        state.stalls.timed_out(&printer.stall_key());
+                        release.send(()).unwrap();
+                    }
+                }
+                scan
+            });
+            if ask == Ask::Auto {
+                assert_eq!(value, None, "il giro automatico non aspetta");
+            }
+            blocker.await.unwrap();
+            state.power_save.settled().await;
+            drop(scan);
+            assert_eq!(ledm_requests(&server), expected, "{ask:?}");
+        }
+    }
+}
+
+/// Il Riprova durante una scansione non aspetta una lettura che non partirà.
+#[tokio::test]
+async fn a_retry_during_a_scan_does_not_wait_for_ledm() {
+    let (_, server) = officejet(2).await;
+    let printer = server.target();
+    let state = state_with_ledm(&server);
+    let (release, hold) = tokio::sync::oneshot::channel::<()>();
+    let queue = state.printer.clone();
+    let blocker = tokio::spawn(async move { queue.run(async |_| drop(hold.await)).await });
+    tokio::task::yield_now().await;
+    let scan = state.activity.enter_scan().ok();
+    let started = std::time::Instant::now();
+    let busy = state.busy_for_ledm(&printer);
+    assert_eq!(
+        state
+            .power_save
+            .current(&state.printer, &printer, Ask::Retry, busy)
+            .await,
+        None
+    );
+    assert!(
+        started.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        started.elapsed()
+    );
+    release.send(()).unwrap();
+    blocker.await.unwrap();
+    state.power_save.settled().await;
+    drop(scan);
+    assert_eq!(ledm_requests(&server), 0);
 }
 
 /// La raffica dell'avvio (stato, capacità, scanner insieme da più schermate):
@@ -69,7 +442,7 @@ async fn polling_never_uses_up_the_printer_slots() {
 async fn a_burst_of_commands_takes_one_slot_at_a_time() {
     let (_, server) = officejet(2).await;
     let (printer, scanner) = (server.target(), server.scanner_target());
-    let state = Arc::new(AppState::new(quick_client()));
+    let state = Arc::new(AppState::new(quick_client(), None));
     let mut tasks = Vec::new();
     for _ in 0..4 {
         let (state, printer, scanner) = (state.clone(), printer.clone(), scanner.clone());
@@ -110,8 +483,8 @@ async fn stuck_officejet(stuck: Arc<AtomicBool>) -> (SlotServer, SlotServer, App
     })
     .await;
     let escl = SlotServer::start(2, scanner).await;
-    let mut state = AppState::new(quick_client());
-    state.stalls = Stalls::new(QUICK);
+    let mut state = AppState::new(quick_client(), None);
+    state.stalls = Arc::new(Stalls::new(QUICK));
     state.scanner_port = escl.port;
     (ipp, escl, state)
 }

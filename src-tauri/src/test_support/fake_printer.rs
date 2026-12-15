@@ -22,6 +22,7 @@ pub const PATH: &str = "/ipp/print";
 
 // Stati della stampante e dei lavori (RFC 8011)
 pub const IDLE: i32 = 3;
+pub const PROCESSING: i32 = 4;
 pub const STOPPED: i32 = 5;
 pub const JOB_PENDING: i32 = 3;
 pub const JOB_PROCESSING: i32 = 5;
@@ -122,6 +123,11 @@ impl FakePrinter {
         let mut s = self.lock();
         s.printer_state = STOPPED;
         s.reasons = vec![reason.to_string()];
+    }
+
+    /// In stampa, per esempio un lavoro di un altro computer.
+    pub fn busy(&self) {
+        self.lock().printer_state = PROCESSING;
     }
 
     pub fn resume(&self) {

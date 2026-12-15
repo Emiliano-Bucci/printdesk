@@ -52,7 +52,11 @@ export function loadPrinter(): SavedPrinter | null {
 }
 export const savePrinter = (p: SavedPrinter) => localStorage.setItem(PRINTER_KEY, JSON.stringify(p));
 
-export const loadLastStatus = () => read<PrinterStatus>(STATUS_KEY);
+/** Uno stato salvato prima del risparmio energetico non lo dice: ancora da leggere */
+export function loadLastStatus(): PrinterStatus | null {
+  const s = read<PrinterStatus>(STATUS_KEY);
+  return s && { ...s, powerSave: s.powerSave ?? null };
+}
 export const saveLastStatus = (s: PrinterStatus) => localStorage.setItem(STATUS_KEY, JSON.stringify(s));
 export const clearLastStatus = () => localStorage.removeItem(STATUS_KEY);
 

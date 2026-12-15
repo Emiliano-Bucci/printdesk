@@ -91,6 +91,13 @@ test.describe("schermate", () => {
     await snap(page, "stato-pronta");
   });
 
+  test("stato: risparmio energetico", async ({ page }) => {
+    await openApp(page, { scenario: "risparmio-energetico" });
+    await expect(zoneWord(page)).toHaveText("Pronta.");
+    await expect(page.getByText("Risparmio energetico")).toBeVisible();
+    await snap(page, "stato-risparmio-energetico");
+  });
+
   test("stato: carta finita", async ({ page }) => {
     await openApp(page, { scenario: "carta-finita" });
     await expect(zoneWord(page)).toHaveText("Serve carta.");

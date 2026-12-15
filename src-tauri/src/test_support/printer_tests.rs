@@ -21,14 +21,14 @@ use crate::{AppState, CommandError, JobError, ScanRequest};
 use super::fake_http::{FakeServer, Reply, Request, Router};
 use super::fake_printer::{FakePrinter, Fault, JOB_COMPLETED, valid_status_body};
 
-fn jpeg(seed: u8) -> Vec<u8> {
+pub(super) fn jpeg(seed: u8) -> Vec<u8> {
     let mut data = vec![0xFF, 0xD8, 0xFF, 0xE0];
     data.extend(std::iter::repeat_n(seed, 2048));
     data.extend_from_slice(&[0xFF, 0xD9]);
     data
 }
 
-fn options(job_name: &str) -> PrintOptions {
+pub(super) fn options(job_name: &str) -> PrintOptions {
     PrintOptions {
         job_name: job_name.into(),
         color: true,
@@ -276,7 +276,7 @@ async fn a_page_accepted_without_answer_is_still_printed() {
 async fn a_page_without_answer_is_found_again_by_name() {
     let (printer, server) = FakePrinter::start().await;
     let target = server.target();
-    let state = AppState::new(quick_client());
+    let state = AppState::new(quick_client(), None);
     // Un lavoro vecchio, finito, con un altro nome
     let old = state.print(&target, &options("vecchia"), &jpeg(1)).await.unwrap();
     while !state.job_status(&target, old).await.unwrap().finished {}
@@ -311,7 +311,7 @@ async fn a_page_without_answer_is_found_again_by_name() {
 async fn a_lost_page_with_a_long_name_is_found_again() {
     let (printer, server) = FakePrinter::start().await;
     let target = server.target();
-    let state = AppState::new(quick_client());
+    let state = AppState::new(quick_client(), None);
     let name = format!("{} · pagina 2 di 3", "契約書".repeat(40));
     assert!(name.len() > 255);
     printer.hold_jobs(true);
@@ -329,7 +329,7 @@ async fn a_lost_page_with_a_long_name_is_found_again() {
 async fn a_lost_page_is_never_an_older_job_with_the_same_name() {
     let (printer, server) = FakePrinter::start().await;
     let target = server.target();
-    let state = AppState::new(quick_client());
+    let state = AppState::new(quick_client(), None);
     let first = state.print(&target, &options("p2"), &jpeg(1)).await.unwrap();
     follow(&quick_client(), &target, first).await;
 
@@ -346,7 +346,7 @@ async fn a_lost_page_is_never_an_older_job_with_the_same_name() {
 async fn a_lost_page_already_printed_is_found_among_finished_jobs() {
     let (printer, server) = FakePrinter::start().await;
     let target = server.target();
-    let state = AppState::new(quick_client());
+    let state = AppState::new(quick_client(), None);
     printer.fail_next(Fault::CloseAfterEffect);
     state.print(&target, &options("veloce"), &jpeg(1)).await.unwrap_err();
     // La stampa finisce mentre l'app non sa niente
@@ -388,7 +388,7 @@ async fn a_status_read_goes_between_the_two_job_lists() {
     })
     .await;
     let target = server.target();
-    let state = AppState::new(quick_client());
+    let state = AppState::new(quick_client(), None);
     printer.fail_next(Fault::CloseAfterEffect);
     state.print(&target, &options("veloce"), &jpeg(1)).await.unwrap_err();
     follow(&quick_client(), &target, 1).await;
@@ -416,7 +416,7 @@ async fn a_status_read_goes_between_the_two_job_lists() {
 async fn only_jobs_sent_by_the_app_can_be_read_or_canceled() {
     let (printer, server) = FakePrinter::start().await;
     let target = server.target();
-    let state = AppState::new(new_client());
+    let state = AppState::new(new_client(), None);
     let job = state.print(&target, &options("mia"), &jpeg(1)).await.unwrap();
     let elsewhere = Endpoint {
         port: Some(server.port.wrapping_add(1)),
@@ -485,7 +485,7 @@ fn scan_request() -> ScanRequest {
 async fn printing_and_scanning_keep_each_other_out() {
     let (printer, server) = officejet_with_scanner(Duration::from_millis(300)).await;
     let (target, scanner) = (server.target(), server.scanner_target());
-    let state = AppState::new(new_client());
+    let state = AppState::new(new_client(), None);
     let dir = temp_dir("stampa-e-scansione");
     let archive = Arc::new(Archive::open(dir.clone()));
     let refused = async || {
@@ -553,7 +553,7 @@ async fn printing_and_scanning_keep_each_other_out() {
 async fn a_page_without_answer_keeps_scanning_out_while_it_is_looked_for() {
     let (printer, server) = FakePrinter::start().await;
     let target = server.target();
-    let state = AppState::new(quick_client());
+    let state = AppState::new(quick_client(), None);
 
     printer.hold_jobs(true);
     printer.fail_next(Fault::CloseAfterEffect);
@@ -619,7 +619,7 @@ async fn a_page_without_answer_keeps_scanning_out_while_it_is_looked_for() {
 async fn a_failed_job_status_renews_the_lease() {
     let (printer, server) = FakePrinter::start().await;
     let target = server.target();
-    let state = AppState::new(quick_client());
+    let state = AppState::new(quick_client(), None);
     printer.hold_jobs(true);
     let job = state.print(&target, &options("seguita"), &jpeg(1)).await.unwrap();
 
@@ -673,7 +673,7 @@ async fn a_slow_upload_holds_the_printer_until_it_is_answered() {
     let (_printer, server) = FakePrinter::start().await;
     let target = server.target();
     server.stats.slow_reads(Duration::from_millis(15));
-    let state = AppState::new(new_client());
+    let state = AppState::new(new_client(), None);
     let started = Instant::now();
     let (printed, status) = tokio::join!(state.print(&target, &opts, &big), async {
         tokio::time::sleep(Duration::from_millis(30)).await;
@@ -710,7 +710,7 @@ async fn commands_never_send_two_requests_at_once() {
     let (printer, server) = FakePrinter::start().await;
     let target = server.target();
     printer.set_latency(Duration::from_millis(15));
-    let state = Arc::new(AppState::new(new_client()));
+    let state = Arc::new(AppState::new(new_client(), None));
     let job = state.print(&target, &options("p1"), &jpeg(1)).await.unwrap();
 
     // Stato, capacità, lavoro, annullamento e stampa tutti insieme
@@ -877,7 +877,7 @@ async fn printer_and_scanner_share_the_queue() {
     // Con la coda dei comandi: una per volta, ed entrambe arrivano
     let server = start().await;
     let (printer, scanner) = (server.target(), server.scanner_target());
-    let state = AppState::new(new_client());
+    let state = AppState::new(new_client(), None);
     let (status, scan) = tokio::join!(state.status(&printer, false), state.scanner_status(&scanner));
     status.unwrap();
     scan.unwrap();

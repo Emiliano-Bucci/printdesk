@@ -141,7 +141,15 @@ export function TricolorDots() {
 }
 
 /** Pastiglia chiara sul blu: "Bassa", "Ferma"… */
-export function Pill({ children, tone = "sky" }: { children: ReactNode; tone?: "sky" | "alert" }) {
+export function Pill({
+  children,
+  tone = "sky",
+  icon = <CircleAlert size={12} strokeWidth={2.5} aria-hidden="true" />,
+}: {
+  children: ReactNode;
+  tone?: "sky" | "alert";
+  icon?: ReactNode;
+}) {
   return (
     <span
       className={css({
@@ -159,7 +167,7 @@ export function Pill({ children, tone = "sky" }: { children: ReactNode; tone?: "
         color: tone === "alert" ? "onPrussian.alertText" : "prussian",
       })}
     >
-      <CircleAlert size={12} strokeWidth={2.5} aria-hidden="true" />
+      {icon}
       {children}
     </span>
   );

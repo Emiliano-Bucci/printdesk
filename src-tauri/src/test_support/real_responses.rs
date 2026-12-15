@@ -142,3 +142,25 @@ async fn real_status_through_http() {
     assert_eq!(s.state, "stopped");
     assert!(reasons(&s).contains(&("media-empty", "error")));
 }
+
+/// Gli stati in `e2e/replay/officejet` sono quelli della prova dal vivo,
+/// salvati da questa parte: un campo nuovo di `PrinterStatus` (come
+/// `powerSave`) va aggiunto a mano anche lì, e questa prova lo ricorda.
+#[test]
+fn the_e2e_replays_have_the_fields_the_status_sends() {
+    let keys = |value: serde_json::Value| -> Vec<String> {
+        let mut keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    };
+    let sent = keys(serde_json::to_value(status(real!("status-prima"))).unwrap());
+    let replays = [
+        include_str!("../../../e2e/replay/officejet/status-idle.json"),
+        include_str!("../../../e2e/replay/officejet/status-processing.json"),
+        include_str!("../../../e2e/replay/officejet/status-stopped.json"),
+        include_str!("../../../e2e/replay/officejet/status-after.json"),
+    ];
+    for replay in replays {
+        assert_eq!(keys(serde_json::from_str(replay).unwrap()), sent);
+    }
+}

@@ -7,6 +7,7 @@ mod escl;
 mod http;
 mod ipp;
 mod jobs;
+mod ledm;
 mod pdf;
 mod printer;
 mod queue;
@@ -31,6 +32,7 @@ use discovery::FoundPrinter;
 use endpoint::{Endpoint, InvalidEndpoint};
 use escl::{ScanEvent, ScanSettings, ScannerCapabilities, ScannerStatus, StopReason};
 use jobs::JobStatus;
+use ledm::PowerSave;
 use printer::{PrinterStatus, StatusError};
 use queue::PrinterQueue;
 use stall::{Ask, Stalls};
@@ -38,7 +40,8 @@ use stall::{Ask, Stalls};
 struct AppState {
     /// Tutte le richieste alla stampante passano da qui, una alla volta:
     /// stampa (IPP) e scansione (eSCL) parlano con la stessa macchina.
-    printer: PrinterQueue,
+    /// Condivisa con le letture del risparmio energetico, che vanno a parte.
+    printer: Arc<PrinterQueue>,
     /// I lavori creati da questa app: (indirizzo della stampante, job-id).
     /// Si leggono e si annullano solo questi, mai quelli di altri computer.
     jobs: Mutex<HashSet<JobKey>>,
@@ -47,12 +50,15 @@ struct AppState {
     /// persa si cerca solo con questi nomi, e solo fra i numeri più alti.
     sent: Mutex<HashMap<(String, String), i32>>,
     /// Una scansione alla volta, annullabile da un altro comando, e mai
-    /// insieme a una stampa (vedi `activity`)
-    activity: Activity,
+    /// insieme a una stampa (vedi `activity`). Condivisa con le letture del
+    /// risparmio energetico, che durante una scansione non partono
+    activity: Arc<Activity>,
     /// Le stampanti la cui stampa non risponde: le richieste IPP aspettano
-    stalls: Stalls,
+    stalls: Arc<Stalls>,
     /// Dove cercare lo scanner quando la stampa non risponde (i test lo spostano)
     scanner_port: u16,
+    /// Il risparmio energetico, dal canale HP (vedi `ledm`)
+    power_save: PowerSave,
 }
 
 /// Un lavoro che questa app non ha creato (o un numero impossibile).
@@ -75,14 +81,17 @@ enum JobError {
 /// Quello che fanno i comandi, sempre dalla coda. I test d'integrazione
 /// (`test_support::printer_tests`) li chiamano così, senza Tauri.
 impl AppState {
-    fn new(client: reqwest::Client) -> Self {
+    /// `ledm_port`: dove si legge il risparmio energetico (`None`: mai, come
+    /// nelle prove che non lo usano e in quelle sulla stampante vera).
+    fn new(client: reqwest::Client, ledm_port: Option<u16>) -> Self {
         AppState {
-            printer: PrinterQueue::new(client),
+            printer: Arc::new(PrinterQueue::new(client)),
             jobs: Mutex::new(HashSet::new()),
             sent: Mutex::new(HashMap::new()),
-            activity: Activity::default(),
-            stalls: Stalls::new(stall::BACKOFF),
+            activity: Arc::default(),
+            stalls: Arc::new(Stalls::new(stall::BACKOFF)),
             scanner_port: escl::ESCL.port,
+            power_save: PowerSave::new(ledm_port, stall::BACKOFF),
         }
     }
 
@@ -163,12 +172,24 @@ impl AppState {
     /// Lo stato della stampante. Se non risponde in tempo, si guarda se
     /// risponde lo scanner: se sì, la stampante è accesa ed è la stampa a
     /// essere bloccata, e l'errore lo dice (`stalled`).
+    /// Il risparmio energetico arriva da LEDM senza aspettarlo (vedi `ledm`).
     async fn status(&self, target: &Endpoint, manual: bool) -> Result<PrinterStatus, StatusError> {
-        let result = self
-            .ipp(target, if manual { Ask::Retry } else { Ask::Auto }, async |http| {
-                printer::fetch_status(http, target).await
-            })
+        let ask = if manual { Ask::Retry } else { Ask::Auto };
+        let mut result = self
+            .ipp(target, ask, async |http| printer::fetch_status(http, target).await)
             .await;
+        // Conta solo da ferma, dove IPP dice `idle`; ogni altro stato vuol dire sveglia
+        match &mut result {
+            Ok(status) if status.state == "idle" => {
+                let busy = self.busy_for_ledm(target);
+                status.power_save = self.power_save.current(&self.printer, target, ask, busy).await;
+            }
+            Ok(status) => {
+                self.power_save.woke(target);
+                status.power_save = Some(false);
+            }
+            Err(_) => {}
+        }
         if !matches!(result, Err(StatusError::TimedOut)) {
             return result;
         }
@@ -191,12 +212,21 @@ impl AppState {
         .await
     }
 
+    /// Quando LEDM non va chiesto: durante una scansione, o con la stampa
+    /// bloccata (vedi `ledm::PowerSave::current`).
+    fn busy_for_ledm(&self, target: &Endpoint) -> impl Fn() -> bool + Send + Sync + 'static {
+        let (activity, stalls, key) = (self.activity.clone(), self.stalls.clone(), target.stall_key());
+        move || activity.scanning() || stalls.waiting_for(&key)
+    }
+
     /// Una pagina come lavoro a sé; mai durante una scansione. Se la
     /// risposta non arriva, la pagina può essere partita lo stesso: finché
     /// l'interfaccia la cerca (`find`) la stampa resta in corso.
     async fn print(&self, target: &Endpoint, options: &jobs::PrintOptions, jpeg: &[u8]) -> Result<i32, JobError> {
         let _sending = self.activity.enter_print()?;
         self.register_name(target, &options.job_name);
+        // La stampante si sveglia per la pagina: il risparmio letto non vale più
+        self.power_save.woke(target);
         let result = self
             .ipp(target, Ask::Auto, async |http| {
                 jobs::print_jpeg(http, target, options, jpeg).await
@@ -581,6 +611,8 @@ impl AppState {
         // arriva durante la preparazione trova già il segnale di questa scansione.
         // Con una stampa in corso la scansione non parte (vedi `activity`)
         let turn = self.activity.enter_scan()?;
+        // La stampante si sveglia per la scansione, anche se IPP resta `idle`
+        self.power_save.woke(target);
 
         let caps = self.scanner_capabilities(target).await?;
         let scan = escl::resolve(&request.settings, &caps)?;
@@ -672,7 +704,7 @@ pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            app.manage(AppState::new(http::client()?));
+            app.manage(AppState::new(http::client()?, Some(ledm::LEDM.port)));
             let dir = app.path().app_data_dir()?.join("scans");
             app.manage(Arc::new(Archive::open(dir)));
             Ok(())
@@ -736,7 +768,7 @@ mod live_tests {
         println!("scanner: {found:#?}");
         let s = found.first().expect("nessuno scanner trovato");
         let target = s.endpoint().unwrap();
-        let state = AppState::new(http::client().unwrap());
+        let state = AppState::new(http::client().unwrap(), None);
         let caps = state.scanner_capabilities(&target).await.unwrap();
         println!("capacità: {caps:#?}");
         let status = state.scanner_status(&target).await.unwrap();

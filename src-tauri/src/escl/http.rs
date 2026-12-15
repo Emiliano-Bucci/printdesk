@@ -10,7 +10,7 @@ use super::settings::JPEG;
 use super::status::{ScannerStatus, parse_status};
 use super::{ESCL, EsclError};
 use crate::endpoint::Endpoint;
-use crate::http::{read_body, short_error};
+use crate::http::{GetError, get_text, read_body, short_error};
 use crate::xml;
 
 fn unreachable(e: reqwest::Error) -> EsclError {
@@ -63,13 +63,12 @@ impl JobUrl {
 
 /// `GET` di un documento XML, entro `xml::MAX_BYTES`.
 async fn get_xml(client: &reqwest::Client, url: String) -> Result<String, EsclError> {
-    let response = client.get(url).send().await.map_err(unreachable)?;
-    // Senza reindirizzamenti (vedi `crate::http::client`) anche un 3xx finisce qui
-    if !response.status().is_success() {
-        return Err(EsclError::Http(response.status().as_u16()));
-    }
-    let body = read_body(response, xml::MAX_BYTES).await?;
-    String::from_utf8(body).map_err(|_| EsclError::Xml("testo non in UTF-8".into()))
+    get_text(client, url, xml::MAX_BYTES).await.map_err(|e| match e {
+        GetError::Send(e) => unreachable(e),
+        GetError::Status(code) => EsclError::Http(code),
+        GetError::Body(e) => e.into(),
+        GetError::NotUtf8 => EsclError::Xml("testo non in UTF-8".into()),
+    })
 }
 
 pub(crate) async fn fetch_capabilities(

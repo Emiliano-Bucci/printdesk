@@ -46,11 +46,7 @@ impl Endpoint {
     /// sia scritto il nome ("HP.local." e "hp.local" sono la stessa) o
     /// l'indirizzo ("fd00:0:0::20" e "fd00::20" pure).
     pub(crate) fn stall_key(&self) -> String {
-        let host = match self.host.parse::<std::net::IpAddr>() {
-            Ok(ip) => ip.to_string(),
-            Err(_) => self.host.trim_end_matches('.').to_ascii_lowercase(),
-        };
-        format!("{host}:{}", self.port.unwrap_or(IPP.port))
+        format!("{}:{}", self.host_key(), self.port.unwrap_or(IPP.port))
     }
 
     /// Come la stampante si chiama nei messaggi: "ipp://192.168.1.20:631/ipp/print"
@@ -97,6 +93,9 @@ pub(crate) struct PrinterStatus {
     pub(crate) more_info_url: Option<String>,
     pub(crate) uuid: Option<String>,
     pub(crate) uri: String,
+    /// In risparmio energetico (dal canale HP, vedi `ledm`): per IPP resta
+    /// `idle`. `None`: ancora da leggere, e chi mostra tiene quello che sa
+    pub(crate) power_save: Option<bool>,
     /// Millisecondi dal 1970, momento della lettura
     pub(crate) checked_at: u64,
 }
@@ -199,7 +198,7 @@ pub(crate) async fn send_ipp_response(
     let bytes = http::read_body(response, MAX_RESPONSE_BYTES)
         .await
         .map_err(|e| match e {
-            BodyError::TooLarge => StatusError::Ipp(IppError::Malformed("risposta troppo grande")),
+            BodyError::TooLarge(_) => StatusError::Ipp(IppError::Malformed("risposta troppo grande")),
             BodyError::Interrupted(reason) => StatusError::Unreachable(reason),
             BodyError::TimedOut => StatusError::TimedOut,
         })?;
@@ -280,6 +279,8 @@ pub(crate) fn status_from_attributes(attrs: &Attributes, uri: String) -> Printer
         more_info_url: first_str("printer-more-info"),
         uuid: first_str("printer-uuid"),
         uri,
+        // IPP non lo sa: lo aggiunge `AppState::status`
+        power_save: None,
         checked_at: now_ms(),
     }
 }

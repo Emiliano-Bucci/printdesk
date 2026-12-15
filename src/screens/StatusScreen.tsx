@@ -215,6 +215,7 @@ export function StatusScreen({ printer, state, onSearch, onManual, nav }: Props)
           word={word}
           detail={detail}
           stopped={stopped}
+          powerSave={shown.powerSave}
           inks={d.inks}
           onChangePrinter={onSearch}
           nav={nav}
@@ -255,6 +256,7 @@ export function StatusScreen({ printer, state, onSearch, onManual, nav }: Props)
         word={word}
         detail={detail}
         stopped={stopped}
+        powerSave={shown.powerSave}
         inks={d.inks}
         onChangePrinter={onSearch}
         nav={nav}

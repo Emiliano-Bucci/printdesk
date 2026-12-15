@@ -259,6 +259,8 @@ export function installMockBackend() {
    * risponde fa fallire ogni richiesta; a `work` arriva il suo stato.
    */
   let queue: Promise<unknown> = Promise.resolve();
+  /** Stati chiesti finora (vedi `powerSaveUnreadFirst`) */
+  let statusReads = 0;
   function toPrinter<T>(latency: number, work: (status: PrinterStatus) => T | Promise<T>): Promise<T> {
     const next = queue.then(async () => {
       await sleep(latency);
@@ -368,8 +370,14 @@ export function installMockBackend() {
       case "parse_printer_address":
         return { host: String(a.input).trim(), port: 631, path: "ipp/print" };
 
-      case "printer_status":
-        return toPrinter(LATENCY_MS.status, (status): PrinterStatus => ({ ...status, checkedAt: Date.now() }));
+      case "printer_status": {
+        const first = statusReads++ === 0 && scenario.powerSaveUnreadFirst;
+        return toPrinter(LATENCY_MS.status, (status): PrinterStatus => ({
+          ...status,
+          ...(first && { powerSave: null }),
+          checkedAt: Date.now(),
+        }));
+      }
 
       case "printer_capabilities":
         return toPrinter(LATENCY_MS.status, () => CAPABILITIES);

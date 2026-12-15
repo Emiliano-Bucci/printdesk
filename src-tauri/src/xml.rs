@@ -141,6 +141,21 @@ pub(crate) fn parse(xml: &str) -> Result<Document, XmlError> {
     tree.finish()
 }
 
+/// Il nome (senza prefisso) del primo elemento, anche se il documento poi
+/// non si chiude o ha una DTD; `None` se un elemento non si trova.
+pub(crate) fn root_name(xml: &str) -> Option<String> {
+    let mut reader = Reader::from_str(xml);
+    loop {
+        match reader.read_event().ok()? {
+            Event::Start(tag) | Event::Empty(tag) => {
+                return Some(tag.local_name().into_inner().to_owned());
+            }
+            Event::Eof => return None,
+            _ => {}
+        }
+    }
+}
+
 /// Solo `&lt;` e simili e i riferimenti numerici (`&#233;`).
 fn resolve_entity(entity: &BytesRef) -> Result<String, XmlError> {
     let malformed = |e: quick_xml::Error| XmlError::Malformed(e.to_string());
@@ -298,5 +313,26 @@ mod tests {
         assert!(matches!(parse(laughs), Err(XmlError::Doctype)));
         // Senza DTD un'entità sconosciuta resta un errore, mai espansa
         assert!(matches!(parse("<s>&x;</s>"), Err(XmlError::Entity(e)) if e == "x"));
+    }
+
+    #[test]
+    fn the_root_name_is_found_even_in_a_broken_document() {
+        let name = |xml: &str| root_name(xml);
+        assert_eq!(
+            name(r#"<?xml version="1.0"?><psdyn:ProductStatusDyn xmlns:psdyn="u"/>"#).as_deref(),
+            Some("ProductStatusDyn")
+        );
+        assert_eq!(
+            name("<!DOCTYPE html><html><body><br>EWS</body></html>").as_deref(),
+            Some("html")
+        );
+        assert_eq!(
+            name("<ProductStatusDyn><Status>").as_deref(),
+            Some("ProductStatusDyn"),
+            "troncato"
+        );
+        assert_eq!(name("testo senza elementi"), None);
+        assert_eq!(name(""), None);
+        assert_eq!(name("<?xml vers"), None, "troncato prima della radice");
     }
 }

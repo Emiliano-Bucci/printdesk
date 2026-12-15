@@ -91,6 +91,26 @@ test("in stampa da un altro computer", async ({ page }) => {
   await expectNoLayoutShift(page);
 });
 
+test("risparmio energetico: l'etichetta c'è già dallo stato salvato, niente si sposta", async ({ page }) => {
+  // Il primo stato non sa ancora del risparmio (null): l'etichetta salvata resta
+  await openApp(page, { scenario: "risparmio-da-leggere", savedStatus: "risparmio-energetico" });
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zone(page).getByText("Risparmio energetico")).toBeVisible();
+  await waitForCalls(page, "printer_status", 2);
+  await expect(zone(page).getByText("Risparmio energetico")).toBeVisible();
+  await expectNoLayoutShift(page);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("printdesk.lastStatus")!).powerSave);
+  expect(saved).toBe(true);
+});
+
+test("risparmio energetico: quando stampa, l'etichetta sparisce", async ({ page }) => {
+  await openApp(page, { scenario: "risparmio-energetico" });
+  await expect(zone(page).getByText("Risparmio energetico")).toBeVisible();
+  await setScenario(page, "in-stampa");
+  await expect(zoneWord(page)).toHaveText("In stampa.", { timeout: 5_000 });
+  await expect(zone(page).getByText("Risparmio energetico")).toHaveCount(0);
+});
+
 test("non risponde, poi torna", async ({ page }) => {
   await openApp(page, { scenario: "non-risponde", savedStatus: "pronta" });
   await expect(zoneWord(page)).toHaveText("Non risponde.");
@@ -116,15 +136,22 @@ test("la stampa si blocca: lo dice, non insiste, e il Riprova chiede subito", as
   // Niente ricerca in rete: la stampante è accesa e allo stesso indirizzo
   await expect(page.getByRole("heading", { name: "Proviamo a ritrovarla" })).toHaveCount(0);
 
-  // Il prossimo controllo aspetta retryInMs (1,5 s), non i soliti 10 s × 0,1
-  const statusCalls = () =>
-    page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "printer_status").map((c) => c.args));
-  const before = (await statusCalls()).length;
-  await page.waitForTimeout(1_000);
-  expect((await statusCalls()).length).toBe(before);
+  // Il prossimo controllo aspetta retryInMs (1,5 s), non i soliti 10 s × 0,1:
+  // dal primo giro automatico, che risponde "stalled", al secondo (quelli a
+  // mano, del Riprova, non contano). Il doppio montaggio di React in sviluppo
+  // non aggiunge letture (usePoll). La pagina headless ha il fuoco (WebKit e
+  // Chromium): senza, il giro sarebbe di 6 s, oltre l'attesa qui sotto
+  const statusCalls = () => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "printer_status"));
+  const autoCalls = async () =>
+    (await statusCalls()).filter((c) => (c.args as { manual?: boolean }).manual !== true);
+  await expect.poll(async () => (await autoCalls()).length, { timeout: 5_000 }).toBeGreaterThanOrEqual(2);
+  const [stalled, next] = await autoCalls();
+  // Le ore sono dell'inizio di ogni chiamata e la risposta arriva 120 ms dopo
+  // (mockBackend.ts): 1,5 s più la risposta, con un margine per gli arrotondamenti
+  expect(next.at - stalled.at).toBeGreaterThanOrEqual(1_600);
 
   await card.getByRole("button", { name: "Riprova" }).click();
-  await expect.poll(async () => (await statusCalls()).at(-1)).toMatchObject({ manual: true });
+  await expect.poll(async () => (await statusCalls()).at(-1)?.args).toMatchObject({ manual: true });
   for (const box of await card.getByRole("button").all()) {
     expect((await box.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }

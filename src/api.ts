@@ -83,6 +83,12 @@ export interface PrinterStatus {
   moreInfoUrl: string | null;
   uuid: string | null;
   uri: string;
+  /**
+   * In risparmio energetico (canale HP LEDM): IPP dice comunque "idle".
+   * null = ancora da leggere (all'avvio): non vuol dire "no", vale quello
+   * che si sapeva (vedi usePrinterStatus)
+   */
+  powerSave: boolean | null;
   checkedAt: number;
 }
 

@@ -24,6 +24,16 @@ pub(crate) struct Backoff {
     pub(crate) manual_gap: Duration,
 }
 
+impl Backoff {
+    /// L'attesa dopo `n` tempi scaduti di fila (da 1): `first`, poi il
+    /// doppio a ogni volta, fino a `max`.
+    pub(crate) fn wait(&self, n: u32) -> Duration {
+        self.first
+            .saturating_mul(1 << n.saturating_sub(1).min(16))
+            .min(self.max)
+    }
+}
+
 /// 15 s, 30 s, 1, 2, 4 e poi 5 minuti: una stampante bloccata riceve al
 /// massimo una dozzina di tentativi all'ora.
 pub(crate) const BACKOFF: Backoff = Backoff {
@@ -126,12 +136,7 @@ impl Stalls {
         // Il pulsante Riprova conta la pausa da qui, non dall'inizio del
         // tentativo: con richieste lunghe ripartirebbe subito
         stall.last_attempt = now;
-        let wait = self
-            .backoff
-            .first
-            .saturating_mul(1 << (stall.timeouts - 1).min(16))
-            .min(self.backoff.max);
-        stall.retry_at = now + wait;
+        stall.retry_at = now + self.backoff.wait(stall.timeouts);
         stall.waiting(now)
     }
 
@@ -142,6 +147,11 @@ impl Stalls {
         let stall = map.get_mut(printer)?;
         stall.scanner_answers = answers;
         Some(stall.waiting(Instant::now()))
+    }
+
+    /// La stampante è in attesa dopo un tempo scaduto (non ha più risposto)?
+    pub(crate) fn waiting_for(&self, printer: &str) -> bool {
+        self.lock().contains_key(printer)
     }
 
     /// Una risposta, anche di errore, o una connessione rifiutata: si riparte.

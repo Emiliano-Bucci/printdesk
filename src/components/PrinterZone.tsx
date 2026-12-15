@@ -1,6 +1,6 @@
 // La zona blu di Prussia a sinistra: parla della stampante con una parola.
 import type { ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Moon } from "lucide-react";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { Ink } from "../lib/describe";
@@ -27,6 +27,8 @@ interface Props {
   word: string;
   detail?: string;
   stopped?: boolean;
+  /** In risparmio energetico: si sveglia da sola alla prossima stampa o scansione */
+  powerSave?: boolean | null;
   inks?: Ink[];
   /** Livelli vecchi (stampante che non risponde): più tenui */
   stale?: boolean;
@@ -46,7 +48,7 @@ const NAV: { id: Section; label: string }[] = [
 ];
 
 export function PrinterZone(props: Props) {
-  const { variant, caption, word, detail, stopped, inks = [], stale, showNav = true, nav, busy } = props;
+  const { variant, caption, word, detail, stopped, powerSave, inks = [], stale, showNav = true, nav, busy } = props;
   const current = nav?.current ?? "stato";
   const wide = variant === "wide";
 
@@ -111,11 +113,21 @@ export function PrinterZone(props: Props) {
             </span>
           )}
         </h1>
-        {stopped && (
-          <div className={css({ mt: "10px" })}>
-            <Pill tone="alert">Ferma</Pill>
-          </div>
-        )}
+        {/* Annunciata come la parola quando compare o sparisce: la regione c'è
+            sempre (vuota non occupa spazio), altrimenti il lettore di schermo
+            non la sente. Non capitano insieme: il risparmio energetico si legge
+            solo da ferma (idle) */}
+        <div aria-live="polite">
+          {(stopped || powerSave) && (
+            <div className={css({ mt: "10px" })}>
+              {stopped ? (
+                <Pill tone="alert">Ferma</Pill>
+              ) : (
+                <Pill icon={<Moon size={12} strokeWidth={2.5} aria-hidden="true" />}>Risparmio energetico</Pill>
+              )}
+            </div>
+          )}
+        </div>
         {detail && (
           <p
             className={css({ m: 0, color: "onPrussian.soft", lineHeight: 1.5, maxW: "380px" })}

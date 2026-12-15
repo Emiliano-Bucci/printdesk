@@ -130,9 +130,10 @@ pub(crate) async fn post_ipp(
 /// Lettura di un corpo con un limite di dimensione.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum BodyError {
-    /// Oltre il tetto, annunciato da Content-Length o scoperto leggendo
+    /// Oltre il tetto, annunciato da Content-Length o scoperto leggendo:
+    /// i byte annunciati, o quelli arrivati fin lì
     #[error("risposta troppo grande")]
-    TooLarge,
+    TooLarge(u64),
     /// La connessione si è interrotta durante la lettura
     #[error("risposta interrotta ({0})")]
     Interrupted(String),
@@ -146,8 +147,8 @@ pub(crate) enum BodyError {
 /// anche senza `Content-Length` (risposta a pezzi).
 pub(crate) async fn read_body(mut response: reqwest::Response, max: usize) -> Result<Vec<u8>, BodyError> {
     let announced = response.content_length();
-    if announced.is_some_and(|n| n > max as u64) {
-        return Err(BodyError::TooLarge);
+    if let Some(n) = announced.filter(|&n| n > max as u64) {
+        return Err(BodyError::TooLarge(n));
     }
     // Content-Length già controllato: si può riservare senza fidarsi di altro
     let mut body = Vec::with_capacity(announced.unwrap_or(0) as usize);
@@ -159,11 +160,39 @@ pub(crate) async fn read_body(mut response: reqwest::Response, max: usize) -> Re
         }
     })? {
         if body.len() + chunk.len() > max {
-            return Err(BodyError::TooLarge);
+            return Err(BodyError::TooLarge((body.len() + chunk.len()) as u64));
         }
         body.extend_from_slice(&chunk);
     }
     Ok(body)
+}
+
+/// Perché la GET di un documento non è andata.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum GetError {
+    /// La richiesta non è arrivata, o la risposta non è arrivata in tempo
+    #[error("{}", short_error(.0))]
+    Send(reqwest::Error),
+    /// Un codice diverso da 2xx (anche un 3xx: i rimandi non si seguono)
+    #[error("risposta HTTP {0}")]
+    Status(u16),
+    #[error(transparent)]
+    Body(#[from] BodyError),
+    #[error("testo non in UTF-8")]
+    NotUtf8,
+}
+
+/// La GET di un documento di testo, con un tetto. Il corpo si legge sempre
+/// fino in fondo, anche con un codice d'errore: così chiude la stampante e
+/// il posto si libera (vedi [`client_builder`]).
+pub(crate) async fn get_text(client: &reqwest::Client, url: String, max: usize) -> Result<String, GetError> {
+    let response = client.get(url).send().await.map_err(GetError::Send)?;
+    let status = response.status();
+    let body = read_body(response, max).await;
+    if !status.is_success() {
+        return Err(GetError::Status(status.as_u16()));
+    }
+    String::from_utf8(body?).map_err(|_| GetError::NotUtf8)
 }
 
 /// Il motivo di un errore di rete, in breve e in italiano.
@@ -283,7 +312,7 @@ mod tests {
         assert_eq!(read_body(response, 11).await.unwrap(), b"uno-due-tre");
 
         let response = client.get(&url).send().await.unwrap();
-        assert!(matches!(read_body(response, 10).await, Err(BodyError::TooLarge)));
+        assert!(matches!(read_body(response, 10).await, Err(BodyError::TooLarge(_))));
     }
 
     /// Un `Content-Length` oltre il tetto si rifiuta prima di leggere.
@@ -292,7 +321,7 @@ mod tests {
         let server = FakeServer::start(|_: &Request| Reply::ok("text/plain", vec![b'x'; 11])).await;
         let url = format!("http://127.0.0.1:{}/", server.port);
         let response = client().unwrap().get(&url).send().await.unwrap();
-        assert!(matches!(read_body(response, 10).await, Err(BodyError::TooLarge)));
+        assert!(matches!(read_body(response, 10).await, Err(BodyError::TooLarge(_))));
 
         // Content-Length enorme, corpo minuscolo: leggendo si vedrebbe solo
         // una connessione interrotta, il rifiuto arriva prima
@@ -300,6 +329,6 @@ mod tests {
         let server = FakeServer::start(Reply::Raw(lie)).await;
         let url = format!("http://127.0.0.1:{}/", server.port);
         let response = client().unwrap().get(&url).send().await.unwrap();
-        assert!(matches!(read_body(response, 10).await, Err(BodyError::TooLarge)));
+        assert!(matches!(read_body(response, 10).await, Err(BodyError::TooLarge(_))));
     }
 }

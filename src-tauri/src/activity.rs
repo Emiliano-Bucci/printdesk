@@ -123,6 +123,11 @@ impl Activity {
             .map(|token| ScanTurn { activity: self, token })
     }
 
+    /// C'è una scansione in corso (le letture del risparmio energetico aspettano).
+    pub(crate) fn scanning(&self) -> bool {
+        self.lock().scan.is_some()
+    }
+
     /// Annulla la scansione in corso, se c'è.
     pub(crate) fn cancel_scan(&self) {
         if let Some(token) = self.lock().scan.as_ref() {

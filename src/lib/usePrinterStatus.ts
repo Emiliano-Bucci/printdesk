@@ -64,6 +64,9 @@ export function usePrinterStatus(
   const [moved, setMoved] = useState<SavedPrinter | null>(null);
 
   const failures = useRef(0);
+  // Il risparmio energetico che si sa: dall'ultima lettura o dallo stato
+  // salvato. Solo qui un "ancora da leggere" diventa quello che si sapeva
+  const powerSave = useRef<boolean | null>(lastGood?.powerSave ?? null);
   // Una richiesta che finisce dopo lo smontaggio non deve toccare lo stato
   const alive = useRef(true);
   const lastRediscover = useRef(0);
@@ -110,6 +113,8 @@ export function usePrinterStatus(
   const key = endpointKey(printer.target);
   useEffect(() => {
     failures.current = 0;
+    // Un'altra stampante parte con lo stato salvato suo (App lo cancella)
+    powerSave.current = loadLastStatus()?.powerSave ?? null;
     setMoved(null);
     setStatus(null);
     setError(null);
@@ -120,8 +125,12 @@ export function usePrinterStatus(
     if (manual) setRefreshing(true);
     let next = busyRef.current ? POLL_BUSY_MS : POLL_OK_MS;
     try {
-      const s = await printerStatus(printerRef.current.target, manual);
+      const fresh = await printerStatus(printerRef.current.target, manual);
       if (!alive.current) return next;
+      // Ancora da leggere (null, all'avvio) non vuol dire "no": resta quello
+      // che si sapeva, così l'etichetta non sparisce per tornare poco dopo
+      const s = fresh.powerSave === null ? { ...fresh, powerSave: powerSave.current } : fresh;
+      powerSave.current = s.powerSave;
       failures.current = 0;
       setStatus(s);
       setLastGood(s);

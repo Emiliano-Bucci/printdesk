@@ -65,6 +65,16 @@ impl Endpoint {
         Endpoint::try_from(RawEndpoint { host, port, path })
     }
 
+    /// L'apparecchio, comunque sia scritto: "HP.local." e "hp.local" sono
+    /// lo stesso, e così "fd00:0:0::20" e "fd00::20". Porta e percorso non
+    /// contano.
+    pub(crate) fn host_key(&self) -> String {
+        match self.ip() {
+            Some(ip) => ip.to_string(),
+            None => self.host.trim_end_matches('.').to_ascii_lowercase(),
+        }
+    }
+
     /// "host:porta" per connettersi, con le parentesi quadre per gli IPv6.
     pub(crate) fn authority(&self, defaults: &Defaults) -> String {
         let port = self.port.unwrap_or(defaults.port);
@@ -161,7 +171,8 @@ fn valid_host(host: &str) -> bool {
 /// Un indirizzo IP della rete di casa: IPv4 privati (10/8, 172.16/12,
 /// 192.168/16) e link-local (169.254/16), IPv6 link-local (fe80::/10) e ULA
 /// (fc00::/7). Fuori restano Internet, 127.0.0.1 e ::1 (i servizi di questo
-/// Mac), gli indirizzi non specificati e multicast.
+/// Mac), gli indirizzi non specificati e multicast. L'indirizzo di rete di
+/// questo Mac invece passa: non si distingue da quello di una stampante.
 pub(crate) fn is_lan_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => v4.is_private() || v4.is_link_local(),

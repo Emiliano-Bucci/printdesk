@@ -26,6 +26,9 @@ export function usePoll(
   /** Ripartito mentre una lettura era in corso: la prossima parte subito */
   const again = useRef(false);
   const live = useRef(false);
+  /** Il `read` della lettura in corso, e se da allora il giro si è fermato (`active` falso) */
+  const readingWith = useRef(read);
+  const pausedSince = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   const lastAt = useRef(0);
 
@@ -33,6 +36,8 @@ export function usePoll(
     async (manual = false) => {
       if (inFlight.current) return;
       inFlight.current = true;
+      readingWith.current = readRef.current;
+      pausedSince.current = false;
       lastAt.current = Date.now();
       window.clearTimeout(timer.current);
       let next = ms;
@@ -53,10 +58,15 @@ export function usePoll(
   );
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      pausedSince.current = true;
+      return;
+    }
     live.current = true;
-    if (inFlight.current) again.current = true;
-    else void poll();
+    // Rimontato con lo stesso `read` e senza pause (React in sviluppo monta
+    // due volte): la lettura in corso basta, il giro riprende alla sua fine
+    if (!inFlight.current) void poll();
+    else if (readingWith.current !== read || pausedSince.current) again.current = true;
     const onVisible = () => {
       if (document.visibilityState !== "visible") window.clearTimeout(timer.current);
       else if (recheckMs === undefined || Date.now() - lastAt.current > recheckMs) void poll();

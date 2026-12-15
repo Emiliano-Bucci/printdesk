@@ -78,6 +78,7 @@ function status(patch: Partial<PrinterStatus> = {}): PrinterStatus {
     moreInfoUrl: null,
     uuid: FOUND.uuid,
     uri: `ipp://${HOST}:631/ipp/print`,
+    powerSave: false,
     checkedAt: 0,
     ...patch,
   };
@@ -105,6 +106,11 @@ export interface Scenario {
   feederStop?: { pages: number; reason: string };
   /** Scansioni già nell'archivio all'avvio (dalla più recente) */
   archive?: ArchiveEntry[];
+  /**
+   * Il primo stato dice il risparmio energetico ancora da leggere (null), come
+   * all'avvio dell'app vera: LEDM si legge a parte e arriva al giro dopo
+   */
+  powerSaveUnreadFirst?: boolean;
 }
 
 const ready: Scenario = { status: status(), found: [FOUND] };
@@ -169,6 +175,10 @@ export const SCENARIOS = {
     status: status({ markers: INKS_LOW, reasons: [reason("marker-supply-low", "warning")] }),
   },
   "in-stampa": { ...ready, status: status({ state: "processing" }) },
+  /** Dopo 5 minuti ferma la OfficeJet va in risparmio energetico: per IPP resta "idle" */
+  "risparmio-energetico": { ...ready, status: status({ powerSave: true }) },
+  /** Come all'avvio vero: il primo stato non sa ancora del risparmio, dal secondo sì */
+  "risparmio-da-leggere": { ...ready, status: status({ powerSave: true }), powerSaveUnreadFirst: true },
   /** Come la stampante vera durante un lavoro: carta finita, ma solo come avviso leggero */
   "carta-finita-in-stampa": {
     ...ready,

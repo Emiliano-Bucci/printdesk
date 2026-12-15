@@ -28,7 +28,7 @@ risponde `src/e2e/mockBackend.ts` (`mockIPC`), con gli scenari nominati di
 `src/e2e/scenarios.ts`: `pronta`, `carta-finita`, `coperchio-aperto`, `carta-inceppata`,
 `inchiostro-basso`, `in-stampa`, `carta-finita-in-stampa`, `non-risponde`,
 `nuovo-indirizzo`, `nessuna-stampante`, `stampa-rifiutata`, `alimentatore-vuoto`,
-`alimentatore-inceppato`, `archivio`.
+`alimentatore-inceppato`, `risparmio-energetico`, `risparmio-da-leggere`, `archivio`.
 Il test sceglie lo scenario con `openApp(page, { scenario })` e lo cambia a metà con
 `setScenario`. Il finto backend scansiona anche: `start_scan` manda l'avanzamento sul
 `Channel`, salva nell'archivio finto e restituisce la scansione, e `holdJobs` la tiene
@@ -136,6 +136,8 @@ tra una build e l'altra.
 - `src-tauri/src/escl.rs`: scanner eSCL (capacità, stato, lavori di scansione).
 - `src-tauri/src/activity.rs`: stampa e scansione si escludono; la scansione in corso, una alla volta,
   con il suo annullamento.
+- `src-tauri/src/ledm.rs`: il canale di gestione HP (porta 80), per il risparmio energetico
+  che IPP ed eSCL non dicono.
 - `src-tauri/src/xml.rs`: lettura prudente dell'XML delle risposte eSCL.
 - `src-tauri/src/pdf.rs`: PDF con le pagine JPEG dello scanner.
 - `src-tauri/src/archive.rs`: archivio delle scansioni nella cartella dati dell'app (`scans/`).

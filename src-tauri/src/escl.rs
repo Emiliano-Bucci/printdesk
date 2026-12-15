@@ -114,7 +114,7 @@ impl From<XmlError> for EsclError {
 impl From<BodyError> for EsclError {
     fn from(e: BodyError) -> Self {
         match e {
-            BodyError::TooLarge => EsclError::TooLarge,
+            BodyError::TooLarge(_) => EsclError::TooLarge,
             BodyError::Interrupted(reason) => EsclError::Unreachable(reason),
             BodyError::TimedOut => EsclError::Unreachable("tempo scaduto".into()),
         }
