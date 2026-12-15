@@ -83,6 +83,25 @@ pub(crate) async fn fetch_status(client: &reqwest::Client, target: &Endpoint) ->
     parse_status(&get_xml(client, format!("{}/ScannerStatus", base_url(target))).await?)
 }
 
+/// Quanto aspettare lo scanner quando serve solo sapere se c'è.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Lo scanner risponde ed è pronto (2xx)? Serve a capire se la stampante è
+/// accesa quando la stampa (IPP) non risponde: l'interfaccia propone di
+/// scansionare, che con un 404 o un 503 non andrebbe.
+pub(crate) async fn answers(client: &reqwest::Client, target: &Endpoint) -> bool {
+    let request = client
+        .get(format!("{}/ScannerStatus", base_url(target)))
+        .timeout(PROBE_TIMEOUT);
+    let Ok(response) = request.send().await else {
+        return false;
+    };
+    let ok = response.status().is_success();
+    // Letta fino in fondo: è lo scanner a chiudere la connessione
+    let _ = read_body(response, xml::MAX_BYTES).await;
+    ok
+}
+
 /// Crea il lavoro. `503` diventa `Busy`; gli altri codici, compreso il
 /// `409`, restano `Http` e li interpreta chi chiama.
 pub(super) async fn create_job(

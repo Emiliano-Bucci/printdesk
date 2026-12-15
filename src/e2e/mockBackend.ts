@@ -225,7 +225,7 @@ export function installMockBackend() {
 
   /** Lo stato dello scenario, o l'errore di una stampante che non risponde */
   const reachable = (): PrinterStatus => {
-    if (!scenario.status) throw unreachable();
+    if (!scenario.status) throw scenario.statusError ?? unreachable();
     return scenario.status;
   };
 

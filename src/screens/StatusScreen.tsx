@@ -50,6 +50,13 @@ interface Props {
   nav?: Nav;
 }
 
+/** "fra 15 secondi", "fra un minuto", "fra 4 minuti": l'attesa prima del prossimo tentativo */
+function retryIn(ms: number): string {
+  if (ms < 60_000) return `fra ${Math.max(1, Math.ceil(ms / 1000))} secondi`;
+  const minutes = Math.ceil(ms / 60_000);
+  return minutes === 1 ? "fra un minuto" : `fra ${minutes} minuti`;
+}
+
 export function StatusScreen({ printer, state, onSearch, onManual, nav }: Props) {
   const caption = `${printer.label} · ${printer.target.host}`;
   const onPrint = nav?.available.includes("stampa") ? () => nav.go("stampa") : undefined;
@@ -90,12 +97,20 @@ export function StatusScreen({ printer, state, onSearch, onManual, nav }: Props)
   // Non risponde
   if (!shown) {
     const old = lastGood ? describe(lastGood) : null;
+    // Accesa (lo scanner risponde), ma la stampa no: non serve cercarla
+    const stalled = error?.kind === "stalled";
+    const retry = (
+      <button type="button" className={buttonPrimary} onClick={state.refresh} disabled={state.refreshing}>
+        {state.refreshing ? <Spinner /> : <RotateCw size={16} strokeWidth={2} aria-hidden="true" />}
+        Riprova
+      </button>
+    );
     return (
       <Layout animate={animate}>
         <PrinterZone
           variant="compact"
           caption={printer.label}
-          word="Non risponde."
+          word={stalled ? "Non stampa." : "Non risponde."}
           detail={
             lastGood
               ? `Ultimo contatto ${formatContact(lastGood.checkedAt)}. I livelli qui sotto sono di quel momento.`
@@ -106,36 +121,72 @@ export function StatusScreen({ printer, state, onSearch, onManual, nav }: Props)
           onChangePrinter={onSearch}
           nav={nav}
         />
-        <main className={sectionMain}>
-          <h2 className={sectionTitle}>
-            Proviamo a <span className={accent}>ritrovarla</span>
-          </h2>
-          <MovedCard state={state} />
-          <section className={card} role="alert">
-            <ol className={css({ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "14px" })}>
-              <Step n={1} title="È accesa?" text="Il pulsante di accensione deve essere illuminato." />
-              <Step n={2} title="È sul Wi‑Fi?" text="La spia Wi‑Fi della stampante deve essere fissa, non lampeggiante." />
-              <Step n={3} title="Stessa rete?" text="Il Mac deve usare la stessa rete Wi‑Fi della stampante." />
-            </ol>
-            <div className={css({ display: "flex", gap: "10px", pt: "4px", flexWrap: "wrap" })}>
-              <button type="button" className={buttonPrimary} onClick={state.refresh} disabled={state.refreshing}>
-                {state.refreshing ? <Spinner /> : <RotateCw size={16} strokeWidth={2} aria-hidden="true" />}
-                Riprova
-              </button>
-              {onSearch && (
-                <button type="button" className={buttonSoft} onClick={onSearch}>
-                  Cerca di nuovo in rete
-                </button>
-              )}
-            </div>
-            {error && (
-              <p data-selectable className={css({ m: 0, fontSize: "12px", color: "muted" })}>
-                Dettaglio tecnico: {error.message}. Riprovo da solo ogni 10 secondi.
+        {stalled ? (
+          <main className={sectionMain}>
+            <h2 className={sectionTitle}>
+              La stampa si è <span className={accent}>bloccata</span>
+            </h2>
+            <section className={card} role="alert" aria-label="La stampa si è bloccata">
+              <p className={css({ m: 0, fontSize: "15px", lineHeight: 1.45 })}>
+                La stampante è accesa, ma non risponde quando le chiedo di stampare.
               </p>
-            )}
-          </section>
-          <ManualAddress title="Inserisci IP a mano" primary hint disabled={nav?.locked} onConnected={onManual} />
-        </main>
+              <ol className={css({ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "14px" })}>
+                <Step
+                  n={1}
+                  title="Aspetta qualche minuto."
+                  text="Spesso si sblocca da sola. Riprovo io ogni tanto, senza insistere: troppe richieste la tengono bloccata."
+                />
+                <Step n={2} title="Lo scanner funziona." text="Intanto puoi scansionare." />
+                <Step
+                  n={3}
+                  title="Se resta bloccata,"
+                  text="spegnila con il suo tasto di accensione e riaccendila dopo qualche secondo. Non serve staccare il cavo."
+                />
+              </ol>
+              <div className={css({ display: "flex", gap: "10px", pt: "4px", flexWrap: "wrap" })}>
+                {retry}
+                {onScan && (
+                  <button type="button" className={buttonSoft} onClick={onScan}>
+                    <ScanLine size={16} strokeWidth={2} aria-hidden="true" />
+                    Scansiona
+                  </button>
+                )}
+              </div>
+              <p data-selectable className={css({ m: 0, fontSize: "12px", color: "muted" })}>
+                Dettaglio tecnico: {error.message}.
+              </p>
+            </section>
+          </main>
+        ) : (
+          <main className={sectionMain}>
+            <h2 className={sectionTitle}>
+              Proviamo a <span className={accent}>ritrovarla</span>
+            </h2>
+            <MovedCard state={state} />
+            <section className={card} role="alert">
+              <ol className={css({ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "14px" })}>
+                <Step n={1} title="È accesa?" text="Il pulsante di accensione deve essere illuminato." />
+                <Step n={2} title="È sul Wi‑Fi?" text="La spia Wi‑Fi della stampante deve essere fissa, non lampeggiante." />
+                <Step n={3} title="Stessa rete?" text="Il Mac deve usare la stessa rete Wi‑Fi della stampante." />
+              </ol>
+              <div className={css({ display: "flex", gap: "10px", pt: "4px", flexWrap: "wrap" })}>
+                {retry}
+                {onSearch && (
+                  <button type="button" className={buttonSoft} onClick={onSearch}>
+                    Cerca di nuovo in rete
+                  </button>
+                )}
+              </div>
+              {error && (
+                <p data-selectable className={css({ m: 0, fontSize: "12px", color: "muted" })}>
+                  Dettaglio tecnico: {error.message}.
+                  {error.retryInMs === undefined ? " Riprovo da solo ogni 10 secondi." : ` Riprovo da solo ${retryIn(error.retryInMs)}.`}
+                </p>
+              )}
+            </section>
+            <ManualAddress title="Inserisci IP a mano" primary hint disabled={nav?.locked} onConnected={onManual} />
+          </main>
+        )}
       </Layout>
     );
   }

@@ -3,6 +3,8 @@
 
 pub mod fake_http;
 pub mod fake_printer;
+pub mod fake_slots;
 
 mod printer_tests;
 mod real_responses;
+mod slot_tests;

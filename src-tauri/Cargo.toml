@@ -26,7 +26,7 @@ mdns-sd = "0.23.0"
 thiserror = "2.0.21"
 reqwest = { version = "0.13.5", default-features = false }
 quick-xml = "0.42"
-tokio = { version = "1.54.2", features = ["sync", "time", "macros"] }
+tokio = { version = "1.54.2", features = ["sync", "time", "macros", "rt"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 
 

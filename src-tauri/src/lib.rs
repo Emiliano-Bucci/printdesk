@@ -10,6 +10,7 @@ mod pdf;
 mod printer;
 mod queue;
 mod scan_slot;
+mod stall;
 #[cfg(test)]
 mod test_support;
 mod xml;
@@ -32,6 +33,7 @@ use jobs::JobStatus;
 use printer::{PrinterStatus, StatusError};
 use queue::PrinterQueue;
 use scan_slot::ScanSlot;
+use stall::{Ask, Stalls};
 
 struct AppState {
     /// Tutte le richieste alla stampante passano da qui, una alla volta:
@@ -46,6 +48,10 @@ struct AppState {
     sent: Mutex<HashMap<(String, String), i32>>,
     /// Una scansione alla volta, annullabile da un altro comando
     scan: ScanSlot,
+    /// Le stampanti la cui stampa non risponde: le richieste IPP aspettano
+    stalls: Stalls,
+    /// Dove cercare lo scanner quando la stampa non risponde (i test lo spostano)
+    scanner_port: u16,
 }
 
 /// Un lavoro che questa app non ha creato (o un numero impossibile).
@@ -72,7 +78,37 @@ impl AppState {
             jobs: Mutex::new(HashSet::new()),
             sent: Mutex::new(HashMap::new()),
             scan: ScanSlot::default(),
+            stalls: Stalls::new(stall::BACKOFF),
+            scanner_port: escl::ESCL.port,
         }
+    }
+
+    /// Una richiesta IPP dalla coda, se la stampa di quella stampante non è
+    /// in attesa dopo un tempo scaduto (vedi `stall`); `ask` dice chi chiede.
+    async fn ipp<T>(
+        &self,
+        target: &Endpoint,
+        ask: Ask,
+        request: impl AsyncFnOnce(&reqwest::Client) -> Result<T, StatusError>,
+    ) -> Result<T, StatusError> {
+        let key = target.stall_key();
+        let result = self
+            .printer
+            .run(async |http| {
+                // Al proprio turno: una richiesta rimasta in fila dietro a una
+                // scaduta non deve partire lo stesso
+                self.stalls.begin(&key, ask).map_err(StatusError::Waiting)?;
+                request(http).await
+            })
+            .await;
+        match result {
+            Err(StatusError::TimedOut) => {
+                self.stalls.timed_out(&key);
+            }
+            Err(StatusError::Waiting(_)) => {}
+            _ => self.stalls.answered(&key),
+        }
+        result
     }
 
     fn sent(&self) -> MutexGuard<'_, HashMap<(String, String), i32>> {
@@ -110,23 +146,43 @@ impl AppState {
         known.then_some(()).ok_or(UnknownJob)
     }
 
-    async fn status(&self, target: &Endpoint) -> Result<PrinterStatus, StatusError> {
-        self.printer
-            .run(async |http| printer::fetch_status(http, target).await)
-            .await
+    /// Lo stato della stampante. Se non risponde in tempo, si guarda se
+    /// risponde lo scanner: se sì, la stampante è accesa ed è la stampa a
+    /// essere bloccata, e l'errore lo dice (`stalled`).
+    async fn status(&self, target: &Endpoint, manual: bool) -> Result<PrinterStatus, StatusError> {
+        let result = self
+            .ipp(target, if manual { Ask::Retry } else { Ask::Auto }, async |http| {
+                printer::fetch_status(http, target).await
+            })
+            .await;
+        if !matches!(result, Err(StatusError::TimedOut)) {
+            return result;
+        }
+        let scanner = Endpoint {
+            port: Some(self.scanner_port),
+            ..escl::beside(target)
+        };
+        let answers = self.printer.run(async |http| escl::answers(http, &scanner).await).await;
+        // Da qui la prossima richiesta aspetta: lo si dice con l'attesa vera
+        match self.stalls.scanner_checked(&target.stall_key(), answers) {
+            Some(waiting) => Err(StatusError::Waiting(waiting)),
+            None => result,
+        }
     }
 
     async fn capabilities(&self, target: &Endpoint) -> Result<Capabilities, StatusError> {
-        self.printer
-            .run(async |http| capabilities::fetch_capabilities(http, target).await)
-            .await
+        self.ipp(target, Ask::Auto, async |http| {
+            capabilities::fetch_capabilities(http, target).await
+        })
+        .await
     }
 
     async fn print(&self, target: &Endpoint, options: &jobs::PrintOptions, jpeg: &[u8]) -> Result<i32, StatusError> {
         self.register_name(target, &options.job_name);
         let job_id = self
-            .printer
-            .run(async |http| jobs::print_jpeg(http, target, options, jpeg).await)
+            .ipp(target, Ask::Auto, async |http| {
+                jobs::print_jpeg(http, target, options, jpeg).await
+            })
             .await?;
         self.remember(target, job_id);
         Ok(job_id)
@@ -149,8 +205,9 @@ impl AppState {
             .collect();
         let accept = |id: i32| id > floor && !known.contains(&id);
         let found = self
-            .printer
-            .run(async |http| jobs::find_job(http, target, job_name, accept).await)
+            .ipp(target, Ask::Auto, async |http| {
+                jobs::find_job(http, target, job_name, accept).await
+            })
             .await?;
         if let Some(job_id) = found {
             self.remember(target, job_id);
@@ -161,16 +218,19 @@ impl AppState {
     async fn job_status(&self, target: &Endpoint, job_id: i32) -> Result<JobStatus, JobError> {
         self.check_job(target, job_id)?;
         Ok(self
-            .printer
-            .run(async |http| jobs::job_status(http, target, job_id).await)
+            .ipp(target, Ask::Auto, async |http| {
+                jobs::job_status(http, target, job_id).await
+            })
             .await?)
     }
 
-    async fn cancel(&self, target: &Endpoint, job_id: i32) -> Result<(), JobError> {
+    /// `manual`: dal pulsante Annulla, passa anche durante l'attesa (vedi `stall`)
+    async fn cancel(&self, target: &Endpoint, job_id: i32, manual: bool) -> Result<(), JobError> {
         self.check_job(target, job_id)?;
         Ok(self
-            .printer
-            .run(async |http| jobs::cancel_job(http, target, job_id).await)
+            .ipp(target, if manual { Ask::Cancel } else { Ask::Auto }, async |http| {
+                jobs::cancel_job(http, target, job_id).await
+            })
             .await?)
     }
 
@@ -189,34 +249,46 @@ impl AppState {
 
 /// Errore mandato all'interfaccia: una categoria e un messaggio leggibile.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct CommandError {
     kind: &'static str,
     message: String,
+    /// Fra quanto la stampante accetta un nuovo tentativo (vedi `stall`)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_in_ms: Option<u64>,
+}
+
+impl CommandError {
+    fn new(kind: &'static str, message: impl Into<String>) -> Self {
+        CommandError {
+            kind,
+            message: message.into(),
+            retry_in_ms: None,
+        }
+    }
 }
 
 impl From<escl::EsclError> for CommandError {
     fn from(e: escl::EsclError) -> Self {
-        CommandError {
-            kind: e.kind(),
-            message: e.to_string(),
-        }
+        CommandError::new(e.kind(), e.to_string())
     }
 }
 
 impl From<InvalidEndpoint> for CommandError {
     fn from(e: InvalidEndpoint) -> Self {
-        CommandError {
-            kind: "invalid-address",
-            message: e.to_string(),
-        }
+        CommandError::new("invalid-address", e.to_string())
     }
 }
 
 impl From<StatusError> for CommandError {
     fn from(e: StatusError) -> Self {
+        let retry_in_ms = match &e {
+            StatusError::Waiting(w) => Some(w.retry_in.as_millis() as u64),
+            _ => None,
+        };
         CommandError {
-            kind: e.kind(),
-            message: e.to_string(),
+            retry_in_ms,
+            ..CommandError::new(e.kind(), e.to_string())
         }
     }
 }
@@ -224,10 +296,7 @@ impl From<StatusError> for CommandError {
 impl From<JobError> for CommandError {
     fn from(e: JobError) -> Self {
         match e {
-            JobError::Unknown(e) => CommandError {
-                kind: "invalid-request",
-                message: e.to_string(),
-            },
+            JobError::Unknown(e) => CommandError::new("invalid-request", e.to_string()),
             JobError::Printer(e) => e.into(),
         }
     }
@@ -235,10 +304,7 @@ impl From<JobError> for CommandError {
 
 impl From<archive::ArchiveError> for CommandError {
     fn from(e: archive::ArchiveError) -> Self {
-        CommandError {
-            kind: e.kind(),
-            message: e.to_string(),
-        }
+        CommandError::new(e.kind(), e.to_string())
     }
 }
 
@@ -253,10 +319,7 @@ impl From<SpoolError> for escl::EsclError {
 }
 
 fn internal(e: impl std::fmt::Display) -> CommandError {
-    CommandError {
-        kind: "internal",
-        message: e.to_string(),
-    }
+    CommandError::new("internal", e.to_string())
 }
 
 /// Cerca le stampanti in rete per qualche secondo.
@@ -266,25 +329,31 @@ async fn discover_printers(timeout_ms: Option<u64>) -> Result<Vec<FoundPrinter>,
     tauri::async_runtime::spawn_blocking(move || discovery::discover(timeout))
         .await
         .map_err(internal)?
-        .map_err(|e| CommandError {
-            kind: "discovery",
-            message: e.to_string(),
-        })
+        .map_err(|e| CommandError::new("discovery", e.to_string()))
 }
 
 /// Trasforma un indirizzo scritto a mano in una destinazione.
 #[tauri::command]
 fn parse_printer_address(input: String) -> Result<Endpoint, CommandError> {
-    endpoint::parse_address(&input).ok_or_else(|| CommandError {
-        kind: "invalid-address",
-        message: "Indirizzo non valido: serve una stampante della rete di casa, per esempio 192.168.1.20".into(),
+    endpoint::parse_address(&input).ok_or_else(|| {
+        CommandError::new(
+            "invalid-address",
+            "Indirizzo non valido: serve una stampante della rete di casa, per esempio 192.168.1.20",
+        )
     })
 }
 
 /// Legge stato, avvisi e inchiostro via IPP.
 #[tauri::command]
-async fn printer_status(state: State<'_, AppState>, target: Endpoint) -> Result<PrinterStatus, CommandError> {
-    state.status(&target).await.map_err(CommandError::from)
+async fn printer_status(
+    state: State<'_, AppState>,
+    target: Endpoint,
+    manual: Option<bool>,
+) -> Result<PrinterStatus, CommandError> {
+    state
+        .status(&target, manual.unwrap_or(false))
+        .await
+        .map_err(CommandError::from)
 }
 
 /// Formati, carta, qualità e colore che la stampante dichiara.
@@ -298,15 +367,10 @@ async fn printer_capabilities(state: State<'_, AppState>, target: Endpoint) -> R
 #[tauri::command]
 async fn print_page(state: State<'_, AppState>, request: Request<'_>) -> Result<i32, CommandError> {
     let InvokeBody::Raw(body) = request.body() else {
-        return Err(CommandError {
-            kind: "invalid-request",
-            message: "manca la pagina da stampare".into(),
-        });
+        return Err(CommandError::new("invalid-request", "manca la pagina da stampare"));
     };
-    let (header, jpeg) = jobs::parse_page_request(body).map_err(|e| CommandError {
-        kind: "invalid-request",
-        message: e.to_string(),
-    })?;
+    let (header, jpeg) =
+        jobs::parse_page_request(body).map_err(|e| CommandError::new("invalid-request", e.to_string()))?;
     state
         .print(&header.target, &header.options, jpeg)
         .await
@@ -335,8 +399,16 @@ async fn print_job_status(
 }
 
 #[tauri::command]
-async fn cancel_print_job(state: State<'_, AppState>, target: Endpoint, job_id: i32) -> Result<(), CommandError> {
-    state.cancel(&target, job_id).await.map_err(CommandError::from)
+async fn cancel_print_job(
+    state: State<'_, AppState>,
+    target: Endpoint,
+    job_id: i32,
+    manual: Option<bool>,
+) -> Result<(), CommandError> {
+    state
+        .cancel(&target, job_id, manual.unwrap_or(false))
+        .await
+        .map_err(CommandError::from)
 }
 
 /// Lo scanner della stampante.

@@ -30,7 +30,8 @@ export function ManualAddress({ title, primary, hint, disabled, onConnected }: P
     setError(null);
     try {
       const target = await parsePrinterAddress(value);
-      const status = await printerStatus(target);
+      // Scritto a mano: un gesto dell'utente, passa anche durante l'attesa
+      const status = await printerStatus(target, true);
       if (!disabledRef.current) onConnected(target, status);
     } catch (err) {
       const { kind, message } = asCommandError(err);

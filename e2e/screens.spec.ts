@@ -103,6 +103,12 @@ test.describe("schermate", () => {
     await snap(page, "stato-non-risponde");
   });
 
+  test("stato: stampa bloccata", async ({ page }) => {
+    await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
+    await expect(zoneWord(page)).toHaveText("Non stampa.");
+    await snap(page, "stato-stampa-bloccata");
+  });
+
   test("stampa: file scelto", async ({ page }) => {
     await openApp(page);
     await page.getByText("Stampa un file").click();

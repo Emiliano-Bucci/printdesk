@@ -3,24 +3,80 @@
 //! di un corpo con un tetto. Chi interpreta le risposte (`printer`, `jobs`,
 //! `escl`) sta sopra.
 
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::time::Duration;
+
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+
+use crate::endpoint::is_lan_ip;
+
+/// Quanto aspettare che la connessione si apra: sulla LAN bastano millisecondi.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Quanto aspettare una risposta intera. La OfficeJet appena svegliata ci
+/// mette qualche secondo; oltre, una richiesta abbandonata è peggio di una
+/// attesa (vedi sotto): i casi lunghi (una pagina, una scansione) hanno il
+/// loro tempo.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Le impostazioni di [`client`], da completare (i test accorciano i tempi).
 pub(crate) fn client_builder() -> reqwest::ClientBuilder {
+    // La OfficeJet ha pochissimi posti per le connessioni, e ne perde uno
+    // ogni volta che il client chiude per primo: dopo una risposta tiene la
+    // connessione in attesa della richiesta successiva (keep-alive) e non si
+    // accorge che il Mac se n'è andato. Finiti i posti, la porta 631 accetta
+    // il TCP ma non risponde più, finché la stampante non si spegne.
+    // Con "Connection: close" la stampante chiude per prima dopo ogni
+    // risposta e il posto si libera subito (test_support::fake_slots).
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert(
+        reqwest::header::CONNECTION,
+        reqwest::header::HeaderValue::from_static("close"),
+    );
     reqwest::Client::builder()
+        .default_headers(headers)
+        // Un proxy preso dall'ambiente (HTTP_PROXY, ALL_PROXY) risolverebbe
+        // i nomi al posto di `LanResolver`: si parla solo con la rete di casa
+        .no_proxy()
         // Il server IPP della OfficeJet ignora le intestazioni in minuscolo
         // ("content-type"), che sono il default di reqwest: resta in attesa
         // e la richiesta scade. Con "Content-Type" risponde subito.
         .http1_title_case_headers()
-        // Ha pochi posti per le connessioni: niente connessioni tenute aperte.
+        // E dal lato del Mac nessuna connessione resta aperta ad aspettare.
         .pool_max_idle_per_host(0)
         // Un dispositivo sulla LAN potrebbe rimandare altrove, anche verso
         // 127.0.0.1, e con 307/308 il POST verrebbe rinviato là: mai seguire.
         // Un 3xx resta una risposta, e chi chiama la tratta come errore.
         .redirect(reqwest::redirect::Policy::none())
         .user_agent(concat!("PrintDesk/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(Duration::from_secs(3))
-        .timeout(Duration::from_secs(6))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        // Un nome ".local" passa il controllo dell'indirizzo, ma chi risponde
+        // in rete (mDNS o DNS) può mandarlo su 127.0.0.1 o su Internet, anche
+        // dopo, a ogni nuova connessione: si guarda l'IP a ogni risoluzione.
+        // Gli indirizzi IP scritti a mano non passano di qui (endpoint.rs).
+        .dns_resolver(LanResolver)
+}
+
+/// Il resolver del sistema, che tiene solo gli indirizzi della rete di casa.
+struct LanResolver;
+
+impl Resolve for LanResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            let found = tokio::task::spawn_blocking(move || (host.as_str(), 0).to_socket_addrs()).await??;
+            lan_only(found)
+        })
+    }
+}
+
+fn lan_only(found: impl IntoIterator<Item = SocketAddr>) -> Result<Addrs, Box<dyn std::error::Error + Send + Sync>> {
+    let lan: Vec<SocketAddr> = found.into_iter().filter(|a| is_lan_ip(a.ip())).collect();
+    if lan.is_empty() {
+        return Err("il nome non porta a un indirizzo della rete di casa".into());
+    }
+    Ok(Box::new(lan.into_iter()))
 }
 
 /// Client HTTP adatto al piccolo server web della stampante.
@@ -49,9 +105,12 @@ pub(crate) enum BodyError {
     /// Oltre il tetto, annunciato da Content-Length o scoperto leggendo
     #[error("risposta troppo grande")]
     TooLarge,
-    /// La connessione si è interrotta o è scaduta durante la lettura
+    /// La connessione si è interrotta durante la lettura
     #[error("risposta interrotta ({0})")]
     Interrupted(String),
+    /// Il corpo non è arrivato in tempo
+    #[error("risposta interrotta (tempo scaduto)")]
+    TimedOut,
 }
 
 /// Legge il corpo di una risposta un pezzo alla volta e si ferma oltre `max`
@@ -64,11 +123,13 @@ pub(crate) async fn read_body(mut response: reqwest::Response, max: usize) -> Re
     }
     // Content-Length già controllato: si può riservare senza fidarsi di altro
     let mut body = Vec::with_capacity(announced.unwrap_or(0) as usize);
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| BodyError::Interrupted(short_error(&e)))?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        if e.is_timeout() {
+            BodyError::TimedOut
+        } else {
+            BodyError::Interrupted(short_error(&e))
+        }
+    })? {
         if body.len() + chunk.len() > max {
             return Err(BodyError::TooLarge);
         }
@@ -92,6 +153,39 @@ pub(crate) fn short_error(e: &reqwest::Error) -> String {
 mod tests {
     use super::*;
     use crate::test_support::fake_http::{FakeServer, Reply, Request};
+
+    /// Un nome che porta fuori dalla rete di casa (qui "localhost", cioè
+    /// 127.0.0.1) non si collega: il servizio in ascolto non vede nessuno.
+    #[tokio::test]
+    async fn a_name_outside_the_home_network_is_not_reached() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let err = client()
+            .unwrap()
+            .get(format!("http://localhost:{port}/"))
+            .send()
+            .await
+            .unwrap_err();
+        assert!(err.is_connect(), "{err:?}");
+        let accepted = tokio::time::timeout(Duration::from_millis(100), listener.accept()).await;
+        assert!(accepted.is_err(), "nessuna connessione");
+    }
+
+    #[test]
+    fn only_home_addresses_are_kept() {
+        let addr = |s: &str| s.parse::<SocketAddr>().unwrap();
+        let kept: Vec<_> = lan_only([
+            addr("127.0.0.1:0"),
+            addr("8.8.8.8:0"),
+            addr("192.168.1.33:0"),
+            addr("[::1]:0"),
+            addr("[fe80::1%4]:0"),
+        ])
+        .unwrap()
+        .collect();
+        assert_eq!(kept, [addr("192.168.1.33:0"), addr("[fe80::1%4]:0")]);
+        assert!(lan_only([addr("127.0.0.1:0"), addr("1.1.1.1:0")]).is_err());
+    }
 
     /// Senza `Content-Length` (risposta a pezzi) il limite vale lo stesso.
     #[tokio::test]

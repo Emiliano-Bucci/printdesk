@@ -80,8 +80,8 @@ function fakePrinter(opts: FakeOptions = {}) {
       if (opts.abortJob === id && n >= 2) return job("aborted", true);
       return n >= 2 ? job("completed", true) : job("processing");
     },
-    async cancel(id) {
-      log.push(`cancel ${id}`);
+    async cancel(id, manual) {
+      log.push(manual ? `cancel ${id}` : `cancel ${id} da sola`);
     },
     async find(name) {
       log.push(`find ${name}`);
@@ -194,10 +194,22 @@ describe("runPrint", () => {
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/non risponde/);
     expect(end.resumeFrom).toEqual({ page: 1, copy: 1 });
-    expect(log).toContain("cancel 100");
+    // Annullata da sola: non passa durante l'attesa della stampa bloccata
+    expect(log).toContain("cancel 100 da sola");
     expect(log.filter((l) => l.startsWith("send"))).toHaveLength(1);
     const polls = waits.filter((w) => w === JOB_POLL_MS).length;
     expect(polls).toBe(Math.floor(STATUS_GIVE_UP_MS / (10_000 + JOB_POLL_MS)) + 1);
+  });
+
+  it("se si arrende con la stampa bloccata lo dice, senza mandare a controllare il Wi‑Fi", async () => {
+    const { deps } = fakePrinter();
+    deps.status = async () => {
+      throw { kind: "stalled", message: "la stampante è accesa ma la stampa non risponde", retryInMs: 15_000 };
+    };
+    const end = await run(plan(1), deps);
+    expect(end.phase).toBe("failed");
+    expect(end.error).toMatch(/^La stampante è accesa ma non risponde più alla stampa/);
+    expect(end.error).not.toMatch(/Wi‑Fi/);
   });
 
   it("un lavoro interrotto dalla stampante ferma il giro e si riprende da quella pagina", async () => {
@@ -352,6 +364,24 @@ describe("connessione rifiutata", () => {
   });
 });
 
+describe("stampa bloccata (l'app aspetta prima di riprovare)", () => {
+  it("la pagina non è partita: lo dice a parole, senza l'orario del prossimo tentativo", async () => {
+    const stalled = {
+      kind: "stalled",
+      message: "la stampante è accesa ma la stampa non risponde",
+      retryInMs: 120_000,
+    };
+    const { deps, log } = fakePrinter({ sendErrors: { 1: stalled } });
+    const end = await run(plan(2), deps);
+    expect(end.phase).toBe("failed");
+    expect(end.error).toBe(
+      "La pagina 1 non è partita: la stampante è accesa ma non risponde alla stampa. Aspetta qualche minuto, poi riprendi.",
+    );
+    expect(end.resumeFrom).toEqual({ page: 1, copy: 1 });
+    expect(log.some((l) => l.startsWith("find"))).toBe(false);
+  });
+});
+
 describe("pagina partita senza risposta", () => {
   const lost = { kind: "unreachable", message: "la stampante non risponde (operation timed out)" };
 
@@ -371,6 +401,20 @@ describe("pagina partita senza risposta", () => {
     expect(end.error).toMatch(/^La pagina 2 potrebbe essere partita/);
     expect(end.resumeFrom).toEqual({ page: 2, copy: 1 });
     expect(sent()).toEqual(["p1"]);
+  });
+
+  it("se la stampa è in attesa dopo il tempo scaduto, la cerca quando l'attesa finisce", async () => {
+    const { deps, log, waits } = fakePrinter({ sendErrors: { 2: lost }, acceptLost: true });
+    const find = deps.find;
+    let refused = 0;
+    deps.find = async (name) => {
+      if (refused++ < 1) throw { kind: "not-connected", message: "la stampante non risponde", retryInMs: 15_000 };
+      return find(name);
+    };
+    const end = await run(plan(2), deps);
+    expect(end.phase).toBe("done");
+    expect(log).toContain("find Contratto.pdf · pagina 2 di 2 · #ab12");
+    expect(waits).toContain(15_000);
   });
 
   it("se la ricerca non risponde, dopo qualche tentativo si arrende", async () => {

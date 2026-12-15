@@ -38,7 +38,7 @@ fn new_client() -> reqwest::Client {
 }
 
 /// Il client di produzione con tempi da test, per i casi di silenzio.
-fn quick_client() -> reqwest::Client {
+pub(super) fn quick_client() -> reqwest::Client {
     crate::http::client_builder()
         .timeout(Duration::from_millis(400))
         .build()
@@ -214,10 +214,7 @@ fn faults() -> Vec<(Fault, Expected)> {
         (Fault::BrokenHttp, |e| unreachable(e, "error sending request")),
         (Fault::CutBody, |e| unreachable(e, "error decoding response body")),
         (Fault::Close, |e| unreachable(e, "error sending request")),
-        (
-            Fault::Silent,
-            |e| matches!(e, StatusError::Unreachable(m) if m == "tempo scaduto"),
-        ),
+        (Fault::Silent, |e| matches!(e, StatusError::TimedOut)),
     ]
 }
 
@@ -294,7 +291,7 @@ async fn a_page_without_answer_is_found_again_by_name() {
     let found = state.find(&target, name).await.unwrap();
     assert_eq!(found, Some(old + 1));
     assert_eq!(state.job_status(&target, old + 1).await.unwrap().state, "pending");
-    state.cancel(&target, old + 1).await.unwrap();
+    state.cancel(&target, old + 1, true).await.unwrap();
     assert_eq!(printer.jobs()[1].state, super::fake_printer::JOB_CANCELED);
 
     // Un nome che non c'è: nessun lavoro (l'interfaccia dice "potrebbe essere partita")
@@ -383,7 +380,10 @@ async fn only_jobs_sent_by_the_app_can_be_read_or_canceled() {
             matches!(state.job_status(t, id).await, Err(JobError::Unknown(_))),
             "{id}"
         );
-        assert!(matches!(state.cancel(t, id).await, Err(JobError::Unknown(_))), "{id}");
+        assert!(
+            matches!(state.cancel(t, id, true).await, Err(JobError::Unknown(_))),
+            "{id}"
+        );
     }
     assert_eq!(
         server.stats.requests(),
@@ -427,7 +427,7 @@ async fn a_slow_upload_holds_the_printer_until_it_is_answered() {
     let started = Instant::now();
     let (printed, status) = tokio::join!(state.print(&target, &opts, &big), async {
         tokio::time::sleep(Duration::from_millis(30)).await;
-        state.status(&target).await
+        state.status(&target, false).await
     });
     printed.unwrap();
     status.unwrap();
@@ -449,10 +449,7 @@ async fn lowercase_content_type_goes_unanswered_like_the_officejet() {
         .build()
         .unwrap();
     let err = send_ipp(&plain, &target, body(), None).await.unwrap_err();
-    assert!(
-        matches!(err, StatusError::Unreachable(ref m) if m == "tempo scaduto"),
-        "{err:?}"
-    );
+    assert!(matches!(err, StatusError::TimedOut), "{err:?}");
     assert!(send_ipp(&quick_client(), &target, body(), None).await.is_ok());
 }
 
@@ -472,14 +469,14 @@ async fn commands_never_send_two_requests_at_once() {
         let (state, target) = (state.clone(), target.clone());
         tasks.push(tokio::spawn(async move {
             match i % 5 {
-                0 => state.status(&target).await.map(drop).map_err(|e| e.to_string()),
+                0 => state.status(&target, false).await.map(drop).map_err(|e| e.to_string()),
                 1 => state.capabilities(&target).await.map(drop).map_err(|e| e.to_string()),
                 2 => state
                     .job_status(&target, job)
                     .await
                     .map(drop)
                     .map_err(|e| e.to_string()),
-                3 => state.cancel(&target, job).await.map_err(|e| e.to_string()),
+                3 => state.cancel(&target, job, false).await.map_err(|e| e.to_string()),
                 // Rifiutata (c'è già un lavoro), ma è comunque una richiesta
                 _ => state
                     .print(&target, &options("p2"), &jpeg(2))
@@ -532,7 +529,7 @@ async fn a_request_that_times_out_frees_the_queue() {
         queue.run(async |h| counted(h).await),
         queue.run(async |h| counted(h).await)
     );
-    assert!(matches!(first, Err(StatusError::Unreachable(_))), "{first:?}");
+    assert!(matches!(first, Err(StatusError::TimedOut)), "{first:?}");
     assert!(second.is_ok(), "{second:?}");
     assert!(started.elapsed() < Duration::from_secs(2));
     assert_eq!(most.load(Ordering::SeqCst), 1);
@@ -631,7 +628,7 @@ async fn printer_and_scanner_share_the_queue() {
     let server = start().await;
     let (printer, scanner) = (server.target(), server.scanner_target());
     let state = AppState::new(new_client());
-    let (status, scan) = tokio::join!(state.status(&printer), state.scanner_status(&scanner));
+    let (status, scan) = tokio::join!(state.status(&printer, false), state.scanner_status(&scanner));
     status.unwrap();
     scan.unwrap();
     assert_eq!(server.stats.max_concurrent(), 1);

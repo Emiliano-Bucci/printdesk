@@ -92,6 +92,8 @@ export interface CommandError {
     | "not-accepting"
     /** La connessione non si è aperta: la richiesta non è partita */
     | "not-connected"
+    /** Accesa (lo scanner risponde) ma la stampa no: l'app aspetta prima di riprovare */
+    | "stalled"
     // scansione (escl.rs) e archivio (archive.rs)
     | "feeder-empty"
     | "feeder"
@@ -104,6 +106,8 @@ export interface CommandError {
     // pagine non salvate sul disco
     | "storage";
   message: string;
+  /** La stampa non risponde: l'app non la interroga per questi millisecondi */
+  retryInMs?: number;
 }
 
 export function asCommandError(e: unknown): CommandError {
@@ -119,8 +123,9 @@ export const discoverPrinters = (timeoutMs = 4000) =>
 export const parsePrinterAddress = (input: string) =>
   invoke<Endpoint>("parse_printer_address", { input });
 
-export const printerStatus = (target: Endpoint) =>
-  invoke<PrinterStatus>("printer_status", { target });
+/** `manual`: chiesto dal pulsante Riprova, parte anche durante l'attesa (src-tauri/src/stall.rs) */
+export const printerStatus = (target: Endpoint, manual = false) =>
+  invoke<PrinterStatus>("printer_status", { target, manual });
 
 // Scansione eSCL (src-tauri/src/escl.rs) e archivio (archive.rs)
 
@@ -271,8 +276,8 @@ export const printPage = async (target: Endpoint, options: PrintOptions, jpeg: B
 export const printJobStatus = (target: Endpoint, jobId: number) =>
   invoke<JobStatus>("print_job_status", { target, jobId });
 
-export const cancelPrintJob = (target: Endpoint, jobId: number) =>
-  invoke<void>("cancel_print_job", { target, jobId });
+export const cancelPrintJob = (target: Endpoint, jobId: number, manual = false) =>
+  invoke<void>("cancel_print_job", { target, jobId, manual });
 
 /**
  * Il lavoro con questo nome fra quelli mandati da PrintDesk, o null se la

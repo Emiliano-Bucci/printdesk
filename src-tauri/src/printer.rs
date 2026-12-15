@@ -9,6 +9,7 @@ use serde::Serialize;
 use crate::endpoint::{Defaults, Endpoint};
 use crate::http::{self, BodyError, short_error};
 use crate::ipp::{self, Attributes, IppError, Value};
+use crate::stall::Waiting;
 
 pub(crate) const IPP: Defaults = Defaults {
     port: 631,
@@ -39,6 +40,13 @@ impl Endpoint {
     /// Dove si manda la richiesta: "http://192.168.1.33:631/ipp/print"
     pub(crate) fn http_url(&self) -> String {
         self.base_url("http", &IPP)
+    }
+
+    /// La chiave dell'attesa (vedi `stall`): una per apparecchio, comunque
+    /// sia scritto il nome ("HP.local." e "hp.local" sono la stessa).
+    pub(crate) fn stall_key(&self) -> String {
+        let host = self.host.trim_end_matches('.').to_ascii_lowercase();
+        format!("{host}:{}", self.port.unwrap_or(IPP.port))
     }
 
     /// Come la stampante si chiama nei messaggi: "ipp://192.168.1.33:631/ipp/print"
@@ -93,6 +101,14 @@ pub(crate) struct PrinterStatus {
 pub(crate) enum StatusError {
     #[error("la stampante non risponde ({0})")]
     Unreachable(String),
+    /// La connessione si è aperta ma la risposta non è arrivata in tempo: la
+    /// richiesta può essere arrivata, e la stampa può essere bloccata
+    #[error("la stampante non risponde (tempo scaduto)")]
+    TimedOut,
+    /// La richiesta non è partita: dopo un tempo scaduto la stampa si lascia
+    /// in pace per un po' (vedi `stall`)
+    #[error("{}", waiting_message(.0))]
+    Waiting(Waiting),
     /// La connessione non si è aperta: la richiesta non è partita
     #[error("la stampante non risponde ({0})")]
     NotConnected(String),
@@ -109,13 +125,26 @@ impl StatusError {
     /// Categoria semplice per l'interfaccia.
     pub(crate) fn kind(&self) -> &'static str {
         match self {
-            StatusError::Unreachable(_) => "unreachable",
-            StatusError::NotConnected(_) => "not-connected",
+            StatusError::Unreachable(_) | StatusError::TimedOut => "unreachable",
+            // Accesa (lo scanner risponde), ma la stampa no
+            StatusError::Waiting(w) if w.scanner_answers => "stalled",
+            // Non partita, come una connessione che non si apre
+            StatusError::NotConnected(_) | StatusError::Waiting(_) => "not-connected",
             StatusError::Ipp(e) if e.is_rejection() => "rejected",
             StatusError::Ipp(e) if e.is_busy() => "busy",
             StatusError::Ipp(e) if e.is_not_accepting() => "not-accepting",
             StatusError::Http(_) | StatusError::Redirect(_) | StatusError::Ipp(_) => "protocol",
         }
+    }
+}
+
+/// Senza l'ora del prossimo tentativo: il messaggio resta a schermo fino ad
+/// allora, e l'interfaccia ha già `retry_in` (CommandError::retry_in_ms).
+fn waiting_message(w: &Waiting) -> &'static str {
+    if w.scanner_answers {
+        "la stampante è accesa ma la stampa non risponde"
+    } else {
+        "la stampante non risponde"
     }
 }
 
@@ -146,8 +175,12 @@ pub(crate) async fn send_ipp_response(
     let response = http::post_ipp(client, target.http_url(), body, timeout)
         .await
         .map_err(|e| {
+            // Prima la connessione: anche un `connect_timeout` è un tempo scaduto,
+            // ma lì la richiesta non è partita
             if e.is_connect() {
                 StatusError::NotConnected(short_error(&e))
+            } else if e.is_timeout() {
+                StatusError::TimedOut
             } else {
                 StatusError::Unreachable(short_error(&e))
             }
@@ -164,6 +197,7 @@ pub(crate) async fn send_ipp_response(
         .map_err(|e| match e {
             BodyError::TooLarge => StatusError::Ipp(IppError::Malformed("risposta troppo grande")),
             BodyError::Interrupted(reason) => StatusError::Unreachable(reason),
+            BodyError::TimedOut => StatusError::TimedOut,
         })?;
     Ok(ipp::parse_response(&bytes)?)
 }

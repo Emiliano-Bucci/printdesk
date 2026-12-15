@@ -42,7 +42,8 @@ export interface RunDeps {
   render: (page: number, signal: AbortSignal) => Promise<Blob>;
   send: (jpeg: Blob, jobName: string) => Promise<number>;
   status: (jobId: number) => Promise<JobStatus>;
-  cancel: (jobId: number) => Promise<void>;
+  /** `manual`: chiesto dal pulsante Annulla, parte anche durante l'attesa dopo un tempo scaduto */
+  cancel: (jobId: number, manual: boolean) => Promise<void>;
   /** Il lavoro con questo nome, se la stampante ce l'ha */
   find: (jobName: string) => Promise<number | null>;
   /** La stampante è ferma (carta, sportello): finché lo è, l'attesa non scade */
@@ -250,7 +251,9 @@ export async function runPrint(
       const id = openJob;
       openJob = null;
       // Se il lavoro è già finito la stampante risponde con un errore che non conta
-      await deps.cancel(id).catch(() => undefined);
+      // Solo l'Annulla dell'utente passa durante l'attesa: una stampa che si
+      // è arresa da sola non insiste con la stampante bloccata
+      await deps.cancel(id, stop.phase === "canceled").catch(() => undefined);
     }
     const failed = stop.phase === "failed";
     update({
@@ -316,6 +319,15 @@ export async function runPrint(
             sheet,
           );
         }
+        if (err.retryInMs !== undefined) {
+          // La stampa non rispondeva già prima: l'app non l'ha nemmeno cercata (stall.rs)
+          const what = err.kind === "stalled" ? "è accesa ma non risponde alla stampa" : "non risponde";
+          throw new Stop(
+            "failed",
+            `La pagina ${sheet.page} non è partita: la stampante ${what}. Aspetta qualche minuto, poi riprendi.`,
+            sheet,
+          );
+        }
         throw new Stop("failed", `La pagina ${sheet.page} non è partita: ${err.message}`, sheet);
       }
     }
@@ -324,15 +336,20 @@ export async function runPrint(
   /** Il lavoro della pagina persa, se la stampante l'ha messo in coda */
   async function findLost(name: string): Promise<number | null> {
     let answers = 0;
+    let pause = LOST_WAIT_MS;
     for (let i = 0; i < LOST_TRIES; i++) {
-      await wait(LOST_WAIT_MS);
+      await wait(pause);
+      pause = LOST_WAIT_MS;
       try {
         const id = await deps.find(name);
         if (id !== null) return id;
         // Due risposte senza il lavoro: non c'è
         if (++answers >= 2) return null;
-      } catch {
+      } catch (e) {
         stopIfAborted();
+        // Dopo un invio scaduto l'app lascia in pace la stampa per un po'
+        // (stall.rs): la prossima ricerca aspetta che riprovi davvero
+        pause = Math.max(LOST_WAIT_MS, asCommandError(e).retryInMs ?? 0);
       }
     }
     return null;
@@ -347,12 +364,16 @@ export async function runPrint(
       const asked = now();
       try {
         job = await deps.status(jobId);
-      } catch {
+      } catch (e) {
         stopIfAborted();
         // Dall'inizio della prima lettura fallita: conta anche il suo timeout
         failingSince ??= asked;
         if (now() - failingSince >= STATUS_GIVE_UP_MS) {
-          throw new Stop("failed", "La stampante non risponde più. Controlla che sia accesa e sul Wi‑Fi.", sheet);
+          const message =
+            asCommandError(e).kind === "stalled"
+              ? "La stampante è accesa ma non risponde più alla stampa. Aspetta qualche minuto: se resta così, spegnila con il suo tasto e riaccendila."
+              : "La stampante non risponde più. Controlla che sia accesa e sul Wi‑Fi.";
+          throw new Stop("failed", message, sheet);
         }
         if (!state.unreachable) update({ unreachable: true });
         continue;

@@ -286,7 +286,17 @@ async fn serve(mut socket: TcpStream, handler: Arc<impl Handler>, stats: Arc<Sta
     if let Ok(mut received) = stats.received.lock() {
         received.push(request.clone());
     }
-    let mut reply = handler.handle(&request);
+    if !write_reply(&mut socket, handler.handle(&request), false).await {
+        return;
+    }
+    drop(busy);
+    let _ = socket.shutdown().await;
+}
+
+/// Scrive la risposta. `false` se era [`Reply::Silent`]: il client se n'è
+/// andato senza risposta. Con `keep_alive` una [`Reply::Http`] non annuncia
+/// `Connection: close`, come la OfficeJet a chi non lo chiede.
+pub(super) async fn write_reply(socket: &mut TcpStream, mut reply: Reply, keep_alive: bool) -> bool {
     while let Reply::After(delay, next) = reply {
         tokio::time::sleep(delay).await;
         reply = *next;
@@ -297,8 +307,9 @@ async fn serve(mut socket: TcpStream, handler: Arc<impl Handler>, stats: Arc<Sta
             content_type,
             body,
         } => {
+            let close = if keep_alive { "" } else { "Connection: close\r\n" };
             let head = format!(
-                "HTTP/1.1 {status} {}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 {status} {}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{close}\r\n",
                 reason(status),
                 body.len()
             );
@@ -323,12 +334,11 @@ async fn serve(mut socket: TcpStream, handler: Arc<impl Handler>, stats: Arc<Sta
             // tempo scaduto conta dal lato del client (vedi printer_tests).
             let mut sink = [0u8; 1024];
             while matches!(socket.read(&mut sink).await, Ok(n) if n > 0) {}
-            return;
+            return false;
         }
         Reply::After(..) => unreachable!("risolto sopra"),
     }
-    drop(busy);
-    let _ = socket.shutdown().await;
+    true
 }
 
 fn reason(status: u16) -> &'static str {
@@ -344,7 +354,7 @@ fn reason(status: u16) -> &'static str {
 }
 
 /// Legge intestazioni e corpo (solo con Content-Length, come manda reqwest).
-async fn read_request(socket: &mut TcpStream, pause: Duration) -> Option<Request> {
+pub(super) async fn read_request(socket: &mut TcpStream, pause: Duration) -> Option<Request> {
     let mut buf = Vec::with_capacity(8 * 1024);
     let head_end = loop {
         if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {

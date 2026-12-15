@@ -15,12 +15,14 @@ import { usePoll } from "./usePoll";
 
 // Nelle prove e2e il tempo scorre dieci volte più in fretta
 const TIME = import.meta.env.DEV && import.meta.env.MODE === "e2e" ? 0.1 : 1;
-/** Ogni quanto rileggere lo stato quando la stampante risponde */
-const POLL_OK_MS = 5_000 * TIME;
+/** Ogni quanto rileggere lo stato quando la stampante risponde: il suo server ha pochi posti */
+const POLL_OK_MS = 10_000 * TIME;
 /** …durante una stampa (che legge già lo stato del lavoro ogni 2 s) o una scansione */
 const POLL_BUSY_MS = 10_000 * TIME;
 /** …e quando non risponde */
 const POLL_ERROR_MS = 10_000 * TIME;
+/** …con la finestra visibile ma in secondo piano (di fianco a un'altra app) */
+const POLL_UNFOCUSED_MS = 60_000 * TIME;
 /** Dopo quanti errori di fila provare a ritrovarla in rete (IP cambiato) */
 const REDISCOVER_AFTER = 2;
 const REDISCOVER_EVERY_MS = 60_000;
@@ -118,7 +120,7 @@ export function usePrinterStatus(
     if (manual) setRefreshing(true);
     let next = busyRef.current ? POLL_BUSY_MS : POLL_OK_MS;
     try {
-      const s = await printerStatus(printerRef.current.target);
+      const s = await printerStatus(printerRef.current.target, manual);
       if (!alive.current) return next;
       failures.current = 0;
       setStatus(s);
@@ -130,11 +132,17 @@ export function usePrinterStatus(
       if (!alive.current) return next;
       failures.current += 1;
       setStatus(null);
-      setError(asCommandError(e));
-      if (failures.current >= REDISCOVER_AFTER) void tryRediscover();
+      const err = asCommandError(e);
+      setError(err);
+      // La stampa bloccata non va sollecitata: si torna quando l'app riprova
+      next = Math.max(POLL_ERROR_MS, err.retryInMs ?? 0);
+      // Bloccata vuol dire accesa e allo stesso indirizzo: niente da ritrovare
+      if (failures.current >= REDISCOVER_AFTER && err.kind !== "stalled") void tryRediscover();
     } finally {
       if (alive.current) setRefreshing(false);
     }
+    // Visibile ma in secondo piano (di fianco a un'altra app): di rado
+    if (!document.hasFocus()) next = Math.max(next, POLL_UNFOCUSED_MS);
     return next;
   }, [key, tryRediscover]);
   const poll = usePoll(read, POLL_OK_MS, true, RECHECK_ON_FOCUS_MS);

@@ -4,6 +4,7 @@ import type {
   AdfKind,
   ArchiveEntry,
   Capabilities,
+  CommandError,
   Endpoint,
   FoundPrinter,
   PrinterStatus,
@@ -87,6 +88,8 @@ const reason = (keyword: string, severity: Reason["severity"]): Reason => ({ key
 export interface Scenario {
   /** Stato della stampante; null = non risponde */
   status: PrinterStatus | null;
+  /** Con status null, l'errore che arriva al posto dello stato (di solito "unreachable") */
+  statusError?: CommandError;
   /** Stampanti trovate in rete */
   found: FoundPrinter[];
   /** Print-Job rifiutato con questo errore */
@@ -172,6 +175,16 @@ export const SCENARIOS = {
     status: status({ state: "processing", reasons: [reason("media-empty", "report")] }),
   },
   "non-risponde": { status: null, found: [] },
+  /** La stampa non risponde, lo scanner sì (src-tauri/src/stall.rs) */
+  "stampa-bloccata": {
+    status: null,
+    statusError: {
+      kind: "stalled",
+      message: "la stampante è accesa ma la stampa non risponde",
+      retryInMs: 1_500,
+    },
+    found: [FOUND],
+  },
   /** Non risponde al vecchio indirizzo; la ricerca la ritrova a un altro */
   "nuovo-indirizzo": { status: null, found: [{ ...FOUND, address: "192.168.1.40" }] },
   "nessuna-stampante": { ...ready, found: [] },

@@ -91,6 +91,34 @@ test("non risponde, poi torna", async ({ page }) => {
   await expectNoLayoutShift(page);
 });
 
+test("la stampa si blocca: lo dice, non insiste, e il Riprova chiede subito", async ({ page }) => {
+  await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non stampa.");
+  await expect(page.getByRole("heading", { name: "La stampa si è bloccata" })).toBeVisible();
+  const card = page.getByRole("alert", { name: "La stampa si è bloccata" });
+  await expect(card).toContainText("Non serve staccare il cavo.");
+  await expect(card.getByRole("button", { name: "Scansiona" })).toBeVisible();
+  // Niente ricerca in rete: la stampante è accesa e allo stesso indirizzo
+  await expect(page.getByRole("heading", { name: "Proviamo a ritrovarla" })).toHaveCount(0);
+
+  // Il prossimo controllo aspetta retryInMs (1,5 s), non i soliti 10 s × 0,1
+  const statusCalls = () =>
+    page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "printer_status").map((c) => c.args));
+  const before = (await statusCalls()).length;
+  await page.waitForTimeout(1_000);
+  expect((await statusCalls()).length).toBe(before);
+
+  await card.getByRole("button", { name: "Riprova" }).click();
+  await expect.poll(async () => (await statusCalls()).at(-1)).toMatchObject({ manual: true });
+  for (const box of await card.getByRole("button").all()) {
+    expect((await box.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+
+  await setScenario(page, "pronta");
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta.", { timeout: 5_000 });
+  await expectBackendHealthy(page);
+});
+
 test("la carta finisce mentre guardo lo stato: cambia schermata, poi resta ferma", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta.");

@@ -69,7 +69,7 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
             render: (page, signal) => d.render(page, sheet, signal),
             send: (jpeg, jobName) => printPage(to, { ...options, jobName }, jpeg),
             status: (jobId) => printJobStatus(to, jobId),
-            cancel: (jobId) => cancelPrintJob(to, jobId),
+            cancel: (jobId, manual) => cancelPrintJob(to, jobId, manual),
             find: (jobName) => findPrintJob(to, jobName),
             printerStopped: async () => (await printerStatus(to)).state === "stopped",
           },

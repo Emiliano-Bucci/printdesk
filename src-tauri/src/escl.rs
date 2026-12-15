@@ -21,12 +21,12 @@ mod settings;
 mod status;
 mod stop;
 
-use crate::endpoint::Defaults;
+use crate::endpoint::{Defaults, Endpoint};
 use crate::http::BodyError;
 use crate::xml::XmlError;
 
 pub(crate) use capabilities::ScannerCapabilities;
-pub(crate) use http::{fetch_capabilities, fetch_status};
+pub(crate) use http::{answers, fetch_capabilities, fetch_status};
 pub(crate) use job::{CancelToken, ScanEvent, run_scan};
 /// Fuori da `escl` serve solo alla prova con la stampante vera
 #[cfg(test)]
@@ -39,6 +39,16 @@ pub(crate) const ESCL: Defaults = Defaults {
     port: 8080,
     path: "eSCL",
 };
+
+/// Lo scanner di una stampante HP dove sta di solito: stesso indirizzo,
+/// porta e percorso eSCL standard.
+pub(crate) fn beside(printer: &Endpoint) -> Endpoint {
+    Endpoint {
+        host: printer.host.clone(),
+        port: Some(ESCL.port),
+        path: Some(ESCL.path.into()),
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum EsclError {
@@ -106,6 +116,7 @@ impl From<BodyError> for EsclError {
         match e {
             BodyError::TooLarge => EsclError::TooLarge,
             BodyError::Interrupted(reason) => EsclError::Unreachable(reason),
+            BodyError::TimedOut => EsclError::Unreachable("tempo scaduto".into()),
         }
     }
 }
