@@ -27,6 +27,21 @@ test("primo avvio: ricerca, scelta della stampante, stato", async ({ page }) => 
   await expectBackendHealthy(page);
 });
 
+test("salvata con un fe80:: da una versione vecchia: si dimentica e si riparte dalla ricerca", async ({ page }) => {
+  await page.addInitScript(() => {
+    const target = { host: "fe80::10%en0", port: 631, path: "ipp/print" };
+    localStorage.setItem("printdesk.printer", JSON.stringify({ target, label: "OfficeJet 3830", uuid: null }));
+  });
+  await openApp(page, { savedPrinter: false });
+
+  await expect(page.getByText("Ricerca finita.")).toBeVisible();
+  await page.getByRole("button", { name: "Usa questa" }).click();
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("printdesk.printer") ?? "null"));
+  expect(saved.target.host).toBe("192.168.1.20");
+  await expectBackendHealthy(page);
+});
+
 test("nessuna stampante in rete: lo dice a parole e propone l'indirizzo", async ({ page }) => {
   await openApp(page, { scenario: "nessuna-stampante", savedPrinter: false });
   await expect(page.getByText("Nessuna stampante trovata.")).toBeVisible();

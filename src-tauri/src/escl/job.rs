@@ -46,7 +46,7 @@ const LIMITS: Limits = Limits {
 };
 
 /// Annullamento di una scansione in corso, chiesto da un altro comando.
-/// Uno nuovo per ogni scansione (vedi [`crate::scan_slot`]): non si riarma.
+/// Uno nuovo per ogni scansione (vedi [`crate::activity`]): non si riarma.
 #[derive(Default)]
 pub(crate) struct CancelToken {
     flag: AtomicBool,

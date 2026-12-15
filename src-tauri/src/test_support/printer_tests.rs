@@ -5,14 +5,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::activity::{Conflict, FOLLOWED, LEASE};
+use crate::archive::testing::temp_dir;
+use crate::archive::{Archive, SaveFormat};
 use crate::capabilities::fetch_capabilities;
 use crate::endpoint::Endpoint;
-use crate::escl::testing::STATUS_IDLE;
+use crate::escl::testing::{CAPS, PAGE, STATUS_IDLE};
+use crate::escl::{ScanColor, ScanEvent, ScanSettings, ScanSource};
 use crate::ipp::{self, IppError};
 use crate::jobs::{self, JobStatus, PrintOptions, Quality};
 use crate::printer::{StatusError, fetch_status, send_ipp};
 use crate::queue::DeviceQueue;
-use crate::{AppState, JobError};
+use crate::{AppState, CommandError, JobError, ScanRequest};
 
 use super::fake_http::{FakeServer, Reply, Request, Router};
 use super::fake_printer::{FakePrinter, Fault, JOB_COMPLETED, valid_status_body};
@@ -281,7 +285,7 @@ async fn a_page_without_answer_is_found_again_by_name() {
     printer.fail_next(Fault::CloseAfterEffect);
     let name = "lettera.pdf · pagina 2 di 3 · rif. K7Q2";
     let err = state.print(&target, &options(name), &jpeg(2)).await.unwrap_err();
-    assert!(matches!(err, StatusError::Unreachable(_)), "{err:?}");
+    assert!(matches!(err, JobError::Printer(StatusError::Unreachable(_))), "{err:?}");
     // Finché non lo ritrova, non è uno dei suoi
     assert!(matches!(
         state.job_status(&target, old + 1).await,
@@ -313,7 +317,7 @@ async fn a_lost_page_with_a_long_name_is_found_again() {
     printer.hold_jobs(true);
     printer.fail_next(Fault::CloseAfterEffect);
     let err = state.print(&target, &options(&name), &jpeg(1)).await.unwrap_err();
-    assert!(matches!(err, StatusError::Unreachable(_)), "{err:?}");
+    assert!(matches!(err, JobError::Printer(StatusError::Unreachable(_))), "{err:?}");
     assert!(printer.jobs()[0].name.len() <= 255);
     let found = state.find(&target, &name).await.unwrap();
     assert_eq!(found, Some(printer.jobs()[0].id));
@@ -363,6 +367,50 @@ async fn a_lost_page_already_printed_is_found_among_finished_jobs() {
     );
 }
 
+/// La ricerca di una pagina persa non tiene la coda per tutti e due gli
+/// elenchi: una lettura dello stato arrivata nel frattempo passa in mezzo.
+#[tokio::test]
+async fn a_status_read_goes_between_the_two_job_lists() {
+    // Il primo Get-Jobs aspetta il segnale della prova
+    let printer = FakePrinter::new();
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let held = AtomicUsize::new(0);
+    let ipp = printer.clone();
+    let release = gate.clone();
+    let server = FakeServer::start(move |r: &Request| {
+        let reply = ipp.handle(r);
+        let get_jobs = r.body.get(2..4) == Some(&ipp::OP_GET_JOBS.to_be_bytes()[..]);
+        if get_jobs && held.fetch_add(1, Ordering::SeqCst) == 0 {
+            Reply::Until(release.clone(), Box::new(reply))
+        } else {
+            reply
+        }
+    })
+    .await;
+    let target = server.target();
+    let state = AppState::new(quick_client());
+    printer.fail_next(Fault::CloseAfterEffect);
+    state.print(&target, &options("veloce"), &jpeg(1)).await.unwrap_err();
+    follow(&quick_client(), &target, 1).await;
+
+    let before = printer.operations().len();
+    let (found, status) = tokio::join!(state.find(&target, "veloce"), async {
+        while printer.operations().len() == before {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        // Il primo elenco è alla stampante: la lettura dello stato si mette
+        // in coda (al primo giro di `join!`), poi la risposta arriva
+        let (status, ()) = tokio::join!(state.status(&target, false), async { gate.notify_one() });
+        status
+    });
+    assert_eq!(found.unwrap(), Some(1));
+    status.unwrap();
+    assert_eq!(
+        printer.operations()[before..],
+        [ipp::OP_GET_JOBS, ipp::OP_GET_PRINTER_ATTRIBUTES, ipp::OP_GET_JOBS]
+    );
+}
+
 /// Si leggono e si annullano solo i lavori creati dall'app, su quella stampante.
 #[tokio::test]
 async fn only_jobs_sent_by_the_app_can_be_read_or_canceled() {
@@ -392,6 +440,208 @@ async fn only_jobs_sent_by_the_app_can_be_read_or_canceled() {
     );
     assert!(state.job_status(&target, job).await.is_ok());
     assert_eq!(printer.jobs().len(), 1);
+}
+
+/// La finta OfficeJet con lo scanner sullo stesso server: IPP su
+/// /ipp/print, eSCL su /eSCL. Ogni scansione dà una pagina dopo `page_after`.
+async fn officejet_with_scanner(page_after: Duration) -> (Arc<FakePrinter>, FakeServer) {
+    let printer = FakePrinter::new();
+    let ipp = printer.clone();
+    let next = AtomicUsize::new(0);
+    let scanner = move |r: &Request| match r.line().as_str() {
+        "GET /eSCL/ScannerCapabilities" => Reply::raw_http("200 OK", "Content-Type: text/xml\r\n", CAPS.as_bytes()),
+        "POST /eSCL/ScanJobs" => Reply::raw_http("201 Created", "Location: /eSCL/ScanJobs/job\r\n", b""),
+        // Una pagina, poi il 404 che chiude il lavoro
+        "GET /eSCL/ScanJobs/job/NextDocument" if next.fetch_add(1, Ordering::SeqCst).is_multiple_of(2) => Reply::After(
+            page_after,
+            Box::new(Reply::raw_http("200 OK", "Content-Type: image/jpeg\r\n", PAGE)),
+        ),
+        _ => Reply::status(404),
+    };
+    let router = Router::new()
+        .route("/ipp/print", move |r: &Request| ipp.handle(r))
+        .route("/eSCL", scanner);
+    (printer, FakeServer::start(router).await)
+}
+
+fn scan_request() -> ScanRequest {
+    ScanRequest {
+        settings: ScanSettings {
+            source: ScanSource::Platen,
+            resolution: 75,
+            color: ScanColor::Color,
+        },
+        format: SaveFormat::Jpeg,
+        name: "Ricevuta".into(),
+    }
+}
+
+/// Stampa e scansione si escludono anche qui, non solo nell'interfaccia, e
+/// dai comandi veri (`print`, `scan`): la pagina mandata e il lavoro aperto
+/// tengono fuori la scansione finché il lavoro non finisce o viene
+/// annullato; una scansione in corso rifiuta la pagina senza chiedere niente
+/// alla stampante; il salvataggio della scansione non tiene ferma la stampa.
+#[tokio::test]
+async fn printing_and_scanning_keep_each_other_out() {
+    let (printer, server) = officejet_with_scanner(Duration::from_millis(300)).await;
+    let (target, scanner) = (server.target(), server.scanner_target());
+    let state = AppState::new(new_client());
+    let dir = temp_dir("stampa-e-scansione");
+    let archive = Arc::new(Archive::open(dir.clone()));
+    let refused = async || {
+        let error = state
+            .scan(&archive, &scanner, scan_request(), |_| {})
+            .await
+            .err()
+            .unwrap();
+        (error.kind, error.message)
+    };
+
+    printer.hold_jobs(true);
+    let job = state.print(&target, &options("lunga"), &jpeg(1)).await.unwrap();
+    let (kind, message) = refused().await;
+    assert_eq!(kind, "printing");
+    assert!(message.contains("stampa in corso"), "{message}");
+    // Seguirlo non lo chiude; annullarlo sì
+    assert!(!state.job_status(&target, job).await.unwrap().finished);
+    assert_eq!(refused().await.0, "printing");
+    state.cancel(&target, job, true).await.unwrap();
+
+    // Un lavoro che finisce da solo libera la scansione quando lo si legge finito
+    printer.hold_jobs(false);
+    let job = state.print(&target, &options("corta"), &jpeg(2)).await.unwrap();
+    while !state.job_status(&target, job).await.unwrap().finished {
+        assert_eq!(refused().await.0, "printing");
+    }
+    assert!(
+        server.stats.log().iter().all(|l| !l.starts_with("POST /eSCL")),
+        "nessuna scansione partita"
+    );
+
+    // Durante la scansione la stampa non parte; durante il salvataggio sì
+    let free_while_saving = AtomicUsize::new(0);
+    let scanning = state.scan(&archive, &scanner, scan_request(), |e| {
+        if e == ScanEvent::Saving && state.activity.enter_print().is_ok() {
+            free_while_saving.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    let during = async {
+        while !server.stats.log().iter().any(|l| l == "POST /eSCL/ScanJobs") {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let before = printer.operations().len();
+        let err = state.print(&target, &options("durante"), &jpeg(3)).await.unwrap_err();
+        assert!(matches!(err, JobError::Conflict(Conflict::Scanning)), "{err:?}");
+        assert_eq!(CommandError::from(err).kind, "scanning");
+        assert_eq!(
+            printer.operations().len(),
+            before,
+            "rifiutata senza chiedere alla stampante"
+        );
+    };
+    let (scanned, ()) = tokio::join!(scanning, during);
+    assert!(scanned.is_ok_and(|s| s.incomplete.is_none()));
+    assert_eq!(free_while_saving.load(Ordering::SeqCst), 1);
+    state.print(&target, &options("dopo"), &jpeg(4)).await.unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Una pagina senza risposta non è più in viaggio, ma forse è in coda:
+/// tiene fuori la scansione finché la si cerca, e ritrovata resta un lavoro
+/// aperto. Se nessuno la cerca più, dopo un po' la scansione riparte.
+#[tokio::test]
+async fn a_page_without_answer_keeps_scanning_out_while_it_is_looked_for() {
+    let (printer, server) = FakePrinter::start().await;
+    let target = server.target();
+    let state = AppState::new(quick_client());
+
+    printer.hold_jobs(true);
+    printer.fail_next(Fault::CloseAfterEffect);
+    let err = state.print(&target, &options("persa"), &jpeg(1)).await.unwrap_err();
+    assert!(matches!(err, JobError::Printer(StatusError::Unreachable(_))), "{err:?}");
+    assert_eq!(state.activity.sending(), 0, "la pagina non è più in viaggio");
+    assert_eq!(state.activity.enter_scan().err(), Some(Conflict::Printing));
+    let job = state.find(&target, "persa").await.unwrap().unwrap();
+    // Ritrovata: è uno dei lavori aperti, e la scansione resta fuori
+    assert_eq!(state.activity.enter_scan().err(), Some(Conflict::Printing));
+    state.cancel(&target, job, true).await.unwrap();
+    assert!(state.activity.enter_scan().is_ok(), "niente resta della pagina incerta");
+
+    // Senza risposta, e nessuno la cerca: prima la stampante "sta finendo", poi è libera
+    printer.fail_next(Fault::Close);
+    let err = state.print(&target, &options("muta"), &jpeg(2)).await.unwrap_err();
+    assert!(matches!(err, JobError::Printer(StatusError::Unreachable(_))), "{err:?}");
+    assert_eq!(state.activity.sending(), 0);
+    assert_eq!(state.activity.enter_scan().err(), Some(Conflict::Printing));
+    state.activity.age(FOLLOWED);
+    let refused = state.activity.enter_scan().err().unwrap();
+    assert_eq!(CommandError::from(refused).kind, "finishing");
+    state.activity.age(LEASE);
+    assert!(state.activity.enter_scan().is_ok());
+
+    // La ricerca scade: la stampa aspetta (stall) e l'interfaccia riprova
+    // solo fra 15 s o più. Fino ad allora la pagina si cerca ancora, anche
+    // se l'attesa supera LEASE
+    printer.fail_next(Fault::Close);
+    state.print(&target, &options("attesa"), &jpeg(3)).await.unwrap_err();
+    printer.fail_next(Fault::Silent);
+    let err = state.find(&target, "attesa").await.unwrap_err();
+    assert!(matches!(err, JobError::Printer(StatusError::TimedOut)), "{err:?}");
+    let err = state.find(&target, "attesa").await.unwrap_err();
+    let JobError::Printer(StatusError::Waiting(waiting)) = err else {
+        panic!("{err:?}")
+    };
+    state.activity.age(waiting.retry_in - Duration::from_secs(1));
+    assert_eq!(
+        state.activity.enter_scan().err(),
+        Some(Conflict::Printing),
+        "la ricerca riprende fra poco"
+    );
+    state.activity.age(LEASE);
+    assert_eq!(
+        state.activity.enter_scan().err(),
+        Some(Conflict::Finishing),
+        "LEASE conta da quando la ricerca riprende"
+    );
+    state.activity.age(Duration::from_secs(1));
+    assert!(state.activity.enter_scan().is_ok());
+
+    // Una pagina che non è mai partita (scansione in corso) non lascia niente
+    let scan = state.activity.enter_scan().unwrap();
+    state.print(&target, &options("rifiutata"), &jpeg(3)).await.unwrap_err();
+    drop(scan);
+    assert!(state.activity.enter_scan().is_ok());
+}
+
+/// La risposta di `job_status`, anche un errore, rinnova il lavoro: la
+/// richiesta può aver aspettato a lungo (in coda, o una stampante lenta).
+#[tokio::test]
+async fn a_failed_job_status_renews_the_lease() {
+    let (printer, server) = FakePrinter::start().await;
+    let target = server.target();
+    let state = AppState::new(quick_client());
+    printer.hold_jobs(true);
+    let job = state.print(&target, &options("seguita"), &jpeg(1)).await.unwrap();
+
+    printer.set_latency(Duration::from_millis(250));
+    printer.fail_next(Fault::Http(500));
+    let asked = server.stats.requests();
+    let reading = state.job_status(&target, job);
+    let meanwhile = async {
+        while server.stats.requests() == asked {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // La richiesta è partita: quasi tutto il tempo concesso passa prima della risposta
+        state.activity.age(LEASE - Duration::from_secs(1));
+    };
+    let (read, ()) = tokio::join!(reading, meanwhile);
+    assert!(matches!(read, Err(JobError::Printer(StatusError::Http(_)))), "{read:?}");
+    state.activity.age(Duration::from_secs(2));
+    assert_eq!(
+        state.activity.enter_scan().err(),
+        Some(Conflict::Printing),
+        "rinnovato alla risposta"
+    );
 }
 
 /// Il finto server conta una richiesta dal primo byte: una lettura dello

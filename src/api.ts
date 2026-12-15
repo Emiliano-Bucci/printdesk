@@ -29,6 +29,16 @@ export const IPP: EndpointDefaults = { port: 631, path: "ipp/print" };
 export const ESCL: EndpointDefaults = { port: 8080, path: "eSCL" };
 
 /**
+ * Un IPv6 fe80:: o un indirizzo con la zona ("%en0"): senza l'interfaccia
+ * non si raggiunge, e Rust lo rifiuta (endpoint.rs, BadAddress::LinkLocal).
+ * Al suo posto si usa il nome .local.
+ */
+export function isLinkLocalHost(host: string): boolean {
+  const bare = host.trim().replace(/^\[(.*)\]$/, "$1");
+  return bare.includes("%") || (bare.includes(":") && /^fe[89ab]/i.test(bare));
+}
+
+/**
  * L'indirizzo in una forma sola, per confrontarlo: host minuscolo e senza
  * parentesi quadre, porta e percorso con i valori predefiniti, percorso senza
  * le barre ai lati. Così `{host, port: null}` scritto a mano e
@@ -94,6 +104,11 @@ export interface CommandError {
     | "not-connected"
     /** Accesa (lo scanner risponde) ma la stampa no: l'app aspetta prima di riprovare */
     | "stalled"
+    /** Stampa e scansione si escludono: c'è l'altra in corso (activity.rs) */
+    | "printing"
+    | "scanning"
+    /** Nessuno segue più la stampa, ma la stampante può star finendo l'ultima pagina */
+    | "finishing"
     // scansione (escl.rs) e archivio (archive.rs)
     | "feeder-empty"
     | "feeder"
@@ -174,8 +189,8 @@ export interface ArchiveEntry {
   bytes: number;
 }
 
-export const findScanner = (printer: Endpoint, uuid: string | null) =>
-  invoke<{ target: Endpoint }>("find_scanner", { printer, uuid });
+export const findScanner = (printer: Endpoint) =>
+  invoke<{ target: Endpoint }>("find_scanner", { printer });
 
 export const scannerCapabilities = (target: Endpoint) =>
   invoke<ScannerCapabilities>("scanner_capabilities", { target });

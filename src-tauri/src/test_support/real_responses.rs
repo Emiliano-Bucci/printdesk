@@ -17,7 +17,7 @@ macro_rules! real {
 
 fn status(data: &[u8]) -> PrinterStatus {
     let response = ipp::parse_response(data).unwrap();
-    status_from_attributes(&response.attributes, "ipp://192.168.1.33/ipp/print".into())
+    status_from_attributes(&response.attributes, "ipp://192.168.1.20/ipp/print".into())
 }
 
 fn reasons(s: &PrinterStatus) -> Vec<(&str, &str)> {

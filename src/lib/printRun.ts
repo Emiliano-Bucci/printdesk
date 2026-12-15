@@ -328,6 +328,10 @@ export async function runPrint(
             sheet,
           );
         }
+        if (err.kind === "scanning") {
+          // Stampa e scansione si escludono (activity.rs): niente è partito
+          throw new Stop("failed", `La pagina ${sheet.page} non è partita: c'è una scansione in corso. Riprova quando è finita.`, sheet);
+        }
         throw new Stop("failed", `La pagina ${sheet.page} non è partita: ${err.message}`, sheet);
       }
     }

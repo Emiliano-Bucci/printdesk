@@ -180,7 +180,7 @@ mod tests {
     use super::*;
     use crate::escl::testing::{STATUS_DONE, STATUS_IDLE, status_xml};
 
-    const JOB: &str = "/eSCL/ScanJobs/1c8695d7-be0f-1f08-b161-c8d9d2670e03";
+    const JOB: &str = "/eSCL/ScanJobs/00000000-0000-1000-8000-000000000002";
 
     #[test]
     fn officejet_status() {
@@ -191,10 +191,10 @@ mod tests {
 
         let s = parse_status(STATUS_DONE).unwrap();
         assert_eq!(s.state, "Processing");
-        let job = s.job(JOB, "1c8695d7-be0f-1f08-b161-c8d9d2670e03").unwrap();
+        let job = s.job(JOB, "00000000-0000-1000-8000-000000000002").unwrap();
         assert!(!job.interrupted());
         // Si trova anche solo per UUID o solo per percorso
-        assert!(s.job("/altro", "1c8695d7-be0f-1f08-b161-c8d9d2670e03").is_some());
+        assert!(s.job("/altro", "00000000-0000-1000-8000-000000000002").is_some());
         assert!(s.job(JOB, "altro").is_some());
         assert!(s.job("/eSCL/ScanJobs/altro", "altro").is_none());
     }

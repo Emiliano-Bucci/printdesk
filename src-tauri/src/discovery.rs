@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
-use mdns_sd::{ResolvedService, ServiceDaemon, ServiceEvent};
+use mdns_sd::{InterfaceId, ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent};
 use serde::Serialize;
 
-use crate::endpoint::{Endpoint, InvalidEndpoint, is_lan_ip, valid_path};
+use crate::endpoint::{Endpoint, InvalidEndpoint, OwnAddr, is_lan_ip, is_own, own_addrs, valid_path};
 
 const IPP_SERVICE: &str = "_ipp._tcp.local.";
 const USCAN_SERVICE: &str = "_uscan._tcp.local.";
@@ -17,13 +17,14 @@ const USCAN_SERVICE: &str = "_uscan._tcp.local.";
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FoundPrinter {
-    /// Nome del servizio, per esempio "HP OfficeJet 3830 series [670E03]"
+    /// Nome del servizio, per esempio "HP OfficeJet 3830 series [000001]"
     pub(crate) name: String,
     /// Modello dichiarato nel TXT (`ty`)
     pub(crate) model: Option<String>,
-    /// Nome host mDNS, per esempio "HPC8D9D2670E03.local"
+    /// Nome host mDNS, per esempio "HP000000000001.local"
     pub(crate) hostname: String,
-    /// Indirizzo da usare per la connessione (IPv4 se c'è)
+    /// Dove connettersi: l'indirizzo preferito, o il nome host se c'è solo
+    /// un link-local (vedi [`Announced::host`])
     pub(crate) address: String,
     pub(crate) port: u16,
     /// Percorso IPP (`rp` nel TXT), di solito "ipp/print"
@@ -39,12 +40,10 @@ pub(crate) struct FoundPrinter {
 /// `rs=eSCL cs=binary,color,grayscale is=platen,adf duplex=F` sulla porta 8080.
 #[derive(Debug, Clone)]
 pub(crate) struct FoundScanner {
-    pub(crate) address: IpAddr,
+    pub(crate) announced: Announced,
     pub(crate) port: u16,
     /// Percorso eSCL (`rs` nel TXT), di solito "eSCL"
     pub(crate) path: String,
-    /// Lo stesso UUID della stampante: aiuta ad abbinarli
-    pub(crate) uuid: Option<String>,
 }
 
 /// L'interfaccia costruisce la destinazione dal JSON: qui serve solo alla
@@ -56,10 +55,34 @@ impl FoundPrinter {
     }
 }
 
+/// L'app usa [`scanner_endpoint`], con l'host della stampante: questo serve
+/// solo alla prova con la stampante vera, che non ne ha una.
+#[cfg(test)]
 impl FoundScanner {
-    /// Dove mandare le richieste eSCL.
     pub(crate) fn endpoint(&self) -> Result<Endpoint, InvalidEndpoint> {
-        Endpoint::new(self.address.to_string(), Some(self.port), Some(self.path.clone()))
+        Endpoint::new(self.announced.host(), Some(self.port), Some(self.path.clone()))
+    }
+}
+
+/// Gli indirizzi annunciati da un apparecchio, solo della rete di casa e mai
+/// di questo Mac, dal preferito (vedi [`announced`]), e il suo nome host.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Announced {
+    pub(crate) addresses: Vec<IpAddr>,
+    pub(crate) hostname: String,
+}
+
+impl Announced {
+    /// Dove connettersi: il primo indirizzo, ma non un IPv6 link-local, che
+    /// senza l'interfaccia non si raggiunge (e l'interfaccia, scritta nell'URL,
+    /// arriverebbe alla stampante). Al suo posto il nome ".local": il
+    /// resolver del sistema lo porta allo stesso indirizzo, con l'interfaccia.
+    pub(crate) fn host(&self) -> String {
+        match self.addresses.first() {
+            Some(IpAddr::V6(v6)) if v6.is_unicast_link_local() => self.hostname.clone(),
+            Some(ip) => ip.to_string(),
+            None => self.hostname.clone(),
+        }
     }
 }
 
@@ -72,13 +95,13 @@ pub(crate) enum DiscoveryError {
 /// Cerca le stampanti IPP per `timeout` e restituisce quelle trovate.
 /// È bloccante: va chiamata fuori dal thread dell'interfaccia.
 pub(crate) fn discover(timeout: Duration) -> Result<Vec<FoundPrinter>, DiscoveryError> {
-    browse(IPP_SERVICE, timeout, |info, ip| {
+    browse(IPP_SERVICE, timeout, |info, announced| {
         let txt = |key: &str| txt_value(info, key);
         FoundPrinter {
             name: instance_name(&info.fullname, IPP_SERVICE),
             model: txt("ty"),
-            hostname: host_name(info),
-            address: ip.to_string(),
+            address: announced.host(),
+            hostname: announced.hostname,
             port: info.port,
             path: announced_path(txt("rp").as_deref(), crate::printer::IPP.path),
             uuid: txt("UUID"),
@@ -90,11 +113,10 @@ pub(crate) fn discover(timeout: Duration) -> Result<Vec<FoundPrinter>, Discovery
 
 /// Cerca gli scanner eSCL per `timeout`. Bloccante, come [`discover`].
 pub(crate) fn discover_scanners(timeout: Duration) -> Result<Vec<FoundScanner>, DiscoveryError> {
-    browse(USCAN_SERVICE, timeout, |info, address| FoundScanner {
-        address,
+    browse(USCAN_SERVICE, timeout, |info, announced| FoundScanner {
+        announced,
         port: info.port,
         path: announced_path(txt_value(info, "rs").as_deref(), crate::escl::ESCL.path),
-        uuid: txt_value(info, "UUID"),
     })
 }
 
@@ -113,8 +135,11 @@ fn announced_path(value: Option<&str>, default: &str) -> String {
 fn browse<T>(
     service: &str,
     timeout: Duration,
-    make: impl Fn(&ResolvedService, IpAddr) -> T,
+    make: impl Fn(&ResolvedService, Announced) -> T,
 ) -> Result<Vec<T>, DiscoveryError> {
+    // Una volta per ricerca: la condivisione stampanti di questo Mac si
+    // annuncia anche lei, e non va in elenco
+    let own = own_addrs();
     let daemon = ServiceDaemon::new()?;
     let receiver = daemon.browse(service)?;
     let deadline = Instant::now() + timeout;
@@ -128,10 +153,10 @@ fn browse<T>(
             if info.port == 0 {
                 continue;
             }
-            let Some(ip) = preferred_address(&info) else {
+            let Some(announced) = announced(info.get_addresses().iter(), host_name(&info), &own) else {
                 continue;
             };
-            found.insert(info.fullname.clone(), make(&info, ip));
+            found.insert(info.fullname.clone(), make(&info, announced));
         }
     }
 
@@ -140,22 +165,44 @@ fn browse<T>(
     Ok(found.into_values().collect())
 }
 
-/// IPv4 prima: più semplice da mostrare e da usare negli URL. Solo
-/// indirizzi della rete di casa (vedi [`is_lan_ip`]): un annuncio mDNS può
-/// indicare qualsiasi indirizzo, e l'interfaccia non potrebbe comunque
-/// usarne uno diverso.
-fn preferred_address(info: &ResolvedService) -> Option<IpAddr> {
-    let addresses: Vec<IpAddr> = info
-        .get_addresses()
-        .iter()
-        .map(|a| a.to_ip_addr())
-        .filter(|a| is_lan_ip(*a))
+/// Gli indirizzi utili di un annuncio, in un ordine che non dipende da come
+/// arrivano (mdns-sd li tiene in un insieme senza ordine): IPv4, più
+/// semplice da mostrare e da usare negli URL, poi IPv6 ULA, poi link-local, e
+/// a pari tipo in ordine numerico. Solo indirizzi della rete di casa (vedi
+/// [`is_lan_ip`]) e mai di questo Mac: un annuncio mDNS può indicare
+/// qualsiasi indirizzo. `None` se non ne resta nessuno.
+fn announced<'a>(
+    addresses: impl Iterator<Item = &'a ScopedIp>,
+    hostname: String,
+    own: &[OwnAddr],
+) -> Option<Announced> {
+    let mut addresses: Vec<IpAddr> = addresses
+        .filter_map(|a| {
+            let ip = a.to_ip_addr();
+            let scope = match a {
+                ScopedIp::V6(v6) => scope_of_interface(v6.scope_id()),
+                _ => None,
+            };
+            (is_lan_ip(ip) && !is_own(ip, scope, own)).then_some(ip)
+        })
         .collect();
-    addresses
-        .iter()
-        .find(|a| a.is_ipv4())
-        .or_else(|| addresses.first())
-        .copied()
+    addresses.sort_by_key(|ip| (kind_order(*ip), *ip));
+    addresses.dedup();
+    (!addresses.is_empty()).then_some(Announced { addresses, hostname })
+}
+
+/// 0 per IPv4, 1 per IPv6 ULA, 2 per IPv6 link-local.
+fn kind_order(ip: IpAddr) -> u8 {
+    match ip {
+        IpAddr::V4(_) => 0,
+        IpAddr::V6(v6) if v6.is_unicast_link_local() => 2,
+        IpAddr::V6(_) => 1,
+    }
+}
+
+/// L'interfaccia da cui è arrivato un indirizzo, per numero; `None` se non si sa.
+fn scope_of_interface(id: &InterfaceId) -> Option<u32> {
+    (id.index != 0).then_some(id.index)
 }
 
 fn txt_value(info: &ResolvedService, key: &str) -> Option<String> {
@@ -187,42 +234,36 @@ fn instance_name(fullname: &str, service: &str) -> String {
     out
 }
 
-/// Sceglie lo scanner che appartiene alla stampante: quello con lo stesso
-/// indirizzo IP; altrimenti quello con lo stesso UUID, ma solo nella stessa
-/// sottorete (IPv4 /24, IPv6 /64), perché l'UUID lo può annunciare chiunque.
-/// Se la stampante non ha un indirizzo IP (nome host) o non c'è un
-/// abbinamento, non ne sceglie nessuno.
-pub(crate) fn match_scanner<'a>(
-    scanners: &'a [FoundScanner],
-    printer_host: &str,
-    printer_uuid: Option<&str>,
-) -> Option<&'a FoundScanner> {
-    let printer_ip: IpAddr = printer_host
-        .trim()
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .parse()
-        .ok()?;
-    if let Some(same_ip) = scanners.iter().find(|s| s.address == printer_ip) {
-        return Some(same_ip);
-    }
-    let norm = |u: &str| {
-        u.trim()
-            .to_ascii_lowercase()
-            .trim_start_matches("urn:uuid:")
-            .to_string()
-    };
-    let wanted = norm(printer_uuid?);
-    scanners
-        .iter()
-        .find(|s| s.uuid.as_deref().is_some_and(|u| norm(u) == wanted) && same_subnet(s.address, printer_ip))
+/// Dove mandare le richieste eSCL della stampante: porta e percorso dallo
+/// scanner che le appartiene ([`match_scanner`]), l'host sempre quello della
+/// stampante. Lo scanner può annunciare anche altri indirizzi, e il primo
+/// non è per forza della stampante: connettersi lì porterebbe le scansioni a
+/// un altro apparecchio. `None` se nessuno scanner è della stampante (e si
+/// prova la porta standard).
+pub(crate) fn scanner_endpoint(
+    scanners: &[FoundScanner],
+    printer: &Endpoint,
+) -> Option<Result<Endpoint, InvalidEndpoint>> {
+    match_scanner(scanners, printer).map(|s| Endpoint::new(printer.host.clone(), Some(s.port), Some(s.path.clone())))
 }
 
-fn same_subnet(a: IpAddr, b: IpAddr) -> bool {
-    match (a, b) {
-        (IpAddr::V4(a), IpAddr::V4(b)) => a.octets()[..3] == b.octets()[..3],
-        (IpAddr::V6(a), IpAddr::V6(b)) => a.segments()[..4] == b.segments()[..4],
-        _ => false,
+/// Sceglie lo scanner che appartiene alla stampante: quello che annuncia
+/// l'indirizzo IP della stampante, fra tutti i suoi. Non l'UUID: lo può
+/// annunciare chiunque in rete, e uno scanner finto riceverebbe le
+/// scansioni al posto di quello vero. Se la stampante è indicata con il nome
+/// (".local", per esempio quando ha solo un link-local), lo scanner con lo
+/// stesso nome host. In tutti e due i casi dello scanner si prendono solo
+/// porta e percorso ([`scanner_endpoint`]): le richieste vanno dove va già
+/// la stampa, quindi non si dà fiducia a nessuno in più.
+fn match_scanner<'a>(scanners: &'a [FoundScanner], printer: &Endpoint) -> Option<&'a FoundScanner> {
+    match printer.ip() {
+        Some(ip) => scanners.iter().find(|s| s.announced.addresses.contains(&ip)),
+        None => {
+            let name = printer.host.trim_end_matches('.');
+            scanners
+                .iter()
+                .find(|s| s.announced.hostname.eq_ignore_ascii_case(name))
+        }
     }
 }
 
@@ -261,88 +302,131 @@ mod tests {
     #[test]
     fn instance_name_is_unescaped() {
         assert_eq!(
-            instance_name("HP OfficeJet 3830 series [670E03]._ipp._tcp.local.", IPP_SERVICE),
-            "HP OfficeJet 3830 series [670E03]"
+            instance_name("HP OfficeJet 3830 series [000001]._ipp._tcp.local.", IPP_SERVICE),
+            "HP OfficeJet 3830 series [000001]"
         );
         assert_eq!(
             instance_name(r"Casa\.Ufficio._ipp._tcp.local.", IPP_SERVICE),
             "Casa.Ufficio"
         );
         assert_eq!(
-            instance_name("HP OfficeJet 3830 series [670E03]._uscan._tcp.local.", USCAN_SERVICE),
-            "HP OfficeJet 3830 series [670E03]"
+            instance_name("HP OfficeJet 3830 series [000001]._uscan._tcp.local.", USCAN_SERVICE),
+            "HP OfficeJet 3830 series [000001]"
         );
     }
 
-    fn scanner(address: &str, uuid: Option<&str>) -> FoundScanner {
+    fn scanner(hostname: &str, addresses: &[&str]) -> FoundScanner {
         FoundScanner {
-            address: address.parse().unwrap(),
+            announced: Announced {
+                addresses: addresses.iter().map(|a| a.parse().unwrap()).collect(),
+                hostname: hostname.into(),
+            },
             port: 8080,
             path: "eSCL".into(),
-            uuid: uuid.map(String::from),
         }
     }
 
-    const UUID: &str = "1c852a4d-b800-1f08-abcd-c8d9d2670e03";
-    const IPP_UUID: &str = "urn:uuid:1C852A4D-B800-1F08-ABCD-C8D9D2670E03";
-
-    #[test]
-    fn same_ip_wins() {
-        let list = vec![
-            scanner("192.168.1.40", Some(UUID)),
-            scanner("192.168.1.33", Some("altro")),
-        ];
-        // Lo stesso indirizzo vale più dell'UUID
-        assert_eq!(
-            match_scanner(&list, "192.168.1.33", Some(IPP_UUID))
-                .unwrap()
-                .address
-                .to_string(),
-            "192.168.1.33"
-        );
-        assert_eq!(
-            match_scanner(&list, "192.168.1.40", None).unwrap().address.to_string(),
-            "192.168.1.40"
-        );
-        let v6 = vec![scanner("fe80::1", None)];
-        assert!(match_scanner(&v6, "[fe80::1]", None).is_some());
+    fn printer(host: &str) -> Endpoint {
+        Endpoint::new(host.into(), None, None).unwrap()
     }
 
     #[test]
-    fn uuid_counts_only_in_the_same_subnet() {
-        // L'UUID IPP ha il prefisso urn:uuid: e può essere in maiuscolo
-        let list = vec![scanner("192.168.1.34", Some(UUID))];
-        assert_eq!(
-            match_scanner(&list, "192.168.1.33", Some(IPP_UUID))
-                .unwrap()
-                .address
-                .to_string(),
-            "192.168.1.34"
-        );
-        assert!(match_scanner(&list, "192.168.2.33", Some(IPP_UUID)).is_none());
-        assert!(match_scanner(&list, "192.168.1.33", Some("zzzz")).is_none());
-        assert!(match_scanner(&list, "192.168.1.33", None).is_none());
+    fn the_printers_scanner_has_its_ip() {
+        let list = vec![
+            scanner("altro.local", &["192.168.1.40"]),
+            scanner("hp.local", &["192.168.1.20", "fd00::20"]),
+        ];
+        let found = |host: &str| match_scanner(&list, &printer(host)).map(|s| s.announced.hostname.as_str());
+        assert_eq!(found("192.168.1.20"), Some("hp.local"));
+        assert_eq!(found("fd00::20"), Some("hp.local"), "uno qualsiasi dei suoi indirizzi");
+        assert_eq!(found("192.168.1.40"), Some("altro.local"));
+        // Un altro apparecchio della stessa sottorete non basta, qualunque
+        // UUID annunci: si prova la porta standard della stampante
+        assert_eq!(found("192.168.1.34"), None);
+        // Con il nome: lo stesso nome host, maiuscole o no
+        assert_eq!(found("HP.local"), Some("hp.local"));
+        assert_eq!(found("hp.local."), Some("hp.local"));
+        assert_eq!(found("nessuno.local"), None);
+    }
 
-        let v6 = vec![scanner("2001:db8:1:2::50", Some(UUID))];
-        assert!(match_scanner(&v6, "2001:db8:1:2::33", Some(IPP_UUID)).is_some());
-        assert!(match_scanner(&v6, "2001:db8:1:3::33", Some(IPP_UUID)).is_none());
-        assert!(match_scanner(&v6, "192.168.1.33", Some(IPP_UUID)).is_none());
+    /// Lo scanner dà porta e percorso, l'host resta quello della stampante:
+    /// anche quando annuncia prima un altro indirizzo, o lo stesso nome con un
+    /// IPv4 diverso.
+    #[test]
+    fn the_scanner_is_reached_where_the_printer_is() {
+        let at = |list: &[FoundScanner], host: &str| {
+            scanner_endpoint(list, &printer(host)).map(|t| t.unwrap().base_url("http", &crate::escl::ESCL))
+        };
+        let mut other = scanner("hp.local", &["192.168.1.5", "192.168.1.20"]);
+        other.port = 9090;
+        other.path = "scan".into();
+        let list = [other];
+        assert_eq!(
+            at(&list, "192.168.1.20").as_deref(),
+            Some("http://192.168.1.20:9090/scan")
+        );
+        let list = [scanner("hp.local", &["192.168.1.30"])];
+        assert_eq!(at(&list, "hp.local").as_deref(), Some("http://hp.local:8080/eSCL"));
+        assert_eq!(at(&list, "192.168.1.20"), None);
     }
 
     #[test]
     fn scanner_endpoints() {
-        let t = scanner("192.168.1.33", None).endpoint().unwrap();
-        assert_eq!(t.base_url("http", &crate::escl::ESCL), "http://192.168.1.33:8080/eSCL");
-        let t = scanner("fe80::1", None).endpoint().unwrap();
-        assert_eq!(t.base_url("http", &crate::escl::ESCL), "http://[fe80::1]:8080/eSCL");
+        let t = scanner("hp.local", &["192.168.1.20"]).endpoint().unwrap();
+        assert_eq!(t.base_url("http", &crate::escl::ESCL), "http://192.168.1.20:8080/eSCL");
+        let t = scanner("hp.local", &["fd00::10"]).endpoint().unwrap();
+        assert_eq!(t.base_url("http", &crate::escl::ESCL), "http://[fd00::10]:8080/eSCL");
+        // Solo un link-local: il nome, che si risolve con l'interfaccia giusta
+        let t = scanner("hp.local", &["fe80::10"]).endpoint().unwrap();
+        assert_eq!(t.base_url("http", &crate::escl::ESCL), "http://hp.local:8080/eSCL");
         // Le stesse regole delle destinazioni che arrivano dall'interfaccia
-        assert!(scanner("8.8.8.8", None).endpoint().is_err());
+        assert!(scanner("hp.local", &["8.8.8.8"]).endpoint().is_err());
     }
 
+    /// Dall'annuncio: IPv4, poi ULA, poi link-local, in ordine numerico, mai
+    /// Internet né questo Mac; con solo un link-local, il nome.
     #[test]
-    fn printer_without_ip_has_no_match() {
-        let list = vec![scanner("192.168.1.33", Some(UUID))];
-        assert!(match_scanner(&list, "HPC8D9D2670E03.local", Some(IPP_UUID)).is_none());
+    fn announced_addresses() {
+        let ip = |s: &str| ScopedIp::from(s.parse::<IpAddr>().unwrap());
+        let own = [OwnAddr {
+            ip: "192.168.1.5".parse().unwrap(),
+            index: Some(4),
+        }];
+        let pick = |list: &[ScopedIp]| announced(list.iter(), "hp.local".into(), &own);
+        let order =
+            |list: &[ScopedIp]| pick(list).map(|a| a.addresses.iter().map(IpAddr::to_string).collect::<Vec<_>>());
+        let host = |list: &[ScopedIp]| pick(list).map(|a| a.host());
+
+        let mixed = [
+            ip("fe80::10"),
+            ip("8.8.8.8"),
+            ip("fd00::3"),
+            ip("192.168.1.34"),
+            ip("fd00::2"),
+            ip("192.168.1.20"),
+        ];
+        let expected = ["192.168.1.20", "192.168.1.34", "fd00::2", "fd00::3", "fe80::10"];
+        assert_eq!(order(&mixed).unwrap(), expected);
+        let mut reversed = mixed.clone();
+        reversed.reverse();
+        assert_eq!(order(&reversed).unwrap(), expected, "l'ordine d'arrivo non conta");
+        assert_eq!(host(&mixed).as_deref(), Some("192.168.1.20"));
+
+        assert_eq!(host(&[ip("fe80::10"), ip("fd00::2")]).as_deref(), Some("fd00::2"));
+        assert_eq!(host(&[ip("fe80::10")]).as_deref(), Some("hp.local"));
+        assert_eq!(
+            pick(&[ip("192.168.1.5")]),
+            None,
+            "la condivisione stampanti di questo Mac"
+        );
+        assert_eq!(pick(&[ip("8.8.8.8"), ip("127.0.0.1")]), None);
+
+        let id = |name: &str, index| InterfaceId {
+            name: name.into(),
+            index,
+        };
+        assert_eq!(scope_of_interface(&id("en0", 4)), Some(4));
+        assert_eq!(scope_of_interface(&id("", 0)), None);
     }
 
     #[test]

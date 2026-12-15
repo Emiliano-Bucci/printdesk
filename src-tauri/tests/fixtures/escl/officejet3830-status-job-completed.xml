@@ -6,8 +6,8 @@
 	<scan:AdfState>ScannerAdfEmpty</scan:AdfState>
 	<scan:Jobs>
 		<scan:JobInfo>
-			<pwg:JobUri>/eSCL/ScanJobs/1c8695d7-be0f-1f08-b161-c8d9d2670e03</pwg:JobUri>
-			<pwg:JobUuid>1c8695d7-be0f-1f08-b161-c8d9d2670e03</pwg:JobUuid>
+			<pwg:JobUri>/eSCL/ScanJobs/00000000-0000-1000-8000-000000000002</pwg:JobUri>
+			<pwg:JobUuid>00000000-0000-1000-8000-000000000002</pwg:JobUuid>
 			<scan:Age>44</scan:Age>
 			<pwg:ImagesCompleted>1</pwg:ImagesCompleted>
 			<pwg:ImagesToTransfer>0</pwg:ImagesToTransfer>

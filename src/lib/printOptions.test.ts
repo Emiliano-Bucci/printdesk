@@ -126,10 +126,10 @@ describe("framePage", () => {
   it("lunghezza, intestazione JSON e JPEG in un solo blocco", async () => {
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
     const opts = toPrintOptions(defaultSettings(choicesFor(officejet)), choicesFor(officejet), "Città.pdf");
-    const body = new Uint8Array(await framePage({ host: "192.168.1.33" }, opts, new Blob([jpeg])));
+    const body = new Uint8Array(await framePage({ host: "192.168.1.20" }, opts, new Blob([jpeg])));
     const len = new DataView(body.buffer).getUint32(0, true);
     const header = JSON.parse(new TextDecoder().decode(body.slice(4, 4 + len)));
-    expect(header.target.host).toBe("192.168.1.33");
+    expect(header.target.host).toBe("192.168.1.20");
     expect(header.options.jobName).toBe("Città.pdf");
     expect([...body.slice(4 + len)]).toEqual([...jpeg]);
   });

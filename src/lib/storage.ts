@@ -1,11 +1,12 @@
 // Ricorda la stampante scelta e l'ultimo stato letto, tra un avvio e l'altro.
-import type {
-  Capabilities,
-  Endpoint,
-  PrinterStatus,
-  SaveFormat,
-  ScannerCapabilities,
-  ScanSettings,
+import {
+  isLinkLocalHost,
+  type Capabilities,
+  type Endpoint,
+  type PrinterStatus,
+  type SaveFormat,
+  type ScannerCapabilities,
+  type ScanSettings,
 } from "../api";
 import type { PrintSettings } from "./printOptions";
 
@@ -34,10 +35,20 @@ function read<T>(key: string): T | null {
   }
 }
 
-/** Anche quella salvata da una versione che teneva "urn:uuid:…" */
+/**
+ * Anche quella salvata da una versione che teneva "urn:uuid:…". Una salvata
+ * con un fe80:: o con la zona ("%en0") non si raggiunge più (Rust la
+ * rifiuta): si dimentica, e l'app riparte dalla ricerca, che la trova con il
+ * nome .local.
+ */
 export function loadPrinter(): SavedPrinter | null {
   const p = read<SavedPrinter>(PRINTER_KEY);
-  return p && { ...p, uuid: normalizeUuid(p.uuid) };
+  if (!p) return null;
+  if (typeof p.target?.host !== "string" || isLinkLocalHost(p.target.host)) {
+    localStorage.removeItem(PRINTER_KEY);
+    return null;
+  }
+  return { ...p, uuid: normalizeUuid(p.uuid) };
 }
 export const savePrinter = (p: SavedPrinter) => localStorage.setItem(PRINTER_KEY, JSON.stringify(p));
 
@@ -56,7 +67,7 @@ export const saveCapabilities = (printerKey: string, caps: Capabilities) =>
 export const loadPrintSettings = () => read<Partial<PrintSettings>>(SETTINGS_KEY);
 export const savePrintSettings = (s: PrintSettings) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
 
-/** "HP OfficeJet 3830 series [670E03]" → "OfficeJet 3830 series" */
+/** "HP OfficeJet 3830 series [000001]" → "OfficeJet 3830 series" */
 export function shortLabel(name: string | null | undefined): string {
   if (!name) return "Stampante";
   return name.replace(/^HP\s+/i, "").replace(/\s*\[[^\]]*\]\s*$/, "").trim() || name;

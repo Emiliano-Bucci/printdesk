@@ -320,6 +320,50 @@ test("pagina senza risposta e non ritrovata: dice che potrebbe essere partita", 
   await expect(resultButton(page, "Riprendi da pagina 2")).toBeVisible();
 });
 
+test("dopo una pagina senza risposta la scansione aspetta la stampante, e lo dice", async ({ page }) => {
+  await openPrint(page);
+  await page.evaluate(() => {
+    window.__e2e.faults.push({
+      send: 1,
+      error: { kind: "unreachable", message: "la stampante non risponde (operation timed out)" },
+    });
+  });
+  await choose(page, "relazione.pdf", "application/pdf", pdf3);
+  await printButton(page).click();
+  await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 20_000 });
+
+  // La pagina forse è nella stampante: appena cercata, la scansione non parte
+  await goTo(page, "Scansione");
+  await expect(scanButton(page)).toBeEnabled();
+  await scanButton(page).click();
+  await expect(statusLine(page)).toHaveText("La stampante sta stampando: la scansione può partire quando ha finito.");
+  // Nessuno la segue più (FOLLOWED): forse sta finendo l'ultima pagina
+  await page.evaluate(() => window.__e2e.ageActivity(10_000));
+  await scanButton(page).click();
+  await expect(statusLine(page)).toHaveText("La stampante sta ancora finendo l'ultima pagina: riprova tra poco.");
+  // Passato il LEASE la scansione parte
+  await page.evaluate(() => window.__e2e.ageActivity(30_000));
+  await scanButton(page).click();
+  await expect(statusLine(page)).toHaveText(/^Salvata nell'archivio: /, { timeout: 10_000 });
+  expect(await page.evaluate(() => window.__e2e.scans.length)).toBe(1);
+});
+
+test("una scansione in corso ferma la stampa a parole, poi si riprova", async ({ page }) => {
+  await openPrint(page);
+  await page.evaluate(() => window.__e2e.holdScanner(true));
+  await choose(page, "relazione.pdf", "application/pdf", pdf3);
+  await printButton(page).click();
+
+  await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("La pagina 1 non è partita: c'è una scansione in corso. Riprova quando è finita.")).toBeVisible();
+  expect(await sentPages(page)).toEqual([]);
+  await page.evaluate(() => window.__e2e.holdScanner(false));
+  await resultButton(page, "Riprova").click();
+  await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
+  expect(await sentPages(page)).toHaveLength(3);
+  await expectBackendHealthy(page);
+});
+
 test("Torna alle opzioni riporta al modulo con lo stesso file", async ({ page }) => {
   await openPrint(page, { scenario: "stampa-rifiutata" });
   await choose(page, "relazione.pdf", "application/pdf", pdf3);

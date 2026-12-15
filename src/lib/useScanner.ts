@@ -90,7 +90,7 @@ export function useScanner(printer: SavedPrinter, onSaved: (entry: ArchiveEntry)
       let found = loadScanner(p.target.host)?.target ?? null;
       let read = found ? await scannerCapabilities(found).catch(() => null) : null;
       if (!found || !read) {
-        found = (await findScanner(p.target, p.uuid)).target;
+        found = (await findScanner(p.target)).target;
         read = await scannerCapabilities(found);
       }
       if (!current()) return;

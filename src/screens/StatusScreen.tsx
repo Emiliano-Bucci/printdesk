@@ -24,6 +24,7 @@ import { PrinterZone, type Nav } from "../components/PrinterZone";
 import { blockingAlerts, describe, formatContact, type Alert, type AlertIcon } from "../lib/describe";
 import type { SavedPrinter } from "../lib/storage";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
+import { webPanelUrl } from "../lib/webPanel";
 import {
   accent,
   buttonPrimary,
@@ -448,7 +449,7 @@ function Step({ n, title: t, text }: { n: number; title: string; text: string })
 /** Dati per confrontare l'app con il pannello web della stampante. */
 function DetailsCard({ printer, status, state }: { printer: SavedPrinter; status: PrinterStatus; state: PrinterStatusState }) {
   const time = new Date(status.checkedAt).toLocaleTimeString("it-IT");
-  const webPanel = `http://${printer.target.host}/`;
+  const webPanel = webPanelUrl(printer.target.host);
   const rows: [string, string][] = [
     ["Modello", status.model ?? printer.label],
     ["Indirizzo", printer.target.host],
@@ -478,10 +479,12 @@ function DetailsCard({ printer, status, state }: { printer: SavedPrinter; status
           <RotateCw size={16} strokeWidth={2} aria-hidden="true" />
           Aggiorna ora
         </button>
-        <button type="button" className={buttonSoft} onClick={() => void openUrl(webPanel)}>
-          <ExternalLink size={16} strokeWidth={2} aria-hidden="true" />
-          Pannello web
-        </button>
+        {webPanel && (
+          <button type="button" className={buttonSoft} onClick={() => void openUrl(webPanel)}>
+            <ExternalLink size={16} strokeWidth={2} aria-hidden="true" />
+            Pannello web
+          </button>
+        )}
       </div>
     </section>
   );

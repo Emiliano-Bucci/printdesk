@@ -107,6 +107,15 @@ suite("messaggi", () => {
   it("errori", () => {
     expect(scanErrorText({ kind: "cancelled", message: "scansione annullata" })).toBeNull();
     expect(scanErrorText({ kind: "feeder-empty", message: "" })).toContain("faccia in su");
+    expect(scanErrorText({ kind: "printing", message: "c'è una stampa in corso" })).toBe(
+      "La stampante sta stampando: la scansione può partire quando ha finito.",
+    );
+    expect(scanErrorText({ kind: "finishing", message: "sta ancora finendo l'ultima pagina" })).toBe(
+      "La stampante sta ancora finendo l'ultima pagina: riprova tra poco.",
+    );
+    expect(scanErrorText({ kind: "scanning", message: "c'è una scansione in corso" })).toBe(
+      "C'è già una scansione in corso: aspetta che finisca.",
+    );
     expect(scanErrorText({ kind: "feeder", message: "foglio inceppato nell'alimentatore" })).toBe(
       "Foglio inceppato nell'alimentatore. Controlla i fogli e riprova.",
     );

@@ -235,7 +235,8 @@ async fn only_the_cancel_button_goes_out_during_the_wait() {
     assert_eq!(ipp.stats.connections(), 2, "quello del pulsante sì");
 }
 
-/// La chiave dell'attesa non cambia con maiuscole o punto finale nel nome.
+/// La chiave dell'attesa non cambia con maiuscole o punto finale nel nome,
+/// né con la forma in cui è scritto un IPv6.
 #[test]
 fn the_wait_is_per_device_however_the_name_is_written() {
     let at = |host: &str| crate::endpoint::Endpoint {
@@ -245,4 +246,7 @@ fn the_wait_is_per_device_however_the_name_is_written() {
     };
     assert_eq!(at("HP.local.").stall_key(), at("hp.local").stall_key());
     assert_ne!(at("hp.local").stall_key(), at("altra.local").stall_key());
+    assert_eq!(at("fd00:0:0::20").stall_key(), at("FD00::20").stall_key());
+    assert_eq!(at("fd00::20").stall_key(), "fd00::20:631");
+    assert_ne!(at("fd00::20").stall_key(), at("fd00::21").stall_key());
 }

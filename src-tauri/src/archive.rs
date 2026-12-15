@@ -185,6 +185,10 @@ impl Archive {
     pub(crate) fn save(&self, spool: Spool, meta: &ScanMeta, now_ms: u64) -> Result<ArchiveEntry, ArchiveError> {
         let pages = spool.pages();
         let first = pages.first().ok_or(pdf::PdfError::Empty)?;
+        // L'anteprima si calcola prima di prendere l'elenco: ridurre una
+        // pagina grande richiede tempo, e intanto l'archivio resta libero.
+        // Senza anteprima l'archivio funziona lo stesso
+        let preview = preview::make(first, meta.page_pixels).ok();
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         ensure_dir(&self.dir)?;
         let base = names::safe_name(&meta.name);
@@ -205,9 +209,8 @@ impl Archive {
             }
         };
         index::sync_dir(&self.dir);
-        // Senza anteprima l'archivio funziona lo stesso
-        if let Ok(data) = preview::make(first, meta.page_pixels) {
-            let _ = self.write_preview(&id, &data);
+        if let Some(data) = &preview {
+            let _ = self.write_preview(&id, data);
         }
 
         let entry = ArchiveEntry {
@@ -459,13 +462,13 @@ fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod testing {
+pub(crate) mod testing {
     use std::path::PathBuf;
 
     pub(super) const PAGE: &[u8] = include_bytes!("../tests/fixtures/escl/officejet3830-platen-75dpi.jpg");
 
     /// Una cartella nuova per la prova, vuota.
-    pub(super) fn temp_dir(tag: &str) -> PathBuf {
+    pub(crate) fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("printdesk-archive-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir

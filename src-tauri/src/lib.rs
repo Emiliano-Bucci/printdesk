@@ -1,3 +1,4 @@
+mod activity;
 mod archive;
 mod capabilities;
 mod discovery;
@@ -9,7 +10,6 @@ mod jobs;
 mod pdf;
 mod printer;
 mod queue;
-mod scan_slot;
 mod stall;
 #[cfg(test)]
 mod test_support;
@@ -24,6 +24,7 @@ use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
+use activity::{Activity, Conflict, JobKey, SentName};
 use archive::{Archive, ArchiveEntry, SaveFormat, ScanMeta, SpoolError};
 use capabilities::Capabilities;
 use discovery::FoundPrinter;
@@ -32,7 +33,6 @@ use escl::{ScanEvent, ScanSettings, ScannerCapabilities, ScannerStatus, StopReas
 use jobs::JobStatus;
 use printer::{PrinterStatus, StatusError};
 use queue::PrinterQueue;
-use scan_slot::ScanSlot;
 use stall::{Ask, Stalls};
 
 struct AppState {
@@ -41,13 +41,14 @@ struct AppState {
     printer: PrinterQueue,
     /// I lavori creati da questa app: (indirizzo della stampante, job-id).
     /// Si leggono e si annullano solo questi, mai quelli di altri computer.
-    jobs: Mutex<HashSet<(String, i32)>>,
+    jobs: Mutex<HashSet<JobKey>>,
     /// I nomi dei lavori mandati (indirizzo, nome), ciascuno con il numero di
     /// lavoro più alto noto su quella stampante prima dell'invio: una pagina
     /// persa si cerca solo con questi nomi, e solo fra i numeri più alti.
     sent: Mutex<HashMap<(String, String), i32>>,
-    /// Una scansione alla volta, annullabile da un altro comando
-    scan: ScanSlot,
+    /// Una scansione alla volta, annullabile da un altro comando, e mai
+    /// insieme a una stampa (vedi `activity`)
+    activity: Activity,
     /// Le stampanti la cui stampa non risponde: le richieste IPP aspettano
     stalls: Stalls,
     /// Dove cercare lo scanner quando la stampa non risponde (i test lo spostano)
@@ -59,12 +60,14 @@ struct AppState {
 #[error("questo lavoro non è stato mandato da PrintDesk")]
 pub struct UnknownJob;
 
-/// Gli errori dei comandi sui lavori: il lavoro non è nostro, o la stampante
-/// ha risposto male.
+/// Gli errori dei comandi sui lavori: il lavoro non è nostro, c'è una
+/// scansione in corso, o la stampante ha risposto male.
 #[derive(Debug, thiserror::Error)]
 enum JobError {
     #[error(transparent)]
     Unknown(#[from] UnknownJob),
+    #[error(transparent)]
+    Conflict(#[from] Conflict),
     #[error(transparent)]
     Printer(#[from] StatusError),
 }
@@ -77,7 +80,7 @@ impl AppState {
             printer: PrinterQueue::new(client),
             jobs: Mutex::new(HashSet::new()),
             sent: Mutex::new(HashMap::new()),
-            scan: ScanSlot::default(),
+            activity: Activity::default(),
             stalls: Stalls::new(stall::BACKOFF),
             scanner_port: escl::ESCL.port,
         }
@@ -119,7 +122,7 @@ impl AppState {
     /// invio con quel nome (un nuovo tentativo dopo "occupata" non lo alza:
     /// la stampante non aveva creato niente).
     fn register_name(&self, target: &Endpoint, job_name: &str) {
-        let url = target.http_url();
+        let (url, name) = Self::sent_name(target, job_name);
         let floor = self
             .jobs()
             .iter()
@@ -127,22 +130,33 @@ impl AppState {
             .map(|(_, id)| *id)
             .max()
             .unwrap_or(0);
-        self.sent()
-            .entry((url, ipp::name_value(job_name).to_owned()))
-            .or_insert(floor);
+        self.sent().entry((url, name)).or_insert(floor);
     }
 
-    fn jobs(&self) -> MutexGuard<'_, HashSet<(String, i32)>> {
+    /// Una pagina mandata a quella stampante, come la conoscono `sent` e `activity`.
+    fn sent_name(target: &Endpoint, job_name: &str) -> SentName {
+        (target.http_url(), ipp::name_value(job_name).to_owned())
+    }
+
+    fn jobs(&self) -> MutexGuard<'_, HashSet<JobKey>> {
         // Il registro resta valido anche se un'altra richiesta è andata in panic
         self.jobs.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Un lavoro su quella stampante, come lo conoscono `jobs` e `activity`.
+    fn job_key(target: &Endpoint, job_id: i32) -> JobKey {
+        (target.http_url(), job_id)
+    }
+
+    /// Il lavoro diventa uno dei nostri, e finché non finisce la stampa è in corso.
     fn remember(&self, target: &Endpoint, job_id: i32) {
-        self.jobs().insert((target.http_url(), job_id));
+        let key = Self::job_key(target, job_id);
+        self.jobs().insert(key.clone());
+        self.activity.job_seen(key);
     }
 
     fn check_job(&self, target: &Endpoint, job_id: i32) -> Result<(), UnknownJob> {
-        let known = job_id > 0 && self.jobs().contains(&(target.http_url(), job_id));
+        let known = job_id > 0 && self.jobs().contains(&Self::job_key(target, job_id));
         known.then_some(()).ok_or(UnknownJob)
     }
 
@@ -177,26 +191,42 @@ impl AppState {
         .await
     }
 
-    async fn print(&self, target: &Endpoint, options: &jobs::PrintOptions, jpeg: &[u8]) -> Result<i32, StatusError> {
+    /// Una pagina come lavoro a sé; mai durante una scansione. Se la
+    /// risposta non arriva, la pagina può essere partita lo stesso: finché
+    /// l'interfaccia la cerca (`find`) la stampa resta in corso.
+    async fn print(&self, target: &Endpoint, options: &jobs::PrintOptions, jpeg: &[u8]) -> Result<i32, JobError> {
+        let _sending = self.activity.enter_print()?;
         self.register_name(target, &options.job_name);
-        let job_id = self
+        let result = self
             .ipp(target, Ask::Auto, async |http| {
                 jobs::print_jpeg(http, target, options, jpeg).await
             })
-            .await?;
-        self.remember(target, job_id);
-        Ok(job_id)
+            .await;
+        match result {
+            Ok(job_id) => {
+                self.remember(target, job_id);
+                Ok(job_id)
+            }
+            Err(e) => {
+                if matches!(e, StatusError::Unreachable(_) | StatusError::TimedOut) {
+                    self.activity.unsure_sent(Self::sent_name(target, &options.job_name));
+                }
+                Err(e.into())
+            }
+        }
     }
 
     /// Cerca il lavoro di una pagina la cui risposta si è persa; se c'è,
     /// diventa uno dei nostri e si può seguire o annullare. Solo per i nomi
     /// mandati da questa app, e mai un lavoro già noto o più vecchio dell'invio.
     async fn find(&self, target: &Endpoint, job_name: &str) -> Result<Option<i32>, JobError> {
-        let url = target.http_url();
-        let floor = *self
-            .sent()
-            .get(&(url.clone(), ipp::name_value(job_name).to_owned()))
-            .ok_or(UnknownJob)?;
+        let sent = Self::sent_name(target, job_name);
+        let url = sent.0.clone();
+        let floor = *self.sent().get(&sent).ok_or(UnknownJob)?;
+        // Chi cerca la pagina senza risposta la segue ancora. Anche quando
+        // non la trova: l'interfaccia riprova, perché la stampante può
+        // elencarla in ritardo, e se smette di cercarla conta fino a `LEASE`
+        self.activity.unsure_renew(sent.clone());
         let known: HashSet<i32> = self
             .jobs()
             .iter()
@@ -204,34 +234,71 @@ impl AppState {
             .map(|(_, id)| *id)
             .collect();
         let accept = |id: i32| id > floor && !known.contains(&id);
-        let found = self
-            .ipp(target, Ask::Auto, async |http| {
-                jobs::find_job(http, target, job_name, accept).await
-            })
-            .await?;
-        if let Some(job_id) = found {
-            self.remember(target, job_id);
+        // Un turno della coda per ogni elenco: le letture dello stato non
+        // aspettano tutta la ricerca, e dopo un tempo scaduto il secondo
+        // elenco non si chiede (vedi `stall`)
+        for which in jobs::FIND_IN {
+            let found = match self
+                .ipp(target, Ask::Auto, async |http| {
+                    jobs::find_job(http, target, which, job_name, accept).await
+                })
+                .await
+            {
+                Ok(found) => found,
+                Err(StatusError::Waiting(waiting)) => {
+                    // L'interfaccia riprova quando l'attesa finisce, che può
+                    // essere più in là di `LEASE`: fino ad allora la cerca
+                    self.activity.unsure_hold(sent, waiting.retry_in);
+                    return Err(StatusError::Waiting(waiting).into());
+                }
+                Err(e) => return Err(e.into()),
+            };
+            if let Some(job_id) = found {
+                // Prima il lavoro, poi via la pagina incerta: in mezzo la
+                // scansione non trova la stampante libera
+                self.remember(target, job_id);
+                self.activity.unsure_done(sent);
+                return Ok(Some(job_id));
+            }
         }
-        Ok(found)
+        self.activity.unsure_renew(sent);
+        Ok(None)
     }
 
+    /// Chi chiede lo stato segue ancora il lavoro: finché non è finito, la
+    /// stampa resta in corso (vedi `activity::LEASE`).
     async fn job_status(&self, target: &Endpoint, job_id: i32) -> Result<JobStatus, JobError> {
         self.check_job(target, job_id)?;
-        Ok(self
+        let key = Self::job_key(target, job_id);
+        // Prima della richiesta inserisce, non rinnova: chi chiede lo stato
+        // segue il lavoro, anche se la voce era già scaduta (LEASE passato
+        // senza letture, per esempio con l'app in secondo piano) o se il
+        // lavoro è stato chiuso altrove. Dopo la risposta invece rinnova
+        // soltanto: un annullamento arrivato nel frattempo vince
+        self.activity.job_seen(key.clone());
+        let result = self
             .ipp(target, Ask::Auto, async |http| {
                 jobs::job_status(http, target, job_id).await
             })
-            .await?)
+            .await;
+        // Anche la risposta (o l'errore) conta come seguito: la richiesta
+        // può aver aspettato a lungo in coda
+        match &result {
+            Ok(status) if status.finished => self.activity.job_done(key),
+            _ => self.activity.job_renew(key),
+        }
+        Ok(result?)
     }
 
     /// `manual`: dal pulsante Annulla, passa anche durante l'attesa (vedi `stall`)
     async fn cancel(&self, target: &Endpoint, job_id: i32, manual: bool) -> Result<(), JobError> {
         self.check_job(target, job_id)?;
-        Ok(self
-            .ipp(target, if manual { Ask::Cancel } else { Ask::Auto }, async |http| {
-                jobs::cancel_job(http, target, job_id).await
-            })
-            .await?)
+        self.ipp(target, if manual { Ask::Cancel } else { Ask::Auto }, async |http| {
+            jobs::cancel_job(http, target, job_id).await
+        })
+        .await?;
+        self.activity.job_done(Self::job_key(target, job_id));
+        Ok(())
     }
 
     async fn scanner_capabilities(&self, target: &Endpoint) -> Result<ScannerCapabilities, escl::EsclError> {
@@ -274,6 +341,12 @@ impl From<escl::EsclError> for CommandError {
     }
 }
 
+impl From<Conflict> for CommandError {
+    fn from(e: Conflict) -> Self {
+        CommandError::new(e.kind(), e.to_string())
+    }
+}
+
 impl From<InvalidEndpoint> for CommandError {
     fn from(e: InvalidEndpoint) -> Self {
         CommandError::new("invalid-address", e.to_string())
@@ -297,6 +370,7 @@ impl From<JobError> for CommandError {
     fn from(e: JobError) -> Self {
         match e {
             JobError::Unknown(e) => CommandError::new("invalid-request", e.to_string()),
+            JobError::Conflict(e) => e.into(),
             JobError::Printer(e) => e.into(),
         }
     }
@@ -335,11 +409,17 @@ async fn discover_printers(timeout_ms: Option<u64>) -> Result<Vec<FoundPrinter>,
 /// Trasforma un indirizzo scritto a mano in una destinazione.
 #[tauri::command]
 fn parse_printer_address(input: String) -> Result<Endpoint, CommandError> {
-    endpoint::parse_address(&input).ok_or_else(|| {
-        CommandError::new(
-            "invalid-address",
-            "Indirizzo non valido: serve una stampante della rete di casa, per esempio 192.168.1.20",
-        )
+    endpoint::parse_address(&input).map_err(|e| {
+        let message = match e {
+            endpoint::BadAddress::Invalid => {
+                "Indirizzo non valido: serve una stampante della rete di casa, per esempio 192.168.1.20"
+            }
+            endpoint::BadAddress::LinkLocal => {
+                "Gli indirizzi IPv6 fe80:: non si possono usare: scrivi il nome .local della stampante o il suo IPv4."
+            }
+            endpoint::BadAddress::ThisMac => "Questo è l'indirizzo del Mac, non della stampante.",
+        };
+        CommandError::new("invalid-address", message)
     })
 }
 
@@ -417,16 +497,18 @@ struct ScannerLocation {
     target: Endpoint,
 }
 
-/// Cerca lo scanner `_uscan._tcp` della stampante; se mDNS non lo trova,
-/// ripiega sull'indirizzo della stampante con porta e percorso standard.
+/// Cerca lo scanner `_uscan._tcp` della stampante (stesso indirizzo IP) e ne
+/// prende porta e percorso, con l'host della stampante; se
+/// mDNS non lo trova, ripiega sull'indirizzo della stampante con porta e
+/// percorso standard.
 #[tauri::command]
-async fn find_scanner(printer: Endpoint, uuid: Option<String>) -> Result<ScannerLocation, CommandError> {
+async fn find_scanner(printer: Endpoint) -> Result<ScannerLocation, CommandError> {
     let found = tauri::async_runtime::spawn_blocking(|| discovery::discover_scanners(Duration::from_millis(2500)))
         .await
         .map_err(internal)?
         .unwrap_or_default();
-    let target = match discovery::match_scanner(&found, &printer.host, uuid.as_deref()) {
-        Some(s) => s.endpoint(),
+    let target = match discovery::scanner_endpoint(&found, &printer) {
+        Some(target) => target,
         None => Endpoint::new(printer.host, Some(escl::ESCL.port), Some(escl::ESCL.path.into())),
     }?;
     Ok(ScannerLocation { target })
@@ -479,48 +561,63 @@ async fn start_scan(
     request: ScanRequest,
     on_event: Channel<ScanEvent>,
 ) -> Result<ScanResult, CommandError> {
-    // Il posto si prende prima di qualsiasi attesa: un annullamento che
-    // arriva durante la preparazione trova già il segnale di questa scansione
-    let turn = state.scan.enter().ok_or(escl::EsclError::Busy)?;
-
-    let caps = state.scanner_capabilities(&target).await?;
-    let scan = escl::resolve(&request.settings, &caps)?;
-    // Le pagine vanno su disco man mano che arrivano; il deposito sparisce
-    // comunque finisca (salvataggio, errore, annullamento)
-    let mut spool = archive.spool().map_err(|e| escl::EsclError::Storage(e.to_string()))?;
-    let outcome = escl::run_scan(
-        &state.printer,
-        &target,
-        &scan,
-        turn.token(),
-        |e| {
+    state
+        .scan(&archive, &target, request, |e| {
             let _ = on_event.send(e);
-        },
-        |page| Ok(spool.add(&page)?),
-    )
-    .await?;
-    let incomplete = outcome.stop.map(|reason| Incomplete {
-        pages: outcome.pages,
-        reason,
-    });
+        })
+        .await
+}
 
-    let _ = on_event.send(ScanEvent::Saving);
-    let meta = ScanMeta {
-        name: request.name,
-        format: request.format,
-        resolution: scan.resolution,
-        color: scan.color,
-        page_pixels: scan.page_pixels(),
-    };
-    // PDF e file anche di decine di MB: fuori dai thread asincroni
-    let now = printer::now_ms();
-    let entry = on_archive(&archive, move |a| a.save(spool, &meta, now)).await?;
-    Ok(ScanResult { entry, incomplete })
+impl AppState {
+    /// Quello che fa `start_scan`, senza Tauri (lo chiamano anche i test).
+    async fn scan(
+        &self,
+        archive: &Arc<Archive>,
+        target: &Endpoint,
+        request: ScanRequest,
+        mut on_event: impl FnMut(ScanEvent),
+    ) -> Result<ScanResult, CommandError> {
+        // Il posto si prende prima di qualsiasi attesa: un annullamento che
+        // arriva durante la preparazione trova già il segnale di questa scansione.
+        // Con una stampa in corso la scansione non parte (vedi `activity`)
+        let turn = self.activity.enter_scan()?;
+
+        let caps = self.scanner_capabilities(target).await?;
+        let scan = escl::resolve(&request.settings, &caps)?;
+        // Le pagine vanno su disco man mano che arrivano; il deposito sparisce
+        // comunque finisca (salvataggio, errore, annullamento)
+        let mut spool = archive.spool().map_err(|e| escl::EsclError::Storage(e.to_string()))?;
+        let outcome = escl::run_scan(&self.printer, target, &scan, turn.token(), &mut on_event, |page| {
+            Ok(spool.add(&page)?)
+        })
+        .await?;
+        // Lo scanner ha finito: il salvataggio (anche lungo, un PDF di molte
+        // pagine) non tiene ferma la stampa. Il salvataggio non guarda
+        // l'annullamento: non lo guardava nemmeno prima
+        drop(turn);
+        let incomplete = outcome.stop.map(|reason| Incomplete {
+            pages: outcome.pages,
+            reason,
+        });
+
+        on_event(ScanEvent::Saving);
+        let meta = ScanMeta {
+            name: request.name,
+            format: request.format,
+            resolution: scan.resolution,
+            color: scan.color,
+            page_pixels: scan.page_pixels(),
+        };
+        // PDF e file anche di decine di MB: fuori dai thread asincroni
+        let now = printer::now_ms();
+        let entry = on_archive(archive, move |a| a.save(spool, &meta, now)).await?;
+        Ok(ScanResult { entry, incomplete })
+    }
 }
 
 #[tauri::command]
 fn cancel_scan(state: State<'_, AppState>) {
-    state.scan.cancel();
+    state.activity.cancel_scan();
 }
 
 /// Il lavoro sull'archivio (disco, PDF) fuori dai thread dell'interfaccia

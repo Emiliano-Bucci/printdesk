@@ -23,6 +23,11 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 mdns-sd = "0.23.0"
+# Gli indirizzi di questo Mac, per non mandargli mai richieste (endpoint.rs);
+# "link-local" li elenca tutti, anche fe80::. Stessa versione di quella che
+# usa mdns-sd: con un aggiornamento di mdns-sd si allinea anche questa, se no
+# Cargo compila due copie (`cargo tree -d -i if-addrs` le mostra)
+if-addrs = { version = "0.15", features = ["link-local"] }
 thiserror = "2.0.21"
 reqwest = { version = "0.13.5", default-features = false }
 quick-xml = "0.42"

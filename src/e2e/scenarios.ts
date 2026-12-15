@@ -12,16 +12,16 @@ import type {
   ScannerCapabilities,
 } from "../api";
 
-export const HOST = "192.168.1.33";
+export const HOST = "192.168.1.20";
 
 export const FOUND: FoundPrinter = {
-  name: "HP OfficeJet 3830 series [670E03]",
+  name: "HP OfficeJet 3830 series [000001]",
   model: "HP OfficeJet 3830 series",
-  hostname: "HP670E03.local.",
+  hostname: "HP000000000001.local.",
   address: HOST,
   port: 631,
   path: "ipp/print",
-  uuid: "urn:uuid:1c852a4d-b800-1f08-abcd-9c7bef670e03",
+  uuid: "urn:uuid:00000000-0000-1000-8000-000000000001",
   adminUrl: `http://${HOST}/`,
   canScan: true,
 };

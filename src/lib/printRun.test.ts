@@ -272,6 +272,17 @@ describe("runPrint", () => {
     expect(end.resumeFrom).toEqual({ page: 2, copy: 1 });
   });
 
+  it("una scansione in corso ferma il giro a parole, senza cercare la pagina", async () => {
+    const { deps, log } = fakePrinter({
+      sendErrors: { 1: { kind: "scanning", message: "c'è una scansione in corso: la stampa può partire quando ha finito" } },
+    });
+    const end = await run(plan(1), deps);
+    expect(end.phase).toBe("failed");
+    expect(end.error).toBe("La pagina 1 non è partita: c'è una scansione in corso. Riprova quando è finita.");
+    expect(end.resumeFrom).toEqual({ page: 1, copy: 1 });
+    expect(log.some((l) => l.startsWith("find"))).toBe(false);
+  });
+
   it("dopo un errore ferma anche la pagina che stava preparando in anticipo", async () => {
     const rejected = { kind: "rejected", message: "la stampante non accetta queste opzioni o questo formato" };
     const { deps, renderSignals } = fakePrinter({ sendErrors: { 1: rejected } });

@@ -122,3 +122,20 @@ test("la CSP è attiva: una richiesta verso internet viene bloccata", async ({ p
   const violations = await page.evaluate(() => (window as unknown as CspWindow).__violations);
   expect(violations.some((v) => v.includes("connect-src") && v.includes("example.com"))).toBe(true);
 });
+
+test("la favicon c'è nel build, in SVG e in ICO", async ({ page, request }) => {
+  const violations = await openBuiltApp(page);
+  const icons = await page.locator('link[rel="icon"]').evaluateAll((links) =>
+    links.map((l) => ({ href: (l as HTMLLinkElement).href, type: l.getAttribute("type") })),
+  );
+  expect(icons.map((i) => new URL(i.href).pathname)).toEqual(["/favicon.svg", "/favicon.ico"]);
+  for (const { href, type } of icons) {
+    const response = await request.get(href);
+    expect(response.status(), href).toBe(200);
+    const body = await response.body();
+    if (type === "image/svg+xml") expect(body.toString("utf8")).toMatch(/^<svg /);
+    // Un .ico comincia con 00 00 01 00
+    else expect([...body.subarray(0, 4)]).toEqual([0, 0, 1, 0]);
+  }
+  expect(violations).toEqual([]);
+});

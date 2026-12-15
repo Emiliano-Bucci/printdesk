@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
 
 use crate::endpoint::Endpoint;
 
@@ -73,6 +74,8 @@ pub enum Reply {
     Silent,
     /// Aspetta, poi risponde
     After(Duration, Box<Reply>),
+    /// Aspetta il segnale della prova (`notify_one`), poi risponde
+    Until(Arc<Notify>, Box<Reply>),
 }
 
 impl Reply {
@@ -297,10 +300,19 @@ async fn serve(mut socket: TcpStream, handler: Arc<impl Handler>, stats: Arc<Sta
 /// andato senza risposta. Con `keep_alive` una [`Reply::Http`] non annuncia
 /// `Connection: close`, come la OfficeJet a chi non lo chiede.
 pub(super) async fn write_reply(socket: &mut TcpStream, mut reply: Reply, keep_alive: bool) -> bool {
-    while let Reply::After(delay, next) = reply {
-        tokio::time::sleep(delay).await;
-        reply = *next;
-    }
+    let reply = loop {
+        match reply {
+            Reply::After(delay, next) => {
+                tokio::time::sleep(delay).await;
+                reply = *next;
+            }
+            Reply::Until(gate, next) => {
+                gate.notified().await;
+                reply = *next;
+            }
+            ready => break ready,
+        }
+    };
     match reply {
         Reply::Http {
             status,
@@ -336,7 +348,7 @@ pub(super) async fn write_reply(socket: &mut TcpStream, mut reply: Reply, keep_a
             while matches!(socket.read(&mut sink).await, Ok(n) if n > 0) {}
             return false;
         }
-        Reply::After(..) => unreachable!("risolto sopra"),
+        Reply::After(..) | Reply::Until(..) => unreachable!("risolto sopra"),
     }
     true
 }

@@ -3,14 +3,18 @@
 //! di un corpo con un tetto. Chi interpreta le risposte (`printer`, `jobs`,
 //! `escl`) sta sopra.
 
+use std::io;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 
-use crate::endpoint::is_lan_ip;
+use crate::endpoint::{OwnAddr, is_lan_ip, is_own, own_addrs};
 
-/// Quanto aspettare che la connessione si apra: sulla LAN bastano millisecondi.
+/// Quanto aspettare che la connessione si apra: sulla LAN bastano
+/// millisecondi. Conta anche la risoluzione del nome (reqwest la mette
+/// dentro lo stesso tempo): un ".local" che nessuno annuncia non tiene
+/// ferma la coda della stampante.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Quanto aspettare una risposta intera. La OfficeJet appena svegliata ci
@@ -52,31 +56,55 @@ pub(crate) fn client_builder() -> reqwest::ClientBuilder {
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
         // Un nome ".local" passa il controllo dell'indirizzo, ma chi risponde
-        // in rete (mDNS o DNS) può mandarlo su 127.0.0.1 o su Internet, anche
-        // dopo, a ogni nuova connessione: si guarda l'IP a ogni risoluzione.
-        // Gli indirizzi IP scritti a mano non passano di qui (endpoint.rs).
+        // in rete (mDNS o DNS) può mandarlo su 127.0.0.1, su Internet o su
+        // questo Mac (il suo stesso nome ".local"), anche dopo, a ogni nuova
+        // connessione: si guarda l'IP a ogni risoluzione. Gli indirizzi IP
+        // scritti a mano non passano di qui (endpoint.rs).
         .dns_resolver(LanResolver)
 }
 
-/// Il resolver del sistema, che tiene solo gli indirizzi della rete di casa.
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+/// Il resolver del sistema, che tiene solo gli indirizzi della rete di casa
+/// che non sono di questo Mac.
 struct LanResolver;
 
 impl Resolve for LanResolver {
     fn resolve(&self, name: Name) -> Resolving {
         let host = name.as_str().to_owned();
-        Box::pin(async move {
-            let found = tokio::task::spawn_blocking(move || (host.as_str(), 0).to_socket_addrs()).await??;
-            lan_only(found)
-        })
+        // Nome e indirizzi del Mac sono chiamate di sistema bloccanti: su un
+        // thread a parte. Il tempo massimo è quello della connessione
+        Box::pin(async move { tokio::task::spawn_blocking(move || lan_only(lookup(&host)?, &own_addrs())).await? })
     }
 }
 
-fn lan_only(found: impl IntoIterator<Item = SocketAddr>) -> Result<Addrs, Box<dyn std::error::Error + Send + Sync>> {
+/// Il nome nel resolver del sistema. Un IPv6 link-local torna con la sua
+/// interfaccia nello `scope_id`.
+fn lookup(host: &str) -> io::Result<Vec<SocketAddr>> {
+    Ok((host, 0).to_socket_addrs()?.collect())
+}
+
+fn lan_only(found: impl IntoIterator<Item = SocketAddr>, own: &[OwnAddr]) -> Result<Addrs, BoxError> {
     let lan: Vec<SocketAddr> = found.into_iter().filter(|a| is_lan_ip(a.ip())).collect();
     if lan.is_empty() {
         return Err("il nome non porta a un indirizzo della rete di casa".into());
     }
-    Ok(Box::new(lan.into_iter()))
+    let others: Vec<SocketAddr> = lan
+        .into_iter()
+        .filter(|a| !is_own(a.ip(), scope_of_addr(a), own))
+        .collect();
+    if others.is_empty() {
+        return Err("il nome porta a questo Mac, non a una stampante".into());
+    }
+    Ok(Box::new(others.into_iter()))
+}
+
+/// L'interfaccia di un IPv6 risolto, per numero; nessuna se il sistema non la dà.
+fn scope_of_addr(addr: &SocketAddr) -> Option<u32> {
+    match addr {
+        SocketAddr::V6(v6) if v6.scope_id() != 0 => Some(v6.scope_id()),
+        _ => None,
+    }
 }
 
 /// Client HTTP adatto al piccolo server web della stampante.
@@ -174,17 +202,73 @@ mod tests {
     #[test]
     fn only_home_addresses_are_kept() {
         let addr = |s: &str| s.parse::<SocketAddr>().unwrap();
-        let kept: Vec<_> = lan_only([
-            addr("127.0.0.1:0"),
-            addr("8.8.8.8:0"),
-            addr("192.168.1.33:0"),
-            addr("[::1]:0"),
-            addr("[fe80::1%4]:0"),
-        ])
+        let kept: Vec<_> = lan_only(
+            [
+                addr("127.0.0.1:0"),
+                addr("8.8.8.8:0"),
+                addr("192.168.1.20:0"),
+                addr("[::1]:0"),
+                addr("[fe80::1%4]:0"),
+            ],
+            &[],
+        )
         .unwrap()
         .collect();
-        assert_eq!(kept, [addr("192.168.1.33:0"), addr("[fe80::1%4]:0")]);
-        assert!(lan_only([addr("127.0.0.1:0"), addr("1.1.1.1:0")]).is_err());
+        assert_eq!(kept, [addr("192.168.1.20:0"), addr("[fe80::1%4]:0")]);
+        assert!(lan_only([addr("127.0.0.1:0"), addr("1.1.1.1:0")], &[]).is_err());
+    }
+
+    /// Il nome ".local" di questo Mac porta ai suoi indirizzi: mai una
+    /// richiesta là, nemmeno sul link-local della sua interfaccia.
+    #[test]
+    fn this_macs_own_name_is_not_reached() {
+        let addr = |s: &str| s.parse::<SocketAddr>().unwrap();
+        let own = [
+            OwnAddr {
+                ip: "192.168.1.5".parse().unwrap(),
+                index: Some(4),
+            },
+            OwnAddr {
+                ip: "fe80::5".parse().unwrap(),
+                index: Some(4),
+            },
+        ];
+        let err = lan_only([addr("192.168.1.5:0"), addr("[fe80::5%4]:0")], &own)
+            .err()
+            .unwrap();
+        assert_eq!(err.to_string(), "il nome porta a questo Mac, non a una stampante");
+        // Lo stesso link-local su un'altra interfaccia è un altro apparecchio
+        let kept: Vec<_> = lan_only([addr("192.168.1.5:0"), addr("[fe80::5%7]:0")], &own)
+            .unwrap()
+            .collect();
+        assert_eq!(kept, [addr("[fe80::5%7]:0")]);
+    }
+
+    /// Un resolver che non risponde non tiene ferma la richiesta: il tempo
+    /// della connessione comprende la risoluzione del nome.
+    #[tokio::test]
+    async fn a_slow_lookup_gives_up() {
+        struct Slow;
+        impl Resolve for Slow {
+            fn resolve(&self, _: Name) -> Resolving {
+                Box::pin(async {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    Err("mai".into())
+                })
+            }
+        }
+        let started = std::time::Instant::now();
+        let err = client_builder()
+            .connect_timeout(Duration::from_millis(50))
+            .dns_resolver(Slow)
+            .build()
+            .unwrap()
+            .get("http://lenta.local/")
+            .send()
+            .await
+            .unwrap_err();
+        assert!(err.is_connect() || err.is_timeout(), "{err:?}");
+        assert!(started.elapsed() < Duration::from_millis(1000));
     }
 
     /// Senza `Content-Length` (risposta a pezzi) il limite vale lo stesso.

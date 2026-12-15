@@ -166,6 +166,12 @@ export function scanErrorText(error: CommandError): string | null {
       return "Lo scanner non risponde. Controlla che la stampante sia accesa e sul Wi‑Fi, poi riprova.";
     case "busy":
       return "La stampante è occupata. Riprova tra qualche secondo.";
+    case "printing":
+      return "La stampante sta stampando: la scansione può partire quando ha finito.";
+    case "finishing":
+      return "La stampante sta ancora finendo l'ultima pagina: riprova tra poco.";
+    case "scanning":
+      return "C'è già una scansione in corso: aspetta che finisca.";
     case "feeder-empty":
       return "Non ci sono fogli nell'alimentatore. Mettili a faccia in su e riprova.";
     case "feeder":

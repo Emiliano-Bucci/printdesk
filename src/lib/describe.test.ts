@@ -13,11 +13,11 @@ const officejet: PrinterStatus = {
   ],
   mediaReady: [],
   defaultMedia: "A4",
-  name: "HP OfficeJet 3830 series [670E03]",
+  name: "HP OfficeJet 3830 series [000001]",
   model: "HP OfficeJet 3830 series",
   moreInfoUrl: null,
   uuid: null,
-  uri: "ipp://192.168.1.33:631/ipp/print",
+  uri: "ipp://192.168.1.20:631/ipp/print",
   checkedAt: 0,
 };
 

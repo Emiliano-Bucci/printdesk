@@ -205,23 +205,23 @@ mod tests {
 
     #[test]
     fn locations_are_rebuilt_on_the_scanner() {
-        let t = target("192.168.1.33", None, None);
+        let t = target("192.168.1.20", None, None);
         let url = |location| JobUrl::from_location(&t, location).map(|j| j.0.to_string());
         for (location, expected) in [
             (
-                "http://192.168.1.33:8080/eSCL/ScanJobs/abc",
-                "http://192.168.1.33:8080/eSCL/ScanJobs/abc",
+                "http://192.168.1.20:8080/eSCL/ScanJobs/abc",
+                "http://192.168.1.20:8080/eSCL/ScanJobs/abc",
             ),
-            ("/eSCL/ScanJobs/abc/", "http://192.168.1.33:8080/eSCL/ScanJobs/abc"),
-            ("ScanJobs/abc", "http://192.168.1.33:8080/eSCL/ScanJobs/abc"),
+            ("/eSCL/ScanJobs/abc/", "http://192.168.1.20:8080/eSCL/ScanJobs/abc"),
+            ("ScanJobs/abc", "http://192.168.1.20:8080/eSCL/ScanJobs/abc"),
             // Altro host, porta, schema o credenziali: resta solo il percorso
             (
                 "http://10.0.0.9:8080/eSCL/ScanJobs/abc",
-                "http://192.168.1.33:8080/eSCL/ScanJobs/abc",
+                "http://192.168.1.20:8080/eSCL/ScanJobs/abc",
             ),
             (
                 "https://user:pw@printer.local:9999/eSCL/ScanJobs/abc?x=1",
-                "http://192.168.1.33:8080/eSCL/ScanJobs/abc?x=1",
+                "http://192.168.1.20:8080/eSCL/ScanJobs/abc?x=1",
             ),
         ] {
             assert_eq!(url(location).ok().as_deref(), Some(expected), "{location}");
@@ -233,7 +233,7 @@ mod tests {
         let job = JobUrl::from_location(&t, "/eSCL/ScanJobs/1c86?x=1").unwrap();
         assert_eq!(
             job.next_document().as_str(),
-            "http://192.168.1.33:8080/eSCL/ScanJobs/1c86/NextDocument?x=1"
+            "http://192.168.1.20:8080/eSCL/ScanJobs/1c86/NextDocument?x=1"
         );
         assert_eq!((job.path(), job.uuid()), ("/eSCL/ScanJobs/1c86", "1c86"));
 

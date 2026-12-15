@@ -31,10 +31,10 @@
   ],
   "mediaReady": [],
   "defaultMedia": "A4",
-  "name": "HP OfficeJet 3830 series [670E03]",
+  "name": "HP OfficeJet 3830 series [000001]",
   "model": "HP OfficeJet 3830 series",
-  "moreInfoUrl": "http://192.168.1.33/#hId-pgAirPrint",
-  "uuid": "urn:uuid:1c852a4d-b800-1f08-abcd-c8d9d2670e03",
-  "uri": "ipp://192.168.1.33:631/ipp/print",
+  "moreInfoUrl": "http://192.168.1.20/#hId-pgAirPrint",
+  "uuid": "urn:uuid:00000000-0000-1000-8000-000000000001",
+  "uri": "ipp://192.168.1.20:631/ipp/print",
   "checkedAt": 0
 }

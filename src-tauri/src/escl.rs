@@ -130,10 +130,10 @@ pub(crate) mod testing {
     use crate::queue::PrinterQueue;
     use crate::test_support::fake_http::{FakeServer, Handler, Stats};
 
-    pub(super) const CAPS: &str = include_str!("../tests/fixtures/escl/officejet3830-capabilities.xml");
+    pub(crate) const CAPS: &str = include_str!("../tests/fixtures/escl/officejet3830-capabilities.xml");
     pub(crate) const STATUS_IDLE: &str = include_str!("../tests/fixtures/escl/officejet3830-status-idle.xml");
     pub(super) const STATUS_DONE: &str = include_str!("../tests/fixtures/escl/officejet3830-status-job-completed.xml");
-    pub(super) const PAGE: &[u8] = include_bytes!("../tests/fixtures/escl/officejet3830-platen-75dpi.jpg");
+    pub(crate) const PAGE: &[u8] = include_bytes!("../tests/fixtures/escl/officejet3830-platen-75dpi.jpg");
 
     /// Un finto scanner sul server delle prove: lo scanner e le richieste
     /// che ha ricevuto.

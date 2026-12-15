@@ -37,19 +37,23 @@ const REQUESTED: &[&str] = &[
 
 /// Gli indirizzi IPP della stampante (porta 631 e `ipp/print` se mancano).
 impl Endpoint {
-    /// Dove si manda la richiesta: "http://192.168.1.33:631/ipp/print"
+    /// Dove si manda la richiesta: "http://192.168.1.20:631/ipp/print"
     pub(crate) fn http_url(&self) -> String {
         self.base_url("http", &IPP)
     }
 
     /// La chiave dell'attesa (vedi `stall`): una per apparecchio, comunque
-    /// sia scritto il nome ("HP.local." e "hp.local" sono la stessa).
+    /// sia scritto il nome ("HP.local." e "hp.local" sono la stessa) o
+    /// l'indirizzo ("fd00:0:0::20" e "fd00::20" pure).
     pub(crate) fn stall_key(&self) -> String {
-        let host = self.host.trim_end_matches('.').to_ascii_lowercase();
+        let host = match self.host.parse::<std::net::IpAddr>() {
+            Ok(ip) => ip.to_string(),
+            Err(_) => self.host.trim_end_matches('.').to_ascii_lowercase(),
+        };
         format!("{host}:{}", self.port.unwrap_or(IPP.port))
     }
 
-    /// Come la stampante si chiama nei messaggi: "ipp://192.168.1.33:631/ipp/print"
+    /// Come la stampante si chiama nei messaggi: "ipp://192.168.1.20:631/ipp/print"
     pub(crate) fn ipp_uri(&self) -> String {
         self.base_url("ipp", &IPP)
     }

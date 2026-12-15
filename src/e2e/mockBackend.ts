@@ -77,6 +77,14 @@ export interface E2EControl {
   faults: SendFault[];
   /** Pagine (per numero d'invio riuscito) che la stampante interrompe: job-state aborted */
   abortPages: number[];
+  /**
+   * Con true lo scanner è preso, come da una scansione che l'interfaccia non
+   * vede: print_page risponde "scanning". Dall'interfaccia non si arriva a quel
+   * rifiuto, perché durante una scansione Stampa è spento.
+   */
+  holdScanner: (on: boolean) => void;
+  /** Invecchia di `ms` quello che tiene la stampa in corso (activity.rs), come `Activity::age` */
+  ageActivity: (ms: number) => void;
   calls: Call[];
   pages: SentPage[];
   canceled: number[];
@@ -111,6 +119,10 @@ const LATENCY_MS = { discover: 400, status: 120, page: 250, job: 40 };
 
 /** Tempi finti della scansione: preparazione, una pagina, salvataggio */
 const SCAN_MS = { start: 250, page: 350, save: 250 };
+
+/** Come FOLLOWED e LEASE di activity.rs */
+const FOLLOWED_MS = 10_000;
+const LEASE_MS = 30_000;
 
 /** Byte di una pagina arrivata: diversi per pagina, plausibili per 300 dpi */
 const pageBytes = (page: number) => 412_000 + page * 7_300;
@@ -181,8 +193,35 @@ export function installMockBackend() {
   let nextJobId = 101;
   let sends = 0;
   const jobs = new Map<number, Job>();
-  /** La scansione in corso: come scan_slot.rs, una sola alla volta */
+  /** La scansione in corso: come activity.rs, una sola alla volta */
   let scan: { cancelled: boolean } | null = null;
+  /**
+   * Come activity.rs: lo scanner preso (dalla partenza alla fine della
+   * lettura, non durante il salvataggio), le pagine in invio, e lavori e
+   * pagine senza risposta con l'ultima volta che qualcuno li ha seguiti.
+   */
+  let scanner = false;
+  let scannerHeld = false;
+  let sending = 0;
+  const pending = new Map<string, number>();
+  const jobKey = (id: unknown) => `job ${Number(id)}`;
+  const sentKey = (name: unknown) => `sent ${String(name)}`;
+  const renew = (key: string) => {
+    if (pending.has(key)) pending.set(key, Date.now());
+  };
+
+  /** Perché la scansione non può partire, come `State::printing` */
+  function printingConflict(): CommandError | null {
+    const now = Date.now();
+    for (const [key, at] of pending) if (now - at >= LEASE_MS) pending.delete(key);
+    if (sending > 0 || [...pending.values()].some((at) => now - at < FOLLOWED_MS)) {
+      return { kind: "printing", message: "c'è una stampa in corso: la scansione può partire quando è finita" };
+    }
+    if (pending.size > 0) {
+      return { kind: "finishing", message: "la stampante sta ancora finendo l'ultima pagina: la scansione può partire tra poco" };
+    }
+    return null;
+  }
   let nextScanSeq = 1;
 
   const control: E2EControl = {
@@ -191,6 +230,12 @@ export function installMockBackend() {
     },
     hold(on) {
       held = on;
+    },
+    holdScanner(on) {
+      scannerHeld = on;
+    },
+    ageActivity(ms) {
+      for (const [key, at] of pending) pending.set(key, at - ms);
     },
     faults: [],
     abortPages: [],
@@ -249,9 +294,14 @@ export function installMockBackend() {
    */
   async function startScan(request: { settings: ScanSettings; format: SaveFormat; name: string }, onEvent: unknown) {
     const channel = channelSender<ScanEvent>(onEvent);
-    if (scan) throw { kind: "busy", message: "lo scanner è occupato: riprova tra poco" } satisfies CommandError;
+    if (scan || scanner || scannerHeld) {
+      throw { kind: "scanning", message: "c'è già una scansione in corso" } satisfies CommandError;
+    }
+    const conflict = printingConflict();
+    if (conflict) throw conflict;
     const current = { cancelled: false };
     scan = current;
+    scanner = true;
     const send = (e: ScanEvent) => {
       control.scanEvents.push(e);
       channel.send(e);
@@ -275,6 +325,8 @@ export function installMockBackend() {
         bytes += pageBytes(page);
         send({ event: "pageReceived", page, bytes: pageBytes(page) });
       }
+      // Lo scanner ha finito: il salvataggio non tiene ferma la stampa
+      scanner = false;
       send({ event: "saving" });
       await sleep(SCAN_MS.save);
       const createdAt = Date.now();
@@ -294,6 +346,7 @@ export function installMockBackend() {
       return outcome;
     } finally {
       scan = null;
+      scanner = false;
       channel.end();
     }
   }
@@ -323,12 +376,16 @@ export function installMockBackend() {
 
       case "print_page": {
         if (!(payload instanceof ArrayBuffer)) throw new Error("print_page vuole un corpo binario");
+        if (scanner || scannerHeld) {
+          throw { kind: "scanning", message: "c'è una scansione in corso: la stampa può partire quando è finita" } satisfies CommandError;
+        }
+        const { options, jpeg } = readPage(payload);
+        sending += 1;
         return toPrinter(LATENCY_MS.page, async () => {
           if (scenario.rejectPrint) throw scenario.rejectPrint;
           sends += 1;
           const fault = control.faults.find((f) => f.send === sends);
           if (fault && !fault.accepted) throw fault.error;
-          const { options, jpeg } = readPage(payload);
           const size = jpeg[0] === 0xff && jpeg[1] === 0xd8 ? await readImageSize(new Blob([jpeg])) : null;
           if (!size) throw { kind: "invalid-request", message: "la pagina non è un'immagine JPEG" };
           const open = [...jobs.values()].filter((j) => !finished(j.state));
@@ -337,8 +394,17 @@ export function installMockBackend() {
           jobs.set(id, { id, name: options.jobName, polls: 0, state: "pending" });
           control.pages.push({ jobId: id, jobName: options.jobName, options, bytes: jpeg.length, ...size });
           if (fault) throw fault.error;
+          pending.set(jobKey(id), Date.now());
           return id;
-        });
+        })
+          .catch((e: unknown) => {
+            // Senza risposta la pagina può essere partita: si cerca (lib.rs, print)
+            if ((e as CommandError).kind === "unreachable") pending.set(sentKey(options.jobName), Date.now());
+            throw e;
+          })
+          .finally(() => {
+            sending -= 1;
+          });
       }
 
       case "print_job_status":
@@ -351,6 +417,8 @@ export function installMockBackend() {
             const nth = control.pages.findIndex((p) => p.jobId === job.id) + 1;
             if (job.state === "completed" && control.abortPages.includes(nth)) job.state = "aborted";
           }
+          if (finished(job.state)) pending.delete(jobKey(job.id));
+          else renew(jobKey(job.id));
           const reasons = printerStopped() && !finished(job.state) ? ["printer-stopped"] : [];
           const message = job.state === "aborted" ? "errore interno della stampante" : null;
           return { state: job.state, message, finished: finished(job.state), reasons };
@@ -358,7 +426,12 @@ export function installMockBackend() {
 
       case "find_print_job":
         return toPrinter(LATENCY_MS.job, () => {
+          renew(sentKey(a.jobName));
           const job = [...jobs.values()].find((j) => j.name === a.jobName);
+          if (job) {
+            pending.delete(sentKey(a.jobName));
+            pending.set(jobKey(job.id), Date.now());
+          }
           return job?.id ?? null;
         });
 
@@ -366,6 +439,7 @@ export function installMockBackend() {
         return toPrinter(LATENCY_MS.job, () => {
           const job = jobs.get(Number(a.jobId));
           if (job) job.state = "canceled";
+          pending.delete(jobKey(a.jobId));
           control.canceled.push(Number(a.jobId));
           return null;
         });

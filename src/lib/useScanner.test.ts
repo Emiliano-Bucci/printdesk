@@ -113,7 +113,7 @@ suite("cambio di stampante", () => {
 
     rerender({ printer: printerAt("192.168.1.30") });
     await waitFor(() => expect(result.current.target).toEqual(escl("192.168.1.30")));
-    expect(mocked.findScanner).toHaveBeenLastCalledWith({ host: "192.168.1.30" }, "u1");
+    expect(mocked.findScanner).toHaveBeenLastCalledWith({ host: "192.168.1.30" });
     expect(result.current.finding).toBe(false);
   });
 

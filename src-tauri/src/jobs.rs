@@ -273,33 +273,49 @@ pub fn job_status_from(attrs: &Attributes) -> JobStatus {
     }
 }
 
-/// Ritrova un lavoro di PrintDesk dal nome, quando la risposta al Print-Job
-/// si è persa: la pagina può essere entrata in coda lo stesso. Cerca prima
-/// tra i lavori aperti, poi tra i finiti (una pagina sola esce in pochi
-/// secondi). `accept` scarta i numeri che non possono essere quella pagina
-/// (già noti, o più vecchi dell'invio); fra gli altri prende il più recente.
-pub async fn find_job(
+/// Quali lavori elenca un Get-Jobs (`which-jobs`).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum WhichJobs {
+    NotCompleted,
+    Completed,
+}
+
+impl WhichJobs {
+    fn keyword(self) -> &'static str {
+        match self {
+            WhichJobs::NotCompleted => "not-completed",
+            WhichJobs::Completed => "completed",
+        }
+    }
+}
+
+/// Dove cercare una pagina persa, in ordine: prima tra i lavori aperti, poi
+/// tra i finiti (una pagina sola esce in pochi secondi).
+pub(crate) const FIND_IN: [WhichJobs; 2] = [WhichJobs::NotCompleted, WhichJobs::Completed];
+
+/// Ritrova un lavoro di PrintDesk dal nome fra i lavori `which` (vedi
+/// [`FIND_IN`]), quando la risposta al Print-Job si è persa: la pagina può
+/// essere entrata in coda lo stesso. `accept` scarta i numeri che non
+/// possono essere quella pagina (già noti, o più vecchi dell'invio); fra gli
+/// altri prende il più recente.
+pub(crate) async fn find_job(
     client: &reqwest::Client,
     target: &Endpoint,
+    which: WhichJobs,
     job_name: &str,
     accept: impl Fn(i32) -> bool,
 ) -> Result<Option<i32>, StatusError> {
-    for which in ["not-completed", "completed"] {
-        let body = ipp::RequestBuilder::new(ipp::OP_GET_JOBS, next_request_id(), &target.ipp_uri())
-            .attr("requesting-user-name", Out::Name(USER_NAME))
-            .attr("which-jobs", Out::Keyword(which))
-            .attr("my-jobs", Out::Boolean(true))
-            .keywords(
-                "requested-attributes",
-                &["job-id", "job-name", "job-originating-user-name"],
-            )
-            .finish(&[]);
-        let response = send_ipp_response(client, target, body, None).await?;
-        if let Some(id) = job_named(&response.jobs, job_name, &accept) {
-            return Ok(Some(id));
-        }
-    }
-    Ok(None)
+    let body = ipp::RequestBuilder::new(ipp::OP_GET_JOBS, next_request_id(), &target.ipp_uri())
+        .attr("requesting-user-name", Out::Name(USER_NAME))
+        .attr("which-jobs", Out::Keyword(which.keyword()))
+        .attr("my-jobs", Out::Boolean(true))
+        .keywords(
+            "requested-attributes",
+            &["job-id", "job-name", "job-originating-user-name"],
+        )
+        .finish(&[]);
+    let response = send_ipp_response(client, target, body, None).await?;
+    Ok(job_named(&response.jobs, job_name, accept))
 }
 
 /// Il lavoro più recente di PrintDesk con quel nome esatto, fra quelli che
@@ -348,7 +364,7 @@ pub(crate) mod tests {
     #[test]
     fn print_job_carries_attributes_and_document() {
         let jpeg = [0xFF, 0xD8, 0xFF, 0xD9];
-        let req = print_job_request(5, "ipp://192.168.1.33:631/ipp/print", &options(), &jpeg);
+        let req = print_job_request(5, "ipp://192.168.1.20:631/ipp/print", &options(), &jpeg);
         assert_eq!(&req[2..4], &ipp::OP_PRINT_JOB.to_be_bytes());
         assert!(req.ends_with(&[0x03, 0xFF, 0xD8, 0xFF, 0xD9]));
         let mut head = req[..req.len() - jpeg.len()].to_vec();
@@ -371,7 +387,7 @@ pub(crate) mod tests {
         body
     }
 
-    const HEADER: &str = r#"{"target":{"host":"192.168.1.33","port":631,"path":"ipp/print"},
+    const HEADER: &str = r#"{"target":{"host":"192.168.1.20","port":631,"path":"ipp/print"},
         "options":{"widthHmm":21000,"heightHmm":29700,
         "mediaType":"stationery","quality":"high","color":true,"jobName":"Foto.jpg"}}"#;
 
@@ -380,7 +396,7 @@ pub(crate) mod tests {
         let jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
         let body = framed(HEADER, &jpeg);
         let (header, page) = parse_page_request(&body).unwrap();
-        assert_eq!(header.target.host, "192.168.1.33");
+        assert_eq!(header.target.host, "192.168.1.20");
         assert_eq!(header.options.quality, Quality::High);
         assert!(header.options.color);
         assert_eq!(page, &jpeg);

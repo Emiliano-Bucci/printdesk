@@ -134,7 +134,8 @@ tra una build e l'altra.
 - `src-tauri/src/queue.rs`: la coda del dispositivo, una richiesta per volta, condivisa da
   IPP ed eSCL.
 - `src-tauri/src/escl.rs`: scanner eSCL (capacità, stato, lavori di scansione).
-- `src-tauri/src/scan_slot.rs`: la scansione in corso, una alla volta, con il suo annullamento.
+- `src-tauri/src/activity.rs`: stampa e scansione si escludono; la scansione in corso, una alla volta,
+  con il suo annullamento.
 - `src-tauri/src/xml.rs`: lettura prudente dell'XML delle risposte eSCL.
 - `src-tauri/src/pdf.rs`: PDF con le pagine JPEG dello scanner.
 - `src-tauri/src/archive.rs`: archivio delle scansioni nella cartella dati dell'app (`scans/`).
