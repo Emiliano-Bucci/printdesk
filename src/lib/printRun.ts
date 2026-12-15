@@ -108,12 +108,15 @@ export interface RunPlan extends SheetPlan {
   skipped?: number;
 }
 
+const E2E = import.meta.env.DEV && import.meta.env.MODE === "e2e";
 // Nelle prove e2e il tempo scorre dieci volte più in fretta
-const TIME = import.meta.env.DEV && import.meta.env.MODE === "e2e" ? 0.1 : 1;
+const TIME = E2E ? 0.1 : 1;
 /** Ogni quanto leggere lo stato del lavoro */
 export const JOB_POLL_MS = 2_000 * TIME;
 /** Da quanto tempo le letture dello stato falliscono, prima di arrendersi */
 export const STATUS_GIVE_UP_MS = 60_000 * TIME;
+/** Una prova e2e che guarda la stampa senza risposta può allungare l'attesa (window.__e2e.slowGiveUp) */
+const giveUpMs = () => (E2E && window.__e2e?.slowGiveUp ? STATUS_GIVE_UP_MS * 10 : STATUS_GIVE_UP_MS);
 /** Attese fra un tentativo e l'altro con la stampante occupata (l'ultima si ripete) */
 export const BUSY_WAITS_MS = [5_000, 10_000, 15_000, 20_000, 30_000].map((ms) => ms * TIME);
 /** Per quanto riprovare con la stampante occupata */
@@ -471,7 +474,7 @@ export async function runPrint<P>(
         stopIfAborted();
         // Dall'inizio della prima lettura fallita: conta anche il suo timeout
         failingSince ??= asked;
-        if (now() - failingSince >= STATUS_GIVE_UP_MS) {
+        if (now() - failingSince >= giveUpMs()) {
           const message =
             asCommandError(e).kind === "stalled"
               ? "La stampante è accesa ma non risponde più alla stampa. Aspetta qualche minuto: se resta così, spegnila con il suo tasto e riaccendila."

@@ -5,8 +5,9 @@ import type { Marker, PrinterStatus, Reason } from "../api";
 /** Sotto questa percentuale l'inchiostro è "basso" (docs/PIANO.md). */
 export const LOW_INK_PERCENT = 20;
 
-/** La cartuccia della OfficeJet 3833, e le pagine ISO di una piena. */
+/** La cartuccia della OfficeJet 3833: HP 302, nera e tricromia */
 const CARTRIDGE = "302";
+/** Pagine ISO di una HP 302 piena, per stimare quante ne restano dal livello */
 const HP302_YIELD = { black: 190, color: 165 } as const;
 
 export type StateWord = "Pronta." | "In stampa." | "In pausa." | "Serve carta." | "Non risponde.";

@@ -7,9 +7,7 @@ import { isPdfName } from "../../lib/pages";
 import { capitalize, pageLabel, plural } from "../../lib/words";
 import { isRunning, type RunState } from "../../lib/printRun";
 import { buttonSoft, iconTile, Spinner } from "../../ui";
-import { pausedAt, sheetText, waitText } from "../../lib/runText";
-
-export { pausedAt };
+import { sheetText, waitText } from "../../lib/runText";
 
 export const KEEP_OPEN = "Tieni PrintDesk aperto finché tutte le pagine sono state inviate.";
 
@@ -19,7 +17,6 @@ export const KEEP_OPEN = "Tieni PrintDesk aperto finché tutte le pagine sono st
  */
 export const sideWords = (rs: Pick<RunState, "turnAt">): [string, string] =>
   rs.turnAt === null ? ["foglio", "fogli"] : ["facciata", "facciate"];
-
 
 export function FileLine({ fileName, summaryText }: { fileName: string; summaryText: string }) {
   const Icon = isPdfName(fileName) ? FileText : ImageIcon;

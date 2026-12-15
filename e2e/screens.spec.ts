@@ -8,8 +8,8 @@ import {
   expectNoLayoutShift,
   goTo,
   holdJobs,
-  makePdf,
   openApp,
+  openPrint,
   openSection,
   preview,
   printButton,
@@ -142,17 +142,13 @@ test.describe("schermate", () => {
   });
 
   test("stampa: file scelto", async ({ page }) => {
-    await openApp(page);
-    await page.getByText("Stampa un file").click();
-    await page.locator('input[type="file"]').setInputFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
+    await openPrint(page);
     await expect(page.getByRole("main").getByText(/^3 pagine · a colori/)).toBeVisible();
     await snap(page, "stampa-file");
   });
 
   test("stampa: in corso e finita", async ({ page }) => {
-    await openApp(page);
-    await page.getByText("Stampa un file").click();
-    await page.locator('input[type="file"]').setInputFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
+    await openPrint(page);
     await holdJobs(page, true);
     await printButton(page).click();
     await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
@@ -164,9 +160,7 @@ test.describe("schermate", () => {
   });
 
   test("stampa: pagine, fronte/retro e foglio di prova", async ({ page }) => {
-    await openApp(page);
-    await page.getByText("Stampa un file").click();
-    await page.locator('input[type="file"]').setInputFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
+    await openPrint(page);
     await page.getByRole("group", { name: "Lati" }).getByRole("button", { name: "Fronte e retro" }).click();
     await page.getByLabel("Pagine").fill("1-3");
     // Scrivere nel campo può far scorrere la pagina (dipende dal giro): la foto parte sempre dall'alto

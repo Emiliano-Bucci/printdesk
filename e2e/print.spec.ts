@@ -10,7 +10,6 @@ import {
   holdJobs,
   makePdf,
   makePng,
-  openApp,
   openPrint,
   printButton,
   restartLayoutWatch,
@@ -33,8 +32,6 @@ const summaryText = (page: Page, text: string) => page.getByRole("main").getByTe
 const choose = (page: Page, name: string, mimeType: string, buffer: Buffer) =>
   page.locator('input[type="file"]').setInputFiles({ name, mimeType, buffer });
 
-const pdf3 = makePdf(3);
-
 /** Il riferimento della stampa in fondo al nome del lavoro: " · #3fa2" */
 const TAG = / · #[0-9a-f]{4}$/;
 const untagged = (name: string) => name.replace(TAG, "");
@@ -44,7 +41,6 @@ const firstPageWaiting = (page: Page) => page.getByText(/^0 di 3 fogli stampati 
 
 test("PDF di 3 pagine in 2 copie: 6 JPEG A4 a 300 dpi, uno alla volta, nell'ordine 1-2-3, 1-2-3", async ({ page }) => {
   await openPrint(page);
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await expect(page.getByText("relazione.pdf")).toBeVisible();
   await page.getByRole("button", { name: "Una copia in più" }).click();
   await expect(summaryText(page, "3 pagine · 2 copie · a colori · A4 · carta comune")).toBeVisible();
@@ -82,7 +78,6 @@ test("PDF di 3 pagine in 2 copie: 6 JPEG A4 a 300 dpi, uno alla volta, nell'ordi
 
 test("una pagina parte solo quando la precedente è uscita", async ({ page }) => {
   await openPrint(page);
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await holdJobs(page, true);
   await printButton(page).click();
 
@@ -115,7 +110,6 @@ test("foto orizzontale in bianco e nero, qualità migliore: girata su A4", async
 
 test("annulla: il lavoro in corso si annulla e le altre pagine non partono", async ({ page }) => {
   await openPrint(page);
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await holdJobs(page, true);
   await printButton(page).click();
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
@@ -132,7 +126,6 @@ test("annulla: il lavoro in corso si annulla e le altre pagine non partono", asy
 
 test("la carta finisce durante la stampa: pausa a parole, poi riparte da sola", async ({ page }) => {
   await openPrint(page);
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await holdJobs(page, true);
   await printButton(page).click();
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
@@ -152,7 +145,6 @@ test("la carta finisce durante la stampa: pausa a parole, poi riparte da sola", 
 
 test("la stampante rifiuta il lavoro: errore a parole", async ({ page }) => {
   await openPrint(page, { scenario: "stampa-rifiutata" });
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await printButton(page).click();
 
   const result = page.getByRole("alert").filter({ hasText: "Non è uscito nessun foglio." });
@@ -164,7 +156,6 @@ test("la stampante rifiuta il lavoro: errore a parole", async ({ page }) => {
 
 test("la stampante smette di rispondere durante la stampa: lo dice, poi riprende", async ({ page }) => {
   await openPrint(page);
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await holdJobs(page, true);
   await printButton(page).click();
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
@@ -188,7 +179,6 @@ test("un file che non è un PDF valido: lo dice prima di usare la carta", async 
 
 test("schermata Stampa: niente si sposta dalla scelta del file alla fine", async ({ page }) => {
   await openPrint(page);
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await expect(printButton(page)).toBeEnabled();
   await expectNoLayoutShift(page);
 
@@ -206,7 +196,6 @@ test("stampante occupata da un altro lavoro: aspetta, lo dice e riprova la stess
     const busy = { kind: "busy" as const, message: "la stampante è occupata (codice IPP 0x0507)" };
     window.__e2e.faults.push({ send: 2, error: busy }, { send: 3, error: busy });
   });
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await printButton(page).click();
 
   await expect(page.getByText("La stampante sta finendo un altro lavoro: riprovo da solo").first()).toBeVisible({
@@ -223,9 +212,7 @@ test("stampante occupata da un altro lavoro: aspetta, lo dice e riprova la stess
 });
 
 test("la stampante sta già stampando per un altro computer: lo dice prima di partire", async ({ page }) => {
-  await openApp(page, { scenario: "in-stampa" });
-  await page.getByText("Stampa un file").click();
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
+  await openPrint(page, { scenario: "in-stampa" });
   await expect(page.getByText(/La stampante sta finendo un altro lavoro: la tua stampa partirà dopo\./)).toBeVisible();
   await expect(printButton(page)).toBeEnabled();
 });
@@ -235,7 +222,6 @@ test("pagina 2 di 3 rifiutata: Riprendi da pagina 2 manda solo la 2 e la 3", asy
   await page.evaluate(() => {
     window.__e2e.faults.push({ send: 2, error: { kind: "rejected", message: "documento non valido" } });
   });
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await printButton(page).click();
 
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
@@ -260,7 +246,6 @@ test("pagina 2 di 3 rifiutata: Riprendi da pagina 2 manda solo la 2 e la 3", asy
 test("la stampante interrompe la pagina 2 (aborted): si ferma e si riprende da lì", async ({ page }) => {
   await openPrint(page);
   await page.evaluate(() => window.__e2e.abortPages.push(2));
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await printButton(page).click();
 
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
@@ -285,7 +270,6 @@ test("pagina accettata ma senza risposta: la ritrova fra i lavori e non la manda
       error: { kind: "unreachable", message: "la stampante non risponde (operation timed out)" },
     });
   });
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await printButton(page).click();
 
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
@@ -303,7 +287,6 @@ test("pagina senza risposta e non ritrovata: dice che potrebbe essere partita", 
       error: { kind: "unreachable", message: "la stampante non risponde (operation timed out)" },
     });
   });
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await printButton(page).click();
 
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 20_000 });
@@ -320,7 +303,6 @@ test("dopo una pagina senza risposta la scansione aspetta la stampante, e lo dic
       error: { kind: "unreachable", message: "la stampante non risponde (operation timed out)" },
     });
   });
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await printButton(page).click();
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 20_000 });
 
@@ -343,7 +325,6 @@ test("dopo una pagina senza risposta la scansione aspetta la stampante, e lo dic
 test("una scansione in corso ferma la stampa a parole, poi si riprova", async ({ page }) => {
   await openPrint(page);
   await page.evaluate(() => window.__e2e.holdScanner(true));
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await printButton(page).click();
 
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 10_000 });
@@ -358,7 +339,6 @@ test("una scansione in corso ferma la stampa a parole, poi si riprova", async ({
 
 test("Torna alle opzioni riporta al modulo con lo stesso file", async ({ page }) => {
   await openPrint(page, { scenario: "stampa-rifiutata" });
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await printButton(page).click();
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 10_000 });
   await resultButton(page, "Torna alle opzioni").click();
@@ -369,7 +349,6 @@ test("Torna alle opzioni riporta al modulo con lo stesso file", async ({ page })
 
 test("carta finita segnalata come avviso leggero durante una pagina: pausa subito", async ({ page }) => {
   await openPrint(page);
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await holdJobs(page, true);
   await printButton(page).click();
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
@@ -398,7 +377,6 @@ test("scegliere un file mentre il precedente si apre: vince l'ultimo", async ({ 
 
 test("durante una stampa non si scansiona: Scansiona spento, con il motivo", async ({ page }) => {
   await openPrint(page);
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await holdJobs(page, true);
   await printButton(page).click();
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
@@ -420,7 +398,6 @@ test("durante una stampa non si scansiona: Scansiona spento, con il motivo", asy
 
 test("durante una stampa l'IP a mano resta al suo posto, spento, con il motivo", async ({ page }) => {
   await openPrint(page);
-  await choose(page, "relazione.pdf", "application/pdf", pdf3);
   await holdJobs(page, true);
   await printButton(page).click();
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });

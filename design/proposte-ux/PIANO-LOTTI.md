@@ -52,7 +52,7 @@ L'ordine consigliato, in tre ondate:
 
 **Obiettivo.** L'app ha la forma nuova, con le funzioni di oggi.
 
-- **Barra laterale** a 232 px (`01-scrivania`, `08-documenti`, `09-stampante`).
+- **Barra laterale** a 256 px (`01-scrivania`, `08-documenti`, `09-stampante`). Le proposte dicevano 232 px: 256 px li ha chiesti l'utente il 15/12, durante il lotto 1.
   - Tre voci: Scrivania, Documenti con il conteggio, Stampante.
   - Si stringe a 84 px con le icone quando un documento è aperto. Nel lotto 1 l'editor non c'è ancora, ma la variante stretta si costruisce e si prova qui.
 - **Blocco di stato** in fondo alla barra, in tre misure:

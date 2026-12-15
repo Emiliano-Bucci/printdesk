@@ -42,6 +42,9 @@ export default defineConfig({
     "button:disabled": { cursor: "not-allowed" },
     "input, [data-selectable]": { userSelect: "text" },
     ":focus-visible": { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
+    // Il titolo che prende il focus quando si cambia pagina (Shell): non è un
+    // comando, niente contorno
+    "main [tabindex='-1']:focus, main[tabindex='-1']:focus": { outline: "none" },
   },
 
   theme: {

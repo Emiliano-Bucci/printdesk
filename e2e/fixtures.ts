@@ -2,12 +2,12 @@
 // prova generati al volo e misura degli spostamenti del layout.
 import { deflateSync } from "node:zlib";
 import { test as base, expect, type Page } from "@playwright/test";
-
-/** Un file per la finestra di scelta: nome, tipo e contenuto */
-type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 import type { E2EControl, SentPage } from "../src/e2e/mockBackend";
 import type { ScenarioName } from "../src/e2e/scenarios";
 import { FOUND, SCAN_NOW, SCENARIOS } from "../src/e2e/scenarios";
+
+/** Un file per la finestra di scelta: nome, tipo e contenuto */
+type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 
 export type { ScenarioName };
 export { expect, SCAN_NOW };
@@ -134,7 +134,8 @@ export async function setScenario(page: Page, name: ScenarioName) {
  */
 export async function openPrint(page: Page, opts: OpenOptions & { file?: FilePayload } = {}) {
   await openApp(page, opts);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  // La prima lettura dello stato è arrivata (lo scenario può non essere "pronta")
+  await expect(zoneWord(page)).not.toHaveText("Un attimo.");
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("main").getByRole("button", { name: /^Stampa un file/ }).click();
   await (await chooser).setFiles(opts.file ?? { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });

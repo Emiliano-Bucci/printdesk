@@ -124,6 +124,33 @@ test("durante una stampa ⌘O e il trascinamento non fanno niente; il riquadro p
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
 });
 
+test("la pagina in stampa non ha risposta, lo stato sì: Cosa fare porta a Stampa, senza Ultimo contatto", async ({ page }) => {
+  await openPrint(page);
+  await holdJobs(page, true);
+  await printButton(page).click();
+  await expect(zoneWord(page)).toHaveText("In stampa.");
+  await goTo(page, "Scrivania");
+
+  // Senza risposta per un minuto (6 secondi in e2e) la stampa si arrende:
+  // qui aspetta di più, perché tutto quello che segue stia dentro quel tempo
+  await page.evaluate(() => {
+    window.__e2e.slowGiveUp = true;
+    window.__e2e.jobStatusDown = true;
+  });
+  const card = page.getByRole("region", { name: "La stampante non risponde" });
+  await expect(card).toBeVisible({ timeout: 3_000 });
+  await expect(card).toContainText("Controlla che sia accesa e sul Wi‑Fi.");
+  await expect(card.getByText(/Ultimo contatto/)).toHaveCount(0);
+  await card.getByRole("button", { name: "Cosa fare" }).click();
+  // La stampa in pausa, con il suo avviso: il titolo prende il focus
+  await expect(page.getByRole("main").getByRole("heading", { name: "Non risponde", level: 2 })).toBeFocused();
+  await expect(page.getByRole("main").getByText("relazione.pdf", { exact: true })).toBeVisible();
+
+  await page.evaluate(() => (window.__e2e.jobStatusDown = false));
+  await holdJobs(page, false);
+  await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
+});
+
 test("con la ricerca aperta ⌘O e il trascinamento non fanno niente", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta.");

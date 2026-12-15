@@ -170,7 +170,8 @@ export function Shell(props: {
           onPrint={openPrint}
           onScan={toScan}
           onDocuments={() => goInside("documenti")}
-          onPrinter={() => goInside("stampante")}
+          // Con una stampa in corso il suo avviso è nella pagina Stampa
+          onTrouble={() => goInside(printing ? "stampa" : "stampante")}
         />
       );
   }

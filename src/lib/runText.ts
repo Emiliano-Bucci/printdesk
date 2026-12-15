@@ -2,7 +2,7 @@
 import type { RunState, Sheet } from "./printRun";
 import { pageLabel } from "./words";
 
-export const BUSY_TEXT = "La stampante sta finendo un altro lavoro";
+const BUSY_TEXT = "La stampante sta finendo un altro lavoro";
 
 /** Perché la pagina aspetta, per la zona e i passi */
 export function waitText(busy: RunState["busy"]): string {

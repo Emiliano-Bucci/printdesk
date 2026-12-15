@@ -77,6 +77,10 @@ export interface E2EControl {
   faults: SendFault[];
   /** Pagine (per numero d'invio riuscito) che la stampante interrompe: job-state aborted */
   abortPages: number[];
+  /** Con true la lettura del lavoro non ha risposta, mentre lo stato della stampante sì */
+  jobStatusDown: boolean;
+  /** Con true la stampa senza risposta aspetta dieci volte di più prima di arrendersi (STATUS_GIVE_UP_MS) */
+  slowGiveUp: boolean;
   /**
    * Con true lo scanner è preso, come da una scansione che l'interfaccia non
    * vede: print_page risponde "scanning". Dall'interfaccia non si arriva a quel
@@ -239,6 +243,8 @@ export function installMockBackend() {
     },
     faults: [],
     abortPages: [],
+    jobStatusDown: false,
+    slowGiveUp: false,
     calls: [],
     pages: [],
     canceled: [],
@@ -420,6 +426,7 @@ export function installMockBackend() {
 
       case "print_job_status":
         return toPrinter(LATENCY_MS.job, (): JobStatus => {
+          if (control.jobStatusDown) throw unreachable();
           const job = jobs.get(Number(a.jobId));
           if (!job) return { state: "gone", message: null, finished: true, reasons: [] };
           if (!held && !printerStopped() && !finished(job.state)) {

@@ -9,6 +9,7 @@ import { AlertList } from "../components/Alerts";
 import { MovedCard } from "../components/MovedCard";
 import { MessageLine } from "../components/MessageLine";
 import { formatContact } from "../lib/describe";
+import { STALLED, UNREACHABLE } from "../lib/halt";
 import { fileLabel, formatWhen } from "../lib/scan";
 import { openEntry, type ArchiveState } from "../lib/useArchive";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
@@ -30,11 +31,11 @@ interface Props {
   onPrint: () => void;
   onScan: () => void;
   onDocuments: () => void;
-  /** Porta alla pagina Stampante: lì c'è cosa fare quando non risponde */
-  onPrinter: () => void;
+  /** «Cosa fare» della scheda corta: porta dove c'è (Stampante, o Stampa con una stampa in corso) */
+  onTrouble: () => void;
 }
 
-export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, onDocuments, onPrinter }: Props) {
+export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, onDocuments, onTrouble }: Props) {
   // La scheda corta segue il blocco (view.silent); la scheda degli avvisi lo stato mostrato
   const alerting = !view.silent && hasAlerts(state);
   const trouble = !!view.silent || alerting;
@@ -47,7 +48,7 @@ export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, on
       {/* Non risponde o non stampa: una scheda corta, il resto è nella pagina Stampante.
           I riquadri restano cliccabili: il motivo lo dice la pagina dove si arriva */}
       {view.silent ? (
-        <Silent kind={view.silent} state={state} onPrinter={onPrinter} />
+        <Silent kind={view.silent} state={state} onTrouble={onTrouble} />
       ) : alerting ? (
         <AlertTrouble state={state} />
       ) : (
@@ -246,15 +247,19 @@ function Recent({ entry, onOpen }: { entry: ArchiveEntry; onOpen: () => void }) 
 }
 
 /** La stampante non risponde, o risponde ma non stampa: lo dice a parole, Riprova e Cosa fare. */
-function Silent({ kind, state, onPrinter }: { kind: "unreachable" | "stalled"; state: PrinterStatusState; onPrinter: () => void }) {
+function Silent({ kind, state, onTrouble }: { kind: "unreachable" | "stalled"; state: PrinterStatusState; onTrouble: () => void }) {
   const stalled = kind === "stalled";
   // Gli stessi titoli della pagina Stampante e della stampa in pausa
-  const heading = stalled ? "La stampante non stampa" : "La stampante non risponde";
+  const heading = stalled ? STALLED.title : UNREACHABLE.title;
+  // Con lo stato che risponde (è la pagina in stampa a non avere risposta)
+  // l'ultimo contatto è adesso: dirlo contraddirebbe il titolo
   const text = stalled
     ? "È accesa e lo scanner risponde, ma la stampa non parte."
-    : state.lastGood
-      ? `Ultimo contatto ${formatContact(state.lastGood.checkedAt)}. Forse è spenta o fuori dal Wi‑Fi.`
-      : "Forse è spenta o fuori dal Wi‑Fi.";
+    : state.status
+      ? UNREACHABLE.action
+      : state.lastGood
+        ? `Ultimo contatto ${formatContact(state.lastGood.checkedAt)}. Forse è spenta o fuori dal Wi‑Fi.`
+        : "Forse è spenta o fuori dal Wi‑Fi.";
   // Niente role="alert": lo annuncia già la parola del blocco di stato (aria-live)
   return (
     <>
@@ -266,7 +271,7 @@ function Silent({ kind, state, onPrinter }: { kind: "unreachable" | "stalled"; s
         <p className={css({ m: 0, fontSize: "14px", color: "muted", lineHeight: 1.45 })}>{text}</p>
         <div className={css({ display: "flex", gap: "10px", flexWrap: "wrap" })}>
           <RetryButton state={state} />
-          <button type="button" className={buttonSoft} onClick={onPrinter}>
+          <button type="button" className={buttonSoft} onClick={onTrouble}>
             Cosa fare
             <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
           </button>

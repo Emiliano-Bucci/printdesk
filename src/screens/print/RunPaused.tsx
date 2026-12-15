@@ -4,10 +4,11 @@ import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
 import type { Alert } from "../../lib/describe";
 import type { RunState } from "../../lib/printRun";
+import { pausedAt } from "../../lib/runText";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
 import { accent, buttonPrimary, card, sectionTitle, Spinner } from "../../ui";
 import { AlertRow } from "../../components/Alerts";
-import { CancelButton, FileLine, KEEP_OPEN, pausedAt, Steps } from "./parts";
+import { CancelButton, FileLine, KEEP_OPEN, Steps } from "./parts";
 
 export function RunPaused({
   run,
