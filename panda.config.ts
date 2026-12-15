@@ -73,6 +73,9 @@ export default defineConfig({
       },
       sizes: {
         touch: { value: "44px" },
+        // La barra laterale: piena, e a icone quando un documento è aperto
+        sidebar: { value: "256px" },
+        rail: { value: "84px" },
       },
     },
     semanticTokens: {
@@ -98,8 +101,15 @@ export default defineConfig({
           muted: { value: "#A9BEDC" },
           bar: { value: "#7FB2E5" },
           track: { value: "rgba(207,224,245,.16)" },
+          // Il velo di una voce della barra sotto il puntatore (metà di track)
+          hover: { value: "rgba(207,224,245,.08)" },
           alert: { value: "#F4A48E" },
           alertText: { value: "#3A1208" },
+          // Il punto della barra a icone quando è tutto a posto
+          ok: { value: "#7FD39B" },
+          // Gli aloni del punto della barra a icone, dello stesso colore più chiari
+          okHalo: { value: "rgba(127,211,155,.25)" },
+          alertHalo: { value: "rgba(244,164,142,.3)" },
         },
         // Sopra il blu primario (pulsanti, scelte attive, la scheda in evidenza della schermata Stato)
         onPrimary: {

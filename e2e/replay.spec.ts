@@ -3,7 +3,7 @@
 // salvate in e2e/replay/officejet, passate all'interfaccia così com'erano.
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, makePdf, openApp, printButton, test, zone, zoneWord } from "./fixtures";
+import { expect, goTo, makePdf, openApp, printButton, test, zone, zoneWord } from "./fixtures";
 
 const load = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`./replay/officejet/${name}.json`, import.meta.url), "utf8"));
@@ -66,6 +66,9 @@ test("vassoio vuoto a riposo (media-empty report), poi ferma (media-empty error)
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta.");
   await replay(page);
+  // "Aggiorna ora" è nei dettagli tecnici della pagina Stampante
+  await goTo(page, "Stampante");
+  await page.getByText("Dettagli tecnici").click();
   await page.getByRole("button", { name: "Aggiorna ora" }).click();
 
   await expect(zoneWord(page)).toHaveText("Serve carta.");

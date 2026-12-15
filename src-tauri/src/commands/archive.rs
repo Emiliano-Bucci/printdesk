@@ -1,0 +1,65 @@
+//! Le scansioni salvate su questo Mac.
+
+use std::sync::Arc;
+
+use tauri::ipc::Response;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
+
+use super::{CommandError, internal};
+use crate::archive::{self, Archive, ArchiveEntry};
+
+/// Il lavoro sull'archivio (disco, PDF) fuori dai thread dell'interfaccia
+/// e da quelli asincroni.
+pub(crate) async fn on_archive<T: Send + 'static>(
+    archive: &Arc<Archive>,
+    work: impl FnOnce(&Archive) -> Result<T, archive::ArchiveError> + Send + 'static,
+) -> Result<T, CommandError> {
+    let archive = archive.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || work(&archive))
+        .await
+        .map_err(internal)??)
+}
+
+#[tauri::command]
+pub(crate) async fn list_scans(archive: State<'_, Arc<Archive>>) -> Result<Vec<ArchiveEntry>, CommandError> {
+    on_archive(&archive, |a| a.list()).await
+}
+
+/// Prima pagina in JPEG, come byte (l'interfaccia ne fa un Blob).
+#[tauri::command]
+pub(crate) async fn scan_preview(archive: State<'_, Arc<Archive>>, id: String) -> Result<Response, CommandError> {
+    Ok(Response::new(on_archive(&archive, move |a| a.preview(&id)).await?))
+}
+
+/// Apre i file della scansione con l'app predefinita (Anteprima).
+#[tauri::command]
+pub(crate) async fn open_scan(
+    app: AppHandle,
+    archive: State<'_, Arc<Archive>>,
+    id: String,
+) -> Result<(), CommandError> {
+    for path in on_archive(&archive, move |a| a.paths(&id)).await? {
+        app.opener()
+            .open_path(path.to_string_lossy(), None::<&str>)
+            .map_err(internal)?;
+    }
+    Ok(())
+}
+
+/// Mostra il file nel Finder.
+#[tauri::command]
+pub(crate) async fn reveal_scan(
+    app: AppHandle,
+    archive: State<'_, Arc<Archive>>,
+    id: String,
+) -> Result<(), CommandError> {
+    let paths = on_archive(&archive, move |a| a.paths(&id)).await?;
+    let first = paths.first().ok_or(archive::ArchiveError::NotFound)?;
+    app.opener().reveal_item_in_dir(first).map_err(internal)
+}
+
+#[tauri::command]
+pub(crate) async fn delete_scan(archive: State<'_, Arc<Archive>>, id: String) -> Result<(), CommandError> {
+    on_archive(&archive, move |a| a.delete(&id)).await
+}

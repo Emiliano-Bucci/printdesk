@@ -2,12 +2,15 @@
 // prova generati al volo e misura degli spostamenti del layout.
 import { deflateSync } from "node:zlib";
 import { test as base, expect, type Page } from "@playwright/test";
+
+/** Un file per la finestra di scelta: nome, tipo e contenuto */
+type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 import type { E2EControl, SentPage } from "../src/e2e/mockBackend";
 import type { ScenarioName } from "../src/e2e/scenarios";
 import { FOUND, SCAN_NOW, SCENARIOS } from "../src/e2e/scenarios";
 
 export type { ScenarioName };
-export { expect };
+export { expect, SCAN_NOW };
 
 /**
  * Il `test` di Playwright con un controllo in più alla fine di ogni prova:
@@ -33,6 +36,8 @@ interface OpenOptions {
    * dello scenario (true, il caso normale); false = nessuno, come appena scelta.
    */
   savedStatus?: boolean | ScenarioName;
+  /** L'indirizzo da aprire: "/?barra-stretta" per la barra a icone */
+  path?: string;
 }
 
 /** La stampante come la salva l'app dopo averla scelta (lib/storage.ts) */
@@ -44,7 +49,7 @@ const SAVED_PRINTER = {
 
 /** Apre l'app con il finto backend nello scenario scelto e avvia la misura del layout. */
 export async function openApp(page: Page, opts: OpenOptions = {}) {
-  const { scenario = "pronta", savedPrinter = true, savedStatus = savedPrinter } = opts;
+  const { scenario = "pronta", savedPrinter = true, savedStatus = savedPrinter, path = "/" } = opts;
   const last = savedStatus === false ? null : SCENARIOS[savedStatus === true ? scenario : savedStatus].status;
   await page.addInitScript(
     ({ scenario, printer, last }) => {
@@ -55,12 +60,14 @@ export async function openApp(page: Page, opts: OpenOptions = {}) {
     { scenario, printer: savedPrinter ? SAVED_PRINTER : null, last },
   );
   await page.addInitScript(watchLayout);
-  await page.goto("/");
+  await page.goto(path);
 }
 
-/** La zona della stampante, a sinistra */
+/** La barra laterale: le voci e il blocco di stato */
+export const sidebar = (page: Page) => page.getByRole("complementary");
+/** Il blocco di stato, in fondo alla barra laterale */
 export const zone = (page: Page) => page.getByRole("region", { name: "Stato della stampante" });
-/** La parola grande della zona stampante ("Pronta.", "In scansione.") */
+/** La parola grande del blocco di stato ("Pronta.", "In scansione.") */
 export const zoneWord = (page: Page) => zone(page).getByRole("heading", { level: 1 });
 
 /** Il pulsante Stampa della schermata Stampa */
@@ -75,11 +82,12 @@ export const preview = (page: Page) => lastScan(page).getByRole("img");
 
 /**
  * Apre l'app all'ora fissa SCAN_NOW (nomi e date delle scansioni sempre
- * uguali, anche negli screenshot) e va a Scansione o Archivio. Da Stato la
- * zona si stringe (voluto, dopo un clic): la misura degli spostamenti
- * riparte da lì, così vale per tutto quello che la schermata fa da sola.
+ * uguali, anche negli screenshot) e va a Scansione o Documenti. Dalla
+ * Scrivania il blocco di stato passa da grande a piccolo (voluto, dopo un
+ * clic): la misura degli spostamenti riparte da lì, così vale per tutto quello
+ * che la pagina fa da sola.
  */
-export async function openSection(page: Page, section: "Scansione" | "Archivio", opts: OpenOptions = {}) {
+export async function openSection(page: Page, section: "Scansione" | "Documenti", opts: OpenOptions = {}) {
   await page.clock.setFixedTime(SCAN_NOW);
   await openApp(page, opts);
   await expect(zoneWord(page)).toHaveText("Pronta.");
@@ -87,11 +95,28 @@ export async function openSection(page: Page, section: "Scansione" | "Archivio",
   await restartLayoutWatch(page);
 }
 
-/** Passa a un'altra sezione con il menu della zona stampante */
-export async function goTo(page: Page, section: "Stato" | "Stampa" | "Scansione" | "Archivio") {
-  await page.getByRole("navigation", { name: "Sezioni" }).getByRole("button", { name: section, exact: true }).click();
-  const heading = section === "Stato" ? page.getByRole("main") : page.getByRole("heading", { name: section, level: 2 });
-  await expect(heading).toBeVisible();
+export type Place = "Scrivania" | "Documenti" | "Stampante";
+/** Le voci della barra laterale ("Documenti 3" quando ci sono documenti) */
+export const navItem = (page: Page, place: Place) =>
+  page.getByRole("navigation", { name: "Sezioni" }).getByRole("button", { name: new RegExp(`^${place}\\b`) });
+
+/**
+ * Va a una pagina: Scrivania, Documenti e Stampante con la barra laterale,
+ * Scansione con il riquadro della Scrivania (come l'utente). Stampa solo
+ * durante una stampa, che il riquadro porta all'avanzamento: altrimenti apre
+ * la scelta del file (openPrint, o il campo file).
+ */
+export async function goTo(page: Page, where: Place | "Stampa" | "Scansione") {
+  if (where === "Stampa" || where === "Scansione") {
+    await goTo(page, "Scrivania");
+    const tile = page.getByRole("main").getByRole("button", { name: where === "Stampa" ? /^Stampa un file/ : /^Scansiona In PDF/ });
+    await tile.click();
+    await expect(tile).toHaveCount(0);
+    if (where === "Scansione") await expect(page.getByRole("heading", { name: where, exact: true, level: 2 })).toBeVisible();
+    return;
+  }
+  await navItem(page, where).click();
+  await expect(navItem(page, where)).toHaveAttribute("aria-current", "page");
 }
 
 /** Lo stato del finto backend: archivio, scansioni partite, file aperti… */
@@ -102,13 +127,19 @@ export async function setScenario(page: Page, name: ScenarioName) {
   await page.evaluate((n) => window.__e2e.setScenario(n), name);
 }
 
-/** L'app con la stampante pronta, poi la schermata Stampa */
-export async function openPrint(page: Page, opts: OpenOptions = {}) {
+/**
+ * L'app con la stampante pronta, poi la schermata Stampa con un file: il
+ * riquadro apre la scelta del file e la pagina Stampa arriva col file scelto
+ * (di partenza un PDF di 3 pagine; la prova può sceglierne un altro dopo).
+ */
+export async function openPrint(page: Page, opts: OpenOptions & { file?: FilePayload } = {}) {
   await openApp(page, opts);
   await expect(zoneWord(page)).toHaveText("Pronta.");
-  await page.getByText("Stampa un file").click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("main").getByRole("button", { name: /^Stampa un file/ }).click();
+  await (await chooser).setFiles(opts.file ?? { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
   await expect(page.getByRole("heading", { name: "Stampa", exact: true })).toBeVisible();
-  // Dallo stato alla stampa la zona si stringe (voluto, dopo un clic): da qui in poi niente si muove
+  // Dalla Scrivania alla stampa il blocco di stato si rimpicciolisce (voluto, dopo un clic): da qui in poi niente si muove
   await restartLayoutWatch(page);
 }
 
@@ -201,7 +232,7 @@ declare global {
  *   pulsanti, campi e sezioni con un nome si riconoscono anche dal testo, così
  *   un salto si vede pure lì. Le posizioni sono in pixel interi
  *   (offsetTop/offsetLeft): sotto il mezzo pixel la misura non vede.
- * Registra anche le misure della zona stampante, che non devono mai cambiare.
+ * Registra anche le misure del blocco di stato, che non devono cambiare da sole.
  */
 function watchLayout() {
   const shifts: Shift[] = [];
@@ -324,7 +355,7 @@ function watchLayout() {
   };
 }
 
-/** Nessuno spostamento dall'avvio a qui, e la zona stampante sempre della stessa misura. */
+/** Nessuno spostamento dall'avvio a qui, e il blocco di stato sempre della stessa misura. */
 export async function expectNoLayoutShift(page: Page) {
   // Le ultime modifiche: animazioni finite, due fotogrammi, i layout-shift ancora in coda
   await settle(page);
@@ -334,7 +365,7 @@ export async function expectNoLayoutShift(page: Page) {
     cls: window.__layout.cls,
     zone: window.__layout.zone,
   }));
-  expect(zone.length, `la zona stampante ha cambiato misura: ${zone.join(" → ")}`).toBeLessThanOrEqual(1);
+  expect(zone.length, `il blocco di stato ha cambiato misura: ${zone.join(" → ")}`).toBeLessThanOrEqual(1);
   expect(shifts, "elementi che si sono spostati").toEqual([]);
   expect(cls, `Cumulative Layout Shift (solo Chromium): ${sources.join("; ")}`).toBe(0);
 }

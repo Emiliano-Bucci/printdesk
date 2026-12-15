@@ -1,0 +1,33 @@
+// Come si presenta la stampante in una prova: il tipo di ogni scenario.
+import type { AdfKind, ArchiveEntry, BorderlessMedia, Capabilities, CommandError, FoundPrinter, PrinterStatus } from "../../api";
+
+export interface Scenario {
+  /** Stato della stampante; null = non risponde */
+  status: PrinterStatus | null;
+  /** Con status null, l'errore che arriva al posto dello stato (di solito "unreachable") */
+  statusError?: CommandError;
+  /** Stampanti trovate in rete */
+  found: FoundPrinter[];
+  /** Print-Job rifiutato con questo errore */
+  rejectPrint?: { kind: "rejected" | "busy"; message: string };
+  /** Stato dell'alimentatore (scanner_status); senza, ci sono fogli */
+  adf?: AdfKind;
+  /** Fogli nell'alimentatore: le pagine di una scansione da lì (di solito 3) */
+  feederSheets?: number;
+  /**
+   * L'alimentatore si ferma dopo `pages` pagine: la scansione si salva lo
+   * stesso, incompleta. `reason` è il frammento già tradotto di escl/stop.rs.
+   */
+  feederStop?: { pages: number; reason: string };
+  /** Scansioni già nell'archivio all'avvio (dalla più recente) */
+  archive?: ArchiveEntry[];
+  /**
+   * Il primo stato dice il risparmio energetico ancora da leggere (null), come
+   * all'avvio dell'app vera: LEDM si legge a parte e arriva al giro dopo
+   */
+  powerSaveUnreadFirst?: boolean;
+  /** Cosa sa fare la stampante, se diverso da CAPABILITIES */
+  capabilities?: Capabilities;
+  /** Le carte senza bordi (printer_borderless); senza, nessuna */
+  borderless?: BorderlessMedia[];
+}

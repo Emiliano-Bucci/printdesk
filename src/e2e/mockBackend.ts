@@ -175,7 +175,7 @@ function scanFiles(archive: ArchiveEntry[], name: string, format: SaveFormat, pa
   }
 }
 
-/** Il corpo di print_page: lunghezza, intestazione JSON, JPEG (api.ts, FramedPage). */
+/** Il corpo di print_page: lunghezza, intestazione JSON, JPEG (api/printer.ts, FramedPage). */
 function readPage(body: ArrayBuffer) {
   const view = new DataView(body);
   const headerLength = view.getUint32(0, true);
@@ -289,7 +289,7 @@ export function installMockBackend() {
   };
 
   /**
-   * Come start_scan in lib.rs: avanzamento sul Channel, poi salva e
+   * Come start_scan in commands/scan.rs: avanzamento sul Channel, poi salva e
    * restituisce la scansione. Come in escl/job.rs passa dalla coda della
    * stampante: la preparazione (capacità e lavoro) e l'attesa di ogni pagina,
    * che tiene la coda finché la pagina non arriva.
@@ -409,7 +409,7 @@ export function installMockBackend() {
           return id;
         })
           .catch((e: unknown) => {
-            // Senza risposta la pagina può essere partita: si cerca (lib.rs, print)
+            // Senza risposta la pagina può essere partita: si cerca (lib.rs, AppState::print)
             if ((e as CommandError).kind === "unreachable") pending.set(sentKey(options.jobName), Date.now());
             throw e;
           })

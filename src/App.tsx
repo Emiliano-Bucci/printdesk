@@ -12,7 +12,7 @@ import {
   type SavedPrinter,
 } from "./lib/storage";
 import { SearchScreen } from "./screens/SearchScreen";
-import { Sections } from "./screens/Sections";
+import { Shell } from "./screens/Shell";
 
 export default function App() {
   const [printer, setPrinter] = useState<SavedPrinter | null>(() => loadPrinter());
@@ -52,7 +52,7 @@ export default function App() {
       {printer ? (
         // Un'altra stampante riparte da zero (stato, stampa, scanner, sezione);
         // la stessa con un indirizzo nuovo no
-        <Sections
+        <Shell
           key={printerKey(printer)}
           printer={printer}
           search={searching ? search : null}

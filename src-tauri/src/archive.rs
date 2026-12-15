@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use crate::escl::ScanColor;
 use crate::pdf::{self, PageFile};
 
-pub(crate) use spool::{Spool, SpoolError};
+pub(crate) use spool::Spool;
 
 const PREVIEWS: &str = ".previews";
 /// Un'anteprima vera pesa qualche decina di KB

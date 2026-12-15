@@ -5,7 +5,8 @@ import type { Marker, PrinterStatus, Reason } from "../api";
 /** Sotto questa percentuale l'inchiostro è "basso" (docs/PIANO.md). */
 export const LOW_INK_PERCENT = 20;
 
-/** Pagine ISO di una cartuccia HP 302 piena. */
+/** La cartuccia della OfficeJet 3833, e le pagine ISO di una piena. */
+const CARTRIDGE = "302";
 const HP302_YIELD = { black: 190, color: 165 } as const;
 
 export type StateWord = "Pronta." | "In stampa." | "In pausa." | "Serve carta." | "Non risponde.";
@@ -29,6 +30,8 @@ export interface Ink {
   kind: Marker["kind"];
   level: number | null;
   low: boolean;
+  /** Il numero della cartuccia ("302"); nessuno per un consumabile che non conosciamo */
+  cartridge: string | null;
   /** "circa 55 pagine · serve una HP 302" */
   note: string | null;
 }
@@ -60,9 +63,9 @@ export function describeInks(markers: Marker[]): Ink[] {
       if (m.level !== null && m.kind !== "other") {
         const pages = (HP302_YIELD[m.kind] * m.level) / 100;
         note = pages < 10 ? "meno di 10 pagine" : `circa ${Math.round(pages / 5) * 5} pagine`;
-        if (low) note += " · serve una HP 302";
+        if (low) note += ` · serve una HP ${CARTRIDGE}`;
       }
-      return { label, kind: m.kind, level: m.level, low, note };
+      return { label, kind: m.kind, level: m.level, low, cartridge: m.kind === "other" ? null : CARTRIDGE, note };
     });
 }
 

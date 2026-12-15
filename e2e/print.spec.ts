@@ -426,7 +426,7 @@ test("durante una stampa l'IP a mano resta al suo posto, spento, con il motivo",
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
 
   await setScenario(page, "non-risponde");
-  await goTo(page, "Stato");
+  await goTo(page, "Stampante");
   await expect(zoneWord(page)).toHaveText("Non risponde.", { timeout: 5_000 });
   const manual = page.locator("form").filter({ hasText: "Inserisci IP a mano" });
   await expect(manual).toContainText("Non durante una stampa");
@@ -436,7 +436,8 @@ test("durante una stampa l'IP a mano resta al suo posto, spento, con il motivo",
   expect(await page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "parse_printer_address").length)).toBe(0);
 
   await setScenario(page, "pronta");
-  await holdJobs(page, false);
+  // Durante la stampa il riquadro porta all'avanzamento, non alla scelta del file
   await goTo(page, "Stampa");
+  await holdJobs(page, false);
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
 });

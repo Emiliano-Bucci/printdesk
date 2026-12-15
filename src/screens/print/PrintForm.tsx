@@ -1,10 +1,9 @@
 // Il modulo della stampa (design/Main.dc.html, vista Stampa): file, carta e opzioni.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { FileText, FileUp, Image as ImageIcon, Minus, Plus, Printer, X } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
 import { Segmented } from "../../components/Segmented";
-import { IMAGE_ACCEPT } from "../../lib/imageSize";
 import { MAX_RANGE_CHARS, parseRange } from "../../lib/pageRange";
 import { isPdf } from "../../lib/pages";
 import {
@@ -30,6 +29,7 @@ export function PrintForm({
   caps,
   borderless,
   draft,
+  onPick,
   printerDown,
   printerBusy,
   notice,
@@ -42,6 +42,8 @@ export function PrintForm({
   /** Le carte senza bordi, chieste solo se servono (vedi useBorderless) */
   borderless: BorderlessState;
   draft: PrintDraft;
+  /** Apre la scelta del file: il campo è uno solo, nella Shell, così anche ⌘O lo usa */
+  onPick: () => void;
   printerDown: boolean;
   /** La stampante sta già stampando (un altro computer): si può stampare lo stesso */
   printerBusy: boolean;
@@ -145,7 +147,7 @@ export function PrintForm({
       {notice}
       <div className={css({ display: "grid", gridTemplateColumns: "minmax(0, 1.25fr) minmax(0, 1fr)", gap: "18px", alignItems: "stretch" })}>
         <section className={card} aria-label="File e carta">
-          <FileArea draft={draft} />
+          <FileArea draft={draft} onPick={onPick} />
           <span className={label} style={{ marginTop: 4 }}>
             Carta
           </span>
@@ -387,9 +389,7 @@ const linkButton = css({
 });
 
 /** Il riquadro del file: stessa altezza vuoto e pieno. */
-function FileArea({ draft }: { draft: PrintDraft }) {
-  const input = useRef<HTMLInputElement>(null);
-  const pick = () => input.current?.click();
+function FileArea({ draft, onPick: pick }: { draft: PrintDraft; onPick: () => void }) {
   const { file, dragging } = draft;
   const Icon = file && !isPdf(file) ? ImageIcon : FileText;
 
@@ -418,19 +418,9 @@ function FileArea({ draft }: { draft: PrintDraft }) {
         borderColor: dragging ? token.var("colors.primary") : file ? "transparent" : token.var("colors.fieldBorder"),
       }}
     >
-      <input
-        ref={input}
-        type="file"
-        accept={`application/pdf,.pdf,${IMAGE_ACCEPT}`}
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) draft.choose(f);
-          e.target.value = ""; // lo stesso file si può riscegliere
-        }}
-      />
+      {/* Le chiavi: vuoto e pieno non riusano gli stessi nodi, che si "sposterebbero" */}
       {file ? (
-        <>
+        <Fragment key="file">
           <div className={css({ display: "flex", alignItems: "center", gap: "12px" })}>
             <span className={iconTile} style={{ background: token.var("colors.card") }}>
               <Icon size={20} strokeWidth={2} aria-hidden="true" />
@@ -458,9 +448,9 @@ function FileArea({ draft }: { draft: PrintDraft }) {
           <span className={css({ fontSize: "13px", color: "muted", textAlign: "center" })}>
             {dragging ? "Lascia qui il file per sostituirlo" : "Trascina qui un altro file per sostituirlo"}
           </span>
-        </>
+        </Fragment>
       ) : (
-        <div className={css({ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" })}>
+        <div key="empty" className={css({ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" })}>
           <span className={css({ display: "flex", alignItems: "center", gap: "10px", fontSize: "15px", color: "muted" })}>
             <FileUp size={20} strokeWidth={2} aria-hidden="true" />
             {dragging ? "Lascia qui il file" : "Trascina qui un PDF o una foto"}

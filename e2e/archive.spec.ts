@@ -3,7 +3,7 @@
 // anteprima nella schermata Scansione.
 import type { Page } from "@playwright/test";
 import { ARCHIVE } from "../src/e2e/scenarios";
-import { backend, expect, expectBackendHealthy, expectNoLayoutShift, goTo, openSection, scanButton, test } from "./fixtures";
+import { backend, expect, expectBackendHealthy, expectNoLayoutShift, goTo, openApp, openSection, restartLayoutWatch, SCAN_NOW, scanButton, test } from "./fixtures";
 
 const [bolletta, ricetta, contratto] = ARCHIVE;
 
@@ -12,7 +12,7 @@ const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 const messageLine = (page: Page) => page.getByRole("main").getByRole("status");
 
 test("elenco dalla più recente, con nome, dettagli e data, senza spostamenti", async ({ page }) => {
-  await openSection(page, "Archivio", { scenario: "archivio" });
+  await openSection(page, "Documenti", { scenario: "archivio" });
   await expect(rows(page)).toHaveCount(3);
   await expect(rows(page).nth(0)).toContainText("Bolletta luce.pdf");
   await expect(rows(page).nth(0)).toContainText("PDF · 2 pagine · 300 dpi · a colori · 842 KB");
@@ -28,7 +28,7 @@ test("elenco dalla più recente, con nome, dettagli e data, senza spostamenti", 
 });
 
 test("Apri e Mostra nel Finder passano l'id giusto", async ({ page }) => {
-  await openSection(page, "Archivio", { scenario: "archivio" });
+  await openSection(page, "Documenti", { scenario: "archivio" });
   await page.getByRole("button", { name: "Apri Ricetta nonna (2 JPG)" }).click();
   await page.getByRole("button", { name: "Mostra Contratto affitto.pdf nel Finder" }).click();
   await expect.poll(() => backend(page, "opened")).toEqual([ricetta.id]);
@@ -36,8 +36,19 @@ test("Apri e Mostra nel Finder passano l'id giusto", async ({ page }) => {
   await expect(messageLine(page)).toHaveText("Le scansioni restano solo su questo Mac, nella cartella di PrintDesk.");
 });
 
+test("Scrivania: un documento recente si apre con il suo id, Tutti i documenti porta all'elenco", async ({ page }) => {
+  await openApp(page, { scenario: "archivio" });
+  const recent = page.getByRole("region", { name: "Recenti" });
+  await expect(recent.locator("img")).toHaveCount(3);
+  await recent.getByRole("button", { name: /^Apri Bolletta luce/ }).click();
+  await expect.poll(() => backend(page, "opened")).toEqual([bolletta.id]);
+
+  await page.getByRole("button", { name: "Tutti i documenti" }).click();
+  await expect(page.getByRole("heading", { name: "Documenti", level: 2 })).toBeVisible();
+});
+
 test("un file sparito dall'archivio: Apri lo dice nella riga sotto il titolo", async ({ page }) => {
-  await openSection(page, "Archivio", { scenario: "archivio" });
+  await openSection(page, "Documenti", { scenario: "archivio" });
   // Cancellato dal Finder dopo l'ultima lettura dell'elenco
   await page.evaluate((id) => {
     const archive = window.__e2e.archive;
@@ -49,7 +60,7 @@ test("un file sparito dall'archivio: Apri lo dice nella riga sotto il titolo", a
 });
 
 test("Elimina chiede un secondo clic, poi toglie la riga e il file", async ({ page }) => {
-  await openSection(page, "Archivio", { scenario: "archivio" });
+  await openSection(page, "Documenti", { scenario: "archivio" });
   await page.getByRole("button", { name: "Elimina Bolletta luce.pdf" }).click();
   await expect(row(page, "Bolletta luce.pdf")).toContainText("Clicca di nuovo il cestino per eliminarla dal Mac.");
   // Niente è ancora cancellato
@@ -62,14 +73,14 @@ test("Elimina chiede un secondo clic, poi toglie la riga e il file", async ({ pa
 
   // Rileggendo l'archivio non torna
   await goTo(page, "Scansione");
-  await goTo(page, "Archivio");
+  await goTo(page, "Documenti");
   await expect(rows(page)).toHaveCount(2);
   await expect(row(page, "Bolletta luce.pdf")).toHaveCount(0);
   await expectBackendHealthy(page);
 });
 
 test("Elimina senza il secondo clic: dopo qualche secondo torna com'era", async ({ page }) => {
-  await openSection(page, "Archivio", { scenario: "archivio" });
+  await openSection(page, "Documenti", { scenario: "archivio" });
   await page.getByRole("button", { name: "Elimina Ricetta nonna (2 JPG)" }).click();
   await expect(page.getByRole("button", { name: "Conferma: elimina Ricetta nonna (2 JPG)" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Elimina Ricetta nonna (2 JPG)" })).toBeVisible({ timeout: 6_000 });
@@ -79,7 +90,7 @@ test("Elimina senza il secondo clic: dopo qualche secondo torna com'era", async 
 });
 
 test("archivio vuoto: Vai a Scansione porta alla scansione", async ({ page }) => {
-  await openSection(page, "Archivio");
+  await openSection(page, "Documenti");
   await expect(page.getByText("Ancora nessuna scansione.")).toBeVisible();
   await expect(rows(page)).toHaveCount(0);
   await expectNoLayoutShift(page);
@@ -88,7 +99,13 @@ test("archivio vuoto: Vai a Scansione porta alla scansione", async ({ page }) =>
 });
 
 test("Scansione mostra l'ultima dell'archivio con l'anteprima, Apri e Finder", async ({ page }) => {
-  await openSection(page, "Scansione", { scenario: "archivio" });
+  // La Scrivania chiede le anteprime dei recenti: si contano solo quelle della Scansione
+  await page.clock.setFixedTime(SCAN_NOW);
+  await openApp(page, { scenario: "archivio" });
+  await expect(page.getByRole("region", { name: "Recenti" }).locator("img")).toHaveCount(3);
+  await page.evaluate(() => (window.__e2e.calls.length = 0));
+  await goTo(page, "Scansione");
+  await restartLayoutWatch(page);
   const last = page.getByRole("region", { name: "Ultima scansione" });
   const preview = last.getByRole("img", { name: "Anteprima di Bolletta luce.pdf" });
   await expect(preview).toBeVisible();

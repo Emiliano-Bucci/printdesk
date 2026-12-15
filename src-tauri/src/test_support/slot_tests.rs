@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use crate::commands::CommandError;
 use crate::endpoint::Endpoint;
 use crate::ledm::PowerSave;
 use crate::printer::StatusError;
@@ -13,7 +14,7 @@ use crate::stall::{Ask, Backoff, Stalls, Waiting};
 use crate::test_support::fake_http::{Handler, Reply, Request, Router};
 use crate::test_support::fake_printer::FakePrinter;
 use crate::test_support::fake_slots::SlotServer;
-use crate::{AppState, CommandError, JobError};
+use crate::{AppState, JobError};
 
 const SCANNER_STATUS: &str = include_str!("../../tests/fixtures/escl/officejet3830-status-idle.xml");
 const POWER_SAVE: &str = include_str!("../../tests/fixtures/ledm/officejet3830-status-power-save.xml");

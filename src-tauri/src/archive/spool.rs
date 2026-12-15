@@ -21,6 +21,16 @@ pub(crate) enum SpoolError {
     Io(#[from] io::Error),
 }
 
+/// Una pagina rotta è colpa dello scanner; un disco pieno, del Mac.
+impl From<SpoolError> for crate::escl::EsclError {
+    fn from(e: SpoolError) -> Self {
+        match e {
+            SpoolError::NotJpeg(_) => Self::UnexpectedFormat(e.to_string()),
+            SpoolError::Io(_) => Self::Storage(e.to_string()),
+        }
+    }
+}
+
 /// Le pagine di una scansione in corso.
 #[derive(Debug)]
 pub(crate) struct Spool {

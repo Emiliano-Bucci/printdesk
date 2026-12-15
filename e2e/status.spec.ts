@@ -1,11 +1,14 @@
-// Ricerca della stampante e schermata di stato, in ogni scenario.
+// Ricerca della stampante, blocco di stato e pagina Stampante, in ogni scenario.
 import {
   expect,
   expectBackendHealthy,
   expectNoLayoutShift,
+  goTo,
+  navItem,
   openApp,
   restartLayoutWatch,
   setScenario,
+  type ScenarioName,
   test,
   waitForCalls,
   zone,
@@ -22,7 +25,7 @@ test("primo avvio: ricerca, scelta della stampante, stato", async ({ page }) => 
 
   await page.getByRole("button", { name: "Usa questa" }).click();
   await expect(zoneWord(page)).toHaveText("Pronta.");
-  await expect(page.getByRole("heading", { name: "Cosa stampiamo oggi?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
   await expect(zone(page)).toContainText("80%");
   await expectBackendHealthy(page);
 });
@@ -53,7 +56,7 @@ test("nessuna stampante in rete: lo dice a parole e propone l'indirizzo", async 
 test("avvio con la stampante salvata: nessuno spostamento finché arrivano i dati", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta.");
-  await expect(page.getByText("Aggiornato alle")).toBeVisible();
+  await expect(zone(page)).toContainText("80%");
   // Due giri di aggiornamento
   await waitForCalls(page, "printer_status", 2);
   await expectNoLayoutShift(page);
@@ -114,8 +117,18 @@ test("risparmio energetico: quando stampa, l'etichetta sparisce", async ({ page 
 test("non risponde, poi torna", async ({ page }) => {
   await openApp(page, { scenario: "non-risponde", savedStatus: "pronta" });
   await expect(zoneWord(page)).toHaveText("Non risponde.");
-  await expect(page.getByRole("heading", { name: "Proviamo a ritrovarla" })).toBeVisible();
-  await expect(page.getByText(/Ultimo contatto/)).toBeVisible();
+  // Sulla Scrivania una scheda corta, che dice a parole quale dei due casi è.
+  // Niente role="alert": lo annuncia già la parola del blocco
+  const short = page.getByRole("region", { name: "La stampante non risponde" });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(short).toContainText(/Ultimo contatto/);
+  await expect(short.getByRole("button", { name: "Riprova" })).toBeEnabled();
+  // I riquadri restano cliccabili: il motivo lo dice la pagina dove si arriva
+  await expect(page.getByRole("main").getByRole("button", { name: /^Stampa un file/ })).toBeEnabled();
+  // Cosa fare porta alla pagina Stampante, con i passi
+  await short.getByRole("button", { name: "Cosa fare" }).click();
+  await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("È accesa?")).toBeVisible();
 
   // Torna: cambia disposizione (voluto), poi resta ferma
   await setScenario(page, "pronta");
@@ -129,12 +142,16 @@ test("non risponde, poi torna", async ({ page }) => {
 test("la stampa si blocca: lo dice, non insiste, e il Riprova chiede subito", async ({ page }) => {
   await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
   await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non stampa.");
-  await expect(page.getByRole("heading", { name: "La stampa si è bloccata" })).toBeVisible();
-  const card = page.getByRole("alert", { name: "La stampa si è bloccata" });
+  const short = page.getByRole("region", { name: "La stampante non stampa" });
+  await expect(short).toContainText("lo scanner risponde");
+  await short.getByRole("button", { name: "Cosa fare" }).click();
+  await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  // Lo stesso titolo della scheda corta
+  const card = page.getByRole("alert", { name: "La stampante non stampa" });
   await expect(card).toContainText("Non serve staccare il cavo.");
   await expect(card.getByRole("button", { name: "Scansiona" })).toBeVisible();
   // Niente ricerca in rete: la stampante è accesa e allo stesso indirizzo
-  await expect(page.getByRole("heading", { name: "Proviamo a ritrovarla" })).toHaveCount(0);
+  await expect(page.getByText("È accesa?")).toHaveCount(0);
 
   // Il prossimo controllo aspetta retryInMs (1,5 s), non i soliti 10 s × 0,1:
   // dal primo giro automatico, che risponde "stalled", al secondo (quelli a
@@ -172,14 +189,109 @@ test("la carta finisce mentre guardo lo stato: cambia schermata, poi resta ferma
   await expectNoLayoutShift(page);
 });
 
-// Senza uno stato salvato la prima lettura non sa quale disposizione avrà:
-// si parte larghi ("Un attimo.") e un avviso stringe la zona. Succede solo la
-// prima volta, appena scelta una stampante che ha già un problema.
-test("prima lettura senza stato salvato, con un avviso: la zona si stringe una volta", async ({ page }) => {
+// Senza uno stato salvato la prima lettura non sa che parola avrà: il blocco
+// di stato ha comunque la sua misura fissa, e un avviso non la cambia.
+test("prima lettura senza stato salvato, con un avviso: il blocco non cambia misura", async ({ page }) => {
   await openApp(page, { scenario: "carta-finita", savedStatus: false });
   await expect(zoneWord(page)).toHaveText("Serve carta.");
   const sizes = await page.evaluate(() => window.__layout.zone);
-  expect(sizes).toEqual(["500×720", "340×720"]);
+  expect(sizes).toHaveLength(1);
+});
+
+// Il blocco di stato, grande sulla Scrivania e piccolo nelle altre pagine:
+// stessa parola, stessa misura in ogni stato, e lo stato sempre scritto (il
+// colore della parola aiuta, ma da solo non dice niente)
+/** stopped: la stampante si è fermata (stato IPP "stopped"), quindi "Ferma" accanto alla parola */
+const BLOCKS: { scenario: ScenarioName; word: string; saved?: ScenarioName; powerSave?: boolean; stopped?: boolean }[] = [
+  { scenario: "pronta", word: "Pronta." },
+  { scenario: "carta-finita", word: "Serve carta.", stopped: true },
+  { scenario: "coperchio-aperto", word: "In pausa.", stopped: true },
+  { scenario: "carta-inceppata", word: "In pausa.", stopped: true },
+  { scenario: "inchiostro-basso", word: "Pronta." },
+  { scenario: "in-stampa", word: "In stampa." },
+  { scenario: "non-risponde", word: "Non risponde.", saved: "pronta" },
+  { scenario: "stampa-bloccata", word: "Non stampa.", saved: "pronta" },
+  { scenario: "risparmio-energetico", word: "Pronta.", powerSave: true },
+];
+
+for (const b of BLOCKS) {
+  test(`blocco di stato grande e piccolo: ${b.scenario}`, async ({ page }) => {
+    await openApp(page, { scenario: b.scenario, savedStatus: b.saved ?? true });
+    const check = async (height: number) => {
+      await expect(zoneWord(page)).toHaveText(b.word);
+      await expect(zone(page).getByText("Risparmio energetico")).toHaveCount(b.powerSave ? 1 : 0);
+      await expect(zone(page).getByRole("button", { name: "Cambia stampante" })).toBeEnabled();
+      expect((await zone(page).boundingBox())!.height).toBe(height);
+    };
+    await check(410);
+    await expect(zone(page).getByRole("button", { name: "Dettagli" })).toBeVisible();
+    const stopped = b.stopped ? 1 : 0;
+    await expect(zone(page).getByText("Ferma", { exact: true })).toHaveCount(stopped);
+    const inks = await zone(page).getByText(/^\d+%$/).allTextContents();
+
+    await goTo(page, "Documenti");
+    await check(300);
+    await expect(zone(page).getByRole("button", { name: "Dettagli" })).toHaveCount(0);
+    await expect(zone(page).getByText("Ferma", { exact: true })).toHaveCount(stopped);
+    expect(await zone(page).getByText(/^\d+%$/).allTextContents()).toEqual(inks);
+  });
+}
+
+test("Scrivania con il coperchio aperto: la scheda dell'avviso sopra i riquadri, con Fatto, controlla", async ({ page }) => {
+  await openApp(page, { scenario: "coperchio-aperto" });
+  await expect(zoneWord(page)).toHaveText("In pausa.");
+  const card = page.getByRole("main").getByRole("alert");
+  await expect(card).toHaveCount(1);
+  await expect(card.getByRole("button", { name: "Fatto, controlla" })).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toHaveCount(0);
+  // I riquadri restano cliccabili, e sotto la scheda
+  const tile = page.getByRole("main").getByRole("button", { name: /^Stampa un file/ });
+  await expect(tile).toBeEnabled();
+  expect((await tile.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y);
+
+  const before = await page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "printer_status").length);
+  await card.getByRole("button", { name: "Fatto, controlla" }).click();
+  await expect.poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "printer_status").length)).toBeGreaterThan(before);
+});
+
+test("Pannello web apre l'indirizzo della stampante nel browser", async ({ page }) => {
+  await openApp(page);
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await goTo(page, "Stampante");
+  await page.getByText("Dettagli tecnici").click();
+  await page.evaluate(() => (window.__e2e.calls.length = 0));
+  await page.getByRole("button", { name: "Pannello web" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "plugin:opener|open_url").map((c) => (c.args as { url: string }).url)))
+    .toEqual(["http://192.168.1.20/"]);
+});
+
+test("pagina Stampante: stato, cartucce, collegamento; dettagli tecnici chiusi", async ({ page }) => {
+  await openApp(page);
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await zone(page).getByRole("button", { name: "Dettagli" }).click();
+  await expect(page.getByRole("navigation", { name: "Sezioni" }).getByRole("button", { name: "Stampante" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText("Pronta.");
+  await expect(main.getByText("Nero · cartuccia 302")).toBeVisible();
+  await expect(main.getByRole("img", { name: "Nero al 80 per cento" })).toBeVisible();
+  // "Cambia stampante" una volta sola: nella scheda, non anche nel blocco
+  await expect(page.getByRole("button", { name: "Cambia stampante" })).toHaveCount(1);
+  await expect(zone(page).getByRole("button", { name: "Cambia stampante" })).toHaveCount(0);
+  const link = main.getByRole("region", { name: "Collegamento" });
+  await expect(link).toContainText("192.168.1.20");
+  await expect(link).toContainText("adesso");
+
+  // Chiusi di partenza: si aprono con un clic
+  await expect(link.getByText(/^Aggiornato alle/)).toBeHidden();
+  await link.getByText("Dettagli tecnici").click();
+  await expect(link.getByText(/^Aggiornato alle/)).toBeVisible();
+  await expect(link).toContainText("idle");
+  await expect(link.getByRole("button", { name: "Aggiorna ora" })).toBeVisible();
+  await expectBackendHealthy(page);
 });
 
 test("la stampante cambia indirizzo: chiede prima di usare quello nuovo", async ({ page }) => {

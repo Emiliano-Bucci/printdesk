@@ -6,7 +6,7 @@ import type { Alert } from "../../lib/describe";
 import type { RunState } from "../../lib/printRun";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
 import { accent, buttonPrimary, card, sectionTitle, Spinner } from "../../ui";
-import { AlertRow } from "../StatusScreen";
+import { AlertRow } from "../../components/Alerts";
 import { CancelButton, FileLine, KEEP_OPEN, pausedAt, Steps } from "./parts";
 
 export function RunPaused({

@@ -1,37 +1,31 @@
 // Schermata Scansione: vista "Scansione" della variante Rail di
 // design/Main.dc.html, con le scelte di design/Mobile-Scansione.dc.html.
 // Tutto ha un posto fisso: all'avvio e durante la scansione niente si sposta.
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { CircleAlert, ExternalLink, FolderOpen, Info, ScanLine, X } from "lucide-react";
 import { css } from "../../styled-system/css";
-import { scanPreview, type AdfKind, type ArchiveEntry } from "../api";
+import type { AdfKind, ArchiveEntry } from "../api";
 import { MovedCard } from "../components/MovedCard";
-import type { Nav } from "../components/PrinterZone";
 import { Segmented } from "../components/Segmented";
-import { SectionLayout } from "../components/SectionZone";
 import { entryMeta, feederHint, fileLabel, formatWhen, inputFor, progressText, qualityOptions, supportsColor, withCause } from "../lib/scan";
-import type { SavedPrinter } from "../lib/storage";
 import { openEntry, revealEntry } from "../lib/useArchive";
 import { useFeederStatus } from "../lib/useFeederStatus";
+import { usePreview } from "../lib/usePreview";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import type { ScannerState } from "../lib/useScanner";
-import { buttonPrimary, buttonSoft, cardRaw, label, sectionTitle, Spinner } from "../ui";
+import { buttonPrimary, buttonSoft, cardRaw, label, sectionMainTight, sectionTitle, Spinner } from "../ui";
 
 interface Props {
-  printer: SavedPrinter;
   printerState: PrinterStatusState;
   scanner: ScannerState;
   /** Archivio, dalla più recente; null finché non è letto */
   entries: ArchiveEntry[] | null;
-  nav: Nav;
-  /** Assente durante una stampa o una scansione: la stampante non si cambia a metà */
-  onSearch?: () => void;
   /** Perché ora non si scansiona: una stampa in corso (stampa e scansione
    *  usano la stessa coda della stampante) */
   blocked?: string;
 }
 
-export function ScanScreen({ printer, printerState, scanner, entries, nav, onSearch, blocked }: Props) {
+export function ScanScreen({ printerState, scanner, entries, blocked }: Props) {
   const { caps, settings, phase } = scanner;
   const scanning = phase !== null;
 
@@ -44,7 +38,7 @@ export function ScanScreen({ printer, printerState, scanner, entries, nav, onSea
   const adf = useFeederStatus(scanner.target, settings.source === "feeder" && !!caps?.adf && !scanning);
 
   return (
-    <SectionLayout printer={printer} state={printerState} phase={phase} nav={nav} onChangePrinter={onSearch}>
+    <main className={sectionMainTight}>
       <h2 className={sectionTitle}>Scansione</h2>
       {/* Come in Stampa: il nuovo indirizzo si usa solo dopo un sì, mai a metà scansione */}
       <MovedCard state={printerState} />
@@ -113,7 +107,7 @@ export function ScanScreen({ printer, printerState, scanner, entries, nav, onSea
           <ScanButton scanner={scanner} blocked={blocked} />
         </section>
       </div>
-    </SectionLayout>
+    </main>
   );
 }
 
@@ -370,25 +364,3 @@ function PagePlaceholder({ sweeping, faded }: { sweeping?: boolean; faded?: bool
 }
 
 const paperLine = css({ h: "5px", bg: "paper.line", borderRadius: "2px" });
-
-/** Prima pagina dell'archivio come indirizzo blob:, liberato al cambio. */
-function usePreview(id: string | null): string | null {
-  const [url, setUrl] = useState<{ id: string; url: string } | null>(null);
-  useEffect(() => {
-    if (!id) return;
-    let alive = true;
-    let made: string | null = null;
-    scanPreview(id)
-      .then((bytes) => {
-        if (!alive) return;
-        made = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
-        setUrl({ id, url: made });
-      })
-      .catch(() => alive && setUrl(null));
-    return () => {
-      alive = false;
-      if (made) URL.revokeObjectURL(made);
-    };
-  }, [id]);
-  return url && url.id === id ? url.url : null;
-}

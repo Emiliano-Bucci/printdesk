@@ -30,6 +30,7 @@ function show(borderless: BorderlessState) {
       caps={{ caps, error: null, loading: false, ensure: () => {}, retry: () => {} }}
       borderless={borderless}
       draft={draft}
+      onPick={() => {}}
       printerDown={false}
       printerBusy={false}
       duplex={{ reverse: false, upsideDown: false, checked: false }}

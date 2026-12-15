@@ -70,7 +70,7 @@ test("dal vetro: Scansiona, avanzamento, salvata con l'anteprima, poi nell'Archi
   ]);
   await expectNoLayoutShift(page);
 
-  await goTo(page, "Archivio");
+  await goTo(page, "Documenti");
   const row = page.getByRole("listitem").filter({ hasText: `${NAME}.pdf` });
   await expect(row).toContainText("PDF · 1 pagina · 300 dpi · a colori · 421 KB");
   await expect(row).toContainText("oggi, 10:12");
@@ -154,7 +154,7 @@ test("l'alimentatore si inceppa dopo 2 pagine: scansione incompleta, ma le 2 pag
   expect(archive[0].pages).toBe(2);
   await expectNoLayoutShift(page);
 
-  await goTo(page, "Archivio");
+  await goTo(page, "Documenti");
   await expect(page.getByRole("listitem").filter({ hasText: `${NAME}.pdf` })).toContainText("2 pagine");
 });
 
@@ -185,10 +185,15 @@ test("durante una scansione la stampante non si cambia, in nessuna sezione", asy
   await expect(change).toHaveAttribute("title", "Non durante una scansione");
 
   // La scansione continua cambiando sezione, e il blocco con lei
-  await goTo(page, "Archivio");
+  await goTo(page, "Documenti");
   await expect(zoneWord(page)).toHaveText("In scansione.");
   await expect(change).toBeDisabled();
-  await goTo(page, "Stato");
+  await goTo(page, "Scrivania");
+  await expect(change).toBeDisabled();
+  await expect(change).toHaveAttribute("title", "Non durante una scansione");
+  // Sulla pagina Stampante c'è una volta sola, nella scheda
+  await goTo(page, "Stampante");
+  await expect(change).toHaveCount(1);
   await expect(change).toBeDisabled();
   await expect(change).toHaveAttribute("title", "Non durante una scansione");
 
@@ -204,8 +209,10 @@ test("durante una scansione non si stampa: Stampa spento, con il motivo", async 
   await scanButton(page).click();
   await expect(zoneWord(page)).toHaveText("In scansione.");
 
-  await goTo(page, "Stampa");
+  // Il file si sceglie anche durante una scansione: si arriva in Stampa, con la stampa spenta
+  await goTo(page, "Scrivania");
   await page.locator('input[type="file"]').setInputFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
+  await expect(page.getByRole("heading", { name: "Stampa", exact: true, level: 2 })).toBeVisible();
   await expect(page.getByText("relazione.pdf")).toBeVisible();
   await expect(printButton(page)).toBeDisabled();
   await expect(printButton(page)).toHaveAttribute("title", "Non durante una scansione");

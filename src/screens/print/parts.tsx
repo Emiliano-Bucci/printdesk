@@ -5,17 +5,13 @@ import { token } from "../../../styled-system/tokens";
 import type { JobStatus } from "../../api";
 import { isPdfName } from "../../lib/pages";
 import { capitalize, pageLabel, plural } from "../../lib/words";
-import { isRunning, type RunState, type Sheet } from "../../lib/printRun";
+import { isRunning, type RunState } from "../../lib/printRun";
 import { buttonSoft, iconTile, Spinner } from "../../ui";
+import { pausedAt, sheetText, waitText } from "../../lib/runText";
+
+export { pausedAt };
 
 export const KEEP_OPEN = "Tieni PrintDesk aperto finché tutte le pagine sono state inviate.";
-
-export const BUSY_TEXT = "La stampante sta finendo un altro lavoro";
-
-/** Perché la pagina aspetta, per la zona e i passi */
-export function waitText(busy: RunState["busy"]): string {
-  return busy === "not-accepting" ? "La stampante non accetta lavori in questo momento" : BUSY_TEXT;
-}
 
 /**
  * Cosa si conta: i fogli, o le facciate col fronte/retro (4 facciate sono 2
@@ -24,14 +20,6 @@ export function waitText(busy: RunState["busy"]): string {
 export const sideWords = (rs: Pick<RunState, "turnAt">): [string, string] =>
   rs.turnAt === null ? ["foglio", "fogli"] : ["facciata", "facciate"];
 
-/** "pagina 2 di 3", "pagina 2 di 3 · copia 1 di 2", "pagina bianca" */
-export function sheetText(sheet: Sheet | null, rs: Pick<RunState, "pages" | "copies">): string {
-  if (!sheet) return "";
-  const page = sheet.page === null ? pageLabel(sheet) : `${pageLabel(sheet)} di ${rs.pages}`;
-  return rs.copies > 1 ? `${page} · copia ${sheet.copy} di ${rs.copies}` : page;
-}
-
-export const pausedAt = (rs: RunState) => (rs.current ? `in pausa alla ${sheetText(rs.current, rs)}` : "in pausa prima di iniziare");
 
 export function FileLine({ fileName, summaryText }: { fileName: string; summaryText: string }) {
   const Icon = isPdfName(fileName) ? FileText : ImageIcon;

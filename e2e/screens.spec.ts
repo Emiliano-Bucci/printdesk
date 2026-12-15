@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import {
   expect,
   expectNoLayoutShift,
+  goTo,
   holdJobs,
   makePdf,
   openApp,
@@ -13,14 +14,19 @@ import {
   preview,
   printButton,
   restartLayoutWatch,
+  SCAN_NOW,
   scanButton,
+  sidebar,
   statusLine,
   test,
+  zone,
   zoneWord,
 } from "./fixtures";
 
 /** Ora e tempi relativi cambiano a ogni giro: si coprono */
-const moving = (page: Page) => [page.getByText(/^Aggiornato alle/), page.getByText(/^Ultimo contatto/)];
+// Solo il testo visibile (non quello nei dettagli chiusi) e non l'etichetta fissa "Ultimo contatto"
+const moving = (page: Page) =>
+  [page.getByText(/^Aggiornato alle/), page.getByText(/^Ultimo contatto /)].map((l) => l.filter({ visible: true }));
 
 const snap = (page: Page, name: string) => expect(page).toHaveScreenshot(`${name}.png`, { mask: moving(page) });
 
@@ -65,12 +71,12 @@ test.describe("la misura degli spostamenti", () => {
     expect(await layoutError(page)).toMatch(/Stampa un file.*\(rimontato\)/);
   });
 
-  test("vede la zona stampante che cambia misura", async ({ page }) => {
+  test("vede il blocco di stato che cambia misura", async ({ page }) => {
     await page.evaluate(() => {
       const zone = document.querySelector<HTMLElement>('section[aria-label="Stato della stampante"]');
       if (zone) zone.style.height = `${zone.offsetHeight - 20}px`;
     });
-    expect(await layoutError(page)).toMatch(/la zona stampante ha cambiato misura/);
+    expect(await layoutError(page)).toMatch(/il blocco di stato ha cambiato misura/);
   });
 
   test("non vede niente se niente si muove", async ({ page }) => {
@@ -85,35 +91,54 @@ test.describe("schermate", () => {
     await snap(page, "ricerca");
   });
 
-  test("stato: pronta", async ({ page }) => {
-    await openApp(page);
+  test("scrivania: pronta, con i recenti", async ({ page }) => {
+    await page.clock.setFixedTime(SCAN_NOW);
+    await openApp(page, { scenario: "archivio" });
     await expect(zoneWord(page)).toHaveText("Pronta.");
-    await snap(page, "stato-pronta");
+    const thumbs = page.getByRole("region", { name: "Recenti" }).locator("img");
+    await expect(thumbs).toHaveCount(3);
+    for (const img of await thumbs.all()) {
+      await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
+    }
+    await snap(page, "scrivania-pronta");
   });
 
-  test("stato: risparmio energetico", async ({ page }) => {
-    await openApp(page, { scenario: "risparmio-energetico" });
-    await expect(zoneWord(page)).toHaveText("Pronta.");
-    await expect(page.getByText("Risparmio energetico")).toBeVisible();
-    await snap(page, "stato-risparmio-energetico");
-  });
-
-  test("stato: carta finita", async ({ page }) => {
+  test("scrivania: carta finita", async ({ page }) => {
     await openApp(page, { scenario: "carta-finita" });
     await expect(zoneWord(page)).toHaveText("Serve carta.");
-    await snap(page, "stato-carta-finita");
+    await snap(page, "scrivania-carta-finita");
   });
 
-  test("stato: non risponde", async ({ page }) => {
+  test("scrivania: non risponde", async ({ page }) => {
     await openApp(page, { scenario: "non-risponde", savedStatus: "pronta" });
     await expect(zoneWord(page)).toHaveText("Non risponde.");
-    await snap(page, "stato-non-risponde");
+    await snap(page, "scrivania-non-risponde");
   });
 
-  test("stato: stampa bloccata", async ({ page }) => {
+  test("scrivania: stampa bloccata", async ({ page }) => {
     await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
     await expect(zoneWord(page)).toHaveText("Non stampa.");
-    await snap(page, "stato-stampa-bloccata");
+    await snap(page, "scrivania-stampa-bloccata");
+  });
+
+  test("stampante", async ({ page }) => {
+    await openApp(page);
+    await expect(zoneWord(page)).toHaveText("Pronta.");
+    await goTo(page, "Stampante");
+    await snap(page, "stampante");
+  });
+
+  test("barra: risparmio energetico", async ({ page }) => {
+    await openApp(page, { scenario: "risparmio-energetico" });
+    await expect(zoneWord(page)).toHaveText("Pronta.");
+    await expect(zone(page).getByText("Risparmio energetico")).toBeVisible();
+    await expect(sidebar(page)).toHaveScreenshot("barra-risparmio-energetico.png");
+  });
+
+  test("barra stretta: serve carta", async ({ page }) => {
+    await openApp(page, { scenario: "carta-finita", path: "/?barra-stretta" });
+    await expect(zoneWord(page)).toHaveText("Serve carta.");
+    await snap(page, "barra-stretta-serve-carta");
   });
 
   test("stampa: file scelto", async ({ page }) => {
@@ -161,9 +186,9 @@ test.describe("schermate", () => {
   });
 });
 
-// Scansione e Archivio all'ora fissa delle prove (openSection): nomi e date
+// Scansione e Documenti all'ora fissa delle prove (openSection): nomi e date
 // delle scansioni non cambiano da un giro all'altro.
-test.describe("schermate di scansione e archivio", () => {
+test.describe("schermate di scansione e documenti", () => {
   const feeder = (page: Page) =>
     page.getByRole("group", { name: "Da dove" }).getByRole("button", { name: "Alimentatore" }).click();
 
@@ -201,15 +226,15 @@ test.describe("schermate di scansione e archivio", () => {
     await snap(page, "alimentatore-vuoto");
   });
 
-  test("archivio", async ({ page }) => {
-    await openSection(page, "Archivio", { scenario: "archivio" });
+  test("documenti", async ({ page }) => {
+    await openSection(page, "Documenti", { scenario: "archivio" });
     await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(3);
-    await snap(page, "archivio");
+    await snap(page, "documenti");
   });
 
-  test("archivio vuoto", async ({ page }) => {
-    await openSection(page, "Archivio");
+  test("documenti vuoti", async ({ page }) => {
+    await openSection(page, "Documenti");
     await expect(page.getByText("Ancora nessuna scansione.")).toBeVisible();
-    await snap(page, "archivio-vuoto");
+    await snap(page, "documenti-vuoti");
   });
 });

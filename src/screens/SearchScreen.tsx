@@ -4,7 +4,7 @@ import { Printer, RotateCw } from "lucide-react";
 import { css } from "../../styled-system/css";
 import { asCommandError, discoverPrinters, type Endpoint, type FoundPrinter, type PrinterStatus } from "../api";
 import { ManualAddress } from "../components/ManualAddress";
-import { PrinterZone } from "../components/PrinterZone";
+import { SearchPanel } from "../components/SearchPanel";
 import { accent, buttonPrimary, buttonSoft, h2, mainStyle, Spinner } from "../ui";
 
 interface Props {
@@ -48,7 +48,7 @@ export function SearchScreen({ onChoose, onManual, onCancel }: Props) {
 
   return (
     <div className={css({ display: "grid", gridTemplateColumns: "500px 1fr", h: "100%" })}>
-      <PrinterZone variant="wide" caption="PrintDesk" word="Ciao." detail={intro} showNav={false} />
+      <SearchPanel caption="PrintDesk" word="Ciao." detail={intro} />
 
       <main className={mainStyle}>
         <h2 className={h2}>

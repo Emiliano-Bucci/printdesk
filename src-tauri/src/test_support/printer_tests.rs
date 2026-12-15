@@ -9,6 +9,8 @@ use crate::activity::{Conflict, FOLLOWED, LEASE};
 use crate::archive::testing::temp_dir;
 use crate::archive::{Archive, SaveFormat};
 use crate::capabilities::fetch_capabilities;
+use crate::commands::CommandError;
+use crate::commands::scan::ScanRequest;
 use crate::endpoint::Endpoint;
 use crate::escl::testing::{CAPS, PAGE, STATUS_IDLE};
 use crate::escl::{ScanColor, ScanEvent, ScanSettings, ScanSource};
@@ -16,7 +18,7 @@ use crate::ipp::{self, IppError};
 use crate::jobs::{self, JobStatus, OptionsError, PrintOptions, Quality};
 use crate::printer::{StatusError, fetch_status, send_ipp};
 use crate::queue::DeviceQueue;
-use crate::{AppState, CommandError, JobError, ScanRequest};
+use crate::{AppState, JobError};
 
 use super::fake_http::{FakeServer, Reply, Request, Router};
 use super::fake_printer::{FakePrinter, Fault, JOB_COMPLETED, valid_status_body};

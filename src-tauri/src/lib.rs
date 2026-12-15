@@ -2,6 +2,7 @@ mod activity;
 mod archive;
 mod borderless;
 mod capabilities;
+mod commands;
 mod discovery;
 mod endpoint;
 mod escl;
@@ -21,23 +22,21 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
-use tauri::ipc::{Channel, InvokeBody, Request, Response};
-use tauri::{AppHandle, Manager, State};
-use tauri_plugin_opener::OpenerExt;
+use tauri::Manager;
 
 use activity::{Activity, Conflict, JobKey, SentName};
-use archive::{Archive, ArchiveEntry, SaveFormat, ScanMeta, SpoolError};
+use archive::Archive;
 use borderless::BorderlessMedia;
 use capabilities::Capabilities;
-use discovery::FoundPrinter;
-use endpoint::{Endpoint, InvalidEndpoint};
-use escl::{ScanEvent, ScanSettings, ScannerCapabilities, ScannerStatus, StopReason};
+use endpoint::Endpoint;
+use escl::{ScannerCapabilities, ScannerStatus};
 use jobs::JobStatus;
 use ledm::PowerSave;
 use printer::{PrinterStatus, StatusError};
 use queue::PrinterQueue;
 use stall::{Ask, Stalls};
+
+use commands::CommandError;
 
 struct AppState {
     /// Tutte le richieste alla stampante passano da qui, una alla volta:
@@ -453,372 +452,6 @@ impl AppState {
     }
 }
 
-/// Errore mandato all'interfaccia: una categoria e un messaggio leggibile.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CommandError {
-    kind: &'static str,
-    message: String,
-    /// Fra quanto la stampante accetta un nuovo tentativo (vedi `stall`)
-    #[serde(skip_serializing_if = "Option::is_none")]
-    retry_in_ms: Option<u64>,
-}
-
-impl CommandError {
-    fn new(kind: &'static str, message: impl Into<String>) -> Self {
-        CommandError {
-            kind,
-            message: message.into(),
-            retry_in_ms: None,
-        }
-    }
-}
-
-impl From<escl::EsclError> for CommandError {
-    fn from(e: escl::EsclError) -> Self {
-        CommandError::new(e.kind(), e.to_string())
-    }
-}
-
-impl From<Conflict> for CommandError {
-    fn from(e: Conflict) -> Self {
-        CommandError::new(e.kind(), e.to_string())
-    }
-}
-
-impl From<InvalidEndpoint> for CommandError {
-    fn from(e: InvalidEndpoint) -> Self {
-        CommandError::new("invalid-address", e.to_string())
-    }
-}
-
-impl From<StatusError> for CommandError {
-    fn from(e: StatusError) -> Self {
-        let retry_in_ms = match &e {
-            StatusError::Waiting(w) => Some(w.retry_in.as_millis() as u64),
-            _ => None,
-        };
-        CommandError {
-            retry_in_ms,
-            ..CommandError::new(e.kind(), e.to_string())
-        }
-    }
-}
-
-impl From<JobError> for CommandError {
-    fn from(e: JobError) -> Self {
-        match e {
-            JobError::Unknown(e) => CommandError::new("invalid-request", e.to_string()),
-            JobError::Conflict(e) => e.into(),
-            JobError::Printer(e) => e.into(),
-        }
-    }
-}
-
-impl From<archive::ArchiveError> for CommandError {
-    fn from(e: archive::ArchiveError) -> Self {
-        CommandError::new(e.kind(), e.to_string())
-    }
-}
-
-/// Una pagina rotta è colpa dello scanner; un disco pieno, del Mac.
-impl From<SpoolError> for escl::EsclError {
-    fn from(e: SpoolError) -> Self {
-        match e {
-            SpoolError::NotJpeg(_) => escl::EsclError::UnexpectedFormat(e.to_string()),
-            SpoolError::Io(_) => escl::EsclError::Storage(e.to_string()),
-        }
-    }
-}
-
-fn internal(e: impl std::fmt::Display) -> CommandError {
-    CommandError::new("internal", e.to_string())
-}
-
-/// Cerca le stampanti in rete per qualche secondo.
-#[tauri::command]
-async fn discover_printers(timeout_ms: Option<u64>) -> Result<Vec<FoundPrinter>, CommandError> {
-    let timeout = Duration::from_millis(timeout_ms.unwrap_or(4000).clamp(500, 15000));
-    tauri::async_runtime::spawn_blocking(move || discovery::discover(timeout))
-        .await
-        .map_err(internal)?
-        .map_err(|e| CommandError::new("discovery", e.to_string()))
-}
-
-/// Trasforma un indirizzo scritto a mano in una destinazione.
-#[tauri::command]
-fn parse_printer_address(input: String) -> Result<Endpoint, CommandError> {
-    endpoint::parse_address(&input).map_err(|e| {
-        let message = match e {
-            endpoint::BadAddress::Invalid => {
-                "Indirizzo non valido: serve una stampante della rete di casa, per esempio 192.168.1.20"
-            }
-            endpoint::BadAddress::LinkLocal => {
-                "Gli indirizzi IPv6 fe80:: non si possono usare: scrivi il nome .local della stampante o il suo IPv4."
-            }
-            endpoint::BadAddress::ThisMac => "Questo è l'indirizzo del Mac, non della stampante.",
-        };
-        CommandError::new("invalid-address", message)
-    })
-}
-
-/// Legge stato, avvisi e inchiostro via IPP.
-#[tauri::command]
-async fn printer_status(
-    state: State<'_, AppState>,
-    target: Endpoint,
-    manual: Option<bool>,
-) -> Result<PrinterStatus, CommandError> {
-    state
-        .status(&target, manual.unwrap_or(false))
-        .await
-        .map_err(CommandError::from)
-}
-
-/// Formati, carta, qualità e colore che la stampante dichiara.
-#[tauri::command]
-async fn printer_capabilities(state: State<'_, AppState>, target: Endpoint) -> Result<Capabilities, CommandError> {
-    state.capabilities(&target).await.map_err(CommandError::from)
-}
-
-/// Le carte che la stampante stampa senza bordi. Si chiede solo quando la
-/// carta scelta lo rende utile; se fallisce, il senza bordi resta spento.
-#[tauri::command]
-async fn printer_borderless(
-    state: State<'_, AppState>,
-    target: Endpoint,
-) -> Result<Vec<BorderlessMedia>, CommandError> {
-    state.borderless(&target).await.map_err(CommandError::from)
-}
-
-/// Manda una pagina JPEG come lavoro a sé e restituisce il numero del lavoro.
-/// Il corpo è binario: vedi `jobs::parse_page_request`.
-#[tauri::command]
-async fn print_page(state: State<'_, AppState>, request: Request<'_>) -> Result<i32, CommandError> {
-    let InvokeBody::Raw(body) = request.body() else {
-        return Err(CommandError::new("invalid-request", "manca la pagina da stampare"));
-    };
-    let (header, jpeg) =
-        jobs::parse_page_request(body).map_err(|e| CommandError::new("invalid-request", e.to_string()))?;
-    state.check_borderless(&header.target, &header.options).await?;
-    state
-        .print(&header.target, &header.options, jpeg)
-        .await
-        .map_err(CommandError::from)
-}
-
-/// Dopo un invio senza risposta: il numero del lavoro, se la pagina è
-/// entrata in coda lo stesso.
-#[tauri::command]
-async fn find_print_job(
-    state: State<'_, AppState>,
-    target: Endpoint,
-    job_name: String,
-) -> Result<Option<i32>, CommandError> {
-    state.find(&target, &job_name).await.map_err(CommandError::from)
-}
-
-/// Avanzamento di un lavoro mandato con `print_page`.
-#[tauri::command]
-async fn print_job_status(
-    state: State<'_, AppState>,
-    target: Endpoint,
-    job_id: i32,
-) -> Result<JobStatus, CommandError> {
-    state.job_status(&target, job_id).await.map_err(CommandError::from)
-}
-
-#[tauri::command]
-async fn cancel_print_job(
-    state: State<'_, AppState>,
-    target: Endpoint,
-    job_id: i32,
-    manual: Option<bool>,
-) -> Result<(), CommandError> {
-    state
-        .cancel(&target, job_id, manual.unwrap_or(false))
-        .await
-        .map_err(CommandError::from)
-}
-
-/// Lo scanner della stampante.
-#[derive(Debug, Serialize)]
-struct ScannerLocation {
-    target: Endpoint,
-}
-
-/// Cerca lo scanner `_uscan._tcp` della stampante (stesso indirizzo IP) e ne
-/// prende porta e percorso, con l'host della stampante; se
-/// mDNS non lo trova, ripiega sull'indirizzo della stampante con porta e
-/// percorso standard.
-#[tauri::command]
-async fn find_scanner(printer: Endpoint) -> Result<ScannerLocation, CommandError> {
-    let found = tauri::async_runtime::spawn_blocking(|| discovery::discover_scanners(Duration::from_millis(2500)))
-        .await
-        .map_err(internal)?
-        .unwrap_or_default();
-    let target = match discovery::scanner_endpoint(&found, &printer) {
-        Some(target) => target,
-        None => Endpoint::new(printer.host, Some(escl::ESCL.port), Some(escl::ESCL.path.into())),
-    }?;
-    Ok(ScannerLocation { target })
-}
-
-#[tauri::command]
-async fn scanner_capabilities(
-    state: State<'_, AppState>,
-    target: Endpoint,
-) -> Result<ScannerCapabilities, CommandError> {
-    Ok(state.scanner_capabilities(&target).await?)
-}
-
-#[tauri::command]
-async fn scanner_status(state: State<'_, AppState>, target: Endpoint) -> Result<ScannerStatus, CommandError> {
-    Ok(state.scanner_status(&target).await?)
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ScanRequest {
-    settings: ScanSettings,
-    format: SaveFormat,
-    /// Nome del file senza estensione, scelto dall'interfaccia
-    name: String,
-}
-
-/// La scansione salvata e, se lo scanner si è fermato prima della fine,
-/// perché: `{ entry, incomplete: null | { pages, reason } }`.
-#[derive(Debug, Serialize)]
-struct ScanResult {
-    entry: ArchiveEntry,
-    incomplete: Option<Incomplete>,
-}
-
-#[derive(Debug, Serialize)]
-struct Incomplete {
-    pages: u32,
-    /// Frammento in italiano, minuscolo: "Scansione incompleta: {reason}"
-    reason: StopReason,
-}
-
-/// Scansiona, salva nell'archivio e restituisce la scansione salvata.
-/// L'avanzamento arriva su `on_event`.
-#[tauri::command]
-async fn start_scan(
-    state: State<'_, AppState>,
-    archive: State<'_, Arc<Archive>>,
-    target: Endpoint,
-    request: ScanRequest,
-    on_event: Channel<ScanEvent>,
-) -> Result<ScanResult, CommandError> {
-    state
-        .scan(&archive, &target, request, |e| {
-            let _ = on_event.send(e);
-        })
-        .await
-}
-
-impl AppState {
-    /// Quello che fa `start_scan`, senza Tauri (lo chiamano anche i test).
-    async fn scan(
-        &self,
-        archive: &Arc<Archive>,
-        target: &Endpoint,
-        request: ScanRequest,
-        mut on_event: impl FnMut(ScanEvent),
-    ) -> Result<ScanResult, CommandError> {
-        // Il posto si prende prima di qualsiasi attesa: un annullamento che
-        // arriva durante la preparazione trova già il segnale di questa scansione.
-        // Con una stampa in corso la scansione non parte (vedi `activity`)
-        let turn = self.activity.enter_scan()?;
-        // La stampante si sveglia per la scansione, anche se IPP resta `idle`
-        self.power_save.woke(target);
-
-        let caps = self.scanner_capabilities(target).await?;
-        let scan = escl::resolve(&request.settings, &caps)?;
-        // Le pagine vanno su disco man mano che arrivano; il deposito sparisce
-        // comunque finisca (salvataggio, errore, annullamento)
-        let mut spool = archive.spool().map_err(|e| escl::EsclError::Storage(e.to_string()))?;
-        let outcome = escl::run_scan(&self.printer, target, &scan, turn.token(), &mut on_event, |page| {
-            Ok(spool.add(&page)?)
-        })
-        .await?;
-        // Lo scanner ha finito: il salvataggio (anche lungo, un PDF di molte
-        // pagine) non tiene ferma la stampa. Il salvataggio non guarda
-        // l'annullamento: non lo guardava nemmeno prima
-        drop(turn);
-        let incomplete = outcome.stop.map(|reason| Incomplete {
-            pages: outcome.pages,
-            reason,
-        });
-
-        on_event(ScanEvent::Saving);
-        let meta = ScanMeta {
-            name: request.name,
-            format: request.format,
-            resolution: scan.resolution,
-            color: scan.color,
-            page_pixels: scan.page_pixels(),
-        };
-        // PDF e file anche di decine di MB: fuori dai thread asincroni
-        let now = printer::now_ms();
-        let entry = on_archive(archive, move |a| a.save(spool, &meta, now)).await?;
-        Ok(ScanResult { entry, incomplete })
-    }
-}
-
-#[tauri::command]
-fn cancel_scan(state: State<'_, AppState>) {
-    state.activity.cancel_scan();
-}
-
-/// Il lavoro sull'archivio (disco, PDF) fuori dai thread dell'interfaccia
-/// e da quelli asincroni.
-async fn on_archive<T: Send + 'static>(
-    archive: &Arc<Archive>,
-    work: impl FnOnce(&Archive) -> Result<T, archive::ArchiveError> + Send + 'static,
-) -> Result<T, CommandError> {
-    let archive = archive.clone();
-    Ok(tauri::async_runtime::spawn_blocking(move || work(&archive))
-        .await
-        .map_err(internal)??)
-}
-
-#[tauri::command]
-async fn list_scans(archive: State<'_, Arc<Archive>>) -> Result<Vec<ArchiveEntry>, CommandError> {
-    on_archive(&archive, |a| a.list()).await
-}
-
-/// Prima pagina in JPEG, come byte (l'interfaccia ne fa un Blob).
-#[tauri::command]
-async fn scan_preview(archive: State<'_, Arc<Archive>>, id: String) -> Result<Response, CommandError> {
-    Ok(Response::new(on_archive(&archive, move |a| a.preview(&id)).await?))
-}
-
-/// Apre i file della scansione con l'app predefinita (Anteprima).
-#[tauri::command]
-async fn open_scan(app: AppHandle, archive: State<'_, Arc<Archive>>, id: String) -> Result<(), CommandError> {
-    for path in on_archive(&archive, move |a| a.paths(&id)).await? {
-        app.opener()
-            .open_path(path.to_string_lossy(), None::<&str>)
-            .map_err(internal)?;
-    }
-    Ok(())
-}
-
-/// Mostra il file nel Finder.
-#[tauri::command]
-async fn reveal_scan(app: AppHandle, archive: State<'_, Arc<Archive>>, id: String) -> Result<(), CommandError> {
-    let paths = on_archive(&archive, move |a| a.paths(&id)).await?;
-    let first = paths.first().ok_or(archive::ArchiveError::NotFound)?;
-    app.opener().reveal_item_in_dir(first).map_err(internal)
-}
-
-#[tauri::command]
-async fn delete_scan(archive: State<'_, Arc<Archive>>, id: String) -> Result<(), CommandError> {
-    on_archive(&archive, move |a| a.delete(&id)).await
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let result = tauri::Builder::default()
@@ -830,25 +463,25 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            discover_printers,
-            parse_printer_address,
-            printer_status,
-            printer_capabilities,
-            printer_borderless,
-            print_page,
-            find_print_job,
-            print_job_status,
-            cancel_print_job,
-            find_scanner,
-            scanner_capabilities,
-            scanner_status,
-            start_scan,
-            cancel_scan,
-            list_scans,
-            scan_preview,
-            open_scan,
-            reveal_scan,
-            delete_scan,
+            commands::printer::discover_printers,
+            commands::printer::parse_printer_address,
+            commands::printer::printer_status,
+            commands::printer::printer_capabilities,
+            commands::printer::printer_borderless,
+            commands::printer::print_page,
+            commands::printer::find_print_job,
+            commands::printer::print_job_status,
+            commands::printer::cancel_print_job,
+            commands::scan::find_scanner,
+            commands::scan::scanner_capabilities,
+            commands::scan::scanner_status,
+            commands::scan::start_scan,
+            commands::scan::cancel_scan,
+            commands::archive::list_scans,
+            commands::archive::scan_preview,
+            commands::archive::open_scan,
+            commands::archive::reveal_scan,
+            commands::archive::delete_scan,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
@@ -861,6 +494,8 @@ pub fn run() {
 #[cfg(test)]
 mod live_tests {
     use super::*;
+    use archive::{SaveFormat, ScanMeta};
+    use escl::ScanSettings;
 
     #[tokio::test]
     #[ignore = "serve la stampante in rete"]

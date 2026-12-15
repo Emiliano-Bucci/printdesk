@@ -1,7 +1,7 @@
 // Pezzi grafici comuni, dallo stile di design/Main.dc.html.
 import type { ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
-import { css, cx } from "../styled-system/css";
+import { css, cva, cx, sva } from "../styled-system/css";
 
 // Gli oggetti *Raw servono per comporre: css(h2Raw, { fontSize: "34px" }) fa vincere la modifica,
 // mentre accostare due classi con cx() lascia il risultato all'ordine del foglio di stile.
@@ -13,7 +13,7 @@ export const h2 = css(h2Raw);
 
 export const accent = css({ color: "primary" });
 
-/** La colonna del contenuto, a destra della zona della stampante */
+/** La colonna del contenuto, a destra della barra laterale (e la ricerca, a tutta finestra) */
 export const mainRaw = css.raw({
   bg: "zone",
   display: "flex",
@@ -26,31 +26,15 @@ export const mainRaw = css.raw({
 });
 export const mainStyle = css(mainRaw);
 
-/** La colonna del contenuto accanto alla zona stretta (avvisi, Stampa, Scansione, Archivio) */
+/** Le pagine accanto alla barra laterale: Scrivania, Documenti, Stampante, Stampa, Scansione */
 export const sectionMainRaw = css.raw(mainRaw, { gap: "18px", pt: "54px", px: "40px" });
 export const sectionMain = css(sectionMainRaw);
 
-/** Il titolo della colonna accanto alla zona stretta: "Stampa", "Scansione"… */
-export const sectionTitle = css(h2Raw, { fontSize: "34px" });
+/** Un po' meno spazio in fondo: la colonna delle impostazioni di Scansione sta nella finestra */
+export const sectionMainTight = css(sectionMainRaw, { pb: "30px" });
 
-/**
- * Zona della stampante a sinistra e contenuto a destra: 500 px per la zona
- * larga (Stato, tutto a posto), 340 per quella stretta. Con `animate` il
- * passaggio dall'una all'altra scorre.
- */
-export function Layout({ wide, animate = false, children }: { wide?: boolean; animate?: boolean; children: ReactNode }) {
-  return (
-    <div
-      className={css({ display: "grid", h: "100%" })}
-      style={{
-        gridTemplateColumns: wide ? "500px 1fr" : "340px 1fr",
-        transition: animate ? "grid-template-columns .3s ease" : "none",
-      }}
-    >
-      {children}
-    </div>
-  );
-}
+/** Il titolo della pagina: "Stampa", "Scansione", "Documenti"… */
+export const sectionTitle = css(h2Raw, { fontSize: "34px" });
 
 export const label = css({
   fontSize: "13px",
@@ -87,6 +71,31 @@ const buttonBase = {
   transition: "background .15s, opacity .15s",
   _disabled: { opacity: 0.6 },
 } as const;
+
+/** Pulsante che sembra un collegamento: "Tutti i documenti", "Cambia stampante", "Dettagli" */
+export const textLink = cva({
+  base: {
+    minH: "touch",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    border: 0,
+    bg: "transparent",
+    p: 0,
+    fontWeight: "semibold",
+    textUnderlineOffset: "3px",
+    _hover: { textDecoration: "underline" },
+    _disabled: { opacity: 0.45, cursor: "default", _hover: { textDecoration: "none" } },
+    _focusVisible: { outline: "2px solid", outlineOffset: "2px" },
+  },
+  variants: {
+    surface: {
+      card: { fontSize: "14px", color: "primary", _focusVisible: { outlineColor: "primary" } },
+      prussian: { fontSize: "13px", color: "onPrussian.sky", _hover: { color: "onPrussian" }, _focusVisible: { outlineColor: "onPrussian.sky" } },
+    },
+  },
+  defaultVariants: { surface: "card" },
+});
 
 export const buttonPrimary = css({
   ...buttonBase,
@@ -140,57 +149,81 @@ export function TricolorDots() {
   );
 }
 
-/** Pastiglia chiara sul blu: "Bassa", "Ferma"… */
+/** Pastiglia: "Bassa", "Ferma", "Risparmio energetico". Sul blu della barra o su una scheda chiara */
+const pill = cva({
+  base: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "5px",
+    borderRadius: "pill",
+    fontWeight: "semibold",
+    lineHeight: 1.2,
+    whiteSpace: "nowrap",
+  },
+  variants: {
+    surface: {
+      prussian: { px: "10px", py: "4px", fontSize: "12px" },
+      card: { px: "12px", py: "6px", fontSize: "13px", gap: "6px" },
+    },
+    tone: { sky: {}, alert: {} },
+  },
+  compoundVariants: [
+    { surface: "prussian", tone: "sky", css: { bg: "onPrussian.sky", color: "prussian" } },
+    { surface: "prussian", tone: "alert", css: { bg: "onPrussian.alert", color: "onPrussian.alertText" } },
+    { surface: "card", tone: "sky", css: { bg: "zone", color: "primary" } },
+    { surface: "card", tone: "alert", css: { bg: "errorSoft", color: "error" } },
+  ],
+});
+
+export type Surface = "prussian" | "card";
+
 export function Pill({
   children,
   tone = "sky",
+  surface = "prussian",
   icon = <CircleAlert size={12} strokeWidth={2.5} aria-hidden="true" />,
+  className,
 }: {
   children: ReactNode;
   tone?: "sky" | "alert";
+  surface?: Surface;
   icon?: ReactNode;
+  className?: string;
 }) {
   return (
-    <span
-      className={css({
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "5px",
-        borderRadius: "pill",
-        px: "10px",
-        py: "4px",
-        fontSize: "12px",
-        fontWeight: "semibold",
-        lineHeight: 1.2,
-        whiteSpace: "nowrap",
-        bg: tone === "alert" ? "onPrussian.alert" : "onPrussian.sky",
-        color: tone === "alert" ? "onPrussian.alertText" : "prussian",
-      })}
-    >
+    <span className={cx(pill({ surface, tone }), className)}>
       {icon}
       {children}
     </span>
   );
 }
 
-/** Barra sottile del livello, sul blu di Prussia. */
-export function LevelBar({ level, label, low }: { level: number | null; label: string; low: boolean }) {
-  const value = level ?? 0;
+const levelBar = sva({
+  slots: ["track", "bar"],
+  base: { bar: { h: "100%", transition: "width .4s ease" } },
+  variants: {
+    surface: {
+      prussian: { track: { h: "4px", borderRadius: "2px", bg: "onPrussian.track" }, bar: { borderRadius: "2px", bg: "onPrussian.sky" } },
+      card: { track: { h: "6px", borderRadius: "3px", bg: "soft", overflow: "hidden" }, bar: { borderRadius: "3px", bg: "primary" } },
+    },
+    low: { true: {}, false: {} },
+  },
+  compoundVariants: [
+    { surface: "prussian", low: true, css: { bar: { bg: "onPrussian.bar" } } },
+    { surface: "card", low: true, css: { bar: { bg: "error" } } },
+  ],
+});
+
+/** Il livello di un inchiostro. Basso lo dice anche a parole, non solo col colore */
+export function LevelBar({ level, label, low, surface = "prussian" }: { level: number | null; label: string; low: boolean; surface?: Surface }) {
+  const c = levelBar({ surface, low });
   return (
     <div
       role="img"
-      aria-label={level === null ? `${label}: livello sconosciuto` : `${label} al ${level} per cento`}
-      className={css({ h: "4px", borderRadius: "2px", bg: "onPrussian.track" })}
+      aria-label={level === null ? `${label}: livello sconosciuto` : `${label} al ${level} per cento${low ? ", bassa" : ""}`}
+      className={c.track}
     >
-      <div
-        style={{ width: `${value}%` }}
-        className={css({
-          h: "100%",
-          borderRadius: "2px",
-          bg: low ? "onPrussian.bar" : "onPrussian.sky",
-          transition: "width .4s ease",
-        })}
-      />
+      <div style={{ width: `${level ?? 0}%` }} className={c.bar} />
     </div>
   );
 }

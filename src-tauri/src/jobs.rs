@@ -26,7 +26,7 @@ const UPLOAD_TIMEOUT: Duration = Duration::from_secs(90);
 pub const MAX_PAGE_BYTES: usize = 12288 * 1024;
 
 /// L'intestazione JSON di una pagina: poche centinaia di byte, in uno spazio
-/// fisso di questa misura riempito di spazi (api.ts, PAGE_HEADER_BYTES).
+/// fisso di questa misura riempito di spazi (api/printer.ts, PAGE_HEADER_BYTES).
 const MAX_HEADER_BYTES: usize = 4096;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -489,7 +489,7 @@ pub(crate) mod tests {
             parse_page_request(&framed(HEADER, b"%PDF-1.7")),
             Err(PageError::NotJpeg)
         ));
-        // L'intestazione nel suo spazio fisso, riempito di spazi (api.ts)
+        // L'intestazione nel suo spazio fisso, riempito di spazi (api/printer.ts)
         let padded = format!("{HEADER}{}", " ".repeat(MAX_HEADER_BYTES - HEADER.len()));
         assert_eq!(parse_page_request(&framed(&padded, &jpeg)).unwrap().1, &jpeg);
         let bad = HEADER.replace("stationery", "plain paper");
