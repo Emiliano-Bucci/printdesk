@@ -82,6 +82,44 @@ una scansione di prova a 75 dpi in grigi dal vetro (il PDF finisce nella cartell
 cd src-tauri && cargo test -- --ignored --nocapture
 ```
 
+## Release (macOS)
+
+```bash
+pnpm build:mac
+```
+
+Costruisce il pacchetto `src-tauri/target/release/bundle/macos/PrintDesk.app` e ne controlla la
+firma con `scripts/check-macos-bundle.sh` (da solo: `pnpm check:mac-bundle`). Per installarlo,
+con PrintDesk chiusa, si sostituisce l'app vecchia (`ditto` sopra un'app esistente unirebbe le
+cartelle):
+
+```bash
+rm -rf /Applications/PrintDesk.app
+```
+
+```bash
+ditto src-tauri/target/release/bundle/macos/PrintDesk.app /Applications/PrintDesk.app
+```
+
+**Firma.** `tauri.conf.json` chiede la firma ad-hoc dell'intero pacchetto (`signingIdentity: "-"`,
+con hardened runtime). Senza, resta solo la firma del linker: l'Info.plist non è legato all'app,
+macOS non chiede il permesso Rete locale e PrintDesk non trova la stampante. Il controllo
+verifica che l'identità sia `com.printdesk.app`, che l'Info.plist sia legato, che ci sia
+l'hardened runtime e che `codesign --verify --strict --deep` passi.
+
+**Permesso Rete locale.** Al primo avvio macOS chiede di trovare dispositivi sulla rete locale:
+va consentito. Se non lo chiede, o è stato negato: Impostazioni di Sistema → Privacy e
+sicurezza → Rete locale → PrintDesk. Con la firma ad-hoc l'identità dell'app è il suo cdhash:
+ogni nuova build è un'app nuova per macOS, che chiede di nuovo il permesso e può lasciare voci
+vecchie in quell'elenco.
+
+**Su un altro Mac.** Copiata senza quarantena, l'app parte. Con la quarantena (scaricata,
+passata con AirDrop) Gatekeeper la blocca: si apre comunque da Impostazioni di Sistema →
+Privacy e sicurezza → "Apri comunque". Per aprirla senza blocchi servono un certificato
+Developer ID e la notarizzazione: `APPLE_SIGNING_IDENTITY` (che prevale sulla config) più le
+variabili di notarizzazione di Tauri. Un certificato autofirmato dà almeno un'identità stabile
+tra una build e l'altra.
+
 ## Struttura
 
 - `src-tauri/src/ipp.rs`: codifica e decodifica dei messaggi IPP.

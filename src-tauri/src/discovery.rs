@@ -231,6 +231,33 @@ mod tests {
     use super::*;
     use crate::endpoint::MAX_PATH_BYTES;
 
+    /// La ricerca usa mdns-sd, con socket UDP suoi: il permesso Rete locale
+    /// lo fanno chiedere il primo traffico verso la rete di casa e
+    /// `NSLocalNetworkUsageDescription` (senza, macOS blocca e basta).
+    /// `NSBonjourServices` serve alle API Bonjour di sistema: ogni servizio
+    /// che l'app cerca ci deve essere (quelli in più, come `_ipps`, vanno bene).
+    #[test]
+    fn every_searched_service_is_declared_in_the_info_plist() {
+        let info = plist::Value::from_reader_xml(include_str!("../Info.plist").as_bytes()).unwrap();
+        let info = info.as_dictionary().expect("un dizionario");
+        let why = info
+            .get("NSLocalNetworkUsageDescription")
+            .and_then(plist::Value::as_string)
+            .expect("NSLocalNetworkUsageDescription");
+        assert!(!why.trim().is_empty());
+        let declared: Vec<&str> = info
+            .get("NSBonjourServices")
+            .and_then(plist::Value::as_array)
+            .expect("NSBonjourServices è un elenco")
+            .iter()
+            .map(|s| s.as_string().expect("ogni servizio è un testo"))
+            .collect();
+        for service in [IPP_SERVICE, USCAN_SERVICE] {
+            let service = service.strip_suffix(".local.").unwrap();
+            assert!(declared.contains(&service), "{service} manca in {declared:?}");
+        }
+    }
+
     #[test]
     fn instance_name_is_unescaped() {
         assert_eq!(

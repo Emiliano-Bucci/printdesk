@@ -72,6 +72,12 @@ Ogni tappa finisce con qualcosa da provare sulla stampante vera.
 6. **iPhone.**
    - CocoaPods e firma dell'app.
    - Permesso rete locale (`NSLocalNetworkUsageDescription`, `NSBonjourServices`).
+   - mDNS: su iOS i socket multicast di mdns-sd richiedono l'entitlement
+     `com.apple.developer.networking.multicast`, da chiedere ad Apple. In alternativa si passa
+     alla ricerca di sistema con `NWBrowser`.
+   - Tauri mobile unisce `src-tauri/Info.plist` (voci comuni) e un eventuale
+     `src-tauri/Info.ios.plist` (voci solo iOS) nel plist del progetto Xcode generato: va
+     verificato che le voci della rete locale ci arrivino.
    - Condivisione dalle altre app.
 7. **Android.**
    - SDK, NDK e Java 17.
