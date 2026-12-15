@@ -16,6 +16,8 @@ const POLL_ERROR_MS = 10_000;
 /** Dopo quanti errori di fila provare a ritrovarla in rete (IP cambiato) */
 const REDISCOVER_AFTER = 2;
 const REDISCOVER_EVERY_MS = 60_000;
+/** Tornando sulla finestra rilegge solo se l'ultimo controllo è più vecchio di così */
+const RECHECK_ON_FOCUS_MS = 3_000;
 
 export interface PrinterStatusState {
   status: PrinterStatus | null;
@@ -24,6 +26,7 @@ export interface PrinterStatusState {
   error: CommandError | null;
   /** Prima lettura ancora in corso */
   loading: boolean;
+  /** Controllo chiesto da un pulsante ancora in corso (quelli automatici non si vedono) */
   refreshing: boolean;
   refresh: () => void;
 }
@@ -41,6 +44,9 @@ export function usePrinterStatus(
   const inFlight = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   const failures = useRef(0);
+  const lastPollAt = useRef(0);
+  // Una richiesta che finisce dopo lo smontaggio non deve far ripartire il giro
+  const alive = useRef(true);
   const lastRediscover = useRef(0);
   const printerRef = useRef(printer);
   printerRef.current = printer;
@@ -65,20 +71,23 @@ export function usePrinterStatus(
     }
   }, [onPrinterMoved]);
 
-  const poll = useCallback(async () => {
+  const poll = useCallback(async (manual = false) => {
     if (inFlight.current) return;
     inFlight.current = true;
+    lastPollAt.current = Date.now();
     window.clearTimeout(timer.current);
-    setRefreshing(true);
+    if (manual) setRefreshing(true);
     let next = POLL_OK_MS;
     try {
       const s = await printerStatus(printerRef.current.target);
+      if (!alive.current) return;
       failures.current = 0;
       setStatus(s);
       setLastGood(s);
       setError(null);
       saveLastStatus(s);
     } catch (e) {
+      if (!alive.current) return;
       failures.current += 1;
       setStatus(null);
       setError(asCommandError(e));
@@ -86,12 +95,20 @@ export function usePrinterStatus(
       if (failures.current >= REDISCOVER_AFTER) void tryRediscover();
     } finally {
       inFlight.current = false;
-      setRefreshing(false);
-      if (document.visibilityState === "visible") {
+      if (alive.current) setRefreshing(false);
+      if (alive.current && document.visibilityState === "visible") {
         timer.current = window.setTimeout(poll, next);
       }
     }
   }, [tryRediscover]);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      window.clearTimeout(timer.current);
+    };
+  }, []);
 
   // Riparte da capo quando cambia la stampante
   const targetKey = JSON.stringify(printer.target);
@@ -103,11 +120,13 @@ export function usePrinterStatus(
     return () => window.clearTimeout(timer.current);
   }, [targetKey, poll]);
 
-  // In secondo piano non interroga la stampante; al ritorno rilegge subito
+  // In secondo piano non interroga la stampante; al ritorno rilegge subito.
+  // Tornando in primo piano arrivano sia "visibilitychange" sia "focus":
+  // basta un controllo, e niente se ne è appena stato fatto uno.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible") void poll();
-      else window.clearTimeout(timer.current);
+      if (document.visibilityState !== "visible") window.clearTimeout(timer.current);
+      else if (Date.now() - lastPollAt.current > RECHECK_ON_FOCUS_MS) void poll();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
@@ -123,6 +142,6 @@ export function usePrinterStatus(
     error,
     loading: !status && !error,
     refreshing,
-    refresh: () => void poll(),
+    refresh: () => void poll(true),
   };
 }

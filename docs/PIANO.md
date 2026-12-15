@@ -76,6 +76,10 @@ Ogni tappa finisce con qualcosa da provare sulla stampante vera.
 7. **Android.**
    - SDK, NDK e Java 17.
    - `MulticastLock` per mDNS e condivisione dalle altre app.
-8. **Manutenzione e pacchetto finale.**
-   - Pulizia e allineamento delle testine tramite EWS.
+8. **Pannello stampante, manutenzione e pacchetto finale.**
+   Quello che il pannello web (EWS) della stampante sa fare, portato nell'app: si aggiunge solo ciò che si usa davvero.
+   - Leggere (facile e sicuro): dettagli delle cartucce, pagine stampate in tutto, stato della rete, versione del software della stampante.
+   - Comandare (pulsanti che avviano un'operazione): pulizia e allineamento delle testine, pagina di prova, report di qualità.
+   - Cambiare impostazioni (delicato: canale non documentato da HP, da provare con attenzione): modalità silenziosa, spegnimento automatico, risparmio energetico.
+   - Resta al pannello web, con un pulsante "Apri pannello web": impostazioni Wi‑Fi e aggiornamento del software della stampante, perché se qualcosa va storto la stampante può sparire dalla rete.
    - Prove finali e app installabili.

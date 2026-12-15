@@ -1,6 +1,6 @@
 // Schermata Stato: design/Main.dc.html (vista Stato), Mac-Errore.dc.html e
 // Mac-NonTrovata.dc.html.
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   CircleAlert,
   DoorOpen,
@@ -35,19 +35,28 @@ interface Props {
 export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
   const caption = `${printer.label} · ${printer.target.host}`;
   const { status, lastGood, error } = state;
+  // Prima lettura in corso: si disegna subito l'ultimo stato salvato, con la
+  // sua stessa disposizione, così all'arrivo della risposta niente si sposta.
+  const firstRead = !status && !error;
+  const shown = status ?? (firstRead ? lastGood : null);
 
-  // Prima lettura in corso
-  if (!status && !error) {
-    const old = lastGood ? describe(lastGood) : null;
+  // Il passaggio da una disposizione all'altra si anima solo dopo la prima
+  // lettura: all'avvio la schermata deve stare ferma.
+  const settled = useRef(false);
+  useEffect(() => {
+    if (!firstRead) settled.current = true;
+  }, [firstRead]);
+  const animate = settled.current;
+
+  // Prima lettura in corso e nessuno stato salvato
+  if (firstRead && !shown) {
     return (
-      <Layout wide>
+      <Layout wide animate={animate}>
         <PrinterZone
           variant="wide"
           caption={caption}
           word="Un attimo."
           detail="Leggo lo stato della stampante."
-          inks={old?.inks}
-          stale
           onChangePrinter={onSearch}
         />
         <main className={css(mainRaw)}>
@@ -58,10 +67,10 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
   }
 
   // Non risponde
-  if (!status) {
+  if (!shown) {
     const old = lastGood ? describe(lastGood) : null;
     return (
-      <Layout>
+      <Layout animate={animate}>
         <PrinterZone
           variant="compact"
           caption={printer.label}
@@ -106,9 +115,13 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
     );
   }
 
-  const d = describe(status);
+  const d = describe(shown);
   const blocking = blockingAlerts(d);
-  const details = <DetailsCard printer={printer} status={status} state={state} />;
+  const details = <DetailsCard printer={printer} status={shown} state={state} />;
+  // Finché la prima lettura non risponde, la parola grande lo dice
+  const word = firstRead ? "Un attimo." : d.word;
+  const detail = firstRead ? "Leggo lo stato della stampante." : d.detail;
+  const stopped = !firstRead && d.stopped;
 
   // Un avviso che chiede di fare qualcosa: zona stretta e avviso accanto
   if (blocking.length > 0) {
@@ -116,13 +129,13 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
     const others = [...rest, ...d.alerts.filter((a) => a.id === "low-ink")];
     const [first, highlighted] = main.heading ?? ["Controlla", "la stampante"];
     return (
-      <Layout>
+      <Layout animate={animate}>
         <PrinterZone
           variant="compact"
           caption={printer.label}
-          word={d.word}
-          detail={d.detail}
-          stopped={d.stopped}
+          word={word}
+          detail={detail}
+          stopped={stopped}
           inks={d.inks}
           onChangePrinter={onSearch}
         />
@@ -155,13 +168,13 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
   // Tutto a posto (al massimo l'inchiostro basso)
   const lowInk = d.alerts.filter((a) => a.id === "low-ink");
   return (
-    <Layout wide>
+    <Layout wide animate={animate}>
       <PrinterZone
         variant="wide"
         caption={caption}
-        word={d.word}
-        detail={d.detail}
-        stopped={d.stopped}
+        word={word}
+        detail={detail}
+        stopped={stopped}
         inks={d.inks}
         onChangePrinter={onSearch}
       />
@@ -178,11 +191,14 @@ export function StatusScreen({ printer, state, onSearch, onManual }: Props) {
   );
 }
 
-function Layout({ wide, children }: { wide?: boolean; children: ReactNode }) {
+function Layout({ wide, animate, children }: { wide?: boolean; animate: boolean; children: ReactNode }) {
   return (
     <div
-      className={css({ display: "grid", h: "100%", transition: "grid-template-columns .3s ease" })}
-      style={{ gridTemplateColumns: wide ? "500px 1fr" : "340px 1fr" }}
+      className={css({ display: "grid", h: "100%" })}
+      style={{
+        gridTemplateColumns: wide ? "500px 1fr" : "340px 1fr",
+        transition: animate ? "grid-template-columns .3s ease" : "none",
+      }}
     >
       {children}
     </div>
