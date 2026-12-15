@@ -14,6 +14,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use crate::borderless::{MARGINS, MARGINS_SUPPORTED};
 use crate::ipp::{self, Attributes, Out, RequestBuilder, Value};
 
 use super::fake_http::{FakeServer, Reply, Request};
@@ -73,6 +74,8 @@ pub struct Job {
     pub media_type: Option<String>,
     pub color_mode: Option<String>,
     pub quality: Option<i32>,
+    /// Margini a zero in media-col: senza bordi
+    pub borderless: bool,
     pub document: Vec<u8>,
 }
 
@@ -239,6 +242,7 @@ impl State {
             media_type,
             color_mode: ipp::first_text(attrs, "print-color-mode"),
             quality: ipp::first_int(attrs, "print-quality"),
+            borderless: zero_margins(attrs),
             document: document.to_vec(),
         };
         let reply = response(STATUS_OK, id)
@@ -320,6 +324,16 @@ fn member(attrs: &Attributes, collection: &str, name: &str) -> Option<String> {
     }
 }
 
+/// media-col chiede i quattro margini a zero: senza bordi.
+fn zero_margins(attrs: &Attributes) -> bool {
+    let Some(Value::Collection(c)) = attrs.get("media-col").and_then(|v| v.first()) else {
+        return false;
+    };
+    MARGINS
+        .iter()
+        .all(|m| c.get(*m).and_then(|v| v.first()).and_then(Value::as_int) == Some(0))
+}
+
 /// Le risposte si scrivono con lo stesso costruttore delle richieste: al posto
 /// dell'operazione va l'esito. Il lettore dell'app unisce i gruppi, quindi
 /// qui basta il gruppo del lavoro, e i testi vanno come `Name`.
@@ -333,7 +347,7 @@ fn printer_attributes(reply: RequestBuilder, s: &State) -> RequestBuilder {
     } else {
         s.reasons.iter().map(|r| Out::Keyword(r)).collect()
     };
-    reply
+    let reply = reply
         .job_group()
         .attr("printer-state", Out::Enum(s.printer_state))
         .attr_set("printer-state-reasons", &reasons)
@@ -374,6 +388,16 @@ fn printer_attributes(reply: RequestBuilder, s: &State) -> RequestBuilder {
             "media-col-default",
             Out::Collection(vec![("media-type", Out::Keyword("stationery"))]),
         )
+        // Senza bordi solo il 10 × 15 su carta fotografica; l'A4 con i
+        // margini soliti. La stampante finta manda tutto a ogni richiesta.
+        .attr_set(
+            "media-col-database",
+            &[
+                media_entry(21000, 29700, 296, "stationery"),
+                media_entry(10160, 15240, 296, "stationery"),
+                media_entry(10160, 15240, 0, "photographic-glossy"),
+            ],
+        )
         .attr_set(
             "document-format-supported",
             &[Out::MimeType("application/octet-stream"), Out::MimeType("image/jpeg")],
@@ -383,7 +407,25 @@ fn printer_attributes(reply: RequestBuilder, s: &State) -> RequestBuilder {
         .attr_set(
             "print-color-mode-supported",
             &[Out::Keyword("monochrome"), Out::Keyword("color")],
-        )
+        );
+    // Ogni margine si può togliere, o lasciare di 3 mm
+    MARGINS_SUPPORTED
+        .iter()
+        .fold(reply, |reply, m| reply.attr_set(m, MARGIN_VALUES))
+}
+
+const MARGIN_VALUES: &[Out<'static>] = &[Out::Integer(0), Out::Integer(296)];
+
+fn media_entry(width: i32, height: i32, margin: i32, media_type: &'static str) -> Out<'static> {
+    let size = Out::Collection(vec![
+        ("x-dimension", Out::Integer(width)),
+        ("y-dimension", Out::Integer(height)),
+    ]);
+    let mut members = vec![("media-size", size), ("media-type", Out::Keyword(media_type))];
+    for m in MARGINS {
+        members.push((m, Out::Integer(margin)));
+    }
+    Out::Collection(members)
 }
 
 fn ipp_reply(message: RequestBuilder) -> Reply {

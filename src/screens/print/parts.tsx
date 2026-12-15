@@ -4,8 +4,8 @@ import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
 import type { JobStatus } from "../../api";
 import { isPdfName } from "../../lib/pages";
-import { plural } from "../../lib/printOptions";
-import { totalSheets, type RunState, type Sheet } from "../../lib/printRun";
+import { capitalize, pageLabel, plural } from "../../lib/words";
+import { isRunning, type RunState, type Sheet } from "../../lib/printRun";
 import { buttonSoft, iconTile, Spinner } from "../../ui";
 
 export const KEEP_OPEN = "Tieni PrintDesk aperto finché tutte le pagine sono state inviate.";
@@ -17,16 +17,21 @@ export function waitText(busy: RunState["busy"]): string {
   return busy === "not-accepting" ? "La stampante non accetta lavori in questo momento" : BUSY_TEXT;
 }
 
-/** "pagina 2 di 3" o "pagina 2 di 3 · copia 1 di 2" */
+/**
+ * Cosa si conta: i fogli, o le facciate col fronte/retro (4 facciate sono 2
+ * fogli, e "4 fogli" farebbe cercare due fogli che non ci sono).
+ */
+export const sideWords = (rs: Pick<RunState, "turnAt">): [string, string] =>
+  rs.turnAt === null ? ["foglio", "fogli"] : ["facciata", "facciate"];
+
+/** "pagina 2 di 3", "pagina 2 di 3 · copia 1 di 2", "pagina bianca" */
 export function sheetText(sheet: Sheet | null, rs: Pick<RunState, "pages" | "copies">): string {
   if (!sheet) return "";
-  const page = `pagina ${sheet.page} di ${rs.pages}`;
+  const page = sheet.page === null ? pageLabel(sheet) : `${pageLabel(sheet)} di ${rs.pages}`;
   return rs.copies > 1 ? `${page} · copia ${sheet.copy} di ${rs.copies}` : page;
 }
 
 export const pausedAt = (rs: RunState) => (rs.current ? `in pausa alla ${sheetText(rs.current, rs)}` : "in pausa prima di iniziare");
-
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function FileLine({ fileName, summaryText }: { fileName: string; summaryText: string }) {
   const Icon = isPdfName(fileName) ? FileText : ImageIcon;
@@ -62,8 +67,8 @@ function jobWord(job: JobStatus | null): string | null {
 type StepState = "done" | "active" | "todo";
 
 export function steps(rs: RunState) {
-  const total = totalSheets(rs);
-  const running = rs.phase === "preparing" || rs.phase === "sending" || rs.phase === "waiting";
+  const total = rs.total;
+  const running = isRunning(rs);
   const allPrepared = rs.prepared >= rs.toPrepare;
   const allSent = rs.sent >= total;
   const current = rs.current;
@@ -86,6 +91,7 @@ export function steps(rs: RunState) {
   let sendDetail: string;
   if (sendState === "todo") sendDetail = "In attesa";
   else if (sendState === "done") sendDetail = total === 1 ? "Pagina inviata" : "Tutte le pagine inviate";
+  else if (rs.phase === "turn") sendDetail = "Aspetto che rimetti i fogli";
   else if (rs.busy) sendDetail = `${waitText(rs.busy)}: riprovo da solo`;
   else if (!current) sendDetail = "In attesa";
   else sendDetail = rs.phase === "sending" ? `Invio la ${sheetText(current, rs)}` : capitalize(sheetText(current, rs));
@@ -99,7 +105,7 @@ export function steps(rs: RunState) {
     detail:
       printState === "todo"
         ? "In attesa"
-        : `${rs.printed} di ${plural(total, "foglio", "fogli")} stampati${word && current ? ` · pagina ${current.page} ${word}` : ""}`,
+        : `${rs.printed} di ${plural(total, ...sideWords(rs))} stampat${rs.turnAt === null ? "i" : "e"}${word && current ? ` · ${pageLabel(current)} ${word}` : ""}`,
     progress: total > 0 ? rs.printed / total : 0,
   };
 
@@ -166,7 +172,15 @@ export function Steps({ run }: { run: RunState }) {
   );
 }
 
-export function CancelButton({ canceling, onCancel }: { canceling: boolean; onCancel: () => void }) {
+export function CancelButton({
+  canceling,
+  onCancel,
+  children = "Annulla stampa",
+}: {
+  canceling: boolean;
+  onCancel: () => void;
+  children?: string;
+}) {
   return (
     <button
       type="button"
@@ -176,7 +190,7 @@ export function CancelButton({ canceling, onCancel }: { canceling: boolean; onCa
       style={{ color: token.var("colors.error"), background: token.var("colors.errorSoft") }}
     >
       {canceling && <Spinner />}
-      {canceling ? "Annullo…" : "Annulla stampa"}
+      {canceling ? "Annullo…" : children}
     </button>
   );
 }

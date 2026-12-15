@@ -137,6 +137,28 @@ test.describe("schermate", () => {
     await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
     await snap(page, "stampa-finita");
   });
+
+  test("stampa: pagine, fronte/retro e foglio di prova", async ({ page }) => {
+    await openApp(page);
+    await page.getByText("Stampa un file").click();
+    await page.locator('input[type="file"]').setInputFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
+    await page.getByRole("group", { name: "Lati" }).getByRole("button", { name: "Fronte e retro" }).click();
+    await page.getByLabel("Pagine").fill("1-3");
+    // Scrivere nel campo può far scorrere la pagina (dipende dal giro): la foto parte sempre dall'alto
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll("*")) if (el.scrollTop) el.scrollTop = 0;
+      window.scrollTo(0, 0);
+    });
+    await snap(page, "stampa-pagine");
+
+    await page.getByRole("button", { name: "Stampa il foglio di prova" }).click();
+    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await snap(page, "stampa-gira-fogli");
+
+    await page.getByRole("button", { name: "Ho rimesso i fogli, stampa i retro" }).click();
+    await expect(page.getByRole("heading", { name: "Foglio di prova", exact: true })).toBeVisible({ timeout: 15_000 });
+    await snap(page, "stampa-foglio-di-prova");
+  });
 });
 
 // Scansione e Archivio all'ora fissa delle prove (openSection): nomi e date

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { framePage, type Capabilities } from "../api";
+import { FramedPage, PAGE_HEADER_BYTES, type Capabilities } from "../api";
 import {
+  borderlessMatters,
   choicesFor,
+  canBorderless,
   defaultSettings,
   genericMediaLabel,
   summary,
@@ -67,6 +69,8 @@ describe("defaultSettings", () => {
       quality: "normal",
       color: true,
       copies: 1,
+      borderless: false,
+      duplex: false,
     });
   });
 
@@ -97,6 +101,37 @@ describe("validateSettings", () => {
   });
 });
 
+describe("senza bordi", () => {
+  const photo = (mediaTypes: string[] | null) => ({ keyword: "om_small-photo_100x150mm", widthHmm: 10000, heightHmm: 15000, mediaTypes });
+  const caps = { ...officejet, zeroMargins: true };
+  const c = choicesFor(caps, [photo(["photographic-glossy"]), { ...photo(null), keyword: "iso_a4_210x297mm" }]);
+  const s = { ...defaultSettings(c), borderless: true, mediaType: "photographic-glossy" };
+  it("solo con le carte che la stampante dichiara, e con il loro tipo", () => {
+    expect(canBorderless({ ...s, media: "om_small-photo_100x150mm" }, c)).toBe(true);
+    expect(canBorderless({ ...s, media: "om_small-photo_100x150mm", mediaType: "stationery" }, c)).toBe(false);
+    expect(canBorderless({ ...s, media: "iso_a4_210x297mm", mediaType: "stationery" }, c)).toBe(true);
+    expect(canBorderless({ ...s, media: "iso_a5_148x210mm" }, c)).toBe(false);
+    expect(canBorderless({ ...s, media: "iso_a4_210x297mm", mediaType: "envelope" }, c)).toBe(false);
+  });
+  it("la scelta resta, ma su un formato che non lo permette si stampa con i bordi", () => {
+    expect(toPrintOptions({ ...s, media: "om_small-photo_100x150mm" }, c, "F.jpg").borderless).toBe(true);
+    expect(toPrintOptions({ ...s, media: "iso_a5_148x210mm" }, c, "F.jpg").borderless).toBe(false);
+  });
+  it("le carte si chiedono solo per i formati piccoli o la carta fotografica", () => {
+    const base = choicesFor(caps);
+    const plain = { media: "iso_a4_210x297mm", mediaType: "stationery" };
+    expect(borderlessMatters(plain, base)).toBe(false);
+    expect(borderlessMatters({ ...plain, mediaType: "photographic-glossy" }, base)).toBe(true);
+    expect(borderlessMatters({ ...plain, media: "iso_a5_148x210mm" }, base)).toBe(true);
+    expect(borderlessMatters({ ...plain, media: "om_small-photo_100x150mm" }, base)).toBe(true);
+    // La stampante non sa togliere i margini: non si chiede niente
+    expect(borderlessMatters({ ...plain, media: "om_small-photo_100x150mm" }, choicesFor(officejet))).toBe(false);
+  });
+  it("le capacità salvate da una versione precedente non hanno il senza bordi", () => {
+    expect(choicesFor(officejet)).toMatchObject({ zeroMargins: false, borderless: [] });
+  });
+});
+
 describe("toPrintOptions e summary", () => {
   it("porta le misure del formato scelto", () => {
     const s = { ...defaultSettings(choicesFor(officejet)), media: "om_small-photo_100x150mm" };
@@ -107,12 +142,23 @@ describe("toPrintOptions e summary", () => {
       quality: "normal",
       color: true,
       jobName: "Foto.jpg",
+      borderless: false,
     });
   });
   it("riassume come il disegno", () => {
     expect(summary(defaultSettings(choicesFor(officejet)), choicesFor(officejet), 3)).toBe("3 pagine · a colori · A4 · carta comune");
     expect(summary({ ...defaultSettings(choicesFor(officejet)), copies: 2, color: false }, choicesFor(officejet), 1)).toBe(
       "1 pagina · 2 copie · bianco e nero · A4 · carta comune",
+    );
+  });
+  it("dice fronte/retro e senza bordi solo quando valgono", () => {
+    const c = choicesFor({ ...officejet, zeroMargins: true }, [
+      { keyword: "om_small-photo_100x150mm", widthHmm: 10000, heightHmm: 15000, mediaTypes: null },
+    ]);
+    const s = { ...defaultSettings(c), duplex: true, borderless: true };
+    expect(summary(s, c, 1)).toBe("1 pagina · a colori · A4 · carta comune");
+    expect(summary({ ...s, media: "om_small-photo_100x150mm" }, c, 2)).toBe(
+      "2 pagine · fronte/retro · a colori · Foto 10 × 15 cm · senza bordi · carta comune",
     );
   });
   it("nomi generici leggibili", () => {
@@ -122,15 +168,34 @@ describe("toPrintOptions e summary", () => {
   });
 });
 
-describe("framePage", () => {
+describe("FramedPage", () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const opts = toPrintOptions(defaultSettings(choicesFor(officejet)), choicesFor(officejet), "Città.pdf");
+  const read = (buffer: ArrayBuffer) => {
+    const body = new Uint8Array(buffer);
+    const len = new DataView(buffer).getUint32(0, true);
+    return { len, header: JSON.parse(new TextDecoder().decode(body.slice(4, 4 + len))), jpeg: [...body.slice(4 + len)] };
+  };
+
   it("lunghezza, intestazione JSON e JPEG in un solo blocco", async () => {
-    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
-    const opts = toPrintOptions(defaultSettings(choicesFor(officejet)), choicesFor(officejet), "Città.pdf");
-    const body = new Uint8Array(await framePage({ host: "192.168.1.20" }, opts, new Blob([jpeg])));
-    const len = new DataView(body.buffer).getUint32(0, true);
-    const header = JSON.parse(new TextDecoder().decode(body.slice(4, 4 + len)));
+    const page = await FramedPage.from(new Blob([jpeg]));
+    const { len, header, jpeg: rest } = read(page.frame({ host: "192.168.1.20" }, opts));
+    expect(len).toBe(PAGE_HEADER_BYTES);
     expect(header.target.host).toBe("192.168.1.20");
     expect(header.options.jobName).toBe("Città.pdf");
-    expect([...body.slice(4 + len)]).toEqual([...jpeg]);
+    expect(rest).toEqual([...jpeg]);
+  });
+
+  it("un'intestazione più corta della precedente non lascia avanzi", async () => {
+    const page = await FramedPage.from(new Blob([jpeg]));
+    page.frame({ host: "192.168.1.20" }, { ...opts, jobName: "x".repeat(200) });
+    const { header, jpeg: rest } = read(page.frame({ host: "192.168.1.20" }, { ...opts, jobName: "corto" }));
+    expect(header.options.jobName).toBe("corto");
+    expect(rest).toEqual([...jpeg]);
+  });
+
+  it("un'intestazione che non sta nel suo spazio si rifiuta", async () => {
+    const page = await FramedPage.from(new Blob([jpeg]));
+    expect(() => page.frame({ host: "h" }, { ...opts, jobName: "\u0001".repeat(800) })).toThrow(/troppo lunga/);
   });
 });

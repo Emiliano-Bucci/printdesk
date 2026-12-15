@@ -9,6 +9,7 @@ import {
   type ScanSettings,
 } from "../api";
 import type { PrintSettings } from "./printOptions";
+import type { Duplex } from "./printRun";
 
 export interface SavedPrinter {
   target: Endpoint;
@@ -25,6 +26,7 @@ const SCANNER_KEY = "printdesk.scanner";
 const SCAN_PREFS_KEY = "printdesk.scanPrefs";
 const CAPABILITIES_KEY = "printdesk.capabilities";
 const SETTINGS_KEY = "printdesk.printSettings";
+const DUPLEX_KEY = "printdesk.duplex";
 
 function read<T>(key: string): T | null {
   try {
@@ -34,6 +36,13 @@ function read<T>(key: string): T | null {
     return null;
   }
 }
+
+/**
+ * La stampante, per tutto quello che si ricorda di lei: l'uuid, o l'indirizzo
+ * se non lo dichiara. La stessa chiave rimonta le sezioni in App.tsx: con
+ * un'altra stampante si riparte da zero, con un indirizzo nuovo no.
+ */
+export const printerKey = (p: SavedPrinter) => p.uuid ?? p.target.host;
 
 /**
  * Anche quella salvata da una versione che teneva "urn:uuid:…". Una salvata
@@ -70,6 +79,33 @@ export const saveCapabilities = (printerKey: string, caps: Capabilities) =>
 
 export const loadPrintSettings = () => read<Partial<PrintSettings>>(SETTINGS_KEY);
 export const savePrintSettings = (s: PrintSettings) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+
+/** Come rimettere i fogli per il fronte/retro, per stampante */
+export interface DuplexSetup extends Duplex {
+  /** Confermato con il foglio di prova; altrimenti è la stima di partenza */
+  checked: boolean;
+}
+
+/** La stima di partenza, prima del foglio di prova (vedi docs, tappa 3) */
+export const DUPLEX_GUESS: DuplexSetup = { reverse: false, upsideDown: false, checked: false };
+
+/** Il fronte/retro di questa stampante (uuid, o indirizzo se non lo dichiara) */
+export function loadDuplex(printer: SavedPrinter): DuplexSetup {
+  const all = duplexSetups();
+  const key = printerKey(printer);
+  // Solo le chiavi salvate davvero: "constructor" o "__proto__" non sono
+  // stampanti (Object.hasOwn non è in lib ES2020 del tsconfig)
+  const d = Object.prototype.hasOwnProperty.call(all, key) ? all[key] : undefined;
+  if (!d || typeof d !== "object") return DUPLEX_GUESS;
+  return { reverse: d.reverse === true, upsideDown: d.upsideDown === true, checked: d.checked === true };
+}
+export const saveDuplex = (printer: SavedPrinter, d: DuplexSetup) =>
+  localStorage.setItem(DUPLEX_KEY, JSON.stringify({ ...duplexSetups(), [printerKey(printer)]: d }));
+
+function duplexSetups(): Record<string, Partial<DuplexSetup>> {
+  const all = read<unknown>(DUPLEX_KEY);
+  return all && typeof all === "object" && !Array.isArray(all) ? (all as Record<string, Partial<DuplexSetup>>) : {};
+}
 
 /** "HP OfficeJet 3830 series [000001]" → "OfficeJet 3830 series" */
 export function shortLabel(name: string | null | undefined): string {

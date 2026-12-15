@@ -5,10 +5,12 @@ import type { Endpoint, PrinterStatus } from "../api";
 import type { Nav, Section } from "../components/PrinterZone";
 import type { SavedPrinter } from "../lib/storage";
 import { useArchive } from "../lib/useArchive";
+import { useBorderless } from "../lib/useBorderless";
 import { useCapabilities } from "../lib/useCapabilities";
 import { usePrintDraft } from "../lib/usePrintDraft";
 import { usePrinterStatus } from "../lib/usePrinterStatus";
-import { isRunning, usePrintRun } from "../lib/usePrintRun";
+import { isRunning } from "../lib/printRun";
+import { usePrintRun } from "../lib/usePrintRun";
 import { useScanner } from "../lib/useScanner";
 import { ArchiveScreen } from "./ArchiveScreen";
 import { PrintScreen } from "./PrintScreen";
@@ -40,6 +42,7 @@ export function Sections(props: {
   const locked = printing ? "Non durante una stampa" : scanning ? "Non durante una scansione" : undefined;
   const state = usePrinterStatus(props.printer, props.onMoved, !!locked);
   const caps = useCapabilities(props.printer);
+  const borderless = useBorderless(props.printer.target);
   const [section, setSection] = useState<Section>("stato");
   const draft = usePrintDraft({ enabled: !printing && !props.search, onDropped: () => setSection("stampa") });
   const nav: Nav = { current: section, available: AVAILABLE, go: setSection, locked };
@@ -53,6 +56,7 @@ export function Sections(props: {
           printer={props.printer}
           state={state}
           caps={caps}
+          borderless={borderless}
           run={run}
           draft={draft}
           nav={nav}

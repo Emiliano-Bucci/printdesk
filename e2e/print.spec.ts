@@ -11,6 +11,7 @@ import {
   makePdf,
   makePng,
   openApp,
+  openPrint,
   printButton,
   restartLayoutWatch,
   scanButton,
@@ -24,15 +25,6 @@ import {
 
 /** Limite della stampante per un JPEG (jpeg-k-octets-supported) */
 const MAX_JPEG_BYTES = 12_288 * 1024;
-
-async function openPrint(page: Page, scenario: Parameters<typeof openApp>[1] = {}) {
-  await openApp(page, scenario);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
-  await page.getByText("Stampa un file").click();
-  await expect(page.getByRole("heading", { name: "Stampa", exact: true })).toBeVisible();
-  // Dallo stato alla stampa la zona si stringe (voluto, dopo un clic): da qui in poi niente si muove
-  await restartLayoutWatch(page);
-}
 
 
 /** Il riepilogo sopra il pulsante, quando il file è pronto */

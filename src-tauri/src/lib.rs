@@ -1,5 +1,6 @@
 mod activity;
 mod archive;
+mod borderless;
 mod capabilities;
 mod discovery;
 mod endpoint;
@@ -18,7 +19,7 @@ mod xml;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, InvokeBody, Request, Response};
@@ -27,6 +28,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use activity::{Activity, Conflict, JobKey, SentName};
 use archive::{Archive, ArchiveEntry, SaveFormat, ScanMeta, SpoolError};
+use borderless::BorderlessMedia;
 use capabilities::Capabilities;
 use discovery::FoundPrinter;
 use endpoint::{Endpoint, InvalidEndpoint};
@@ -59,7 +61,22 @@ struct AppState {
     scanner_port: u16,
     /// Il risparmio energetico, dal canale HP (vedi `ledm`)
     power_save: PowerSave,
+    /// Le carte senza bordi di ogni stampante (indirizzo): la stampa chiede i
+    /// margini a zero solo per queste. Si leggono una volta sola, vedi
+    /// `borderless`.
+    borderless: Mutex<HashMap<String, BorderlessSlot>>,
+    /// Il tempo per leggerle (i test lo accorciano)
+    borderless_timeout: Duration,
 }
+
+/// Le carte senza bordi lette da una stampante, o una lettura fallita da poco
+enum BorderlessRead {
+    Media(Vec<BorderlessMedia>),
+    Failed { at: Instant, timed_out: bool },
+}
+
+/// Una lettura per indirizzo: chi chiede mentre è in corso aspetta la stessa
+type BorderlessSlot = Arc<tokio::sync::Mutex<Option<BorderlessRead>>>;
 
 /// Un lavoro che questa app non ha creato (o un numero impossibile).
 #[derive(Debug, thiserror::Error)]
@@ -92,6 +109,8 @@ impl AppState {
             stalls: Arc::new(Stalls::new(stall::BACKOFF)),
             scanner_port: escl::ESCL.port,
             power_save: PowerSave::new(ledm_port, stall::BACKOFF),
+            borderless: Mutex::new(HashMap::new()),
+            borderless_timeout: borderless::TIMEOUT,
         }
     }
 
@@ -101,6 +120,18 @@ impl AppState {
         &self,
         target: &Endpoint,
         ask: Ask,
+        request: impl AsyncFnOnce(&reqwest::Client) -> Result<T, StatusError>,
+    ) -> Result<T, StatusError> {
+        self.ipp_with(target, ask, true, request).await
+    }
+
+    /// Come `ipp`; con `stall_on_timeout` falso un tempo scaduto non mette la
+    /// stampa in attesa: per le richieste che possono fallire da sole
+    async fn ipp_with<T>(
+        &self,
+        target: &Endpoint,
+        ask: Ask,
+        stall_on_timeout: bool,
         request: impl AsyncFnOnce(&reqwest::Client) -> Result<T, StatusError>,
     ) -> Result<T, StatusError> {
         let key = target.stall_key();
@@ -114,10 +145,10 @@ impl AppState {
             })
             .await;
         match result {
-            Err(StatusError::TimedOut) => {
+            Err(StatusError::TimedOut) if stall_on_timeout => {
                 self.stalls.timed_out(&key);
             }
-            Err(StatusError::Waiting(_)) => {}
+            Err(StatusError::TimedOut | StatusError::Waiting(_)) => {}
             _ => self.stalls.answered(&key),
         }
         result
@@ -210,6 +241,84 @@ impl AppState {
             capabilities::fetch_capabilities(http, target).await
         })
         .await
+    }
+
+    /// Le carte che la stampante stampa senza bordi, dal suo database: una
+    /// richiesta a parte, che può essere lenta. Ha un tempo suo più corto e,
+    /// se scade, non ferma la stampa: resta spento solo il senza bordi.
+    ///
+    /// Ogni richiesta occupa la coda (fino a `borderless::TIMEOUT`), quindi si
+    /// fa una volta sola per indirizzo: la risposta resta per tutta la
+    /// sessione, un fallimento per `borderless::RETRY_AFTER`. Non si ricorda
+    /// un'attesa (`Waiting`): la richiesta non è partita.
+    ///
+    /// Se il database scade, la stampa non va in attesa subito: ci va alla
+    /// prossima richiesta che scade, di solito lo stato, che l'interfaccia
+    /// chiede ogni pochi secondi.
+    async fn borderless(&self, target: &Endpoint) -> Result<Vec<BorderlessMedia>, StatusError> {
+        let slot = Arc::clone(self.borderless_slots().entry(target.http_url()).or_default());
+        let mut read = slot.lock().await;
+        match &*read {
+            Some(BorderlessRead::Media(list)) => return Ok(list.clone()),
+            Some(BorderlessRead::Failed { at, timed_out }) if at.elapsed() < borderless::RETRY_AFTER => {
+                return Err(if *timed_out {
+                    StatusError::TimedOut
+                } else {
+                    StatusError::Unreachable("le carte senza bordi non si leggono, riprovo fra poco".into())
+                });
+            }
+            _ => {}
+        }
+        let result = self
+            .ipp_with(target, Ask::Auto, false, async |http| {
+                borderless::fetch(http, target, self.borderless_timeout).await
+            })
+            .await;
+        match &result {
+            Ok(list) => *read = Some(BorderlessRead::Media(list.clone())),
+            Err(StatusError::Waiting(_)) => {}
+            Err(e) => {
+                *read = Some(BorderlessRead::Failed {
+                    at: Instant::now(),
+                    timed_out: matches!(e, StatusError::TimedOut),
+                });
+            }
+        }
+        result
+    }
+
+    fn borderless_slots(&self) -> MutexGuard<'_, HashMap<String, BorderlessSlot>> {
+        self.borderless.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Il senza bordi si chiede solo per una carta che la stampante ha
+    /// dichiarato così, con le sue misure e il suo tipo. Le carte di un
+    /// indirizzo mai letto si leggono qui: dopo un cambio d'indirizzo una
+    /// ripresa stampa senza ripassare dal modulo.
+    async fn check_borderless(&self, target: &Endpoint, options: &jobs::PrintOptions) -> Result<(), CommandError> {
+        if !options.borderless {
+            return Ok(());
+        }
+        // Durante una scansione la pagina non parte (vedi `print`): prima ancora
+        // di leggere le carte, che occuperebbero la stampante
+        if self.activity.scanning() {
+            return Err(Conflict::Scanning.into());
+        }
+        let refused = |e: jobs::OptionsError| CommandError::new("invalid-request", e.to_string());
+        let list = match self.borderless(target).await {
+            Ok(list) => list,
+            // La stampa è in attesa: lo si dice così, come farebbe l'invio
+            Err(e @ StatusError::Waiting(_)) => return Err(e.into()),
+            // Non si sa se la carta va senza bordi: lo si dice, invece di
+            // dare la colpa alla stampante
+            Err(_) => return Err(refused(jobs::OptionsError::BorderlessUnread)),
+        };
+        let allowed = list
+            .iter()
+            .any(|m| m.allows(options.width_hmm, options.height_hmm, &options.media_type));
+        allowed
+            .then_some(())
+            .ok_or_else(|| refused(jobs::OptionsError::BorderlessNotDeclared))
     }
 
     /// Quando LEDM non va chiesto: durante una scansione, o con la stampa
@@ -472,6 +581,16 @@ async fn printer_capabilities(state: State<'_, AppState>, target: Endpoint) -> R
     state.capabilities(&target).await.map_err(CommandError::from)
 }
 
+/// Le carte che la stampante stampa senza bordi. Si chiede solo quando la
+/// carta scelta lo rende utile; se fallisce, il senza bordi resta spento.
+#[tauri::command]
+async fn printer_borderless(
+    state: State<'_, AppState>,
+    target: Endpoint,
+) -> Result<Vec<BorderlessMedia>, CommandError> {
+    state.borderless(&target).await.map_err(CommandError::from)
+}
+
 /// Manda una pagina JPEG come lavoro a sé e restituisce il numero del lavoro.
 /// Il corpo è binario: vedi `jobs::parse_page_request`.
 #[tauri::command]
@@ -481,6 +600,7 @@ async fn print_page(state: State<'_, AppState>, request: Request<'_>) -> Result<
     };
     let (header, jpeg) =
         jobs::parse_page_request(body).map_err(|e| CommandError::new("invalid-request", e.to_string()))?;
+    state.check_borderless(&header.target, &header.options).await?;
     state
         .print(&header.target, &header.options, jpeg)
         .await
@@ -714,6 +834,7 @@ pub fn run() {
             parse_printer_address,
             printer_status,
             printer_capabilities,
+            printer_borderless,
             print_page,
             find_print_job,
             print_job_status,

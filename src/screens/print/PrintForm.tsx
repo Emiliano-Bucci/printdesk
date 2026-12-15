@@ -1,35 +1,46 @@
 // Il modulo della stampa (design/Main.dc.html, vista Stampa): file, carta e opzioni.
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FileText, FileUp, Image as ImageIcon, Minus, Plus, Printer, X } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
+import { Segmented } from "../../components/Segmented";
 import { IMAGE_ACCEPT } from "../../lib/imageSize";
+import { MAX_RANGE_CHARS, parseRange } from "../../lib/pageRange";
 import { isPdf } from "../../lib/pages";
 import {
+  borderlessFor,
+  borderlessMatters,
+  canBorderless,
   choicesFor,
   defaultSettings,
   MAX_COPIES,
-  plural,
   summary,
   validateSettings,
   type PrintChoices,
   type PrintSettings,
 } from "../../lib/printOptions";
-import { loadPrintSettings, savePrintSettings } from "../../lib/storage";
+import { loadPrintSettings, savePrintSettings, type DuplexSetup } from "../../lib/storage";
+import { plural } from "../../lib/words";
+import type { BorderlessState } from "../../lib/useBorderless";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
 import { formatBytes, type PrintDraft } from "../../lib/usePrintDraft";
 import { buttonPrimary, buttonSoft, card, field, iconTile, label, sectionTitle, Spinner, title } from "../../ui";
 
 export function PrintForm({
   caps,
+  borderless,
   draft,
   printerDown,
   printerBusy,
   notice,
   blocked,
+  duplex,
   onPrint,
+  onTestSheet,
 }: {
   caps: CapabilitiesState;
+  /** Le carte senza bordi, chieste solo se servono (vedi useBorderless) */
+  borderless: BorderlessState;
   draft: PrintDraft;
   printerDown: boolean;
   /** La stampante sta già stampando (un altro computer): si può stampare lo stesso */
@@ -38,13 +49,24 @@ export function PrintForm({
   notice?: ReactNode;
   /** Perché ora non si stampa, anche con tutto pronto: una scansione in corso */
   blocked?: string;
-  onPrint: (settings: PrintSettings, choices: PrintChoices) => void;
+  /** Come rimettere i fogli per il fronte/retro su questa stampante */
+  duplex: DuplexSetup;
+  /** `order`: le pagine da stampare, in ordine */
+  onPrint: (settings: PrintSettings, choices: PrintChoices, order: number[]) => void;
+  /** Il foglio di prova del fronte/retro, sulla carta della stampante e col colore scelto */
+  onTestSheet: (choices: PrintChoices, color: boolean) => void;
 }) {
   const c = caps.caps;
   const [saved, setSaved] = useState(() => loadPrintSettings());
-  const choices = useMemo(() => (c ? choicesFor(c) : null), [c]);
+  const base = useMemo(() => (c ? choicesFor(c) : null), [c]);
   // Sempre valide per questa stampante: le scelte non offerte tornano ai suoi valori
-  const settings = useMemo(() => (choices ? defaultSettings(choices, saved) : null), [choices, saved]);
+  const settings = useMemo(() => (base ? defaultSettings(base, saved) : null), [base, saved]);
+  const wantsBorderless = !!settings && !!base && borderlessMatters(settings, base);
+  const { ensure: ensureBorderless } = borderless;
+  useEffect(() => {
+    if (wantsBorderless) ensureBorderless();
+  }, [wantsBorderless, ensureBorderless]);
+  const choices = useMemo(() => base && { ...base, borderless: borderless.media }, [base, borderless.media]);
   const problem = settings && choices ? validateSettings(settings, choices) : null;
 
   const change = (patch: Partial<PrintSettings>) => {
@@ -55,6 +77,12 @@ export function PrintForm({
   };
 
   const pages = draft.pages;
+  const range = useMemo(() => (pages ? parseRange(draft.range, pages) : null), [draft.range, pages]);
+  const order = range?.ok ? range.pages : null;
+  // Fronte/retro con una pagina sola: non c'è niente da girare
+  const single = order?.length === 1;
+  const twoSided = !!settings?.duplex && !single;
+  const borderlessOk = !!settings && !!choices && canBorderless(settings, choices);
 
   // Il primo motivo per non stampare, a parole; senza motivi si può stampare
   let hint: ReactNode = null;
@@ -81,6 +109,13 @@ export function PrintForm({
         <Spinner size={13} /> Leggo cosa sa fare la stampante…
       </>
     );
+  } else if (settings.borderless && wantsBorderless && borderless.loading) {
+    // Senza bordi scelto: finché la risposta non arriva, la stampa uscirebbe coi bordi
+    hint = (
+      <>
+        <Spinner size={13} /> Chiedo alla stampante se stampa senza bordi…
+      </>
+    );
   } else if (problem) {
     hint = problem;
     hintError = true;
@@ -89,16 +124,18 @@ export function PrintForm({
     hintError = true;
   } else if (!draft.file) {
     hint = "Scegli un file per iniziare.";
-  } else if (draft.counting || !pages) {
+  } else if (draft.counting || !pages || !range) {
     hint = (
       <>
         <Spinner size={13} /> Conto le pagine…
       </>
     );
+  } else if (!range.ok) {
+    hint = range.error;
+    hintError = true;
   } else {
-    hint = printerBusy
-      ? `${summary(settings, choices, pages)}. La stampante sta finendo un altro lavoro: la tua stampa partirà dopo.`
-      : summary(settings, choices, pages);
+    const text = summary(settings, choices, range.pages.length);
+    hint = printerBusy ? `${text}. La stampante sta finendo un altro lavoro: la tua stampa partirà dopo.` : text;
     ready = true;
   }
 
@@ -155,6 +192,22 @@ export function PrintForm({
               </select>
             </label>
           </div>
+          <label className={fieldLabel}>
+            Pagine
+            <input
+              className={field}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={MAX_RANGE_CHARS}
+              placeholder={pages ? `Tutte (1-${pages})` : "Tutte"}
+              value={draft.range}
+              disabled={!pages}
+              aria-invalid={range ? !range.ok : undefined}
+              onChange={(e) => draft.setRange(e.target.value)}
+            />
+          </label>
         </section>
 
         <section className={card} aria-label="Opzioni">
@@ -188,27 +241,74 @@ export function PrintForm({
               </button>
             </div>
           </div>
-          <Seg
-            name="Colore"
-            value={settings ? (settings.color ? "color" : "mono") : null}
+          <Segmented
+            label="Colore"
+            value={settings ? (settings.color ? "color" : "mono") : ""}
+            disabled={!choices}
             options={[
               { value: "color", label: "A colori", disabled: !choices?.color },
               { value: "mono", label: "Bianco e nero", disabled: !choices?.monochrome },
             ]}
             onChange={(v) => change({ color: v === "color" })}
           />
-          <Seg
-            name="Qualità"
-            value={settings?.quality ?? null}
-            options={
-              choices?.qualities ?? [
-                { value: "draft", label: "Bozza", disabled: true },
-                { value: "normal", label: "Normale", disabled: true },
-                { value: "high", label: "Migliore", disabled: true },
-              ]
-            }
-            onChange={(v) => change({ quality: v })}
+          <Segmented
+            label="Qualità"
+            value={settings?.quality ?? ""}
+            disabled={!choices}
+            options={choices?.qualities ?? QUALITY_PLACEHOLDER}
+            onChange={(v) => v && change({ quality: v })}
           />
+          <Segmented
+            label="Lati"
+            value={twoSided ? "two" : "one"}
+            disabled={!settings}
+            options={[
+              { value: "one", label: "Solo fronte" },
+              {
+                value: "two",
+                label: "Fronte e retro",
+                disabled: single,
+                title: single ? "C'è una pagina sola" : "A metà stampa ti dico come rimettere i fogli",
+              },
+            ]}
+            onChange={(v) => change({ duplex: v === "two" })}
+          />
+          <Segmented
+            label="Bordi"
+            value={settings && choices && borderlessFor(settings, choices) ? "none" : "with"}
+            disabled={!settings}
+            options={[
+              { value: "with", label: "Con bordi" },
+              {
+                value: "none",
+                label: "Senza bordi",
+                disabled: !borderlessOk,
+                title: borderlessOk
+                  ? "La foto riempie il foglio: i bordi si tagliano un poco"
+                  : borderless.loading
+                    ? "Chiedo alla stampante con quali carte si può…"
+                    : "Senza bordi solo sui formati foto che la stampante permette, mai su buste e Legal",
+              },
+            ]}
+            onChange={(v) => change({ borderless: v === "none" })}
+          />
+          {/* Sempre presente, per non spostare il resto: vuota se non serve */}
+          <p className={css({ m: 0, minH: "20px", fontSize: "13px", color: "muted", lineHeight: 1.4 })}>
+            {twoSided && settings && choices && (
+              <>
+                {duplex.checked ? "I retro escono storti?" : "Prima volta col fronte/retro?"}{" "}
+                <button
+                  type="button"
+                  className={linkButton}
+                  style={{ minHeight: 0 }}
+                  disabled={!!blocked || printerDown || !!problem}
+                  onClick={() => onTestSheet(choices, settings.color)}
+                >
+                  {duplex.checked ? "Rifai il foglio di prova" : "Stampa il foglio di prova"}
+                </button>
+              </>
+            )}
+          </p>
           <span className={css({ flex: 1 })} />
           <p
             aria-live="polite"
@@ -231,7 +331,7 @@ export function PrintForm({
             style={{ minHeight: 48 }}
             disabled={!ready}
             title={blocked}
-            onClick={() => settings && choices && onPrint(settings, choices)}
+            onClick={() => settings && choices && order && onPrint(settings, choices, order)}
           >
             <Printer size={18} strokeWidth={2} aria-hidden="true" />
             {/* Sempre uguale: pagine e copie sono nel riepilogo qui sopra. Se
@@ -243,6 +343,12 @@ export function PrintForm({
     </>
   );
 }
+
+const QUALITY_PLACEHOLDER = [
+  { value: "draft" as const, label: "Bozza", disabled: true },
+  { value: "normal" as const, label: "Normale", disabled: true },
+  { value: "high" as const, label: "Migliore", disabled: true },
+];
 
 const fieldLabel = css({
   display: "flex",
@@ -364,62 +470,6 @@ function FileArea({ draft }: { draft: PrintDraft }) {
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-interface SegOption<T extends string> {
-  value: T;
-  label: string;
-  disabled?: boolean;
-}
-
-/** Scelta a pulsanti affiancati (.seg di Main.dc.html) */
-function Seg<T extends string>({
-  name,
-  value,
-  options,
-  onChange,
-}: {
-  name: string;
-  value: T | null;
-  options: SegOption<T>[];
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div className={css({ display: "flex", flexDirection: "column", gap: "6px" })}>
-      <span className={label}>{name}</span>
-      <div role="group" aria-label={name} className={css({ display: "flex", bg: "zone", borderRadius: "12px", p: "3px", gap: "2px" })}>
-        {options.map((o) => {
-          const on = o.value === value;
-          return (
-            <button
-              key={o.value}
-              type="button"
-              aria-pressed={on}
-              disabled={o.disabled}
-              onClick={() => onChange(o.value)}
-              className={css({
-                flex: 1,
-                border: 0,
-                borderRadius: "10px",
-                minH: "touch",
-                px: "8px",
-                fontSize: "14px",
-                transition: "background .15s",
-                _disabled: { opacity: 0.45 },
-              })}
-              style={
-                on
-                  ? { background: token.var("colors.primary"), color: token.var("colors.onPrimary"), fontWeight: 600 }
-                  : { background: "transparent", color: token.var("colors.text"), fontWeight: 500 }
-              }
-            >
-              {o.label}
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 }

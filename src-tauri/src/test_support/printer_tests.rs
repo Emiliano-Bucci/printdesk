@@ -13,7 +13,7 @@ use crate::endpoint::Endpoint;
 use crate::escl::testing::{CAPS, PAGE, STATUS_IDLE};
 use crate::escl::{ScanColor, ScanEvent, ScanSettings, ScanSource};
 use crate::ipp::{self, IppError};
-use crate::jobs::{self, JobStatus, PrintOptions, Quality};
+use crate::jobs::{self, JobStatus, OptionsError, PrintOptions, Quality};
 use crate::printer::{StatusError, fetch_status, send_ipp};
 use crate::queue::DeviceQueue;
 use crate::{AppState, CommandError, JobError, ScanRequest};
@@ -82,6 +82,196 @@ async fn reads_status_and_capabilities() {
     assert_eq!(caps.default_media_type.as_deref(), Some("stationery"));
     assert_eq!(caps.qualities, vec![Quality::Draft, Quality::Normal, Quality::High]);
     assert!(caps.color && caps.monochrome);
+    assert!(caps.zero_margins, "ogni margine possibile comprende lo zero");
+}
+
+fn photo_options() -> PrintOptions {
+    PrintOptions {
+        width_hmm: 15240,
+        height_hmm: 10160,
+        media_type: "photographic-glossy".into(),
+        borderless: true,
+        ..options("Foto.jpg")
+    }
+}
+
+/// Le richieste di attributi arrivate alla stampante finta
+fn attribute_requests(printer: &FakePrinter) -> usize {
+    printer
+        .operations()
+        .iter()
+        .filter(|op| **op == ipp::OP_GET_PRINTER_ATTRIBUTES)
+        .count()
+}
+
+/// Con quali carte il senza bordi lo dice una richiesta a parte; la stampa
+/// chiede i margini a zero solo per quelle, con il loro tipo di carta.
+#[tokio::test]
+async fn borderless_media_come_from_a_separate_request() {
+    let (printer, server) = FakePrinter::start().await;
+    let target = server.target();
+    let state = AppState::new(quick_client(), None);
+    let photo = photo_options();
+    // Il controllo legge le carte da sé, se mancano
+    assert!(state.check_borderless(&target, &photo).await.is_ok());
+    assert_eq!(attribute_requests(&printer), 1);
+
+    let list = state.borderless(&target).await.unwrap();
+    let keywords: Vec<&str> = list.iter().map(|m| m.keyword.as_str()).collect();
+    assert_eq!(keywords, ["na_index-4x6_4x6in"], "senza bordi solo il 10 × 15");
+    assert_eq!(
+        list[0].media_types.as_deref(),
+        Some(&["photographic-glossy".to_string()][..])
+    );
+    for refused in [
+        PrintOptions {
+            media_type: "stationery".into(),
+            ..photo.clone()
+        },
+        PrintOptions {
+            width_hmm: 21000,
+            height_hmm: 29700,
+            ..photo.clone()
+        },
+    ] {
+        let err = state.check_borderless(&target, &refused).await.unwrap_err();
+        assert_eq!(
+            err.message,
+            OptionsError::BorderlessNotDeclared.to_string(),
+            "{refused:?}"
+        );
+        let bordered = PrintOptions {
+            borderless: false,
+            ..refused
+        };
+        assert!(state.check_borderless(&target, &bordered).await.is_ok());
+    }
+    assert_eq!(attribute_requests(&printer), 1, "le carte si leggono una volta sola");
+    // Un'altra stampante non eredita le carte di questa
+    let other = Endpoint {
+        host: "192.0.2.9".into(),
+        ..target.clone()
+    };
+    assert!(state.check_borderless(&other, &photo).await.is_err());
+}
+
+/// Ogni lettura può tenere ferma la coda: chi chiede mentre è in corso
+/// aspetta la stessa risposta, e dopo non si chiede più.
+#[tokio::test]
+async fn the_media_database_is_read_once() {
+    let (printer, server) = FakePrinter::start().await;
+    printer.set_latency(Duration::from_millis(50));
+    let target = server.target();
+    let state = AppState::new(quick_client(), None);
+    let (a, b) = tokio::join!(state.borderless(&target), state.borderless(&target));
+    assert_eq!(a.unwrap(), b.unwrap());
+    state.borderless(&target).await.unwrap();
+    assert_eq!(attribute_requests(&printer), 1);
+}
+
+/// Il database delle carte che non arriva in tempo spegne solo il senza
+/// bordi: la stampa non va in attesa, e non si richiede a ogni apertura.
+#[tokio::test]
+async fn a_slow_media_database_does_not_stop_printing() {
+    let (printer, server) = FakePrinter::start().await;
+    let target = server.target();
+    let mut state = AppState::new(quick_client(), None);
+    state.borderless_timeout = Duration::from_millis(200);
+    printer.fail_next(Fault::Silent);
+    let started = Instant::now();
+    let err = state.borderless(&target).await.unwrap_err();
+    assert!(matches!(err, StatusError::TimedOut), "{err:?}");
+    assert!(
+        started.elapsed() < Duration::from_millis(400),
+        "{:?}",
+        started.elapsed()
+    );
+    // Il tempo scaduto si ricorda: niente nuova richiesta
+    let again = state.borderless(&target).await.unwrap_err();
+    assert!(matches!(again, StatusError::TimedOut), "{again:?}");
+    // Non si sa se va senza bordi: il messaggio dice questo, non che la stampante l'ha negato
+    let refused = state.check_borderless(&target, &photo_options()).await.unwrap_err();
+    assert_eq!(refused.message, OptionsError::BorderlessUnread.to_string());
+    assert_eq!(attribute_requests(&printer), 0);
+
+    state.print(&target, &options("Lettera.pdf"), &jpeg(1)).await.unwrap();
+    assert!(state.status(&target, false).await.is_ok());
+}
+
+/// Se la stampante resta muta, il database scaduto non la mette in attesa:
+/// ce la mette la richiesta di stato successiva, quando scade anche lei.
+#[tokio::test]
+async fn a_printer_still_silent_after_the_database_waits_from_the_next_status() {
+    let (printer, server) = FakePrinter::start().await;
+    let target = server.target();
+    let mut state = AppState::new(quick_client(), None);
+    state.borderless_timeout = Duration::from_millis(200);
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    state.scanner_port = closed.local_addr().unwrap().port();
+    drop(closed);
+    printer.fail_next(Fault::Silent);
+    printer.fail_next(Fault::Silent);
+    let err = state.borderless(&target).await.unwrap_err();
+    assert!(matches!(err, StatusError::TimedOut), "{err:?}");
+    let status = state.status(&target, false).await.unwrap_err();
+    assert!(matches!(status, StatusError::Waiting(_)), "{status:?}");
+    let print = state
+        .print(&target, &options("Lettera.pdf"), &jpeg(1))
+        .await
+        .unwrap_err();
+    assert!(matches!(print, JobError::Printer(StatusError::Waiting(_))), "{print:?}");
+    assert!(printer.jobs().is_empty());
+}
+
+/// La stampante ritrovata a un altro indirizzo: la ripresa di una foto senza
+/// bordi rilegge le carte lì, invece di rifiutarla.
+#[tokio::test]
+async fn a_resume_at_a_new_address_reads_the_media_again() {
+    let (_old_printer, old) = FakePrinter::start().await;
+    let (printer, moved) = FakePrinter::start().await;
+    let state = AppState::new(quick_client(), None);
+    state.borderless(&old.target()).await.unwrap();
+    let photo = photo_options();
+    assert!(state.check_borderless(&moved.target(), &photo).await.is_ok());
+    state.print(&moved.target(), &photo, &jpeg(1)).await.unwrap();
+    assert_eq!(printer.jobs().len(), 1);
+}
+
+/// Durante una scansione una foto senza bordi non parte, e le sue carte non
+/// si leggono: la richiesta terrebbe occupata la stampante.
+#[tokio::test]
+async fn no_media_read_while_scanning() {
+    let (printer, server) = FakePrinter::start().await;
+    let state = AppState::new(quick_client(), None);
+    let scan = state.activity.enter_scan().unwrap();
+    let err = state
+        .check_borderless(&server.target(), &photo_options())
+        .await
+        .unwrap_err();
+    assert_eq!(err.kind, "scanning");
+    assert_eq!(attribute_requests(&printer), 0);
+    drop(scan);
+    assert!(state.check_borderless(&server.target(), &photo_options()).await.is_ok());
+}
+
+#[tokio::test]
+async fn borderless_photo_asks_for_zero_margins() {
+    let (printer, server) = FakePrinter::start().await;
+    let (client, target) = (new_client(), server.target());
+    let photo = PrintOptions {
+        width_hmm: 10160,
+        height_hmm: 15240,
+        media_type: "photographic-glossy".into(),
+        borderless: true,
+        ..options("Foto.jpg")
+    };
+    let id = jobs::print_jpeg(&client, &target, &photo, &jpeg(1)).await.unwrap();
+    follow(&client, &target, id).await;
+    jobs::print_jpeg(&client, &target, &options("Lettera.pdf"), &jpeg(2))
+        .await
+        .unwrap();
+    let borderless: Vec<_> = printer.jobs().iter().map(|j| j.borderless).collect();
+    assert_eq!(borderless, [true, false]);
 }
 
 #[tokio::test]
@@ -105,6 +295,7 @@ async fn prints_each_page_after_the_previous_one() {
         assert_eq!(job.media_type.as_deref(), Some("stationery"));
         assert_eq!(job.color_mode.as_deref(), Some("color"));
         assert_eq!(job.quality, Some(4));
+        assert!(!job.borderless);
     }
 }
 

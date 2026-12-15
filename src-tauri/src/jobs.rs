@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::borderless::{MARGINS, MEDIA_RANGE_HMM, bordered_only};
 use crate::endpoint::Endpoint;
 use crate::ipp::{self, Attributes, Out};
 use crate::printer::{StatusError, next_request_id, send_ipp, send_ipp_response};
@@ -24,11 +25,8 @@ const UPLOAD_TIMEOUT: Duration = Duration::from_secs(90);
 /// La OfficeJet accetta JPEG fino a 12288 KB (`jpeg-k-octets-supported`).
 pub const MAX_PAGE_BYTES: usize = 12288 * 1024;
 
-/// Formati carta accettati, in centesimi di millimetro: da 5 a 60 cm per lato.
-/// Fuori da qui un numero arriva da una risposta o da una richiesta strana.
-pub const MEDIA_RANGE_HMM: std::ops::RangeInclusive<i32> = 5000..=60000;
-
-/// L'intestazione JSON di una pagina sta in poche centinaia di byte.
+/// L'intestazione JSON di una pagina: poche centinaia di byte, in uno spazio
+/// fisso di questa misura riempito di spazi (api.ts, PAGE_HEADER_BYTES).
 const MAX_HEADER_BYTES: usize = 4096;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -42,6 +40,10 @@ pub struct PrintOptions {
     pub quality: Quality,
     pub color: bool,
     pub job_name: String,
+    /// Senza bordi: margini a zero. Solo per le carte che la stampante
+    /// dichiara così (borderless.rs), mai per buste e Legal.
+    #[serde(default)]
+    pub borderless: bool,
 }
 
 /// print-quality (RFC 8011 §5.2.13), nelle due direzioni.
@@ -78,6 +80,12 @@ pub enum OptionsError {
     Media,
     #[error("tipo di carta non valido")]
     MediaType,
+    #[error("buste e Legal si stampano solo con i bordi")]
+    Borderless,
+    #[error("la stampante non ha dichiarato il senza bordi per questa carta")]
+    BorderlessNotDeclared,
+    #[error("non riesco a leggere le carte senza bordi: riprova fra qualche minuto, o stampa con i bordi")]
+    BorderlessUnread,
 }
 
 impl PrintOptions {
@@ -89,6 +97,12 @@ impl PrintOptions {
         }
         if !ipp::is_keyword(&self.media_type) {
             return Err(OptionsError::MediaType);
+        }
+        // Qui solo buste e Legal: se la stampante permette il senza bordi con
+        // questa carta lo controlla AppState::check_borderless, con quello che
+        // la stampante ha dichiarato
+        if self.borderless && bordered_only(None, self.width_hmm, self.height_hmm, &self.media_type) {
+            return Err(OptionsError::Borderless);
         }
         Ok(())
     }
@@ -142,32 +156,35 @@ pub fn print_job_request(id: u32, uri: &str, opts: &PrintOptions, jpeg: &[u8]) -
     } else {
         opts.job_name.trim()
     };
+    let mut media_col = vec![
+        (
+            "media-size",
+            Out::Collection(vec![
+                ("x-dimension", Out::Integer(opts.width_hmm)),
+                ("y-dimension", Out::Integer(opts.height_hmm)),
+            ]),
+        ),
+        ("media-type", Out::Keyword(&opts.media_type)),
+        ("media-source", Out::Keyword("main")),
+    ];
+    if opts.borderless {
+        for margin in MARGINS {
+            media_col.push((margin, Out::Integer(0)));
+        }
+    }
     ipp::RequestBuilder::new(ipp::OP_PRINT_JOB, id, uri)
         .attr("requesting-user-name", Out::Name(USER_NAME))
         .attr("job-name", Out::Name(job_name))
         .attr("document-format", Out::MimeType("image/jpeg"))
         .job_group()
-        .attr(
-            "media-col",
-            Out::Collection(vec![
-                (
-                    "media-size",
-                    Out::Collection(vec![
-                        ("x-dimension", Out::Integer(opts.width_hmm)),
-                        ("y-dimension", Out::Integer(opts.height_hmm)),
-                    ]),
-                ),
-                ("media-type", Out::Keyword(&opts.media_type)),
-                ("media-source", Out::Keyword("main")),
-            ]),
-        )
+        .attr("media-col", Out::Collection(media_col))
         .attr("print-quality", Out::Enum(opts.quality.ipp_enum()))
         .attr(
             "print-color-mode",
             Out::Keyword(if opts.color { "color" } else { "monochrome" }),
         )
         // La pagina è già nel formato della carta: la stampante la adatta
-        // solo all'area stampabile (circa 3 mm di margine).
+        // solo all'area stampabile (circa 3 mm di margine, nessuno senza bordi).
         .attr("print-scaling", Out::Keyword("fit"))
         .attr("orientation-requested", Out::Enum(3)) // verticale
         .finish(jpeg)
@@ -344,7 +361,60 @@ pub(crate) mod tests {
             quality: Quality::Normal,
             color: false,
             job_name: "Contratto_affitto.pdf · pagina 1".into(),
+            borderless: false,
         }
+    }
+
+    #[test]
+    fn borderless_only_where_allowed() {
+        let photo = PrintOptions {
+            width_hmm: 10160,
+            height_hmm: 15240,
+            borderless: true,
+            ..options()
+        };
+        assert!(photo.validate().is_ok());
+        // Legal e buste, anche in orizzontale
+        // Kaku 2 e C6/C5 comprese: prima passavano
+        for (w, h) in [
+            (21590, 35560),
+            (22000, 11000),
+            (10478, 24130),
+            (24000, 33200),
+            (11400, 22900),
+        ] {
+            let o = PrintOptions {
+                width_hmm: w,
+                height_hmm: h,
+                ..photo.clone()
+            };
+            assert!(matches!(o.validate(), Err(OptionsError::Borderless)), "{w}×{h}");
+            assert!(PrintOptions { borderless: false, ..o }.validate().is_ok());
+        }
+        let envelope = PrintOptions {
+            media_type: "envelope".into(),
+            ..photo.clone()
+        };
+        assert!(matches!(envelope.validate(), Err(OptionsError::Borderless)));
+    }
+
+    #[test]
+    fn borderless_job_asks_for_zero_margins() {
+        let margins = |borderless: bool| {
+            let opts = PrintOptions {
+                borderless,
+                ..options()
+            };
+            let mut req = print_job_request(5, "ipp://h/ipp/print", &opts, &[]);
+            req[2..4].copy_from_slice(&[0, 0]);
+            let attrs = ipp::parse_response(&req).unwrap().attributes;
+            let Value::Collection(col) = &attrs["media-col"][0] else {
+                panic!("media-col non è una collezione")
+            };
+            MARGINS.map(|m| col.get(m).and_then(|v| v.first()).and_then(Value::as_int))
+        };
+        assert_eq!(margins(true), [Some(0); 4]);
+        assert_eq!(margins(false), [None; 4]);
     }
 
     #[test]
@@ -419,6 +489,9 @@ pub(crate) mod tests {
             parse_page_request(&framed(HEADER, b"%PDF-1.7")),
             Err(PageError::NotJpeg)
         ));
+        // L'intestazione nel suo spazio fisso, riempito di spazi (api.ts)
+        let padded = format!("{HEADER}{}", " ".repeat(MAX_HEADER_BYTES - HEADER.len()));
+        assert_eq!(parse_page_request(&framed(&padded, &jpeg)).unwrap().1, &jpeg);
         let bad = HEADER.replace("stationery", "plain paper");
         assert!(matches!(
             parse_page_request(&framed(&bad, &jpeg)),

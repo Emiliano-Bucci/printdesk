@@ -1,13 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { JobStatus } from "../api";
 import {
+  checkedDuplex,
   BUSY_GIVE_UP_MS,
   jobName,
   JOB_POLL_MS,
   newTag,
+  planSheets,
   runPrint,
-  sheetsFrom,
   STATUS_GIVE_UP_MS,
+  type Duplex,
   type RunDeps,
   type RunPlan,
   type RunState,
@@ -45,14 +47,15 @@ function fakePrinter(opts: FakeOptions = {}) {
   const reads = new Map<number, number>();
   const names = new Map<string, number>();
   const waits: number[] = [];
-  const renderSignals = new Map<number, AbortSignal>();
+  const renderSignals = new Map<number | null, AbortSignal>();
   let statusFails = opts.statusFails ?? 0;
-  const deps: RunDeps & { sleep: NonNullable<RunDeps["sleep"]> } = {
-    async render(page, signal) {
-      log.push(`render p${page}`);
+  const deps: Deps & { sleep: NonNullable<Deps["sleep"]> } = {
+    async render({ page, upsideDown }, signal) {
+      const p = `p${page ?? "bianca"}${upsideDown ? "^" : ""}`;
+      log.push(`render ${p}`);
       renderSignals.set(page, signal);
       if (opts.renderFailsAt === page) throw new Error("PDF rovinato");
-      return new Blob([`p${page}`]);
+      return p;
     },
     async send(jpeg, name) {
       sends += 1;
@@ -63,7 +66,7 @@ function fakePrinter(opts: FakeOptions = {}) {
       for (const [other, n] of reads) {
         if (n < 2 && other !== id) log.push(`ERRORE: ${other} ancora aperto`);
       }
-      log.push(`send ${id} ${await jpeg.text()} ${name}`);
+      log.push(`send ${id} ${jpeg} ${name}`);
       reads.set(id, 0);
       names.set(name, id);
       if (error) throw error;
@@ -88,6 +91,10 @@ function fakePrinter(opts: FakeOptions = {}) {
       return names.get(name) ?? null;
     },
     printerStopped: async () => clock < (opts.stoppedUntil ?? 0),
+    async turnSheets(signal) {
+      log.push("giro i fogli");
+      if (signal.aborted) throw signal.reason;
+    },
     sleep: async (ms, signal) => {
       waits.push(ms);
       clock += ms;
@@ -100,14 +107,18 @@ function fakePrinter(opts: FakeOptions = {}) {
   return { deps, log, waits, sent, renderSignals, time: () => clock };
 }
 
-const plan = (pages: number, copies = 1, start?: RunPlan["start"]): RunPlan => ({
+type Deps = RunDeps<string>;
+
+const pageList = (pages: number) => Array.from({ length: pages }, (_, i) => i + 1);
+const plan = (pages: number, copies = 1, start?: number, duplex: Duplex | null = null): RunPlan => ({
   fileName: "Contratto.pdf",
   pages,
   copies,
   tag: "ab12",
   start,
+  ...planSheets(pageList(pages), copies, duplex),
 });
-const run = (p: RunPlan, deps: RunDeps, onState: (s: RunState) => void = () => {}, signal = new AbortController().signal) =>
+const run = (p: RunPlan, deps: Deps, onState: (s: RunState) => void = () => {}, signal = new AbortController().signal) =>
   runPrint(p, deps, signal, onState);
 
 describe("runPrint", () => {
@@ -193,7 +204,7 @@ describe("runPrint", () => {
     const end = await run(plan(2), deps);
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/non risponde/);
-    expect(end.resumeFrom).toEqual({ page: 1, copy: 1 });
+    expect(end.resumeFrom).toBe(0);
     // Annullata da sola: non passa durante l'attesa della stampa bloccata
     expect(log).toContain("cancel 100 da sola");
     expect(log.filter((l) => l.startsWith("send"))).toHaveLength(1);
@@ -218,7 +229,7 @@ describe("runPrint", () => {
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/pagina 2/);
     expect(end.printed).toBe(1);
-    expect(end.resumeFrom).toEqual({ page: 2, copy: 1 });
+    expect(end.resumeFrom).toBe(1);
     expect(sent()).toEqual(["p1", "p2"]);
   });
 
@@ -269,7 +280,7 @@ describe("runPrint", () => {
     const end = await run(plan(2), deps);
     expect(end.phase).toBe("failed");
     expect(end.error).toBe("La pagina 2 non è partita: formato non supportato");
-    expect(end.resumeFrom).toEqual({ page: 2, copy: 1 });
+    expect(end.resumeFrom).toBe(1);
   });
 
   it("una scansione in corso ferma il giro a parole, senza cercare la pagina", async () => {
@@ -279,7 +290,7 @@ describe("runPrint", () => {
     const end = await run(plan(1), deps);
     expect(end.phase).toBe("failed");
     expect(end.error).toBe("La pagina 1 non è partita: c'è una scansione in corso. Riprova quando è finita.");
-    expect(end.resumeFrom).toEqual({ page: 1, copy: 1 });
+    expect(end.resumeFrom).toBe(0);
     expect(log.some((l) => l.startsWith("find"))).toBe(false);
   });
 
@@ -297,7 +308,7 @@ describe("runPrint", () => {
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/pagina 2: PDF rovinato/);
     expect(end.printed).toBe(1);
-    expect(end.resumeFrom).toEqual({ page: 2, copy: 1 });
+    expect(end.resumeFrom).toBe(1);
     expect(sent()).toEqual(["p1"]);
   });
 
@@ -330,7 +341,7 @@ describe("stampante occupata", () => {
     const end = await run(plan(2), deps);
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/occupata/);
-    expect(end.resumeFrom).toEqual({ page: 2, copy: 1 });
+    expect(end.resumeFrom).toBe(1);
     const waited = waits.filter((w) => w !== JOB_POLL_MS).reduce((a, b) => a + b, 0);
     expect(waited).toBeGreaterThanOrEqual(BUSY_GIVE_UP_MS);
     expect(waited).toBeLessThan(BUSY_GIVE_UP_MS + 60_000);
@@ -370,7 +381,7 @@ describe("connessione rifiutata", () => {
     const end = await run(plan(3), deps);
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/La pagina 2 non è partita/);
-    expect(end.resumeFrom).toEqual({ page: 2, copy: 1 });
+    expect(end.resumeFrom).toBe(1);
     expect(log.some((l) => l.startsWith("find"))).toBe(false);
   });
 });
@@ -388,7 +399,7 @@ describe("stampa bloccata (l'app aspetta prima di riprovare)", () => {
     expect(end.error).toBe(
       "La pagina 1 non è partita: la stampante è accesa ma non risponde alla stampa. Aspetta qualche minuto, poi riprendi.",
     );
-    expect(end.resumeFrom).toEqual({ page: 1, copy: 1 });
+    expect(end.resumeFrom).toBe(0);
     expect(log.some((l) => l.startsWith("find"))).toBe(false);
   });
 });
@@ -410,7 +421,7 @@ describe("pagina partita senza risposta", () => {
     const end = await run(plan(3), deps);
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/^La pagina 2 potrebbe essere partita/);
-    expect(end.resumeFrom).toEqual({ page: 2, copy: 1 });
+    expect(end.resumeFrom).toBe(1);
     expect(sent()).toEqual(["p1"]);
   });
 
@@ -445,7 +456,7 @@ describe("ripresa", () => {
   it("riparte dal foglio indicato, contando come stampati quelli prima", async () => {
     const { deps, sent } = fakePrinter();
     const states: RunState[] = [];
-    const end = await run(plan(3, 1, { page: 2, copy: 1 }), deps, (s) => states.push(s));
+    const end = await run(plan(3, 1, 1), deps, (s) => states.push(s));
     expect(sent()).toEqual(["p2", "p3"]);
     expect(states[0].printed).toBe(1);
     expect(states[0].sent).toBe(1);
@@ -456,27 +467,162 @@ describe("ripresa", () => {
 
   it("a metà delle copie finisce la copia e fa quelle dopo intere", async () => {
     const { deps, sent } = fakePrinter();
-    const end = await run(plan(3, 2, { page: 3, copy: 1 }), deps);
+    const end = await run(plan(3, 2, 2), deps);
     expect(sent()).toEqual(["p3", "p1", "p2", "p3"]);
     expect(end.printed).toBe(6);
   });
 
   it("usa lo stesso nome di lavoro, così la ricerca trova le pagine della stessa stampa", async () => {
     const { deps, log } = fakePrinter();
-    await run(plan(2, 1, { page: 2, copy: 1 }), deps);
+    await run(plan(2, 1, 1), deps);
     expect(log.find((l) => l.startsWith("send"))).toBe("send 100 p2 Contratto.pdf · pagina 2 di 2 · #ab12");
   });
 });
 
-describe("sheetsFrom", () => {
-  it("elenca i fogli in ordine di stampa", () => {
-    expect(sheetsFrom(2, 2)).toEqual([
+describe("planSheets", () => {
+  it("senza fronte/retro: le pagine nell'ordine scelto, per ogni copia", () => {
+    expect(planSheets([3, 1], 2, null)).toEqual({
+      sheets: [
+        { page: 3, copy: 1 },
+        { page: 1, copy: 1 },
+        { page: 3, copy: 2 },
+        { page: 1, copy: 2 },
+      ],
+      turnAt: null,
+    });
+  });
+
+  it("fronte/retro: prima i fronti di tutte le copie, poi i retro", () => {
+    const { sheets, turnAt } = planSheets([1, 2, 3, 4], 2, { reverse: false, upsideDown: false });
+    expect(turnAt).toBe(4);
+    expect(sheets.map((s) => `${s.page}/${s.copy}`)).toEqual(["1/1", "3/1", "1/2", "3/2", "2/1", "4/1", "2/2", "4/2"]);
+  });
+
+  it("pagine dispari: l'ultimo retro di ogni copia è bianco", () => {
+    const { sheets, turnAt } = planSheets([1, 2, 3], 1, { reverse: false, upsideDown: false });
+    expect(turnAt).toBe(2);
+    expect(sheets).toEqual([
       { page: 1, copy: 1 },
-      { page: 2, copy: 1 },
-      { page: 1, copy: 2 },
-      { page: 2, copy: 2 },
+      { page: 3, copy: 1 },
+      { page: 2, copy: 1, front: 1 },
+      { page: null, copy: 1, front: 3 },
     ]);
-    expect(sheetsFrom(2, 2, { page: 2, copy: 2 })).toEqual([{ page: 2, copy: 2 }]);
+  });
+
+  it("retro in ordine inverso e capovolti, come dice il foglio di prova", () => {
+    const { sheets } = planSheets([1, 2, 3], 1, { reverse: true, upsideDown: true });
+    expect(sheets.slice(2)).toEqual([
+      { page: null, copy: 1, front: 3 },
+      { page: 2, copy: 1, front: 1, upsideDown: true },
+    ]);
+  });
+
+  it("una pagina sola non ha retro", () => {
+    expect(planSheets([4], 1, { reverse: false, upsideDown: false })).toEqual({ sheets: [{ page: 4, copy: 1 }], turnAt: null });
+  });
+});
+
+describe("fronte/retro", () => {
+  const duplex = { reverse: false, upsideDown: false };
+
+  it("stampa i fronti, aspetta che l'utente giri i fogli, poi i retro", async () => {
+    const { deps, log } = fakePrinter();
+    const states: RunState[] = [];
+    const end = await run(plan(3, 1, undefined, duplex), deps, (s) => states.push(s));
+    expect(end.phase).toBe("done");
+    expect(end.printed).toBe(4);
+    expect(log.filter((l) => !l.startsWith("render"))).toEqual([
+      "send 100 p1 Contratto.pdf · pagina 1 di 3 · #ab12",
+      "send 101 p3 Contratto.pdf · pagina 3 di 3 · #ab12",
+      "giro i fogli",
+      "send 102 p2 Contratto.pdf · pagina 2 di 3 · #ab12",
+      "send 103 pbianca Contratto.pdf · pagina bianca · #ab12",
+    ]);
+    const turn = states.find((s) => s.phase === "turn");
+    expect(turn).toMatchObject({ printed: 2, turnAt: 2, current: null });
+  });
+
+  it("il primo retro si prepara mentre l'utente gira i fogli", async () => {
+    const { deps, log } = fakePrinter();
+    // L'utente non ha ancora rimesso i fogli: il retro deve essere pronto lo stesso
+    let turned: (() => void) | undefined;
+    deps.turnSheets = () => new Promise<void>((resolve) => (turned = resolve));
+    const end = run(plan(2, 1, undefined, duplex), deps);
+    await vi.waitFor(() => expect(turned).toBeDefined());
+    await vi.waitFor(() => expect(log).toContain("render p2"));
+    expect(log.filter((l) => l.startsWith("send"))).toHaveLength(1);
+    turned!();
+    expect((await end).phase).toBe("done");
+  });
+
+  it("annullando mentre l'utente gira i fogli si ferma senza mandare i retro", async () => {
+    const { deps, log } = fakePrinter();
+    const ctrl = new AbortController();
+    const end = await run(
+      plan(2, 1, undefined, duplex),
+      deps,
+      (s) => {
+        if (s.phase === "turn") ctrl.abort();
+      },
+      ctrl.signal,
+    );
+    expect(end.phase).toBe("canceled");
+    expect(log.filter((l) => l.startsWith("send"))).toHaveLength(1);
+  });
+
+  it("riprendendo dai retro non chiede di girare i fogli: sono già nel vassoio", async () => {
+    const { deps, log } = fakePrinter();
+    await run(plan(4, 1, 2, duplex), deps);
+    expect(log.filter((l) => !l.startsWith("render")).map((l) => l.split(" ").slice(0, 3).join(" "))).toEqual([
+      "send 100 p2",
+      "send 101 p4",
+    ]);
+  });
+
+  it("riprendendo dai fronti chiede di girare i fogli quando i fronti sono finiti", async () => {
+    const { deps, log } = fakePrinter();
+    await run(plan(4, 1, 1, duplex), deps);
+    expect(log.filter((l) => !l.startsWith("render")).map((l) => l.split(" ").slice(0, 3).join(" "))).toEqual([
+      "send 100 p3",
+      "giro i fogli",
+      "send 101 p2",
+      "send 102 p4",
+    ]);
+  });
+
+  it("dopo un errore su un retro si riprende da quel retro o dal successivo, anche al contrario e con più copie", async () => {
+    const reverse = { reverse: true, upsideDown: false };
+    // 3 pagine, 2 copie: fronti 1, 3, 1, 3; retro al contrario bianca, 2, bianca, 2
+    const p = plan(3, 2, undefined, reverse);
+    expect(p.sheets.slice(p.turnAt!).map((s) => `${s.page ?? "bianca"}/${s.copy} sul ${s.front}`)).toEqual([
+      "bianca/2 sul 3",
+      "2/2 sul 1",
+      "bianca/1 sul 3",
+      "2/1 sul 1",
+    ]);
+    // La stampante interrompe il secondo retro (sesto lavoro, 105)
+    const failed = await run(p, fakePrinter({ abortJob: 105 }).deps);
+    expect(failed).toMatchObject({ phase: "failed", resumeFrom: 5, printed: 5 });
+    expect(p.sheets[failed.resumeFrom!]).toMatchObject({ page: 2, copy: 2, front: 1 });
+    const sentFrom = async (start: number) => {
+      const { deps, log, sent } = fakePrinter();
+      const skipped = start - failed.resumeFrom!;
+      const end = await run({ ...p, start, skipped }, deps);
+      // Riprendendo dal retro successivo quello saltato è contato fra i fogli, e lo si dice
+      expect(end).toMatchObject({ phase: "done", printed: 8, skipped });
+      expect(log).not.toContain("giro i fogli");
+      return sent();
+    };
+    // Il foglio è ancora nel vassoio: si rifà quel retro
+    expect(await sentFrom(5)).toEqual(["p2", "pbianca", "p2"]);
+    // Il foglio è uscito: si passa al retro dopo
+    expect(await sentFrom(6)).toEqual(["pbianca", "p2"]);
+  });
+
+  it("i retro capovolti si preparano a parte", async () => {
+    const { deps, sent } = fakePrinter();
+    await run(plan(2, 2, undefined, { reverse: true, upsideDown: true }), deps);
+    expect(sent()).toEqual(["p1", "p1", "p2^", "p2^"]);
   });
 });
 
@@ -516,5 +662,21 @@ describe("jobName", () => {
     const tags = new Set(Array.from({ length: 20 }, newTag));
     expect(tags.size).toBeGreaterThan(15);
     for (const t of tags) expect(t).toMatch(/^[0-9a-f]{4}$/);
+  });
+});
+
+describe("checkedDuplex", () => {
+  const guess = { reverse: false, upsideDown: false };
+
+  it("il 2 dietro all'1 e la freccia dritta: la prova era giusta", () => {
+    expect(checkedDuplex(guess, 2, true)).toEqual(guess);
+    expect(checkedDuplex({ reverse: true, upsideDown: true }, 2, true)).toEqual({ reverse: true, upsideDown: true });
+  });
+
+  it("il 4 dietro all'1 inverte l'ordine dei retro, la freccia capovolta il verso", () => {
+    expect(checkedDuplex(guess, 4, true)).toEqual({ reverse: true, upsideDown: false });
+    expect(checkedDuplex(guess, 2, false)).toEqual({ reverse: false, upsideDown: true });
+    // Si corregge rispetto a come è stata stampata la prova, non rispetto alla stima
+    expect(checkedDuplex({ reverse: true, upsideDown: true }, 4, false)).toEqual(guess);
   });
 });

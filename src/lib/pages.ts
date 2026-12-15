@@ -57,17 +57,35 @@ export function shouldRotate(srcW: number, srcH: number, dstW: number, dstH: num
   return srcW > srcH !== dstW > dstH;
 }
 
-/** La sorgente adattata dentro la destinazione (contain), centrata. Non ruota. */
-export function fitRect(
-  srcW: number,
-  srcH: number,
-  dstW: number,
-  dstH: number,
-): { x: number; y: number; width: number; height: number } {
-  const scale = Math.min(dstW / srcW, dstH / srcH);
-  const width = srcW * scale;
-  const height = srcH * scale;
-  return { x: (dstW - width) / 2, y: (dstH - height) / 2, width, height };
+/** Come va la pagina sul foglio, oltre all'adattamento automatico */
+export interface PageLook {
+  /** Riempie il foglio (senza bordi): quello che avanza si taglia, invece di lasciare bande bianche */
+  fill?: boolean;
+  /** Capovolta: il retro di un fronte/retro, se la stampante riprende il foglio dall'altro lato */
+  upsideDown?: boolean;
+}
+
+/** Dove e come la sorgente finisce sul foglio */
+export interface Placement {
+  /** Rotazione in senso orario: 0, 90, 180 o 270 */
+  rotation: number;
+  scale: number;
+  /** Il rettangolo che la parte occupa sul foglio, già ruotata */
+  rect: { x: number; y: number; width: number; height: number };
+}
+
+/**
+ * La rotazione automatica (una foto orizzontale su un foglio verticale si
+ * gira), più mezzo giro per un retro capovolto; poi la pagina si adatta al
+ * foglio, intera (contain) o riempiendolo (fill), sempre centrata.
+ */
+export function placement(srcW: number, srcH: number, dstW: number, dstH: number, look: PageLook = {}): Placement {
+  const quarters = ((shouldRotate(srcW, srcH, dstW, dstH) ? 1 : 0) + (look.upsideDown ? 2 : 0)) % 4;
+  const [w, h] = quarters % 2 ? [srcH, srcW] : [srcW, srcH];
+  const scale = (look.fill ? Math.max : Math.min)(dstW / w, dstH / h);
+  const width = w * scale;
+  const height = h * scale;
+  return { rotation: quarters * 90, scale, rect: { x: (dstW - width) / 2, y: (dstH - height) / 2, width, height } };
 }
 
 export const isPdfName = (name: string) => /\.pdf$/i.test(name);
@@ -126,27 +144,20 @@ async function toJpeg(canvas: AnyCanvas, quality: number, maxBytes: number): Pro
   }
 }
 
-/** Disegna la sorgente adattata al foglio, ruotandola se serve. */
-function drawFitted(
+/** Disegna la parte scelta della sorgente al suo posto sul foglio. */
+function drawPlaced(
   ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
-  source: CanvasImageSource,
-  srcW: number,
-  srcH: number,
+  source: ImageBitmap,
+  p: Placement,
   width: number,
   height: number,
 ) {
   ctx.imageSmoothingQuality = "high";
-  if (!shouldRotate(srcW, srcH, width, height)) {
-    const r = fitRect(srcW, srcH, width, height);
-    ctx.drawImage(source, r.x, r.y, r.width, r.height);
-    return;
-  }
-  // Ruotata di 90° in senso orario: la larghezza della sorgente va in verticale
-  const r = fitRect(srcH, srcW, width, height);
   ctx.save();
-  ctx.translate(r.x + r.width / 2, r.y + r.height / 2);
-  ctx.rotate(Math.PI / 2);
-  ctx.drawImage(source, -r.height / 2, -r.width / 2, r.height, r.width);
+  ctx.translate(width / 2, height / 2);
+  ctx.rotate((p.rotation * Math.PI) / 180);
+  ctx.scale(p.scale, p.scale);
+  ctx.drawImage(source, -source.width / 2, -source.height / 2);
   ctx.restore();
 }
 
@@ -201,18 +212,78 @@ function check(problem: string | null) {
   if (problem) throw new RangeError(problem);
 }
 
+/** Un foglio bianco come JPEG: il retro di un fronte/retro con le pagine dispari. */
+export async function blankPage(sheet: SheetOptions): Promise<Blob> {
+  const { width, height, quality, maxBytes } = sheetSettings(sheet);
+  const { canvas } = blankSheet(width, height);
+  try {
+    return await toJpeg(canvas, quality, maxBytes);
+  } finally {
+    release(canvas);
+  }
+}
+
+/** Le pagine del foglio di prova del fronte/retro: due fogli, quattro facce */
+export const TEST_SHEET_PAGES = 4;
+
+/**
+ * Il foglio di prova del fronte/retro, come documento: su ogni faccia il suo
+ * numero, grande, e una freccia verso l'alto della pagina. Due fogli bastano a
+ * vedere sia l'ordine dei retro (dietro all'1 c'è il 2 o il 4?) sia il verso.
+ */
+export function testSheetDocument(): PageDocument {
+  return {
+    pages: TEST_SHEET_PAGES,
+    async render(n, sheet, look, signal) {
+      if (!Number.isInteger(n) || n < 1 || n > TEST_SHEET_PAGES) throw new RangeError(`Pagina ${n} fuori dal foglio di prova`);
+      throwIfAborted(signal);
+      const { width, height, quality, maxBytes } = sheetSettings({ ...sheet, dpi: 150 });
+      const { canvas, ctx } = blankSheet(width, height);
+      try {
+        if (look?.upsideDown) {
+          ctx.translate(width, height);
+          ctx.rotate(Math.PI);
+        }
+        const unit = Math.min(width, height) / 10;
+        ctx.fillStyle = "#000";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        // La freccia in alto, verso il bordo alto della pagina
+        ctx.beginPath();
+        ctx.moveTo(width / 2, unit * 0.6);
+        ctx.lineTo(width / 2 + unit, unit * 1.8);
+        ctx.lineTo(width / 2 - unit, unit * 1.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.font = `600 ${Math.round(unit * 0.5)}px sans-serif`;
+        ctx.fillText("ALTO", width / 2, unit * 2.4);
+        ctx.font = `700 ${Math.round(unit * 5)}px sans-serif`;
+        ctx.fillText(String(n), width / 2, height / 2);
+        ctx.font = `500 ${Math.round(unit * 0.4)}px sans-serif`;
+        ctx.fillText("PrintDesk · foglio di prova del fronte/retro", width / 2, height - unit);
+        return await toJpeg(canvas, quality, maxBytes);
+      } finally {
+        release(canvas);
+      }
+    },
+    release() {},
+  };
+}
+
+type Render = (n: number, sheet: SheetOptions, look?: PageLook, signal?: AbortSignal) => Promise<Blob>;
+
 /** Un documento aperto: il PDF resta caricato finché qualcuno lo usa. */
 export interface PageDocument {
   readonly pages: number;
   /** Pagina n (da 1) come JPEG grande quanto il foglio. */
-  render(n: number, sheet: SheetOptions, signal?: AbortSignal): Promise<Blob>;
+  render: Render;
   /** Questo riferimento non serve più: con l'ultimo il documento si chiude. */
   release(): void;
 }
 
 interface Loaded {
   pages: number;
-  render(n: number, sheet: SheetOptions, signal?: AbortSignal): Promise<Blob>;
+  render: Render;
   destroy(): void;
 }
 
@@ -246,9 +317,9 @@ export async function openDocument(file: File): Promise<PageDocument> {
   let released = false;
   return {
     pages: loaded.pages,
-    render: (n, sheet, signal) => {
+    render: (n, sheet, look, signal) => {
       if (released) return Promise.reject(new Error("documento già chiuso"));
-      return loaded.render(n, sheet, signal);
+      return loaded.render(n, sheet, look, signal);
     },
     release: () => {
       if (released) return;
@@ -270,7 +341,7 @@ async function loadImage(file: File): Promise<Loaded> {
   (await openImage(file)).close();
   return {
     pages: 1,
-    async render(n, sheet, signal) {
+    async render(n, sheet, look, signal) {
       if (n !== 1) throw new RangeError(`Pagina ${n} fuori dall'immagine`);
       throwIfAborted(signal);
       const { width, height, quality, maxBytes } = sheetSettings(sheet);
@@ -278,7 +349,7 @@ async function loadImage(file: File): Promise<Loaded> {
       const { canvas, ctx } = blankSheet(width, height);
       try {
         throwIfAborted(signal);
-        drawFitted(ctx, bitmap, bitmap.width, bitmap.height, width, height);
+        drawPlaced(ctx, bitmap, placement(bitmap.width, bitmap.height, width, height, look), width, height);
         return await toJpeg(canvas, quality, maxBytes);
       } finally {
         bitmap.close();
@@ -314,12 +385,15 @@ async function loadPdf(file: File): Promise<Loaded> {
     await task.destroy();
     throw e;
   }
+  const checkPage = (n: number) => {
+    if (!Number.isInteger(n) || n < 1 || n > doc.numPages) {
+      throw new RangeError(`Pagina ${n} fuori dal documento (${doc.numPages} pagine)`);
+    }
+  };
   return {
     pages: doc.numPages,
-    async render(n, sheet, signal) {
-      if (!Number.isInteger(n) || n < 1 || n > doc.numPages) {
-        throw new RangeError(`Pagina ${n} fuori dal documento (${doc.numPages} pagine)`);
-      }
+    async render(n, sheet, look, signal) {
+      checkPage(n);
       throwIfAborted(signal);
       const { width, height, quality, maxBytes } = sheetSettings(sheet);
       const page = await doc.getPage(n);
@@ -327,14 +401,17 @@ async function loadPdf(file: File): Promise<Loaded> {
       // misura, posizione e rotazione che deve avere
       const { canvas, ctx } = blankSheet(width, height);
       try {
+        // La pagina come si vede (con la sua rotazione) è la sorgente
         const base = page.getViewport({ scale: 1 });
-        const rotation = (page.rotate + (shouldRotate(base.width, base.height, width, height) ? 90 : 0)) % 360;
-        const turned = page.getViewport({ scale: 1, rotation });
-        const r = fitRect(turned.width, turned.height, width, height);
-        const viewport = page.getViewport({ scale: r.width / turned.width, rotation, offsetX: r.x, offsetY: r.y });
+        const p = placement(base.width, base.height, width, height, look);
+        const rotation = (page.rotate + p.rotation) % 360;
+        // Il centro della pagina va al centro del foglio
+        const [px, py] = base.convertToPdfPoint(base.width / 2, base.height / 2);
+        const [qx, qy] = page.getViewport({ scale: p.scale, rotation }).convertToViewportPoint(px, py);
+        const viewport = page.getViewport({ scale: p.scale, rotation, offsetX: width / 2 - qx, offsetY: height / 2 - qy });
         // Quello che il PDF disegna fuori dalla pagina resta fuori dal foglio
         ctx.beginPath();
-        ctx.rect(r.x, r.y, r.width, r.height);
+        ctx.rect(p.rect.x, p.rect.y, p.rect.width, p.rect.height);
         ctx.clip();
         // Solo il contesto: pdf.js disegna qui, sul thread principale, senza
         // un secondo canvas. La trasformazione sta già nel viewport (offset).

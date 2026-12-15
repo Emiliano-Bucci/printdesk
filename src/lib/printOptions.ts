@@ -1,6 +1,7 @@
 // Opzioni di stampa offerte solo se la stampante le dichiara
 // (document-format-supported, media-supported, media-type-supported…).
-import type { Capabilities, MediaSize, PrintOptions, Quality } from "../api";
+import type { BorderlessMedia, Capabilities, MediaSize, PrintOptions, Quality } from "../api";
+import { plural } from "./words";
 
 export const MAX_COPIES = 99;
 
@@ -24,6 +25,10 @@ export interface PrintChoices {
   color: boolean;
   monochrome: boolean;
   jpeg: boolean;
+  /** La stampante sa togliere i margini (Capabilities.zeroMargins) */
+  zeroMargins: boolean;
+  /** Le carte senza bordi, lette a parte (useBorderless): vuoto finché non arrivano */
+  borderless: BorderlessMedia[];
   /** I valori predefiniti dichiarati dalla stampante */
   defaults: Pick<Capabilities, "defaultMedia" | "defaultMediaType" | "defaultQuality">;
 }
@@ -34,6 +39,10 @@ export interface PrintSettings {
   quality: Quality;
   color: boolean;
   copies: number;
+  /** Senza bordi, dove il formato lo permette (vedi borderlessFor) */
+  borderless: boolean;
+  /** Fronte/retro guidato: l'utente gira i fogli a metà stampa */
+  duplex: boolean;
 }
 
 // L'ordine conta: è quello del menu.
@@ -86,7 +95,8 @@ export function genericMediaTypeLabel(keyword: string): string {
   return name ? name[0].toUpperCase() + name.slice(1) : keyword;
 }
 
-export function choicesFor(caps: Capabilities): PrintChoices {
+/** `borderless`: le carte senza bordi, quando sono arrivate (useBorderless) */
+export function choicesFor(caps: Capabilities, borderless: BorderlessMedia[] = []): PrintChoices {
   const byKeyword = new Map(caps.media.map((m) => [m.keyword, m]));
   const media = Object.entries(MEDIA_LABELS).flatMap(([keyword, label]) => {
     const m = byKeyword.get(keyword);
@@ -111,6 +121,8 @@ export function choicesFor(caps: Capabilities): PrintChoices {
     color: caps.color,
     monochrome: caps.monochrome,
     jpeg: caps.jpeg,
+    zeroMargins: caps.zeroMargins === true,
+    borderless,
     defaults: {
       defaultMedia: caps.defaultMedia,
       defaultMediaType: caps.defaultMediaType,
@@ -154,8 +166,34 @@ export function defaultSettings(c: PrintChoices, previous?: Partial<PrintSetting
     ),
     color: c.color && (previous?.color ?? true) ? true : !c.monochrome,
     copies: Math.min(MAX_COPIES, Math.max(1, Math.round(Number(previous?.copies) || 1))),
+    borderless: previous?.borderless === true,
+    duplex: previous?.duplex === true,
   };
 }
+
+/** Il lato lungo dei formati piccoli, fino all'A5 */
+const SMALL_MEDIA_HMM = 21050;
+
+/**
+ * Il senza bordi conta per questa carta: un formato piccolo o la carta
+ * fotografica, su una stampante che sa togliere i margini. Solo allora si
+ * chiedono le carte senza bordi (useBorderless), che può essere lento.
+ */
+export function borderlessMatters(s: Pick<PrintSettings, "media" | "mediaType">, c: PrintChoices): boolean {
+  const m = findMedia(c, s.media);
+  return c.zeroMargins && !!m && (Math.max(m.widthHmm, m.heightHmm) <= SMALL_MEDIA_HMM || s.mediaType.includes("photo"));
+}
+
+/** Il formato e il tipo di carta scelti si stampano senza bordi? Mai le buste. */
+export const canBorderless = (s: Pick<PrintSettings, "media" | "mediaType">, c: PrintChoices) =>
+  !s.mediaType.includes("envelope") &&
+  c.borderless.some((m) => m.keyword === s.media && (m.mediaTypes === null || m.mediaTypes.includes(s.mediaType)));
+
+/**
+ * Senza bordi davvero: la scelta resta salvata anche con un formato che non lo
+ * permette (la busta di oggi), e torna valida con la carta fotografica di domani.
+ */
+export const borderlessFor = (s: PrintSettings, c: PrintChoices) => s.borderless && canBorderless(s, c);
 
 /** Cosa non va nelle impostazioni, in parole semplici; null se si può stampare. */
 export function validateSettings(s: PrintSettings, c: PrintChoices): string | null {
@@ -182,20 +220,21 @@ export function toPrintOptions(s: PrintSettings, c: PrintChoices, jobName: strin
     quality: s.quality,
     color: s.color,
     jobName,
+    borderless: borderlessFor(s, c),
   };
 }
 
-/** "1 pagina", "3 pagine" */
-export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** "3 pagine · a colori · A4 · carta comune" */
+/** "3 pagine · fronte/retro · a colori · A4 · carta comune" */
 export function summary(s: PrintSettings, c: PrintChoices, pages: number): string {
   const type = c.mediaTypes.find((t) => t.value === s.mediaType);
   const parts = [
     plural(pages, "pagina", "pagine"),
     s.copies > 1 ? `${s.copies} copie` : null,
+    s.duplex && pages > 1 ? "fronte/retro" : null,
     s.color ? "a colori" : "bianco e nero",
     findMedia(c, s.media)?.label.split(" · ")[0],
+    borderlessFor(s, c) ? "senza bordi" : null,
     type?.label.toLowerCase(),
   ];
   return parts.filter(Boolean).join(" · ");

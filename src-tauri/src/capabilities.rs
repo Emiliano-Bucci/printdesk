@@ -3,9 +3,10 @@
 
 use serde::Serialize;
 
+use crate::borderless::{MARGINS_SUPPORTED, MEDIA_RANGE_HMM, media_size_hmm, zero_margins_supported};
 use crate::endpoint::Endpoint;
 use crate::ipp::{self, Attributes, Value, first_int, strings};
-use crate::jobs::{MEDIA_RANGE_HMM, Quality};
+use crate::jobs::Quality;
 use crate::printer::{StatusError, next_request_id, send_ipp};
 
 const REQUESTED: &[&str] = &[
@@ -18,6 +19,12 @@ const REQUESTED: &[&str] = &[
     "print-quality-default",
     "print-color-mode-supported",
     "print-color-mode-default",
+    // Per il senza bordi bastano i margini possibili, che costano poco. Il
+    // database delle carte si chiede a parte, solo se serve (borderless.rs).
+    MARGINS_SUPPORTED[0],
+    MARGINS_SUPPORTED[1],
+    MARGINS_SUPPORTED[2],
+    MARGINS_SUPPORTED[3],
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -44,6 +51,9 @@ pub struct Capabilities {
     pub default_quality: Option<Quality>,
     pub color: bool,
     pub monochrome: bool,
+    /// La stampante sa togliere i margini (ogni media-*-margin-supported
+    /// comprende lo zero). Con quali carte lo dice `borderless::fetch`.
+    pub zero_margins: bool,
 }
 
 pub async fn fetch_capabilities(client: &reqwest::Client, target: &Endpoint) -> Result<Capabilities, StatusError> {
@@ -53,7 +63,7 @@ pub async fn fetch_capabilities(client: &reqwest::Client, target: &Endpoint) -> 
 }
 
 pub fn capabilities_from(attrs: &Attributes) -> Capabilities {
-    let media = strings(attrs, "media-supported")
+    let media: Vec<MediaSize> = strings(attrs, "media-supported")
         .into_iter()
         .filter_map(|keyword| {
             let (width_hmm, height_hmm) = media_size_hmm(&keyword)?;
@@ -99,28 +109,8 @@ pub fn capabilities_from(attrs: &Attributes) -> Capabilities {
         default_quality,
         color: color_modes.iter().any(|m| m == "color"),
         monochrome: color_modes.iter().any(|m| m == "monochrome"),
+        zero_margins: zero_margins_supported(attrs),
     }
-}
-
-/// Misure da un nome PWG: "iso_a4_210x297mm" → (21000, 29700),
-/// "na_letter_8.5x11in" → (21590, 27940). Niente per i "custom_min/max".
-pub fn media_size_hmm(keyword: &str) -> Option<(i32, i32)> {
-    if keyword.starts_with("custom_") {
-        return None;
-    }
-    let dims = keyword.rsplit('_').next()?;
-    let (numbers, per_unit) = if let Some(d) = dims.strip_suffix("mm") {
-        (d, 100.0)
-    } else {
-        (dims.strip_suffix("in")?, 2540.0)
-    };
-    let (w, h) = numbers.split_once('x')?;
-    let w: f64 = w.parse().ok()?;
-    let h: f64 = h.parse().ok()?;
-    if !(w > 0.0 && h > 0.0) {
-        return None;
-    }
-    Some(((w * per_unit).round() as i32, (h * per_unit).round() as i32))
 }
 
 #[cfg(test)]
@@ -130,17 +120,6 @@ mod tests {
 
     fn text(s: &str) -> Value {
         Value::Text(s.into())
-    }
-
-    #[test]
-    fn media_sizes_from_names() {
-        assert_eq!(media_size_hmm("iso_a4_210x297mm"), Some((21000, 29700)));
-        assert_eq!(media_size_hmm("na_letter_8.5x11in"), Some((21590, 27940)));
-        assert_eq!(media_size_hmm("na_index-4x6_4x6in"), Some((10160, 15240)));
-        assert_eq!(media_size_hmm("na_number-10_4.125x9.5in"), Some((10478, 24130)));
-        assert_eq!(media_size_hmm("om_small-photo_100x150mm"), Some((10000, 15000)));
-        assert_eq!(media_size_hmm("custom_max_8.5x14in"), None);
-        assert_eq!(media_size_hmm("a4"), None);
     }
 
     #[test]
@@ -214,6 +193,20 @@ mod tests {
         assert_eq!(c.qualities, vec![Quality::Draft, Quality::Normal, Quality::High]);
         assert_eq!(c.default_quality, Some(Quality::Normal));
         assert!(c.color && c.monochrome);
+        // Qui mancano i margini possibili: questi attributi non li comprendono
+        assert!(!c.zero_margins);
+    }
+
+    #[test]
+    fn borderless_when_every_margin_can_be_zero() {
+        let mut a: Attributes = BTreeMap::new();
+        for m in MARGINS_SUPPORTED {
+            a.insert(m.into(), vec![Value::Integer(0), Value::Integer(296)]);
+        }
+        assert!(capabilities_from(&a).zero_margins);
+        // Un margine senza lo zero: niente senza bordi
+        a.insert("media-left-margin-supported".into(), vec![Value::Integer(296)]);
+        assert!(!capabilities_from(&a).zero_margins);
     }
 
     #[test]

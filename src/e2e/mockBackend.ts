@@ -175,7 +175,7 @@ function scanFiles(archive: ArchiveEntry[], name: string, format: SaveFormat, pa
   }
 }
 
-/** Il corpo di print_page: lunghezza, intestazione JSON, JPEG (api.ts, framePage). */
+/** Il corpo di print_page: lunghezza, intestazione JSON, JPEG (api.ts, FramedPage). */
 function readPage(body: ArrayBuffer) {
   const view = new DataView(body);
   const headerLength = view.getUint32(0, true);
@@ -380,7 +380,10 @@ export function installMockBackend() {
       }
 
       case "printer_capabilities":
-        return toPrinter(LATENCY_MS.status, () => CAPABILITIES);
+        return toPrinter(LATENCY_MS.status, () => scenario.capabilities ?? CAPABILITIES);
+
+      case "printer_borderless":
+        return toPrinter(LATENCY_MS.status, () => scenario.borderless ?? []);
 
       case "print_page": {
         if (!(payload instanceof ArrayBuffer)) throw new Error("print_page vuole un corpo binario");

@@ -5,6 +5,7 @@ import {
   clearLastStatus,
   loadPrinter,
   normalizeUuid,
+  printerKey,
   saveLastStatus,
   savePrinter,
   shortLabel,
@@ -52,7 +53,7 @@ export default function App() {
         // Un'altra stampante riparte da zero (stato, stampa, scanner, sezione);
         // la stessa con un indirizzo nuovo no
         <Sections
-          key={printer.uuid ?? printer.target.host}
+          key={printerKey(printer)}
           printer={printer}
           search={searching ? search : null}
           onMoved={setPrinter}

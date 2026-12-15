@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
-import { loadPrinter, type SavedPrinter } from "./storage";
+import { beforeEach, describe, expect, it } from "vitest";
+import { DUPLEX_GUESS, loadDuplex, loadPrinter, printerKey, saveDuplex, type SavedPrinter } from "./storage";
 
 const save = (host: string, uuid: string | null = null) =>
   localStorage.setItem("printdesk.printer", JSON.stringify({ target: { host }, label: "OfficeJet 3830", uuid }));
 
-afterEach(() => localStorage.clear());
+const printer = (host: string, uuid: string | null = null): SavedPrinter => ({ target: { host, port: 631, path: "ipp/print" }, label: "OfficeJet", uuid });
+
+beforeEach(() => localStorage.clear());
 
 describe("loadPrinter", () => {
   it("la stampante salvata, con l'uuid in una forma sola", () => {
@@ -33,5 +35,37 @@ describe("loadPrinter", () => {
     expect(loadPrinter()).toBeNull();
     localStorage.setItem("printdesk.printer", JSON.stringify({ label: "senza indirizzo" }));
     expect(loadPrinter()).toBeNull();
+  });
+});
+
+it("la chiave della stampante: l'uuid, o l'indirizzo se non lo dichiara", () => {
+  expect(printerKey(printer("192.168.1.20", "1c85"))).toBe("1c85");
+  expect(printerKey(printer("192.168.1.20"))).toBe("192.168.1.20");
+});
+
+describe("fronte/retro salvato", () => {
+  it("senza prova vale la stima; dopo, quello che si è salvato, per quella stampante", () => {
+    const hp = printer("192.168.1.20", "urn:uuid:1");
+    expect(loadDuplex(hp)).toEqual(DUPLEX_GUESS);
+    saveDuplex(hp, { reverse: true, upsideDown: false, checked: true });
+    // Stessa stampante a un altro indirizzo: la riconosce dall'uuid
+    expect(loadDuplex(printer("192.168.1.21", "urn:uuid:1"))).toEqual({ reverse: true, upsideDown: false, checked: true });
+    expect(loadDuplex(printer("192.168.1.22"))).toEqual(DUPLEX_GUESS);
+  });
+
+  it("un valore rovinato vale come nessuna prova", () => {
+    const hp = printer("192.168.1.20");
+    localStorage.setItem("printdesk.duplex", "[1,2]");
+    expect(loadDuplex(hp)).toEqual(DUPLEX_GUESS);
+    localStorage.setItem("printdesk.duplex", JSON.stringify({ "192.168.1.20": { reverse: "sì", checked: 1 } }));
+    expect(loadDuplex(hp)).toEqual(DUPLEX_GUESS);
+    localStorage.setItem("printdesk.duplex", "{non è json");
+    expect(loadDuplex(hp)).toEqual(DUPLEX_GUESS);
+  });
+
+  it("solo le chiavi salvate: un nome come constructor non legge l'oggetto", () => {
+    localStorage.setItem("printdesk.duplex", "{}");
+    expect(loadDuplex(printer("constructor"))).toEqual(DUPLEX_GUESS);
+    expect(loadDuplex(printer("192.168.1.20", "__proto__"))).toEqual(DUPLEX_GUESS);
   });
 });

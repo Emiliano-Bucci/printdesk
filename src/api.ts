@@ -255,6 +255,19 @@ export interface Capabilities {
   defaultQuality: Quality | null;
   color: boolean;
   monochrome: boolean;
+  /** La stampante sa togliere i margini; con quali carte lo dice printerBorderless.
+   *  Manca nelle capacità salvate da una versione precedente. */
+  zeroMargins?: boolean;
+}
+
+/** Una carta che la stampante stampa senza bordi (mai buste e Legal) */
+export interface BorderlessMedia {
+  /** Parola chiave di Capabilities.media */
+  keyword: string;
+  widthHmm: number;
+  heightHmm: number;
+  /** I tipi di carta con cui si può; null: con tutti */
+  mediaTypes: string[] | null;
 }
 
 /** Opzioni di una pagina (le copie sono giri ripetuti, non un'opzione IPP) */
@@ -265,6 +278,8 @@ export interface PrintOptions {
   quality: Quality;
   color: boolean;
   jobName: string;
+  /** Margini a zero: solo per le carte di printerBorderless */
+  borderless: boolean;
 }
 
 export interface JobStatus {
@@ -278,21 +293,57 @@ export interface JobStatus {
 export const printerCapabilities = (target: Endpoint) =>
   invoke<Capabilities>("printer_capabilities", { target });
 
+/** Le carte senza bordi, dal database della stampante: una richiesta a parte,
+ *  che può essere lenta, da fare solo quando la carta scelta lo rende utile */
+export const printerBorderless = (target: Endpoint) =>
+  invoke<BorderlessMedia[]>("printer_borderless", { target });
+
+/** Spazio dell'intestazione di print_page: il massimo che la parte Rust accetta (jobs.rs) */
+export const PAGE_HEADER_BYTES = 4096;
+
 /**
- * Corpo binario di print_page: 4 byte con la lunghezza dell'intestazione
+ * Il corpo binario di print_page: 4 byte con la lunghezza dell'intestazione
  * (little endian), l'intestazione JSON, poi il JPEG. Così i megabyte della
- * pagina non passano per JSON, e il JPEG si copia una volta sola.
+ * pagina non passano per JSON.
+ *
+ * Il JPEG si copia qui quando la pagina è pronta. Se la stessa pagina riparte
+ * subito (un tentativo con la stampante occupata, o le copie di una stampa di
+ * una pagina sola) si riscrive solo l'intestazione, nel suo spazio fisso
+ * riempito di spazi (JSON li ignora): il JPEG resta dov'è. Le copie di più
+ * pagine si alternano, e ogni pagina si ricopia.
  */
-export function framePage(target: Endpoint, options: PrintOptions, jpeg: Blob): Promise<ArrayBuffer> {
-  const header = new TextEncoder().encode(JSON.stringify({ target, options }));
-  const length = new Uint8Array(4);
-  new DataView(length.buffer).setUint32(0, header.length, true);
-  return new Blob([length, header, jpeg]).arrayBuffer();
+export class FramedPage {
+  private constructor(private readonly body: Uint8Array<ArrayBuffer>) {}
+
+  static async from(jpeg: Blob): Promise<FramedPage> {
+    const body = new Uint8Array(4 + PAGE_HEADER_BYTES + jpeg.size);
+    new DataView(body.buffer).setUint32(0, PAGE_HEADER_BYTES, true);
+    // Dal Blob direttamente al suo posto, senza un ArrayBuffer intermedio
+    const reader = jpeg.stream().getReader();
+    let at = 4 + PAGE_HEADER_BYTES;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      body.set(value, at);
+      at += value.length;
+    }
+    return new FramedPage(body);
+  }
+
+  /** Il corpo con questa intestazione. Vale fino alla prossima chiamata. */
+  frame(target: Endpoint, options: PrintOptions): ArrayBuffer {
+    const slot = this.body.subarray(4, 4 + PAGE_HEADER_BYTES);
+    const header = JSON.stringify({ target, options });
+    const { read, written } = new TextEncoder().encodeInto(header, slot);
+    if (read < header.length) throw new Error("L'intestazione della pagina è troppo lunga");
+    slot.fill(0x20, written);
+    return this.body.buffer;
+  }
 }
 
 /** Manda una pagina come lavoro a sé; restituisce il numero del lavoro. */
-export const printPage = async (target: Endpoint, options: PrintOptions, jpeg: Blob) =>
-  invoke<number>("print_page", await framePage(target, options, jpeg));
+export const printPage = (target: Endpoint, options: PrintOptions, page: FramedPage) =>
+  invoke<number>("print_page", page.frame(target, options));
 
 export const printJobStatus = (target: Endpoint, jobId: number) =>
   invoke<JobStatus>("print_job_status", { target, jobId });

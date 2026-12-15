@@ -102,6 +102,16 @@ export async function setScenario(page: Page, name: ScenarioName) {
   await page.evaluate((n) => window.__e2e.setScenario(n), name);
 }
 
+/** L'app con la stampante pronta, poi la schermata Stampa */
+export async function openPrint(page: Page, opts: OpenOptions = {}) {
+  await openApp(page, opts);
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await page.getByText("Stampa un file").click();
+  await expect(page.getByRole("heading", { name: "Stampa", exact: true })).toBeVisible();
+  // Dallo stato alla stampa la zona si stringe (voluto, dopo un clic): da qui in poi niente si muove
+  await restartLayoutWatch(page);
+}
+
 /**
  * Riparte da zero con la misura degli spostamenti. Serve dopo un cambio di
  * disposizione voluto (la stampante passa da pronta a un avviso): non è uno

@@ -3,6 +3,7 @@
 import type {
   AdfKind,
   ArchiveEntry,
+  BorderlessMedia,
   Capabilities,
   CommandError,
   Endpoint,
@@ -111,6 +112,10 @@ export interface Scenario {
    * all'avvio dell'app vera: LEDM si legge a parte e arriva al giro dopo
    */
   powerSaveUnreadFirst?: boolean;
+  /** Cosa sa fare la stampante, se diverso da CAPABILITIES */
+  capabilities?: Capabilities;
+  /** Le carte senza bordi (printer_borderless); senza, nessuna */
+  borderless?: BorderlessMedia[];
 }
 
 const ready: Scenario = { status: status(), found: [FOUND] };
@@ -212,6 +217,17 @@ export const SCENARIOS = {
     feederStop: { pages: 2, reason: "un foglio si è inceppato nell'alimentatore" },
   },
   archivio: { ...ready, archive: ARCHIVE },
+  /**
+   * Una stampante che dichiara il 10 × 15 senza bordi su carta fotografica
+   * (media-col-database con margini a zero). Le misure si confrontano con
+   * mezzo millimetro di margine: il 4 × 6 pollici (10,16 × 15,24 cm) è un
+   * altro formato, e qui non ha il senza bordi.
+   */
+  "foto-senza-bordi": {
+    ...ready,
+    capabilities: { ...CAPABILITIES, zeroMargins: true },
+    borderless: [{ keyword: "om_small-photo_100x150mm", widthHmm: 10000, heightHmm: 15000, mediaTypes: ["photographic-glossy"] }],
+  },
 } satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

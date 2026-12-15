@@ -1,46 +1,80 @@
-// Il giro di stampa: manda le pagine una alla volta, ognuna come lavoro a sé,
-// e manda la successiva solo quando la precedente è finita. Con più copie
+// Il giro di stampa: manda i fogli uno alla volta, ognuno come lavoro a sé,
+// e manda il successivo solo quando il precedente è finito. Con più copie
 // ripete il giro: 1-2-3, 1-2-3. Mentre la stampante lavora una pagina si
 // prepara la successiva, così le due attese non si sommano.
+//
+// Fronte/retro guidato: la OfficeJet non gira il foglio da sola. Prima
+// escono i fronti, poi la stampa si ferma finché l'utente non ha rimesso i
+// fogli nel vassoio, poi escono i retro.
 import { asCommandError, type JobStatus } from "../api";
+import { capitalize, pageWords } from "./words";
 
-export type RunPhase = "preparing" | "sending" | "waiting" | "done" | "canceled" | "failed";
+export type RunPhase = "preparing" | "sending" | "waiting" | "turn" | "done" | "canceled" | "failed";
 
-/** Un foglio: pagina e copia, contate da 1 */
+/** Un foglio: pagina del documento e copia, contate da 1 */
 export interface Sheet {
-  page: number;
+  /** null: la pagina bianca sul retro dell'ultimo foglio, se le pagine sono dispari */
+  page: number | null;
   copy: number;
+  /** Per un retro: la pagina sul fronte dello stesso foglio, per dire quale foglio controllare */
+  front?: number;
+  /** Retro da stampare capovolto: dipende da come la stampante riprende i fogli girati */
+  upsideDown?: boolean;
+}
+
+/** Come vanno stampati i retro perché combacino con i fronti (foglio di prova) */
+export interface Duplex {
+  /** I retro in ordine inverso: la stampante riprende per primo l'ultimo foglio uscito */
+  reverse: boolean;
+  /** I retro capovolti: il foglio rientra dal lato opposto */
+  upsideDown: boolean;
 }
 
 export interface RunState {
   phase: RunPhase;
-  /** Pagine del documento */
+  /** Pagine del documento, per i testi ("pagina 5 di 10") */
   pages: number;
   copies: number;
+  /** Fogli di tutta la stampa, anche quelli di un giro precedente */
+  total: number;
+  /** Fronte/retro: quanti fogli escono prima di girarli; null senza fronte/retro */
+  turnAt: number | null;
   /** Pagine già trasformate in JPEG, su toPrepare */
   prepared: number;
-  /** Pagine da preparare in questo giro (meno di pages se si riprende a metà) */
+  /** Pagine da preparare in questo giro (meno di tutte se si riprende a metà) */
   toPrepare: number;
-  /** Fogli mandati alla stampante, su pages × copies (anche quelli di un giro precedente) */
+  /** Fogli mandati alla stampante, su total (anche quelli di un giro precedente) */
   sent: number;
   /** Fogli finiti */
   printed: number;
   /** Il foglio in lavorazione */
-  current: { page: number; copy: number; jobId: number | null; job: JobStatus | null } | null;
+  current: (Sheet & { jobId: number | null; job: JobStatus | null }) | null;
   /** Per "failed": cosa è andato storto, già in parole semplici */
   error: string | null;
   /** L'ultima lettura del lavoro non è riuscita (la stampante non risponde) */
   unreachable: boolean;
   /** La pagina aspetta la stampante e riparte da sola: occupata con un altro lavoro, o ferma */
   busy: false | "busy" | "not-accepting";
-  /** Per "failed": il primo foglio non stampato, da cui si può riprendere */
-  resumeFrom: Sheet | null;
+  /** Per "failed": il primo foglio non stampato (indice in sheets), da cui si può riprendere */
+  resumeFrom: number | null;
+  /** Per "canceled": un foglio era già alla stampante, e può uscire lo stesso */
+  jobOpen: boolean;
+  /** Retro saltati riprendendo dal successivo: contati in printed, ma non stampati */
+  skipped: number;
 }
 
-export interface RunDeps {
-  /** La pagina n (da 1) come JPEG */
-  render: (page: number, signal: AbortSignal) => Promise<Blob>;
-  send: (jpeg: Blob, jobName: string) => Promise<number>;
+/** La stampa è in corso: anche ferma ad aspettare i fogli girati */
+export const isRunning = (s: RunState | null) =>
+  !!s && (s.phase === "preparing" || s.phase === "sending" || s.phase === "waiting" || s.phase === "turn");
+
+/**
+ * `P` è la pagina pronta da mandare (il JPEG): si prepara una volta e si
+ * manda tante volte quante sono le copie e i tentativi con la stampante occupata.
+ */
+export interface RunDeps<P> {
+  /** Il foglio come pagina pronta per la stampante */
+  render: (sheet: Sheet, signal: AbortSignal) => Promise<P>;
+  send: (page: P, jobName: string) => Promise<number>;
   status: (jobId: number) => Promise<JobStatus>;
   /** `manual`: chiesto dal pulsante Annulla, parte anche durante l'attesa dopo un tempo scaduto */
   cancel: (jobId: number, manual: boolean) => Promise<void>;
@@ -48,18 +82,30 @@ export interface RunDeps {
   find: (jobName: string) => Promise<number | null>;
   /** La stampante è ferma (carta, sportello): finché lo è, l'attesa non scade */
   printerStopped: () => Promise<boolean>;
+  /** Fronte/retro: si risolve quando l'utente ha rimesso i fogli girati nel vassoio */
+  turnSheets: (signal: AbortSignal) => Promise<void>;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   now?: () => number;
 }
 
-export interface RunPlan {
+export interface SheetPlan {
+  /** Tutti i fogli, in ordine di stampa */
+  sheets: Sheet[];
+  /** Fronte/retro: l'indice del primo retro; null senza fronte/retro */
+  turnAt: number | null;
+}
+
+export interface RunPlan extends SheetPlan {
   fileName: string;
+  /** Pagine del documento, per i nomi dei lavori */
   pages: number;
   copies: number;
   /** Distingue i lavori di questa stampa da quelli di un'altra dello stesso file */
   tag: string;
-  /** Da dove partire: il primo foglio se assente */
-  start?: Sheet;
+  /** Da quale foglio partire (indice in sheets): il primo se assente */
+  start?: number;
+  /** I retro lasciati indietro dalle riprese ("Riprendi dal retro successivo") */
+  skipped?: number;
 }
 
 // Nelle prove e2e il tempo scorre dieci volte più in fretta
@@ -81,8 +127,6 @@ const JOB_FILE_CHARS = 80;
 const JOB_NAME_BYTES = 255;
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
 
-export const totalSheets = (s: Pick<RunState, "pages" | "copies">) => s.pages * s.copies;
-
 /** 4 caratteri esadecimali: bastano a distinguere due stampe dello stesso file */
 export function newTag(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(2));
@@ -91,7 +135,7 @@ export function newTag(): string {
 
 /** "foto.pdf · pagina 2 di 3 · copia 1 di 2 · #a1b2" */
 export function jobName(fileName: string, sheet: Sheet, pages: number, copies: number, tag: string): string {
-  const p = pages > 1 ? ` · pagina ${sheet.page} di ${pages}` : "";
+  const p = sheet.page === null ? " · pagina bianca" : pages > 1 ? ` · pagina ${sheet.page} di ${pages}` : "";
   const c = copies > 1 ? ` · copia ${sheet.copy} di ${copies}` : "";
   const suffix = `${p}${c} · #${tag}`;
   return `${shortFileName(fileName, JOB_NAME_BYTES - utf8Bytes(suffix))}${suffix}`;
@@ -116,17 +160,42 @@ function shortFileName(fileName: string, maxBytes: number): string {
   return `${kept.join("")}…`;
 }
 
-/** I fogli da stampare, in ordine, a partire da `start` */
-export function sheetsFrom(pages: number, copies: number, start: Sheet = { page: 1, copy: 1 }): Sheet[] {
-  const out: Sheet[] = [];
-  for (let copy = start.copy; copy <= copies; copy++) {
-    for (let page = copy === start.copy ? start.page : 1; page <= pages; page++) out.push({ page, copy });
+/**
+ * I fogli da stampare: le pagine nell'ordine scelto, ripetute per ogni copia.
+ * Con il fronte/retro le pagine vanno a coppie sullo stesso foglio: prima i
+ * fronti di tutte le copie, poi i retro, nell'ordine e nel verso che il
+ * foglio di prova ha confermato. Una copia con le pagine dispari ha l'ultimo
+ * retro bianco, così la pila rientra intera e i fogli restano allineati.
+ */
+export function planSheets(order: readonly number[], copies: number, duplex: Duplex | null): SheetPlan {
+  const copyNumbers = Array.from({ length: copies }, (_, i) => i + 1);
+  if (!duplex || order.length < 2) {
+    return { sheets: copyNumbers.flatMap((copy) => order.map((page) => ({ page, copy }))), turnAt: null };
   }
-  return out;
+  const fronts: Sheet[] = [];
+  const backs: Sheet[] = [];
+  for (const copy of copyNumbers) {
+    for (let i = 0; i < order.length; i += 2) {
+      fronts.push({ page: order[i], copy });
+      const back: Sheet = { page: order[i + 1] ?? null, copy, front: order[i] };
+      backs.push(back.page !== null && duplex.upsideDown ? { ...back, upsideDown: true } : back);
+    }
+  }
+  if (duplex.reverse) backs.reverse();
+  return { sheets: [...fronts, ...backs], turnAt: fronts.length };
 }
 
-/** Quanti fogli vengono prima di `sheet` */
-export const sheetIndex = (sheet: Sheet, pages: number) => (sheet.copy - 1) * pages + (sheet.page - 1);
+/**
+ * Dalle risposte al foglio di prova, come stampare i retro la prossima volta.
+ * Si corregge rispetto a come è stata stampata la prova (`tried`).
+ */
+export function checkedDuplex(tried: Duplex, behindOne: 2 | 4, straight: boolean): Duplex {
+  return { reverse: behindOne === 4 ? !tried.reverse : tried.reverse, upsideDown: straight ? tried.upsideDown : !tried.upsideDown };
+}
+
+
+/** Lo stesso JPEG serve a tutte le copie: si riconosce da pagina e verso */
+const renderKey = (s: Sheet) => `${s.page ?? "bianca"}${s.upsideDown ? "^" : ""}`;
 
 function abortable(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -143,12 +212,38 @@ function abortable(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** Lo stato all'avvio, o alla ripresa: i fogli prima di `start` sono già usciti */
+export function startState(
+  plan: Pick<RunPlan, "pages" | "copies" | "sheets" | "turnAt" | "start" | "skipped">,
+  toPrepare = 0,
+): RunState {
+  const before = Math.min(plan.start ?? 0, plan.sheets.length);
+  return {
+    phase: "preparing",
+    pages: plan.pages,
+    copies: plan.copies,
+    total: plan.sheets.length,
+    turnAt: plan.turnAt,
+    prepared: 0,
+    toPrepare,
+    sent: before,
+    printed: before,
+    current: null,
+    error: null,
+    unreachable: false,
+    busy: false,
+    resumeFrom: null,
+    jobOpen: false,
+    skipped: plan.skipped ?? 0,
+  };
+}
+
 class Stop extends Error {
   constructor(
     readonly phase: "canceled" | "failed",
     message = "",
-    /** Per "failed": il foglio da cui riprendere */
-    readonly resumeFrom: Sheet | null = null,
+    /** Per "failed": il foglio da cui riprendere (indice) */
+    readonly resumeFrom: number | null = null,
   ) {
     super(message);
   }
@@ -156,9 +251,9 @@ class Stop extends Error {
 
 const errorText = (e: unknown) => asCommandError(e).message;
 
-export async function runPrint(
+export async function runPrint<P>(
   plan: RunPlan,
-  deps: RunDeps,
+  deps: RunDeps<P>,
   signal: AbortSignal,
   onState: (s: RunState) => void,
 ): Promise<RunState> {
@@ -169,30 +264,17 @@ export async function runPrint(
   const stopRenders = () => renders.abort(new DOMException("Annullato", "AbortError"));
   signal.addEventListener("abort", stopRenders, { once: true });
   const now = deps.now ?? Date.now;
-  const sheets = sheetsFrom(plan.pages, plan.copies, plan.start);
-  const before = plan.start ? sheetIndex(plan.start, plan.pages) : 0;
+  const { sheets, turnAt } = plan;
+  const before = Math.min(plan.start ?? 0, sheets.length);
 
-  // Il JPEG di una pagina resta in memoria solo se la stampa lo usa ancora
+  // La pagina pronta resta in memoria solo se la stampa la usa ancora
   // (le copie successive); altrimenti si rifà.
-  const lastUse = new Map<number, number>();
-  sheets.forEach((s, i) => lastUse.set(s.page, i));
-  const kept = new Map<number, Blob>();
-  const rendered = new Set<number>();
+  const lastUse = new Map<string, number>();
+  for (let i = before; i < sheets.length; i++) lastUse.set(renderKey(sheets[i]), i);
+  const kept = new Map<string, P>();
+  const rendered = new Set<string>();
 
-  let state: RunState = {
-    phase: "preparing",
-    pages: plan.pages,
-    copies: plan.copies,
-    prepared: 0,
-    toPrepare: lastUse.size,
-    sent: before,
-    printed: before,
-    current: null,
-    error: null,
-    unreachable: false,
-    busy: false,
-    resumeFrom: null,
-  };
+  let state = startState(plan, lastUse.size);
   const update = (patch: Partial<RunState>) => {
     state = { ...state, ...patch };
     onState(state);
@@ -213,17 +295,30 @@ export async function runPrint(
   let openJob: number | null = null;
 
   try {
-    if (sheets.length === 0) throw new Stop("failed", "Il file non ha pagine da stampare.");
-    let next = prepare(0);
+    if (before >= sheets.length) throw new Stop("failed", "Il file non ha pagine da stampare.");
+    let next = prepare(before);
 
-    for (let i = 0; i < sheets.length; i++) {
+    for (let i = before; i < sheets.length; i++) {
       const sheet = sheets[i];
-      let jpeg: Blob;
+      // Riprendendo dai retro i fogli sono già stati girati: l'attesa viene
+      // sempre prima del primo retro, quindi un errore lì è dopo il giro
+      if (i === turnAt && i > before) {
+        // I fronti sono usciti tutti: l'utente rimette i fogli nel vassoio.
+        // Intanto il primo retro si prepara.
+        update({ phase: "turn", current: null });
+        try {
+          await deps.turnSheets(signal);
+        } catch {
+          throw new Stop("canceled");
+        }
+        stopIfAborted();
+      }
+      let page: P;
       try {
-        jpeg = await next;
+        page = await next;
       } catch (e) {
         if (signal.aborted) throw new Stop("canceled");
-        throw new Stop("failed", `Non sono riuscito a preparare la pagina ${sheet.page}: ${errorText(e)}`, sheet);
+        throw new Stop("failed", `Non sono riuscito a preparare ${pageWords(sheet)}: ${errorText(e)}`, i);
       }
       stopIfAborted();
       // La prossima si prepara mentre questa viaggia e si stampa. Un suo errore
@@ -235,18 +330,19 @@ export async function runPrint(
       }
 
       update({ phase: "sending", current: { ...sheet, jobId: null, job: null } });
-      const jobId = await sendPage(jpeg, jobName(plan.fileName, sheet, plan.pages, plan.copies, plan.tag), sheet);
+      const jobId = await sendPage(page, jobName(plan.fileName, sheet, plan.pages, plan.copies, plan.tag), i);
       openJob = jobId;
       // Annullato mentre la pagina viaggiava: il lavoro esiste già
       stopIfAborted();
       update({ phase: "waiting", busy: false, sent: state.sent + 1, current: { ...sheet, jobId, job: null } });
-      await follow(jobId, sheet);
+      await follow(jobId, i);
       update({ printed: state.printed + 1 });
     }
     update({ phase: "done", current: null });
   } catch (e) {
     stopRenders();
-    const stop = e instanceof Stop ? e : new Stop("failed", errorText(e), state.current);
+    const stop = e instanceof Stop ? e : new Stop("failed", errorText(e), state.printed);
+    const hadJob = openJob !== null;
     if (openJob !== null) {
       const id = openJob;
       openJob = null;
@@ -257,6 +353,7 @@ export async function runPrint(
     }
     const failed = stop.phase === "failed";
     update({
+      jobOpen: stop.phase === "canceled" && hadJob,
       phase: stop.phase,
       error: failed ? stop.message : null,
       resumeFrom: failed ? stop.resumeFrom : null,
@@ -268,27 +365,28 @@ export async function runPrint(
   }
   return state;
 
-  async function prepare(i: number): Promise<Blob> {
-    const { page } = sheets[i];
-    const jpeg = kept.get(page) ?? (await deps.render(page, renders.signal));
-    if (lastUse.get(page)! > i) kept.set(page, jpeg);
-    else kept.delete(page);
-    if (!rendered.has(page)) {
-      rendered.add(page);
+  async function prepare(i: number): Promise<P> {
+    const key = renderKey(sheets[i]);
+    const page = kept.get(key) ?? (await deps.render(sheets[i], renders.signal));
+    if (lastUse.get(key)! > i) kept.set(key, page);
+    else kept.delete(key);
+    if (!rendered.has(key)) {
+      rendered.add(key);
       update({ prepared: rendered.size });
     }
-    return jpeg;
+    return page;
   }
 
   /**
    * Manda la pagina: se la stampante è occupata o ferma aspetta, se la
    * risposta si perde la cerca fra i lavori.
    */
-  async function sendPage(jpeg: Blob, name: string, sheet: Sheet): Promise<number> {
+  async function sendPage(page: P, name: string, i: number): Promise<number> {
+    const what = pageWords(sheets[i]);
     let waitingSince = now();
     for (let attempt = 0; ; attempt++) {
       try {
-        return await deps.send(jpeg, name);
+        return await deps.send(page, name);
       } catch (e) {
         if (signal.aborted) throw new Stop("canceled");
         const err = asCommandError(e);
@@ -302,7 +400,7 @@ export async function runPrint(
               err.kind === "busy"
                 ? "La stampante è occupata con un altro lavoro da più di 5 minuti. Riprova quando ha finito."
                 : "La stampante non accetta lavori da più di 5 minuti. Controlla il suo pannello, poi riprova.",
-              sheet,
+              i,
             );
           }
           update({ busy: err.kind });
@@ -315,24 +413,24 @@ export async function runPrint(
           if (found !== null) return found;
           throw new Stop(
             "failed",
-            `La pagina ${sheet.page} potrebbe essere partita: la stampante non ha risposto dopo l'invio. Guarda nel vassoio prima di riprendere.`,
-            sheet,
+            `${capitalize(what)} potrebbe essere partita: la stampante non ha risposto dopo l'invio. Guarda nel vassoio prima di riprendere.`,
+            i,
           );
         }
         if (err.retryInMs !== undefined) {
           // La stampa non rispondeva già prima: l'app non l'ha nemmeno cercata (stall.rs)
-          const what = err.kind === "stalled" ? "è accesa ma non risponde alla stampa" : "non risponde";
+          const why = err.kind === "stalled" ? "è accesa ma non risponde alla stampa" : "non risponde";
           throw new Stop(
             "failed",
-            `La pagina ${sheet.page} non è partita: la stampante ${what}. Aspetta qualche minuto, poi riprendi.`,
-            sheet,
+            `${capitalize(what)} non è partita: la stampante ${why}. Aspetta qualche minuto, poi riprendi.`,
+            i,
           );
         }
         if (err.kind === "scanning") {
           // Stampa e scansione si escludono (activity.rs): niente è partito
-          throw new Stop("failed", `La pagina ${sheet.page} non è partita: c'è una scansione in corso. Riprova quando è finita.`, sheet);
+          throw new Stop("failed", `${capitalize(what)} non è partita: c'è una scansione in corso. Riprova quando è finita.`, i);
         }
-        throw new Stop("failed", `La pagina ${sheet.page} non è partita: ${err.message}`, sheet);
+        throw new Stop("failed", `${capitalize(what)} non è partita: ${err.message}`, i);
       }
     }
   }
@@ -360,7 +458,8 @@ export async function runPrint(
   }
 
   /** Segue il lavoro finché è finito; si ferma con Stop se non è stato stampato. */
-  async function follow(jobId: number, sheet: Sheet): Promise<void> {
+  async function follow(jobId: number, i: number): Promise<void> {
+    const sheet = sheets[i];
     let failingSince: number | null = null;
     for (;;) {
       await wait(JOB_POLL_MS);
@@ -377,7 +476,7 @@ export async function runPrint(
             asCommandError(e).kind === "stalled"
               ? "La stampante è accesa ma non risponde più alla stampa. Aspetta qualche minuto: se resta così, spegnila con il suo tasto e riaccendila."
               : "La stampante non risponde più. Controlla che sia accesa e sul Wi‑Fi.";
-          throw new Stop("failed", message, sheet);
+          throw new Stop("failed", message, i);
         }
         if (!state.unreachable) update({ unreachable: true });
         continue;
@@ -391,7 +490,7 @@ export async function runPrint(
       if (job.state === "canceled") throw new Stop("canceled");
       if (job.state === "aborted") {
         const why = job.message ? `: ${job.message}` : ".";
-        throw new Stop("failed", `La stampante ha interrotto la pagina ${sheet.page}${why}`, sheet);
+        throw new Stop("failed", `La stampante ha interrotto ${pageWords(sheet)}${why}`, i);
       }
       return;
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fileProblem, fitRect, MAX_FILE_BYTES, MAX_PAGES, openImage, pagePixels, pagesProblem, shouldRotate } from "./pages";
+import { fileProblem, MAX_FILE_BYTES, MAX_PAGES, openImage, pagePixels, pagesProblem, placement, shouldRotate } from "./pages";
 
 describe("pagePixels", () => {
   it("A4 a 300 dpi", () => {
@@ -19,17 +19,28 @@ describe("pagePixels", () => {
   });
 });
 
-describe("fitRect", () => {
-  it("sorgente verticale più stretta: bande ai lati", () => {
-    expect(fitRect(100, 200, 200, 200)).toEqual({ x: 50, y: 0, width: 100, height: 200 });
+describe("placement", () => {
+  const rect = (src: [number, number], dst: [number, number], look = {}) => {
+    const p = placement(src[0], src[1], dst[0], dst[1], look);
+    return { rotation: p.rotation, ...p.rect };
+  };
+
+  it("intera e centrata: bande ai lati o sopra e sotto", () => {
+    expect(rect([100, 200], [200, 200])).toEqual({ rotation: 0, x: 50, y: 0, width: 100, height: 200 });
+    expect(rect([50, 100], [200, 400])).toEqual({ rotation: 0, x: 0, y: 0, width: 200, height: 400 });
   });
 
-  it("sorgente orizzontale in un foglio verticale: bande sopra e sotto, senza ruotare", () => {
-    expect(fitRect(200, 100, 100, 200)).toEqual({ x: 0, y: 75, width: 100, height: 50 });
+  it("orizzontale su un foglio verticale: si gira da sola", () => {
+    expect(rect([200, 100], [100, 200])).toEqual({ rotation: 90, x: 0, y: 0, width: 100, height: 200 });
   });
 
-  it("stesse proporzioni: riempie tutto", () => {
-    expect(fitRect(50, 100, 200, 400)).toEqual({ x: 0, y: 0, width: 200, height: 400 });
+  it("capovolta: mezzo giro in più", () => {
+    expect(rect([100, 200], [100, 200], { upsideDown: true }).rotation).toBe(180);
+    expect(rect([200, 100], [100, 200], { upsideDown: true }).rotation).toBe(270);
+  });
+
+  it("riempiendo il foglio taglia quello che avanza, sempre centrata", () => {
+    expect(rect([100, 100], [100, 200], { fill: true })).toEqual({ rotation: 0, x: -50, y: 0, width: 200, height: 200 });
   });
 });
 

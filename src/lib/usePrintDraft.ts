@@ -11,6 +11,9 @@ export interface PrintDraft {
   error: string | null;
   /** Un file sta passando sopra la finestra */
   dragging: boolean;
+  /** Le pagine da stampare, come le scrive l'utente ("1-3, 5"); vuoto: tutte */
+  range: string;
+  setRange: (text: string) => void;
   choose: (file: File) => void;
   clear: () => void;
 }
@@ -45,6 +48,7 @@ export function usePrintDraft({ enabled, onDropped }: { enabled: boolean; onDrop
   const [counting, setCounting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [range, setRange] = useState("");
   // Solo l'ultimo file scelto conta: un conteggio lento non sovrascrive quello nuovo
   const token = useRef(0);
   // Il documento resta aperto finché il file è scelto: la stampa usa lo stesso
@@ -60,6 +64,7 @@ export function usePrintDraft({ enabled, onDropped }: { enabled: boolean; onDrop
     closeDoc();
     setFile(f);
     setPages(null);
+    setRange("");
     const problem = fileProblem(f);
     setError(problem);
     setCounting(!problem);
@@ -99,6 +104,7 @@ export function usePrintDraft({ enabled, onDropped }: { enabled: boolean; onDrop
     closeDoc();
     setFile(null);
     setPages(null);
+    setRange("");
     setCounting(false);
     setError(null);
   }, []);
@@ -154,5 +160,5 @@ export function usePrintDraft({ enabled, onDropped }: { enabled: boolean; onDrop
     };
   }, [choose]);
 
-  return { file, pages, counting, error, dragging, choose, clear };
+  return { file, pages, counting, error, dragging, range, setRange, choose, clear };
 }

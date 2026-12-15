@@ -5,24 +5,29 @@ import { useEffect, type ReactNode } from "react";
 import { MovedCard } from "../components/MovedCard";
 import { PrinterZone, type Nav } from "../components/PrinterZone";
 import { blockingAlerts, describe, type Alert } from "../lib/describe";
-import type { RunState } from "../lib/printRun";
+import { isRunning, type RunState } from "../lib/printRun";
 import type { SavedPrinter } from "../lib/storage";
+import { useDuplexSetup } from "../lib/useDuplexSetup";
 import type { CapabilitiesState } from "../lib/useCapabilities";
+import type { BorderlessState } from "../lib/useBorderless";
 import type { PrintDraft } from "../lib/usePrintDraft";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
-import { isRunning, type PrintRun } from "../lib/usePrintRun";
+import type { PrintRun } from "../lib/usePrintRun";
 import type { CommandError, PrinterStatus } from "../api";
+import { DuplexCheck } from "./print/DuplexCheck";
 import { pausedAt, sheetText, waitText } from "./print/parts";
 import { PrintForm } from "./print/PrintForm";
 import { RunPaused } from "./print/RunPaused";
 import { RunProgress } from "./print/RunProgress";
 import { RunResult } from "./print/RunResult";
+import { RunTurn } from "./print/RunTurn";
 import { Layout, sectionMain } from "../ui";
 
 interface Props {
   printer: SavedPrinter;
   state: PrinterStatusState;
   caps: CapabilitiesState;
+  borderless: BorderlessState;
   run: PrintRun;
   draft: PrintDraft;
   nav: Nav;
@@ -77,7 +82,7 @@ export function haltFor(rs: RunState, status: PrinterStatus | null, error: Comma
   return undefined;
 }
 
-export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch, blocked }: Props) {
+export function PrintScreen({ printer, state, caps, borderless, run, draft, nav, onSearch, blocked }: Props) {
   const { ensure } = caps;
   useEffect(() => ensure(), [ensure]);
 
@@ -87,19 +92,24 @@ export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch, b
   const rs = run.state;
   const running = isRunning(rs);
   const fileName = run.info?.fileName ?? "";
+  const summaryText = run.info?.summary ?? "";
+  const [duplex, confirmDuplex] = useDuplexSetup(printer);
 
   // Solo un avviso che ferma la stampa sospende la vista "In stampa"
-  const halt = running && rs ? haltFor(rs, status, error) : undefined;
+  // Mentre si girano i fogli il vassoio è vuoto apposta: niente avvisi della carta
+  const halt = running && rs && rs.phase !== "turn" ? haltFor(rs, status, error) : undefined;
 
   let word: string;
   let detail: string;
   let busy = false;
   let stopped = false;
   if (running && rs && !halt) {
-    word = "In stampa.";
-    busy = true;
+    word = rs.phase === "turn" ? "Gira i fogli." : "In stampa.";
+    busy = rs.phase !== "turn";
     detail =
-      rs.phase === "preparing"
+      rs.phase === "turn"
+        ? `${fileName} · fronti stampati, aspetto i fogli girati.`
+        : rs.phase === "preparing"
         ? `${fileName} · preparo le pagine.`
         : rs.busy
           ? `${waitText(rs.busy)}: riprovo da solo.`
@@ -130,13 +140,34 @@ export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch, b
     stopped = d!.stopped;
   }
 
+  const tried = run.info?.testSheet;
   let content: ReactNode;
-  if (rs && !running) {
+  if (rs && tried && rs.phase === "done") {
+    content = (
+      <DuplexCheck
+        tried={tried.duplex}
+        onSave={(setup) => {
+          confirmDuplex(setup);
+          run.dismiss();
+        }}
+        onRetry={(setup) => {
+          if (setup) confirmDuplex(setup);
+          run.dismiss();
+          // La stessa carta e lo stesso colore della prova appena fatta:
+          // non dipende dalle capacità, che potrebbero essere da rileggere
+          run.startTestSheet({ ...tried, duplex: setup ?? tried.duplex });
+        }}
+        onClose={run.dismiss}
+        blocked={blocked}
+      />
+    );
+  } else if (rs && !running) {
     content = (
       <RunResult
         run={rs}
+        resumeSheet={run.resumeSheet}
         fileName={fileName}
-        summaryText={run.info?.summary ?? ""}
+        summaryText={summaryText}
         onAnother={() => {
           run.dismiss();
           draft.clear();
@@ -152,9 +183,20 @@ export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch, b
         run={rs}
         alert={halt}
         fileName={fileName}
-        summaryText={run.info?.summary ?? ""}
+        summaryText={summaryText}
         state={state}
         canceling={run.canceling}
+        onCancel={run.cancel}
+      />
+    );
+  } else if (rs && rs.phase === "turn") {
+    content = (
+      <RunTurn
+        run={rs}
+        fileName={fileName}
+        summaryText={summaryText}
+        canceling={run.canceling}
+        onTurned={run.turned}
         onCancel={run.cancel}
       />
     );
@@ -163,7 +205,7 @@ export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch, b
       <RunProgress
         run={rs}
         fileName={fileName}
-        summaryText={run.info?.summary ?? ""}
+        summaryText={summaryText}
         canceling={run.canceling}
         onCancel={run.cancel}
       />
@@ -172,14 +214,19 @@ export function PrintScreen({ printer, state, caps, run, draft, nav, onSearch, b
     content = (
       <PrintForm
         caps={caps}
+        borderless={borderless}
         draft={draft}
         printerDown={unreachable}
         printerBusy={status?.state === "processing"}
         notice={<MovedCard state={state} />}
         blocked={blocked}
-        onPrint={(settings, c) => {
-          if (draft.file && draft.pages) run.start(draft.file, draft.pages, settings, c);
+        duplex={duplex}
+        onPrint={(settings, choices, order) => {
+          if (draft.file && draft.pages) {
+            run.start({ file: draft.file, pages: draft.pages, order, settings, choices, duplex });
+          }
         }}
+        onTestSheet={(choices, color) => run.startTestSheet({ choices, color, duplex })}
       />
     );
   }
