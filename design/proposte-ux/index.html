@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<title>PrintDesk · proposta grafica finale</title>
+<link rel="stylesheet" href="stile.css" />
+<style>
+  body { background: var(--zone); padding: 40px 48px 80px; }
+  h1 { margin: 0; font-size: 40px; } h2 { margin: 44px 0 6px; font-size: 26px; }
+  p.i { max-width: 760px; color: var(--muted); line-height: 1.5; }
+  .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 22px; margin-top: 16px; }
+  figure { margin: 0; background: #fff; border-radius: 20px; padding: 12px; }
+  figure img { width: 100%; display: block; border-radius: 10px; }
+  figcaption { font-size: 14px; padding: 10px 4px 2px; line-height: 1.4; }
+  figcaption b { display: block; font-size: 15px; }
+  a { color: inherit; text-decoration: none; }
+</style>
+</head>
+<body>
+<h1 class="t">PrintDesk · <span class="accent">proposta grafica finale</span></h1>
+<p class="i">La direzione scelta il 15 dicembre: Scrivania e documento al centro, con la barra laterale (Scrivania · Documenti · Stampante). Le schermate sono in ordine di percorso, a 1120 × 720, la misura della finestra; ogni immagine apre il mockup HTML. Il testo completo è in <b>PROPOSTE.md</b>, il piano di lavoro in <b>PIANO-LOTTI.md</b>.</p>
+
+<h2 class="t">Le schermate, <span class="accent">in ordine di percorso</span></h2>
+<div class="g">
+  <figure><a href="b1-scrivania.html"><img src="screenshot/finale/01-scrivania.png" alt=""></a><figcaption><b>1 · Scrivania</b>Barra laterale con lo stato in grande, tre azioni, recenti con «Ristampa così», file trascinabili.</figcaption></figure>
+  <figure><a href="b2-editor-stampa.html"><img src="screenshot/finale/02-editor-stampa.png" alt=""></a><figcaption><b>2 · Editor, pronto da stampare</b>Il file si apre qui: barra a icone con lo stato ridotto, pagine, anteprima sul foglio, Stampa · Salva · Condividi.</figcaption></figure>
+  <figure><a href="b10-altre-opzioni.html"><img src="screenshot/finale/03-altre-opzioni.png" alt=""></a><figcaption><b>3 · Altre opzioni (tappa 3)</b>Pagine, qualità, fronte e retro guidato, senza bordi: dentro il pannello Stampa, chiuse finché non servono.</figcaption></figure>
+  <figure><a href="b7-stampa-avviso.html"><img src="screenshot/finale/04-stampa-avviso.png" alt=""></a><figcaption><b>4 · Stampa in corso, serve carta</b>L'avviso resta dentro il lavoro, con i passi e Riprendi; la barra a icone lo segnala.</figcaption></figure>
+  <figure><a href="b3-editor-ritaglio.html"><img src="screenshot/finale/05-ritaglio.png" alt=""></a><figcaption><b>5 · Ritaglio di una scansione</b>I bordi del foglio sono già trovati e raddrizzati: si controlla e si preme Applica.</figcaption></figure>
+  <figure><a href="b4-fotocopia.html"><img src="screenshot/finale/06-fotocopia.png" alt=""></a><figcaption><b>6 · Fotocopia</b>Un foglio sopra la Scrivania: copie, colore, via. Con «Fammela vedere prima» passa dall'editor.</figcaption></figure>
+  <figure><a href="b5-scansione-multipagina.html"><img src="screenshot/finale/07-scansione-piu-pagine.png" alt=""></a><figcaption><b>7 · Più pagine dal vetro</b>Le pagine si accodano nell'editor e finiscono in un solo PDF.</figcaption></figure>
+  <figure><a href="b6-documenti.html"><img src="screenshot/finale/08-documenti.png" alt=""></a><figcaption><b>8 · Documenti</b>Scansioni e stampe insieme. Ogni stampa tiene una copia del file e le impostazioni usate: «Ristampa così» rifà lo stesso lavoro.</figcaption></figure>
+  <figure><a href="b8-stampante.html"><img src="screenshot/finale/09-stampante.png" alt=""></a><figcaption><b>9 · Stampante</b>Stato completo con l'etichetta «Risparmio energetico», inchiostri, manutenzione; i dettagli tecnici sono chiusi.</figcaption></figure>
+  <figure><a href="b9-telefono.html"><img src="screenshot/finale/10-telefono.png" alt=""></a><figcaption><b>10 · Telefono</b>La stessa struttura su iPhone e Android (tappe 6 e 7): schede in basso, foglio di stampa, ritaglio con Applica.</figcaption></figure>
+</div>
+
+<h2 class="t">Appendice · <span class="accent">le alternative scartate</span></h2>
+<p class="i">Le altre due direzioni della prima proposta, tenute solo per riferimento. Della A è rimasta la barra laterale verticale; le schermate della proposta finale sono quelle sopra.</p>
+<div class="g">
+  <figure><a href="a-hub.html"><img src="screenshot/a-hub.png" alt=""></a><figcaption><b>A · Hub con azioni rapide</b>Le sezioni di oggi più Fotocopia, con l'anteprima aggiunta in Stampa.</figcaption></figure>
+  <figure><a href="c-barra-laterale.html"><img src="screenshot/c-barra-laterale.png" alt=""></a><figcaption><b>C · Barra laterale</b>Come un'app del Mac: Fai, Libreria, Stampante; lo stato in basso.</figcaption></figure>
+</div>
+</body>
+</html>

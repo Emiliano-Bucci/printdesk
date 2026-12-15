@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<title>B9 · Telefono (tappe 6 e 7)</title>
+<link rel="stylesheet" href="stile.css" />
+<style>
+  body { background: #c9d6e6; }
+  .wrap { width: 1320px; height: 900px; display: flex; gap: 40px; align-items: center; justify-content: center; }
+  .ph { width: 360px; height: 780px; border-radius: 48px; background: #0e2749; padding: 10px; box-shadow: 0 30px 60px -30px rgba(14,39,73,.7); }
+  .scr { width: 100%; height: 100%; border-radius: 40px; overflow: hidden; background: var(--zone); position: relative; display: flex; flex-direction: column; }
+  .sb { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 14px; font-weight: 600; flex-shrink: 0; }
+  .cap2 { text-align: center; font-size: 14px; color: var(--muted); margin-top: 14px; }
+  /* home */
+  .hz { background: var(--gradient); color: var(--on); padding: 0 22px 20px; position: relative; overflow: hidden; }
+  .hz .sb { padding: 0 4px; color: var(--on); }
+  .hz .word { font-size: 40px; }
+  .mi { display: flex; gap: 14px; margin-top: 14px; font-size: 12px; color: var(--on-muted); }
+  .mi .bar { width: 90px; }
+  .hm { padding: 18px 18px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .tl { background: #fff; border-radius: 20px; padding: 14px; display: flex; gap: 12px; align-items: center; min-height: 64px; }
+  .tl.p { background: var(--primary); color: #fff; }
+  .tl .c { width: 40px; height: 40px; border-radius: 50%; background: var(--zone); color: var(--primary); display: flex; align-items: center; justify-content: center; }
+  .tl.p .c { background: rgba(255,255,255,.16); color: #fff; }
+  .tl b { font-size: 17px; display: block; } .tl small { font-size: 12px; color: var(--muted); } .tl.p small { color: var(--on-sky); }
+  .rl { background: #fff; border-radius: 18px; padding: 6px 12px; display: flex; flex-direction: column; }
+  .rr { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+  .rr + .rr { border-top: 1px solid var(--divider); }
+  .rr .thumb { width: 30px; aspect-ratio: 210/297; flex: none; }
+  .rr .grow b { font-size: 14px; display: block; } .rr .grow small { font-size: 12px; color: var(--muted); }
+  .rr .mini { min-height: 34px; padding: 0 12px; border-radius: 10px; background: var(--primary); color: #fff; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+  .hpill { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; background: rgba(207,224,245,.16); color: var(--on-sky); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; }
+  .more { display: flex; align-items: center; gap: 10px; background: var(--zone); border-radius: 14px; padding: 10px 12px; font-size: 14px; }
+  .more .grow small { display: block; font-size: 12px; color: var(--muted); }
+  .found { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); white-space: nowrap; background: rgba(14,39,73,.85); color: var(--on); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; display: inline-flex; gap: 6px; align-items: center; z-index: 2; }
+  .tabbar { height: 76px; background: #fff; display: flex; justify-content: space-around; align-items: flex-start; padding-top: 10px; border-top: 1px solid var(--divider); flex-shrink: 0; }
+  .tabbar span { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); min-width: 64px; }
+  .tabbar span.on { color: var(--primary); font-weight: 600; }
+  /* editor */
+  .etop { background: var(--gradient); color: var(--on); padding: 0 16px 12px; }
+  .etop .sb { padding: 0 10px; color: var(--on); }
+  .etop .r { display: flex; align-items: center; gap: 10px; }
+  .estage { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; }
+  .estage .paper { height: 250px; aspect-ratio: 210/297; }
+  .bs { background: #fff; border-radius: 26px 26px 0 0; padding: 10px 18px 26px; box-shadow: 0 -10px 30px -18px rgba(14,39,73,.5); display: flex; flex-direction: column; gap: 12px; }
+  .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--soft); align-self: center; }
+  .tabs { display: flex; gap: 4px; background: var(--zone); border-radius: 14px; padding: 4px; }
+  .tabs span { flex: 1; min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 500; border-radius: 11px; color: var(--muted); }
+  .tabs span.on { background: #fff; color: var(--primary); font-weight: 600; }
+  .opt { display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 500; }
+  .step { display: inline-flex; align-items: center; gap: 4px; } .step .icb { width: 40px; height: 40px; } .step b { min-width: 22px; text-align: center; }
+  .strip { display: flex; gap: 8px; padding: 0 18px 10px; }
+  .strip .thumb { width: 40px; aspect-ratio: 210/297; } .strip .thumb.on { box-shadow: 0 0 0 2px var(--primary); }
+  /* ritaglio */
+  .dark { background: #1b2b43; }
+  .cstage { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; }
+  .cstage .glass { width: 280px; height: 390px; background: linear-gradient(160deg,#f4f6f8,#e4e8ec); position: relative; overflow: hidden; }
+  .cstage .paper { position: absolute; left: 22px; top: 20px; width: 232px; height: 330px; transform: rotate(-2.2deg); }
+  .crop { position: absolute; left: 20px; top: 16px; width: 238px; height: 338px; transform: rotate(-2.2deg); box-shadow: 0 0 0 999px rgba(14,39,73,.55); outline: 2px solid var(--on-bar); }
+  .hd { position: absolute; width: 24px; height: 24px; border: 5px solid #fff; filter: drop-shadow(0 0 2px rgba(14,39,73,.8)); }
+  .hd.tl2 { left: -5px; top: -5px; border-right: 0; border-bottom: 0; } .hd.tr { right: -5px; top: -5px; border-left: 0; border-bottom: 0; }
+  .hd.bl { left: -5px; bottom: -5px; border-right: 0; border-top: 0; } .hd.br { right: -5px; bottom: -5px; border-left: 0; border-top: 0; }
+  .ctools { background: #0e2749; color: var(--on); padding: 14px 16px 30px; display: flex; flex-direction: column; gap: 12px; }
+  .ctools .seg { background: rgba(207,224,245,.12); } .ctools .seg button { color: var(--on-soft); } .ctools .seg button.on { background: #fff; color: var(--primary); }
+  .ctools .icb { background: rgba(207,224,245,.12); color: var(--on); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="ph"><div class="scr">
+      <div class="hz"><div class="sb"><span>9:41</span><span>●●●</span></div>
+        <span class="cap" style="color:var(--on-muted);font-size:13px">OfficeJet 3830</span>
+        <h1 class="word">Pronta.</h1>
+        <span class="hpill"><i data-i="moon" class="s" style="width:12px;height:12px"></i>Risparmio energetico</span>
+        <div class="mi"><span>Nero 80%<div class="bar"><i style="width:80%"></i></div></span><span>Colore 70%<div class="bar"><i style="width:70%"></i></div></span></div>
+      </div>
+      <div class="hm">
+        <div class="tl p"><span class="c"><i data-i="printer"></i></span><span><b>Stampa un file</b><small>Da File, Foto o da un'altra app</small></span></div>
+        <div class="tl"><span class="c"><i data-i="copy"></i></span><span><b>Fotocopia</b><small>Dal vetro, in un tocco</small></span></div>
+        <div class="tl"><span class="c"><i data-i="scan"></i></span><span><b>Scansiona</b><small>Arriva sul telefono</small></span></div>
+        <p class="lbl" style="margin-top:4px">Recenti</p>
+        <div class="rl">
+          <div class="rr"><div class="thumb"><div class="lines" data-n="5"></div></div><span class="grow"><b>relazione.pdf</b><small>Stampa · 2 copie · oggi</small></span><span class="mini"><i data-i="printer" class="s" style="width:14px;height:14px"></i>Ristampa</span></div>
+          <div class="rr"><div class="thumb"><img src="img/scansione.jpg" alt="" style="width:100%;height:100%;object-fit:cover"/></div><span class="grow"><b>Scansione 15 dic 10.12</b><small>Scansione · 1 pagina · oggi</small></span></div>
+        </div>
+      </div>
+      <div class="tabbar"><span class="on"><i data-i="home"></i>Scrivania</span><span><i data-i="folder"></i>Documenti</span><span><i data-i="printer"></i>Stampante</span></div>
+    </div></div>
+    <p class="cap2">Scrivania: stato in alto, tre azioni, recenti con Ristampa</p>
+  </div>
+
+  <div>
+    <div class="ph"><div class="scr">
+      <div class="etop"><div class="sb"><span>9:41</span><span>●●●</span></div>
+        <div class="r"><i data-i="back"></i><span class="grow"><b>relazione.pdf</b><div style="font-size:12px;color:var(--on-muted)">3 pagine · da Condividi</div></span><span class="chip" style="min-height:32px;font-size:12px"><span class="dot"></span>Pronta</span></div>
+      </div>
+      <div class="estage"><div class="paper"><div class="lines" data-n="11"></div></div></div>
+      <div class="strip"><div class="thumb on"><div class="lines" data-n="5"></div></div><div class="thumb"><div class="lines" data-n="6"></div></div><div class="thumb" style="opacity:.4"><div class="lines" data-n="3"></div></div><span class="icb" style="width:40px;height:57px"><i data-i="crop" class="s"></i></span></div>
+      <div class="bs">
+        <span class="grab"></span>
+        <div class="tabs"><span class="on">Stampa</span><span>Salva</span><span>Condividi</span></div>
+        <div class="opt"><span>Copie</span><span class="step"><span class="icb"><i data-i="minus" class="s"></i></span><b>1</b><span class="icb"><i data-i="plus" class="s"></i></span></span></div>
+        <div class="seg"><button class="on">A colori</button><button>Bianco e nero</button></div>
+        <div class="more"><i data-i="sliders" class="s"></i><span class="grow">Altre opzioni<small>Pagine 1-2 · Normale · solo fronte</small></span><i data-i="down" class="s"></i></div>
+        <button class="btnp big" style="min-height:52px"><i data-i="printer"></i>Stampa 2 pagine</button>
+      </div>
+    </div></div>
+    <p class="cap2">Editor: Stampa, poi Altre opzioni nel foglio in basso</p>
+  </div>
+
+  <div>
+    <div class="ph"><div class="scr dark">
+      <div class="sb" style="color:var(--on)"><span>9:41</span><span>●●●</span></div>
+      <div class="row" style="padding:0 18px 8px;color:var(--on)"><span style="font-size:15px">Annulla</span><b class="grow" style="text-align:center">Ritaglia</b><span style="font-size:15px;color:var(--on-muted)">Rifai</span></div>
+      <div class="cstage"><span class="found"><i data-i="check" class="s" style="width:13px;height:13px"></i>Bordi trovati, raddrizzato di 2,2°</span><div class="glass"><div class="paper"><div class="lines" data-n="10"></div></div><div class="crop"><i class="hd tl2"></i><i class="hd tr"></i><i class="hd bl"></i><i class="hd br"></i></div></div></div>
+      <div class="ctools">
+        <div class="seg"><button>Libero</button><button class="on">A4</button><button>10×15</button><button>1:1</button></div>
+        <div class="row"><span class="icb"><i data-i="rotl"></i></span><span class="icb"><i data-i="frame"></i></span><span class="icb"><i data-i="rotr"></i></span><button class="btnp grow" style="min-height:48px;background:#fff;color:var(--primary)"><i data-i="check" class="s"></i>Applica</button></div>
+      </div>
+    </div></div>
+    <p class="cap2">Ritaglio: bordi già trovati, si conferma con Applica</p>
+  </div>
+</div>
+<script src="icone.js"></script>
+</body>
+</html>

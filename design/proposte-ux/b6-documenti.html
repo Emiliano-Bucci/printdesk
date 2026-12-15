@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<title>B6 · Documenti</title>
+<link rel="stylesheet" href="stile.css" />
+<style>
+  main { padding: 0 0 0 28px; height: 100%; min-width: 0; overflow: hidden; display: grid; grid-template-columns: 1fr 300px; gap: 22px; }
+  .list { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 50px 0 18px; }
+  .tb { display: flex; align-items: center; gap: 10px; }
+  h2 { margin: 0; font-size: 30px; }
+  .search { width: 210px; min-height: 40px; background: #fff; border-color: transparent; color: var(--muted); justify-content: flex-start; font-size: 14px; }
+  .chips { display: flex; gap: 6px; }
+  .chips span { min-height: 36px; padding: 0 13px; border-radius: 999px; background: #fff; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; }
+  .chips span.on { background: var(--primary); color: #fff; }
+  .chips em { font-style: normal; font-size: 12px; opacity: .7; }
+  .day { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 -6px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .doc { background: #fff; border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; position: relative; }
+  .doc .pv { height: 108px; background: var(--zone); border-radius: 10px; display: flex; align-items: center; justify-content: center; position: relative; }
+  .doc .pv .thumb { height: 88px; aspect-ratio: 210/297; }
+  .doc .nm { font-size: 13px; font-weight: 600; }
+  .doc .mt { font-size: 12px; color: var(--muted); display: flex; gap: 5px; align-items: center; }
+  .doc.sel { box-shadow: 0 0 0 3px var(--primary); }
+  .badge { z-index: 1; position: absolute; top: 8px; right: 8px; background: #fff; color: var(--primary); border-radius: 999px; font-size: 11px; font-weight: 600; padding: 3px 8px; display: inline-flex; gap: 4px; align-items: center; }
+  .photo { width: 88px; height: 64px; border-radius: 3px; background: linear-gradient(180deg, #8fc1ea 0 45%, #2f79b9 45% 62%, #e7d3a6 62%); box-shadow: 0 0 0 3px #fff, 0 0 0 4px #cfddee; }
+  .space { margin-top: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+  .space b { color: var(--text); font-weight: 600; }
+  .space .sel2 { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--primary); font-weight: 600; }
+  .det { background: #fff; border-left: 1px solid var(--divider); padding: 50px 22px 22px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .det .prev { height: 130px; background: var(--zone); border-radius: 14px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .det .prev .thumb { height: 104px; aspect-ratio: 210/297; }
+  .det .prev .thumb + .thumb { margin-left: -60px; transform: translate(10px, 6px); }
+  .det h3 { margin: 0; font-size: 19px; }
+  .det .when { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .copy { background: var(--zone); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.4; display: flex; gap: 8px; }
+  .copy i { color: var(--primary); flex: none; margin-top: 1px; }
+  .det .hd { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .det dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; }
+  .det dt { color: var(--muted); } .det dd { margin: 0; font-weight: 500; }
+  .det .acts { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+  .det .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .det .row3 .icb { width: 100%; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="app">
+    <aside class="side">
+      <nav aria-label="Sezioni">
+        <span><i data-i="home" class="s"></i>Scrivania</span>
+        <span class="on"><i data-i="folder" class="s"></i>Documenti<em>24</em></span>
+        <span><i data-i="printer" class="s"></i>Stampante</span>
+      </nav>
+      <div class="st">
+        <span class="cap">OfficeJet 3830</span>
+        <span class="word">Pronta.</span>
+        <span class="pill"><i data-i="moon" class="s" style="width:12px;height:12px"></i>Risparmio energetico</span>
+        <div class="ink"><div class="top"><span class="name">Nero</span><span class="pct">80%</span></div><div class="bar"><i style="width:80%"></i></div></div>
+        <div class="ink"><div class="top"><span class="name">Tricromia <span class="tri"><b></b><b></b><b></b></span></span><span class="pct">70%</span></div><div class="bar"><i style="width:70%"></i></div></div>
+      </div>
+    </aside>
+  <main>
+    <section class="list">
+      <div class="tb"><h2 class="t">Documenti</h2><span style="margin-left:auto" class="field search"><i data-i="search" class="s"></i>Cerca per nome…</span></div>
+      <div class="chips"><span class="on">Tutti <em>24</em></span><span><i data-i="scan" class="s"></i>Scansioni <em>15</em></span><span><i data-i="printer" class="s"></i>Stampe <em>9</em></span></div>
+      <p class="day">Oggi</p>
+      <div class="grid">
+        <div class="doc sel"><div class="pv"><span class="badge"><i data-i="printer" class="s" style="width:11px;height:11px"></i>2 copie</span><div class="thumb"><div class="lines" data-n="7"></div></div></div><div><div class="nm trunc">relazione.pdf</div><div class="mt"><i data-i="printer" class="s"></i>Stampa · 10.40</div></div></div>
+        <div class="doc"><div class="pv"><div class="thumb"><img src="img/scansione.jpg" alt="" style="width:100%;height:100%;object-fit:cover" /></div></div><div><div class="nm trunc">Scansione 15 dic 10.12</div><div class="mt"><i data-i="scan" class="s"></i>Scansione · 1 pagina</div></div></div>
+        <div class="doc"><div class="pv"><div class="thumb"><div class="lines" data-n="8"></div></div></div><div><div class="nm trunc">Scansione 15 dic 09.40</div><div class="mt"><i data-i="scan" class="s"></i>Scansione · 3 pagine</div></div></div>
+      </div>
+      <p class="day">Questa settimana</p>
+      <div class="grid">
+        <div class="doc"><div class="pv"><div class="photo"></div></div><div><div class="nm trunc">foto-mare.jpg</div><div class="mt"><i data-i="printer" class="s"></i>Stampa · 10×15</div></div></div>
+        <div class="doc"><div class="pv"><div class="thumb"><div class="lines" data-n="9"></div></div></div><div><div class="nm trunc">Bolletta luce</div><div class="mt"><i data-i="scan" class="s"></i>Scansione · 1 pagina</div></div></div>
+        <div class="doc"><div class="pv"><div class="thumb"><div class="lines" data-n="5"></div></div></div><div><div class="nm trunc">biglietti-treno.pdf</div><div class="mt"><i data-i="printer" class="s"></i>Stampa · 2 pagine</div></div></div>
+      </div>
+      <div class="space"><i data-i="save" class="s"></i><span>Le copie delle stampe occupano <b>180 MB</b></span><span class="sel2">Tienile 90 giorni<i data-i="down" class="s"></i></span></div>
+    </section>
+    <aside class="det" aria-label="Documento scelto">
+      <div class="prev"><div class="thumb"><div class="lines" data-n="6"></div></div><div class="thumb"><div class="lines" data-n="7"></div></div></div>
+      <div><h3>relazione.pdf</h3><div class="when">Stampato oggi alle 10.40 · 3 pagine, 1,2 MB</div></div>
+      <div class="copy"><i data-i="check" class="s"></i><span><b>Copia del file salvata.</b> Ristampa funziona anche se sposti o cancelli l'originale.</span></div>
+      <div class="hd">Impostazioni usate</div>
+      <dl>
+        <dt>Copie</dt><dd>2, già in ordine</dd>
+        <dt>Pagine</dt><dd>1-2 di 3</dd>
+        <dt>Colore</dt><dd>A colori</dd>
+        <dt>Carta</dt><dd>A4 comune · Normale</dd>
+        <dt>Fronte e retro</dt><dd>Sì, in due giri</dd>
+      </dl>
+      <div class="acts">
+        <button class="btnp big"><i data-i="printer"></i>Ristampa così</button>
+        <button class="btn"><i data-i="sliders" class="s"></i>Cambia e stampa</button>
+        <div class="row3"><span class="icb" title="Condividi"><i data-i="share" class="s"></i></span><span class="icb" title="Mostra nel Finder"><i data-i="folder" class="s"></i></span><span class="icb" title="Elimina" style="color:var(--error)"><i data-i="trash" class="s"></i></span></div>
+      </div>
+    </aside>
+  </main>
+</div>
+  </div>
+<script src="icone.js"></script>
+</body>
+</html>

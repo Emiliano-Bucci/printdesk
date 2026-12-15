@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<title>B5 · Scansione di più pagine dal vetro</title>
+<link rel="stylesheet" href="stile.css" />
+<style>
+  .body { display: grid; grid-template-columns: 148px 1fr 340px; height: calc(100% - 60px); }
+  .strip { background: #fff; border-right: 1px solid var(--divider); padding: 16px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .pg { display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; }
+  .pg .thumb { width: 92px; aspect-ratio: 210/297; }
+  .pg.now .thumb { box-shadow: 0 0 0 3px var(--primary); }
+  .pg .n { font-size: 12px; color: var(--muted); }
+  .sweep { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(127,178,229,0) 0 54%, rgba(127,178,229,.55) 58%, rgba(255,255,255,.95) 60% 100%); }
+  .canvas { display: flex; align-items: center; justify-content: center; position: relative; }
+  .sheet { height: 520px; aspect-ratio: 210/297; }
+  .sheet .scanline { position: absolute; left: -6px; right: -6px; top: 58%; height: 3px; background: var(--on-bar); box-shadow: 0 0 18px 6px rgba(127,178,229,.6); }
+  .sheet .rest { position: absolute; left: 0; right: 0; top: 59%; bottom: 0; background: repeating-linear-gradient(90deg, #f3f6fa 0 8px, #eef2f7 8px 16px); }
+  .badge { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); }
+  .panel { background: #fff; border-left: 1px solid var(--divider); padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .panel h3 { margin: 0; font-size: 22px; }
+  .lb { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+  .prog { height: 6px; background: var(--soft); border-radius: 3px; overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 58%; background: var(--primary); border-radius: 3px; }
+  .tip { background: var(--zone); border-radius: 14px; padding: 12px 14px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="app rail">
+    <aside class="side" aria-label="Sezioni e stampante">
+      <nav><span><i data-i="home"></i>Scrivania</span><span><i data-i="folder"></i>Documenti</span><span><i data-i="printer"></i>Stampante</span></nav>
+      <div class="st"><span class="dot"></span><b>Scansione<br>in corso</b>
+        <div class="mi">Nero<div class="bar"><i style="width:80%"></i></div></div>
+        <div class="mi">Colore<div class="bar"><i style="width:70%"></i></div></div>
+      </div>
+    </aside>
+    <div style="min-width:0">
+  <header class="dochead">
+    <i data-i="scan" style="color:var(--primary)"></i><span><div class="title">Nuova scansione</div><div class="sub">Dal vetro · 2 pagine pronte, la 3ª in corso</div></span>
+    <span style="flex:1"></span>
+    
+  </header>
+  <div class="body">
+    <aside class="strip" aria-label="Pagine">
+      <span class="lbl" style="font-size:11px">Pagine</span>
+      <div class="pg"><div class="thumb"><div class="lines" data-n="7"></div></div><span class="n">1</span></div>
+      <div class="pg"><div class="thumb"><div class="lines" data-n="8"></div></div><span class="n">2</span></div>
+      <div class="pg now"><div class="thumb"><div class="lines" data-n="6"></div><span class="sweep"></span></div><span class="n">3 · in corso</span></div>
+    </aside>
+    <section class="canvas">
+      <span class="pill badge" style="background:#fff;color:var(--primary)">Pagina 3 · circa 8 secondi</span>
+      <div class="paper sheet"><div class="lines" data-n="12"></div><span class="rest"></span><span class="scanline"></span></div>
+    </section>
+    <aside class="panel">
+      <h3 class="t">Scansiona <span class="accent">più pagine</span></h3>
+      <div><p class="lb">Da dove</p><div class="seg"><button class="on">Vetro</button><button>Alimentatore</button></div></div>
+      <div><p class="lb">Colore</p><div class="seg"><button class="on">A colori</button><button>Grigi</button></div></div>
+      <div><p class="lb">Qualità</p><div class="seg"><button>Bozza</button><button class="on">Documento</button><button>Foto</button></div></div>
+      <div><div class="row" style="justify-content:space-between;font-size:13px;margin-bottom:6px"><b>Pagina 3</b><span class="muted">58%</span></div><div class="prog"><i></i></div></div>
+      <div class="tip">Quando finisce, gira o cambia il foglio sul vetro e premi <b style="color:var(--text)">Un'altra pagina</b>. Le pagine si possono riordinare trascinandole.</div>
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px">
+        <button class="btn big" disabled style="opacity:.55"><i data-i="plus" class="s"></i>Un'altra pagina</button>
+        <button class="btnp big" disabled style="opacity:.55"><i data-i="check" class="s"></i>Fatto: 3 pagine in un PDF</button>
+        <button class="btn ghost" style="color:var(--error)">Ferma la scansione</button>
+      </div>
+    </aside>
+  </div>
+</div>
+  </div>
+  </div>
+<script src="icone.js"></script>
+</body>
+</html>
