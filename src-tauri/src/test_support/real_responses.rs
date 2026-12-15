@@ -40,11 +40,7 @@ fn printer_status_from_the_real_printer() {
     for name in [real!("status-durante1"), real!("status-durante2")] {
         let s = status(name);
         assert_eq!(s.state, "processing");
-        assert!(
-            reasons(&s).contains(&("media-empty", "report")),
-            "{:?}",
-            s.reasons
-        );
+        assert!(reasons(&s).contains(&("media-empty", "report")), "{:?}", s.reasons);
     }
     for name in [real!("status-durante3"), real!("status-durante4")] {
         let s = status(name);
@@ -61,11 +57,7 @@ fn capabilities_from_the_real_printer() {
     let response = ipp::parse_response(real!("capabilities")).unwrap();
     let c = capabilities_from(&response.attributes);
     assert!(c.jpeg && c.color && c.monochrome);
-    let a4 = c
-        .media
-        .iter()
-        .find(|m| m.keyword == "iso_a4_210x297mm")
-        .unwrap();
+    let a4 = c.media.iter().find(|m| m.keyword == "iso_a4_210x297mm").unwrap();
     assert_eq!((a4.width_hmm, a4.height_hmm), (21000, 29700));
     assert!(c.media_types.iter().any(|t| t == "stationery"));
     assert!(!c.qualities.is_empty());
@@ -87,11 +79,7 @@ fn a_real_job_from_print_to_cancel() {
     for name in [real!("job-status-giro1"), real!("job-status-giro2")] {
         let s = state(name);
         assert_eq!((s.state, s.finished), ("processing", false));
-        assert!(
-            s.reasons.is_empty(),
-            "\"none\" non è un motivo: {:?}",
-            s.reasons
-        );
+        assert!(s.reasons.is_empty(), "\"none\" non è un motivo: {:?}", s.reasons);
     }
     for name in [
         real!("job-status-giro3"),
@@ -102,10 +90,7 @@ fn a_real_job_from_print_to_cancel() {
         assert_eq!((s.state, s.finished), ("stopped", false));
         assert!(s.reasons.is_empty());
     }
-    for name in [
-        real!("job-status-dopo-annulla"),
-        real!("job-attributes-dopo-annulla"),
-    ] {
+    for name in [real!("job-status-dopo-annulla"), real!("job-attributes-dopo-annulla")] {
         let s = state(name);
         assert_eq!((s.state, s.finished), ("canceled", true));
     }
@@ -141,10 +126,7 @@ fn every_real_response_survives_truncation() {
     let data = real!("capabilities");
     for cut in (0..data.len()).step_by(97) {
         if let Err(e) = ipp::parse_response(&data[..cut]) {
-            assert!(
-                matches!(e, IppError::Malformed(_) | IppError::Truncated),
-                "{e:?}"
-            );
+            assert!(matches!(e, IppError::Malformed(_) | IppError::Truncated), "{e:?}");
         }
     }
 }

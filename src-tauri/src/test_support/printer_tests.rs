@@ -6,9 +6,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::capabilities::fetch_capabilities;
+use crate::endpoint::Endpoint;
 use crate::ipp::{self, IppError};
 use crate::jobs::{self, JobStatus, PrintOptions, Quality};
-use crate::endpoint::Endpoint;
 use crate::printer::{StatusError, fetch_status, send_ipp};
 use crate::queue::DeviceQueue;
 use crate::{AppState, JobError};
@@ -67,11 +67,7 @@ async fn reads_status_and_capabilities() {
     assert!(status.reasons.is_empty());
     assert_eq!(status.name.as_deref(), Some("OfficeJet finta"));
     assert_eq!(status.default_media.as_deref(), Some("A4"));
-    let levels: Vec<_> = status
-        .markers
-        .iter()
-        .map(|m| (m.kind.as_str(), m.level))
-        .collect();
+    let levels: Vec<_> = status.markers.iter().map(|m| (m.kind.as_str(), m.level)).collect();
     assert_eq!(levels, vec![("black", Some(80)), ("color", Some(70))]);
 
     let caps = fetch_capabilities(&client, &server.target()).await.unwrap();
@@ -79,10 +75,7 @@ async fn reads_status_and_capabilities() {
     assert_eq!(caps.media.len(), 4, "i formati custom_ restano fuori");
     assert_eq!(caps.default_media.as_deref(), Some("iso_a4_210x297mm"));
     assert_eq!(caps.default_media_type.as_deref(), Some("stationery"));
-    assert_eq!(
-        caps.qualities,
-        vec![Quality::Draft, Quality::Normal, Quality::High]
-    );
+    assert_eq!(caps.qualities, vec![Quality::Draft, Quality::Normal, Quality::High]);
     assert!(caps.color && caps.monochrome);
 }
 
@@ -96,18 +89,11 @@ async fn prints_each_page_after_the_previous_one() {
         let id = jobs::print_jpeg(&client, &target, &options(name), &jpeg(i as u8))
             .await
             .unwrap();
-        let states: Vec<_> = follow(&client, &target, id)
-            .await
-            .iter()
-            .map(|s| s.state)
-            .collect();
+        let states: Vec<_> = follow(&client, &target, id).await.iter().map(|s| s.state).collect();
         assert_eq!(states, vec!["processing", "completed"]);
     }
     let jobs = printer.jobs();
-    assert_eq!(
-        jobs.iter().map(|j| j.name.as_str()).collect::<Vec<_>>(),
-        pages
-    );
+    assert_eq!(jobs.iter().map(|j| j.name.as_str()).collect::<Vec<_>>(), pages);
     for (i, job) in jobs.iter().enumerate() {
         assert_eq!(job.state, JOB_COMPLETED);
         assert_eq!(job.document, jpeg(i as u8), "il JPEG arriva intero");
@@ -127,10 +113,7 @@ async fn one_document_at_a_time() {
     let err = jobs::print_jpeg(&client, &target, &options("due"), &jpeg(2))
         .await
         .unwrap_err();
-    assert!(
-        matches!(&err, StatusError::Ipp(e) if e.is_busy()),
-        "{err:?}"
-    );
+    assert!(matches!(&err, StatusError::Ipp(e) if e.is_busy()), "{err:?}");
     assert_eq!(err.kind(), "busy");
     follow(&client, &target, first).await;
     assert!(
@@ -148,20 +131,14 @@ async fn cancel_stops_a_job_and_tolerates_finished_ones() {
     let id = jobs::print_jpeg(&client, &target, &options("annullami"), &jpeg(1))
         .await
         .unwrap();
-    assert_eq!(
-        jobs::job_status(&client, &target, id).await.unwrap().state,
-        "pending"
-    );
+    assert_eq!(jobs::job_status(&client, &target, id).await.unwrap().state, "pending");
     jobs::cancel_job(&client, &target, id).await.unwrap();
     let status = jobs::job_status(&client, &target, id).await.unwrap();
     assert_eq!((status.state, status.finished), ("canceled", true));
     // Già annullato (0x0404) o mai esistito (0x0406): niente da fermare
     jobs::cancel_job(&client, &target, id).await.unwrap();
     jobs::cancel_job(&client, &target, 999).await.unwrap();
-    assert_eq!(
-        jobs::job_status(&client, &target, 999).await.unwrap().state,
-        "gone"
-    );
+    assert_eq!(jobs::job_status(&client, &target, 999).await.unwrap().state, "gone");
     // Dopo l'annullamento la stampante accetta il documento dopo
     assert!(
         jobs::print_jpeg(&client, &target, &options("dopo"), &jpeg(2))
@@ -198,11 +175,7 @@ async fn stopped_printer_holds_the_job_and_refuses_new_ones() {
 
     // Carta rimessa: il lavoro riparte da dov'era
     printer.resume();
-    let states: Vec<_> = follow(&client, &target, id)
-        .await
-        .iter()
-        .map(|s| s.state)
-        .collect();
+    let states: Vec<_> = follow(&client, &target, id).await.iter().map(|s| s.state).collect();
     assert_eq!(states, vec!["processing", "completed"]);
 }
 
@@ -214,10 +187,7 @@ async fn unsupported_options_are_a_rejection() {
     let err = jobs::print_jpeg(&new_client(), &server.target(), &opts, &jpeg(1))
         .await
         .unwrap_err();
-    assert!(
-        matches!(&err, StatusError::Ipp(e) if e.is_rejection()),
-        "{err:?}"
-    );
+    assert!(matches!(&err, StatusError::Ipp(e) if e.is_rejection()), "{err:?}");
     assert!(err.to_string().contains("0x040B"), "{err}");
     assert!(printer.jobs().is_empty());
 }
@@ -236,19 +206,12 @@ fn faults() -> Vec<(Fault, Expected)> {
         }),
         // Una pagina HTML letta come IPP: "<h" non è una versione IPP
         (Fault::NotIpp, |e| {
-            matches!(
-                e,
-                StatusError::Ipp(IppError::Malformed("non è una risposta IPP"))
-            )
+            matches!(e, StatusError::Ipp(IppError::Malformed("non è una risposta IPP")))
         }),
         (Fault::Http(500), |e| matches!(e, StatusError::Http(500))),
         (Fault::Http(503), |e| matches!(e, StatusError::Http(503))),
-        (Fault::BrokenHttp, |e| {
-            unreachable(e, "error sending request")
-        }),
-        (Fault::CutBody, |e| {
-            unreachable(e, "error decoding response body")
-        }),
+        (Fault::BrokenHttp, |e| unreachable(e, "error sending request")),
+        (Fault::CutBody, |e| unreachable(e, "error decoding response body")),
         (Fault::Close, |e| unreachable(e, "error sending request")),
         (
             Fault::Silent,
@@ -313,19 +276,13 @@ async fn a_page_without_answer_is_found_again_by_name() {
     let target = server.target();
     let state = AppState::new(quick_client());
     // Un lavoro vecchio, finito, con un altro nome
-    let old = state
-        .print(&target, &options("vecchia"), &jpeg(1))
-        .await
-        .unwrap();
+    let old = state.print(&target, &options("vecchia"), &jpeg(1)).await.unwrap();
     while !state.job_status(&target, old).await.unwrap().finished {}
 
     printer.hold_jobs(true);
     printer.fail_next(Fault::CloseAfterEffect);
     let name = "lettera.pdf · pagina 2 di 3 · rif. K7Q2";
-    let err = state
-        .print(&target, &options(name), &jpeg(2))
-        .await
-        .unwrap_err();
+    let err = state.print(&target, &options(name), &jpeg(2)).await.unwrap_err();
     assert!(matches!(err, StatusError::Unreachable(_)), "{err:?}");
     // Finché non lo ritrova, non è uno dei suoi
     assert!(matches!(
@@ -335,10 +292,7 @@ async fn a_page_without_answer_is_found_again_by_name() {
 
     let found = state.find(&target, name).await.unwrap();
     assert_eq!(found, Some(old + 1));
-    assert_eq!(
-        state.job_status(&target, old + 1).await.unwrap().state,
-        "pending"
-    );
+    assert_eq!(state.job_status(&target, old + 1).await.unwrap().state, "pending");
     state.cancel(&target, old + 1).await.unwrap();
     assert_eq!(printer.jobs()[1].state, super::fake_printer::JOB_CANCELED);
 
@@ -360,10 +314,7 @@ async fn a_lost_page_with_a_long_name_is_found_again() {
     assert!(name.len() > 255);
     printer.hold_jobs(true);
     printer.fail_next(Fault::CloseAfterEffect);
-    let err = state
-        .print(&target, &options(&name), &jpeg(1))
-        .await
-        .unwrap_err();
+    let err = state.print(&target, &options(&name), &jpeg(1)).await.unwrap_err();
     assert!(matches!(err, StatusError::Unreachable(_)), "{err:?}");
     assert!(printer.jobs()[0].name.len() <= 255);
     let found = state.find(&target, &name).await.unwrap();
@@ -377,18 +328,12 @@ async fn a_lost_page_is_never_an_older_job_with_the_same_name() {
     let (printer, server) = FakePrinter::start().await;
     let target = server.target();
     let state = AppState::new(quick_client());
-    let first = state
-        .print(&target, &options("p2"), &jpeg(1))
-        .await
-        .unwrap();
+    let first = state.print(&target, &options("p2"), &jpeg(1)).await.unwrap();
     follow(&quick_client(), &target, first).await;
 
     // Di nuovo la stessa pagina, ma la richiesta muore prima di arrivare
     printer.fail_next(Fault::Close);
-    state
-        .print(&target, &options("p2"), &jpeg(1))
-        .await
-        .unwrap_err();
+    state.print(&target, &options("p2"), &jpeg(1)).await.unwrap_err();
     assert_eq!(printer.jobs().len(), 1);
     assert_eq!(state.find(&target, "p2").await.unwrap(), None);
 }
@@ -401,10 +346,7 @@ async fn a_lost_page_already_printed_is_found_among_finished_jobs() {
     let target = server.target();
     let state = AppState::new(quick_client());
     printer.fail_next(Fault::CloseAfterEffect);
-    state
-        .print(&target, &options("veloce"), &jpeg(1))
-        .await
-        .unwrap_err();
+    state.print(&target, &options("veloce"), &jpeg(1)).await.unwrap_err();
     // La stampa finisce mentre l'app non sa niente
     let client = quick_client();
     follow(&client, &target, 1).await;
@@ -429,29 +371,18 @@ async fn only_jobs_sent_by_the_app_can_be_read_or_canceled() {
     let (printer, server) = FakePrinter::start().await;
     let target = server.target();
     let state = AppState::new(new_client());
-    let job = state
-        .print(&target, &options("mia"), &jpeg(1))
-        .await
-        .unwrap();
+    let job = state.print(&target, &options("mia"), &jpeg(1)).await.unwrap();
     let elsewhere = Endpoint {
         port: Some(server.port.wrapping_add(1)),
         ..target.clone()
     };
     let before = server.stats.requests();
-    for (t, id) in [
-        (&target, 0),
-        (&target, -1),
-        (&target, job + 1),
-        (&elsewhere, job),
-    ] {
+    for (t, id) in [(&target, 0), (&target, -1), (&target, job + 1), (&elsewhere, job)] {
         assert!(
             matches!(state.job_status(t, id).await, Err(JobError::Unknown(_))),
             "{id}"
         );
-        assert!(
-            matches!(state.cancel(t, id).await, Err(JobError::Unknown(_))),
-            "{id}"
-        );
+        assert!(matches!(state.cancel(t, id).await, Err(JobError::Unknown(_))), "{id}");
     }
     assert_eq!(
         server.stats.requests(),
@@ -485,11 +416,7 @@ async fn a_slow_upload_holds_the_printer_until_it_is_answered() {
     });
     printed.unwrap();
     status.unwrap();
-    assert_eq!(
-        server.stats.max_concurrent(),
-        2,
-        "il server vede la sovrapposizione"
-    );
+    assert_eq!(server.stats.max_concurrent(), 2, "il server vede la sovrapposizione");
 
     // Con la coda dei comandi: mai due insieme
     let (_printer, server) = FakePrinter::start().await;
@@ -525,11 +452,7 @@ async fn lowercase_content_type_goes_unanswered_like_the_officejet() {
         matches!(err, StatusError::Unreachable(ref m) if m == "tempo scaduto"),
         "{err:?}"
     );
-    assert!(
-        send_ipp(&quick_client(), &target, body(), None)
-            .await
-            .is_ok()
-    );
+    assert!(send_ipp(&quick_client(), &target, body(), None).await.is_ok());
 }
 
 /// Attraverso gli stessi metodi che usano i comandi Tauri: se uno saltasse
@@ -540,10 +463,7 @@ async fn commands_never_send_two_requests_at_once() {
     let target = server.target();
     printer.set_latency(Duration::from_millis(15));
     let state = Arc::new(AppState::new(new_client()));
-    let job = state
-        .print(&target, &options("p1"), &jpeg(1))
-        .await
-        .unwrap();
+    let job = state.print(&target, &options("p1"), &jpeg(1)).await.unwrap();
 
     // Stato, capacità, lavoro, annullamento e stampa tutti insieme
     let mut tasks = Vec::new();
@@ -551,16 +471,8 @@ async fn commands_never_send_two_requests_at_once() {
         let (state, target) = (state.clone(), target.clone());
         tasks.push(tokio::spawn(async move {
             match i % 5 {
-                0 => state
-                    .status(&target)
-                    .await
-                    .map(drop)
-                    .map_err(|e| e.to_string()),
-                1 => state
-                    .capabilities(&target)
-                    .await
-                    .map(drop)
-                    .map_err(|e| e.to_string()),
+                0 => state.status(&target).await.map(drop).map_err(|e| e.to_string()),
+                1 => state.capabilities(&target).await.map(drop).map_err(|e| e.to_string()),
                 2 => state
                     .job_status(&target, job)
                     .await
@@ -619,10 +531,7 @@ async fn a_request_that_times_out_frees_the_queue() {
         queue.run(async |h| counted(h).await),
         queue.run(async |h| counted(h).await)
     );
-    assert!(
-        matches!(first, Err(StatusError::Unreachable(_))),
-        "{first:?}"
-    );
+    assert!(matches!(first, Err(StatusError::Unreachable(_))), "{first:?}");
     assert!(second.is_ok(), "{second:?}");
     assert!(started.elapsed() < Duration::from_secs(2));
     assert_eq!(most.load(Ordering::SeqCst), 1);
@@ -634,10 +543,7 @@ async fn cut_or_tampered_ipp_from_the_network_is_an_error_not_a_crash() {
     let (printer, server) = FakePrinter::start().await;
     let (client, target) = (new_client(), server.target());
     let good = valid_status_body();
-    let mut bodies: Vec<Vec<u8>> = (0..good.len())
-        .step_by(7)
-        .map(|n| good[..n].to_vec())
-        .collect();
+    let mut bodies: Vec<Vec<u8>> = (0..good.len()).step_by(7).map(|n| good[..n].to_vec()).collect();
     for at in (8..good.len()).step_by(5) {
         let mut bad = good.clone();
         bad[at] ^= 0xFF;
@@ -698,7 +604,11 @@ async fn printer_and_scanner_share_the_queue() {
             .route("/eSCL", |r: &Request| match r.path.as_str() {
                 "/eSCL/ScannerStatus" => Reply::After(
                     Duration::from_millis(80),
-                    Box::new(Reply::raw_http("200 OK", "Content-Type: text/xml\r\n", SCANNER_STATUS.as_bytes())),
+                    Box::new(Reply::raw_http(
+                        "200 OK",
+                        "Content-Type: text/xml\r\n",
+                        SCANNER_STATUS.as_bytes(),
+                    )),
                 ),
                 _ => Reply::status(404),
             });
@@ -709,7 +619,10 @@ async fn printer_and_scanner_share_the_queue() {
     let server = start().await;
     let (printer, scanner) = (server.target(), server.scanner_target());
     let client = new_client();
-    let (status, scan) = tokio::join!(fetch_status(&client, &printer), crate::escl::fetch_status(&client, &scanner));
+    let (status, scan) = tokio::join!(
+        fetch_status(&client, &printer),
+        crate::escl::fetch_status(&client, &scanner)
+    );
     status.unwrap();
     scan.unwrap();
     assert_eq!(server.stats.max_concurrent(), 2, "il server vede la sovrapposizione");
@@ -720,7 +633,9 @@ async fn printer_and_scanner_share_the_queue() {
     let state = AppState::new(new_client());
     let (status, scan) = tokio::join!(
         state.status(&printer),
-        state.printer.run(async |c| crate::escl::fetch_status(c, &scanner).await)
+        state
+            .printer
+            .run(async |c| crate::escl::fetch_status(c, &scanner).await)
     );
     status.unwrap();
     scan.unwrap();

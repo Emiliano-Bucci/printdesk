@@ -52,8 +52,7 @@ mod tests {
 
         let mut tasks = Vec::new();
         for i in 0..5 {
-            let (queue, busy, order, overlaps) =
-                (queue.clone(), busy.clone(), order.clone(), overlaps.clone());
+            let (queue, busy, order, overlaps) = (queue.clone(), busy.clone(), order.clone(), overlaps.clone());
             tasks.push(tokio::spawn(async move {
                 queue
                     .run(async |_| {

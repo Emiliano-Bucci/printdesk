@@ -215,10 +215,7 @@ impl State {
             return response(ipp::STATUS_FORMAT_NOT_SUPPORTED, id);
         }
         let media_type = member(attrs, "media-col", "media-type");
-        if media_type
-            .as_deref()
-            .is_some_and(|t| !MEDIA_TYPES.contains(&t))
-        {
+        if media_type.as_deref().is_some_and(|t| !MEDIA_TYPES.contains(&t)) {
             return response(ipp::STATUS_ATTRIBUTES_NOT_SUPPORTED, id);
         }
         if self.printer_state == STOPPED {
@@ -335,18 +332,12 @@ fn printer_attributes(reply: RequestBuilder, s: &State) -> RequestBuilder {
         .attr("printer-state", Out::Enum(s.printer_state))
         .attr_set("printer-state-reasons", &reasons)
         .attr("printer-info", Out::Name("OfficeJet finta"))
-        .attr(
-            "printer-make-and-model",
-            Out::Name("HP OfficeJet 3830 series"),
-        )
+        .attr("printer-make-and-model", Out::Name("HP OfficeJet 3830 series"))
         .attr(
             "printer-uuid",
             Out::Keyword("urn:uuid:00000000-0000-0000-0000-000000003830"),
         )
-        .attr_set(
-            "marker-names",
-            &[Out::Name("Black ink"), Out::Name("Tri-color ink")],
-        )
+        .attr_set("marker-names", &[Out::Name("Black ink"), Out::Name("Tri-color ink")])
         .attr_set(
             "marker-types",
             &[Out::Keyword("ink-cartridge"), Out::Keyword("ink-cartridge")],
@@ -371,10 +362,7 @@ fn printer_attributes(reply: RequestBuilder, s: &State) -> RequestBuilder {
         )
         .attr_set(
             "media-type-supported",
-            &MEDIA_TYPES
-                .iter()
-                .map(|t| Out::Keyword(t))
-                .collect::<Vec<_>>(),
+            &MEDIA_TYPES.iter().map(|t| Out::Keyword(t)).collect::<Vec<_>>(),
         )
         .attr(
             "media-col-default",
@@ -382,15 +370,9 @@ fn printer_attributes(reply: RequestBuilder, s: &State) -> RequestBuilder {
         )
         .attr_set(
             "document-format-supported",
-            &[
-                Out::MimeType("application/octet-stream"),
-                Out::MimeType("image/jpeg"),
-            ],
+            &[Out::MimeType("application/octet-stream"), Out::MimeType("image/jpeg")],
         )
-        .attr_set(
-            "print-quality-supported",
-            &[Out::Enum(3), Out::Enum(4), Out::Enum(5)],
-        )
+        .attr_set("print-quality-supported", &[Out::Enum(3), Out::Enum(4), Out::Enum(5)])
         .attr("print-quality-default", Out::Enum(4))
         .attr_set(
             "print-color-mode-supported",
@@ -416,10 +398,7 @@ fn fault_reply(fault: Fault) -> Reply {
             body.truncate(body.len() / 2);
             Reply::ok("application/ipp", body)
         }
-        Fault::NotIpp => Reply::ok(
-            "text/html",
-            b"<html><body>HP OfficeJet</body></html>".to_vec(),
-        ),
+        Fault::NotIpp => Reply::ok("text/html", b"<html><body>HP OfficeJet</body></html>".to_vec()),
         Fault::Http(status) => Reply::status(status),
         Fault::BrokenHttp => Reply::Raw(b"HTTP/1.1 banana\r\n\r\n".to_vec()),
         Fault::CutBody => {

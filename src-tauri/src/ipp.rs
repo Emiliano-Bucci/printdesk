@@ -192,12 +192,7 @@ impl RequestBuilder {
         buf.extend_from_slice(&request_id.to_be_bytes());
         buf.push(TAG_OPERATION);
         push_attr(&mut buf, TAG_CHARSET, "attributes-charset", b"utf-8");
-        push_attr(
-            &mut buf,
-            TAG_NATURAL_LANGUAGE,
-            "attributes-natural-language",
-            b"it",
-        );
+        push_attr(&mut buf, TAG_NATURAL_LANGUAGE, "attributes-natural-language", b"it");
         push_attr(&mut buf, TAG_URI, "printer-uri", printer_uri.as_bytes());
         RequestBuilder {
             buf,
@@ -291,11 +286,7 @@ fn truncate_utf8(s: &str, max: usize) -> &str {
 }
 
 /// Costruisce una richiesta Get-Printer-Attributes.
-pub(crate) fn get_printer_attributes_request(
-    request_id: u32,
-    printer_uri: &str,
-    requested: &[&str],
-) -> Vec<u8> {
+pub(crate) fn get_printer_attributes_request(request_id: u32, printer_uri: &str, requested: &[&str]) -> Vec<u8> {
     RequestBuilder::new(OP_GET_PRINTER_ATTRIBUTES, request_id, printer_uri)
         .keywords("requested-attributes", requested)
         .finish(&[])
@@ -451,9 +442,7 @@ const MAX_COLLECTION_DEPTH: usize = 8;
 
 fn parse_collection(r: &mut Reader<'_>, depth: usize) -> Result<Value, IppError> {
     if depth > MAX_COLLECTION_DEPTH {
-        return Err(IppError::Malformed(
-            "collezioni annidate troppo in profondità",
-        ));
+        return Err(IppError::Malformed("collezioni annidate troppo in profondità"));
     }
     let mut members: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     let mut member = String::new();
@@ -494,10 +483,8 @@ fn decode_value(tag: u8, raw: &[u8]) -> Value {
         }
         TAG_BOOLEAN if raw.len() == 1 => Value::Boolean(raw[0] != 0),
         TAG_OCTET_STRING => Value::OctetString(raw.to_vec()),
-        TAG_TEXT | TAG_NAME | TAG_KEYWORD | TAG_URI | TAG_URI_SCHEME | TAG_CHARSET
-        | TAG_NATURAL_LANGUAGE | TAG_MIME_MEDIA_TYPE => {
-            Value::Text(String::from_utf8_lossy(raw).into_owned())
-        }
+        TAG_TEXT | TAG_NAME | TAG_KEYWORD | TAG_URI | TAG_URI_SCHEME | TAG_CHARSET | TAG_NATURAL_LANGUAGE
+        | TAG_MIME_MEDIA_TYPE => Value::Text(String::from_utf8_lossy(raw).into_owned()),
         TAG_TEXT_WITH_LANG | TAG_NAME_WITH_LANG => {
             // lunghezza lingua (2) + lingua + lunghezza testo (2) + testo
             let text = (|| {
@@ -564,9 +551,7 @@ mod tests {
         };
         assert_eq!(c["media-source"], vec![Value::Text("main".into())]);
         assert_eq!(
-            resp.attributes["printer-state-reasons"][0]
-                .as_lossy_string()
-                .as_deref(),
+            resp.attributes["printer-state-reasons"][0].as_lossy_string().as_deref(),
             Some("none")
         );
     }
@@ -619,14 +604,8 @@ mod tests {
     fn error_status_and_truncation() {
         let mut data = response_with(&[]);
         data[2] = 0x04; // client-error-*
-        assert!(matches!(
-            parse_response(&data),
-            Err(IppError::Status(0x0400))
-        ));
-        assert!(matches!(
-            parse_response(&[0x02, 0x00]),
-            Err(IppError::Truncated)
-        ));
+        assert!(matches!(parse_response(&data), Err(IppError::Status(0x0400))));
+        assert!(matches!(parse_response(&[0x02, 0x00]), Err(IppError::Truncated)));
     }
 
     /// Una risposta tagliata in qualsiasi punto dà un errore, mai un panic.
@@ -685,12 +664,7 @@ mod tests {
             )
             .attr("printer-info", Out::Name("OfficeJet"))
             .finish(&[]);
-        push_attr(
-            &mut buf,
-            TAG_TEXT_WITH_LANG,
-            "x",
-            &[0, 2, b'i', b't', 0, 1, b'a'],
-        );
+        push_attr(&mut buf, TAG_TEXT_WITH_LANG, "x", &[0, 2, b'i', b't', 0, 1, b'a']);
         buf
     }
 

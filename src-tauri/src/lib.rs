@@ -122,12 +122,7 @@ impl AppState {
             .await
     }
 
-    async fn print(
-        &self,
-        target: &Endpoint,
-        options: &jobs::PrintOptions,
-        jpeg: &[u8],
-    ) -> Result<i32, StatusError> {
+    async fn print(&self, target: &Endpoint, options: &jobs::PrintOptions, jpeg: &[u8]) -> Result<i32, StatusError> {
         self.register_name(target, &options.job_name);
         let job_id = self
             .printer
@@ -261,31 +256,20 @@ async fn discover_printers(timeout_ms: Option<u64>) -> Result<Vec<FoundPrinter>,
 fn parse_printer_address(input: String) -> Result<Endpoint, CommandError> {
     endpoint::parse_address(&input).ok_or_else(|| CommandError {
         kind: "invalid-address",
-        message:
-            "Indirizzo non valido: serve una stampante della rete di casa, per esempio 192.168.1.20"
-                .into(),
+        message: "Indirizzo non valido: serve una stampante della rete di casa, per esempio 192.168.1.20".into(),
     })
 }
 
 /// Legge stato, avvisi e inchiostro via IPP.
 #[tauri::command]
-async fn printer_status(
-    state: State<'_, AppState>,
-    target: Endpoint,
-) -> Result<PrinterStatus, CommandError> {
+async fn printer_status(state: State<'_, AppState>, target: Endpoint) -> Result<PrinterStatus, CommandError> {
     state.status(&target).await.map_err(CommandError::from)
 }
 
 /// Formati, carta, qualità e colore che la stampante dichiara.
 #[tauri::command]
-async fn printer_capabilities(
-    state: State<'_, AppState>,
-    target: Endpoint,
-) -> Result<Capabilities, CommandError> {
-    state
-        .capabilities(&target)
-        .await
-        .map_err(CommandError::from)
+async fn printer_capabilities(state: State<'_, AppState>, target: Endpoint) -> Result<Capabilities, CommandError> {
+    state.capabilities(&target).await.map_err(CommandError::from)
 }
 
 /// Manda una pagina JPEG come lavoro a sé e restituisce il numero del lavoro.
@@ -316,10 +300,7 @@ async fn find_print_job(
     target: Endpoint,
     job_name: String,
 ) -> Result<Option<i32>, CommandError> {
-    state
-        .find(&target, &job_name)
-        .await
-        .map_err(CommandError::from)
+    state.find(&target, &job_name).await.map_err(CommandError::from)
 }
 
 /// Avanzamento di un lavoro mandato con `print_page`.
@@ -329,22 +310,12 @@ async fn print_job_status(
     target: Endpoint,
     job_id: i32,
 ) -> Result<JobStatus, CommandError> {
-    state
-        .job_status(&target, job_id)
-        .await
-        .map_err(CommandError::from)
+    state.job_status(&target, job_id).await.map_err(CommandError::from)
 }
 
 #[tauri::command]
-async fn cancel_print_job(
-    state: State<'_, AppState>,
-    target: Endpoint,
-    job_id: i32,
-) -> Result<(), CommandError> {
-    state
-        .cancel(&target, job_id)
-        .await
-        .map_err(CommandError::from)
+async fn cancel_print_job(state: State<'_, AppState>, target: Endpoint, job_id: i32) -> Result<(), CommandError> {
+    state.cancel(&target, job_id).await.map_err(CommandError::from)
 }
 
 /// Lo scanner della stampante.
@@ -389,7 +360,10 @@ async fn scanner_capabilities(
 
 #[tauri::command]
 async fn scanner_status(state: State<'_, AppState>, target: Endpoint) -> Result<ScannerStatus, CommandError> {
-    Ok(state.printer.run(async |c| escl::fetch_status(c, &target).await).await?)
+    Ok(state
+        .printer
+        .run(async |c| escl::fetch_status(c, &target).await)
+        .await?)
 }
 
 #[derive(Debug, Deserialize)]
@@ -576,9 +550,7 @@ mod live_tests {
             port: Some(first.port),
             path: Some(first.path.clone()),
         };
-        let status = printer::fetch_status(&http::client().unwrap(), &target)
-            .await
-            .unwrap();
+        let status = printer::fetch_status(&http::client().unwrap(), &target).await.unwrap();
         println!("stato: {status:#?}");
         assert!(!status.markers.is_empty());
     }
@@ -605,10 +577,7 @@ mod live_tests {
             .await
             .unwrap();
         println!("capacità: {caps:#?}");
-        let status = queue
-            .run(async |c| escl::fetch_status(c, &target).await)
-            .await
-            .unwrap();
+        let status = queue.run(async |c| escl::fetch_status(c, &target).await).await.unwrap();
         println!("stato: {status:#?}");
         let settings = ScanSettings {
             source: escl::ScanSource::Platen,

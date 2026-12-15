@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ipp::{self, Attributes, Out};
 use crate::endpoint::Endpoint;
+use crate::ipp::{self, Attributes, Out};
 use crate::printer::{StatusError, next_request_id, send_ipp, send_ipp_response};
 
 /// Nome con cui i lavori compaiono sulla stampante (serve anche per annullarli).
@@ -84,8 +84,7 @@ impl PrintOptions {
     /// L'interfaccia offre solo i valori che la stampante dichiara; qui si
     /// controlla soltanto che siano plausibili prima di metterli nella richiesta.
     pub fn validate(&self) -> Result<(), OptionsError> {
-        if !MEDIA_RANGE_HMM.contains(&self.width_hmm) || !MEDIA_RANGE_HMM.contains(&self.height_hmm)
-        {
+        if !MEDIA_RANGE_HMM.contains(&self.width_hmm) || !MEDIA_RANGE_HMM.contains(&self.height_hmm) {
             return Err(OptionsError::Media);
         }
         if !ipp::is_keyword(&self.media_type) {
@@ -183,8 +182,7 @@ pub async fn print_jpeg(
 ) -> Result<i32, StatusError> {
     let body = print_job_request(next_request_id(), &target.ipp_uri(), opts, jpeg);
     let attrs = send_ipp(client, target, body, Some(UPLOAD_TIMEOUT)).await?;
-    ipp::first_int(&attrs, "job-id")
-        .ok_or(StatusError::Ipp(ipp::IppError::Malformed("manca job-id")))
+    ipp::first_int(&attrs, "job-id").ok_or(StatusError::Ipp(ipp::IppError::Malformed("manca job-id")))
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -222,17 +220,11 @@ fn job_request(operation: u16, target: &Endpoint, job_id: i32) -> ipp::RequestBu
 fn is_gone(e: &StatusError) -> bool {
     matches!(
         e,
-        StatusError::Ipp(ipp::IppError::Status(
-            ipp::STATUS_NOT_FOUND | ipp::STATUS_GONE
-        ))
+        StatusError::Ipp(ipp::IppError::Status(ipp::STATUS_NOT_FOUND | ipp::STATUS_GONE))
     )
 }
 
-pub async fn job_status(
-    client: &reqwest::Client,
-    target: &Endpoint,
-    job_id: i32,
-) -> Result<JobStatus, StatusError> {
+pub async fn job_status(client: &reqwest::Client, target: &Endpoint, job_id: i32) -> Result<JobStatus, StatusError> {
     let body = job_request(ipp::OP_GET_JOB_ATTRIBUTES, target, job_id)
         .keywords(
             "requested-attributes",
@@ -246,11 +238,7 @@ pub async fn job_status(
     }
 }
 
-pub async fn cancel_job(
-    client: &reqwest::Client,
-    target: &Endpoint,
-    job_id: i32,
-) -> Result<(), StatusError> {
+pub async fn cancel_job(client: &reqwest::Client, target: &Endpoint, job_id: i32) -> Result<(), StatusError> {
     let body = job_request(ipp::OP_CANCEL_JOB, target, job_id).finish(&[]);
     match send_ipp(client, target, body, None).await {
         Ok(_) => Ok(()),
@@ -317,17 +305,11 @@ pub async fn find_job(
 /// Il lavoro più recente di PrintDesk con quel nome esatto, fra quelli che
 /// `accept` ammette. Un lavoro di un altro utente non conta, anche se la
 /// stampante ignora `my-jobs`.
-pub(crate) fn job_named(
-    jobs: &[Attributes],
-    job_name: &str,
-    accept: impl Fn(i32) -> bool,
-) -> Option<i32> {
+pub(crate) fn job_named(jobs: &[Attributes], job_name: &str, accept: impl Fn(i32) -> bool) -> Option<i32> {
     let wanted = ipp::name_value(job_name);
     jobs.iter()
         .filter(|job| ipp::first_text(job, "job-name").as_deref() == Some(wanted))
-        .filter(|job| {
-            ipp::first_text(job, "job-originating-user-name").as_deref() == Some(USER_NAME)
-        })
+        .filter(|job| ipp::first_text(job, "job-originating-user-name").as_deref() == Some(USER_NAME))
         .filter_map(|job| ipp::first_int(job, "job-id"))
         .filter(|id| *id > 0 && accept(*id))
         .max()
@@ -372,16 +354,10 @@ pub(crate) mod tests {
         let mut head = req[..req.len() - jpeg.len()].to_vec();
         head[2..4].copy_from_slice(&[0, 0]);
         let attrs = ipp::parse_response(&head).unwrap().attributes;
-        assert_eq!(
-            attrs["document-format"],
-            vec![Value::Text("image/jpeg".into())]
-        );
+        assert_eq!(attrs["document-format"], vec![Value::Text("image/jpeg".into())]);
         assert!(!attrs.contains_key("copies"), "le copie sono giri ripetuti");
         assert_eq!(attrs["print-quality"], vec![Value::Enum(4)]);
-        assert_eq!(
-            attrs["print-color-mode"],
-            vec![Value::Text("monochrome".into())]
-        );
+        assert_eq!(attrs["print-color-mode"], vec![Value::Text("monochrome".into())]);
         assert_eq!(
             attrs["job-name"],
             vec![Value::Text("Contratto_affitto.pdf · pagina 1".into())]
@@ -409,21 +385,12 @@ pub(crate) mod tests {
         assert!(header.options.color);
         assert_eq!(page, &jpeg);
 
-        assert!(matches!(
-            parse_page_request(&body[..2]),
-            Err(PageError::Malformed)
-        ));
+        assert!(matches!(parse_page_request(&body[..2]), Err(PageError::Malformed)));
         // Lunghezza dichiarata oltre la fine del corpo, o assurda
-        assert!(matches!(
-            parse_page_request(&body[..20]),
-            Err(PageError::Malformed)
-        ));
+        assert!(matches!(parse_page_request(&body[..20]), Err(PageError::Malformed)));
         let mut lying = body.clone();
         lying[..4].copy_from_slice(&u32::MAX.to_le_bytes());
-        assert!(matches!(
-            parse_page_request(&lying),
-            Err(PageError::Malformed)
-        ));
+        assert!(matches!(parse_page_request(&lying), Err(PageError::Malformed)));
         assert!(matches!(
             parse_page_request(&framed(HEADER, &[])),
             Err(PageError::NotJpeg)
@@ -458,11 +425,7 @@ pub(crate) mod tests {
         let s = job_status(&crate::http::client().unwrap(), &target, 42).await.unwrap();
         assert_eq!((s.state, s.finished), ("gone", true));
         // Annullare un lavoro già finito o sparito non è un errore
-        for code in [
-            ipp::STATUS_NOT_POSSIBLE,
-            ipp::STATUS_NOT_FOUND,
-            ipp::STATUS_GONE,
-        ] {
+        for code in [ipp::STATUS_NOT_POSSIBLE, ipp::STATUS_NOT_FOUND, ipp::STATUS_GONE] {
             let target = test_server::reply_once(test_server::ipp_reply(code, &[])).await;
             assert!(cancel_job(&crate::http::client().unwrap(), &target, 42).await.is_ok());
         }
@@ -471,18 +434,25 @@ pub(crate) mod tests {
         assert!(cancel_job(&crate::http::client().unwrap(), &target, 42).await.is_err());
         // Stampante occupata: l'errore arriva con il suo codice
         let target = test_server::reply_once(test_server::ipp_reply(0x0507, &[])).await;
-        let err = print_jpeg(&crate::http::client().unwrap(), &target, &options(), &[0xFF, 0xD8, 0xFF])
-            .await
-            .unwrap_err();
-        assert!(matches!(
-            err,
-            StatusError::Ipp(ipp::IppError::Status(0x0507))
-        ));
+        let err = print_jpeg(
+            &crate::http::client().unwrap(),
+            &target,
+            &options(),
+            &[0xFF, 0xD8, 0xFF],
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, StatusError::Ipp(ipp::IppError::Status(0x0507))));
         // Print-Job riuscito ma senza job-id
         let target = test_server::reply_once(test_server::ipp_reply(0x0000, &[])).await;
-        let err = print_jpeg(&crate::http::client().unwrap(), &target, &options(), &[0xFF, 0xD8, 0xFF])
-            .await
-            .unwrap_err();
+        let err = print_jpeg(
+            &crate::http::client().unwrap(),
+            &target,
+            &options(),
+            &[0xFF, 0xD8, 0xFF],
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, StatusError::Ipp(ipp::IppError::Malformed(_))));
         // Risposta IPP troncata
         let mut cut = test_server::ipp_reply(0x0000, &[]);

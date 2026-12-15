@@ -139,7 +139,8 @@ impl Router {
     /// `prefix` vale per sé e per quello che sta sotto: "/eSCL" prende
     /// "/eSCL/ScanJobs", non "/eSCLx".
     pub fn route(mut self, prefix: &str, handler: impl Handler) -> Router {
-        self.routes.push((prefix.trim_end_matches('/').to_string(), Box::new(handler)));
+        self.routes
+            .push((prefix.trim_end_matches('/').to_string(), Box::new(handler)));
         self
     }
 }
@@ -182,8 +183,7 @@ impl Stats {
     /// Legge i corpi a pezzi con una pausa fra l'uno e l'altro, come una
     /// stampante che riceve una pagina grande in Wi-Fi.
     pub fn slow_reads(&self, pause: Duration) {
-        self.read_pause_ms
-            .store(pause.as_millis() as u64, Ordering::SeqCst);
+        self.read_pause_ms.store(pause.as_millis() as u64, Ordering::SeqCst);
     }
 
     /// "POST /ipp/print" per ogni richiesta, nell'ordine di arrivo
@@ -222,9 +222,7 @@ pub struct FakeServer {
 impl FakeServer {
     /// Apre il server su una porta libera di 127.0.0.1. Vive quanto il test.
     pub async fn start(handler: impl Handler) -> FakeServer {
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("porta libera");
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("porta libera");
         let port = listener.local_addr().expect("indirizzo").port();
         let stats = Arc::new(Stats::default());
         let handler = Arc::new(handler);
@@ -411,11 +409,7 @@ mod tests {
         );
         assert!(a.is_ok() && b.is_ok() && c.is_ok());
         assert_eq!(server.stats.requests(), 3);
-        assert!(
-            server.stats.max_concurrent() > 1,
-            "{}",
-            server.stats.max_concurrent()
-        );
+        assert!(server.stats.max_concurrent() > 1, "{}", server.stats.max_concurrent());
     }
 
     #[tokio::test]
@@ -424,14 +418,7 @@ mod tests {
         let url = format!("http://127.0.0.1:{}/scan", server.port);
         let client = crate::http::client().unwrap();
         for _ in 0..5 {
-            let body = client
-                .get(&url)
-                .send()
-                .await
-                .unwrap()
-                .bytes()
-                .await
-                .unwrap();
+            let body = client.get(&url).send().await.unwrap().bytes().await.unwrap();
             assert_eq!(&body[..], b"ok");
         }
         assert_eq!(server.stats.max_concurrent(), 1);

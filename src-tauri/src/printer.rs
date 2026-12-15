@@ -133,9 +133,7 @@ pub(crate) async fn send_ipp(
     body: Vec<u8>,
     timeout: Option<Duration>,
 ) -> Result<Attributes, StatusError> {
-    Ok(send_ipp_response(client, target, body, timeout)
-        .await?
-        .attributes)
+    Ok(send_ipp_response(client, target, body, timeout).await?.attributes)
 }
 
 /// Come `send_ipp`, ma con i gruppi lavoro separati (per Get-Jobs).
@@ -145,13 +143,15 @@ pub(crate) async fn send_ipp_response(
     body: Vec<u8>,
     timeout: Option<Duration>,
 ) -> Result<ipp::Response, StatusError> {
-    let response = http::post_ipp(client, target.http_url(), body, timeout).await.map_err(|e| {
-        if e.is_connect() {
-            StatusError::NotConnected(short_error(&e))
-        } else {
-            StatusError::Unreachable(short_error(&e))
-        }
-    })?;
+    let response = http::post_ipp(client, target.http_url(), body, timeout)
+        .await
+        .map_err(|e| {
+            if e.is_connect() {
+                StatusError::NotConnected(short_error(&e))
+            } else {
+                StatusError::Unreachable(short_error(&e))
+            }
+        })?;
     let status = response.status();
     if status.is_redirection() {
         return Err(StatusError::Redirect(status.as_u16()));
@@ -171,10 +171,7 @@ pub(crate) async fn send_ipp_response(
 /// Una risposta IPP completa della OfficeJet pesa qualche decina di KB.
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
-pub(crate) async fn fetch_status(
-    client: &reqwest::Client,
-    target: &Endpoint,
-) -> Result<PrinterStatus, StatusError> {
+pub(crate) async fn fetch_status(client: &reqwest::Client, target: &Endpoint) -> Result<PrinterStatus, StatusError> {
     let uri = target.ipp_uri();
     let body = ipp::get_printer_attributes_request(next_request_id(), &uri, REQUESTED);
     let attributes = send_ipp(client, target, body, None).await?;
@@ -219,11 +216,7 @@ pub(crate) fn status_from_attributes(attrs: &Attributes, uri: String) -> Printer
     let markers = names
         .iter()
         .enumerate()
-        .filter(|(i, _)| {
-            types
-                .get(*i)
-                .is_none_or(|t| t.contains("ink") || t.contains("toner"))
-        })
+        .filter(|(i, _)| types.get(*i).is_none_or(|t| t.contains("ink") || t.contains("toner")))
         .map(|(i, name)| {
             let colors = split_colors(colors.get(i).map(String::as_str).unwrap_or(""));
             Marker {
@@ -231,11 +224,7 @@ pub(crate) fn status_from_attributes(attrs: &Attributes, uri: String) -> Printer
                 name: name.clone(),
                 colors,
                 // -1 = sconosciuto, -2 = non so ma c'è, -3 = non vuoto: niente percentuale
-                level: levels
-                    .get(i)
-                    .copied()
-                    .flatten()
-                    .filter(|l| (0..=100).contains(l)),
+                level: levels.get(i).copied().flatten().filter(|l| (0..=100).contains(l)),
                 low_level: lows.get(i).copied().flatten().filter(|l| *l >= 0),
             }
         })
@@ -326,14 +315,8 @@ mod tests {
         // Valori letti dalla HP OfficeJet 3833 vera con ipptool
         let mut a: Attributes = BTreeMap::new();
         a.insert("printer-state".into(), vec![Value::Enum(3)]);
-        a.insert(
-            "printer-state-reasons".into(),
-            vec![text("media-empty-report")],
-        );
-        a.insert(
-            "marker-names".into(),
-            vec![text("tri-color ink"), text("black ink")],
-        );
+        a.insert("printer-state-reasons".into(), vec![text("media-empty-report")]);
+        a.insert("marker-names".into(), vec![text("tri-color ink"), text("black ink")]);
         a.insert(
             "marker-colors".into(),
             vec![text("#00FFFF#FF00FF#FFFF00"), text("#000000")],
@@ -342,10 +325,7 @@ mod tests {
             "marker-types".into(),
             vec![text("ink-cartridge"), text("ink-cartridge")],
         );
-        a.insert(
-            "marker-levels".into(),
-            vec![Value::Integer(20), Value::Integer(30)],
-        );
+        a.insert("marker-levels".into(), vec![Value::Integer(20), Value::Integer(30)]);
         a.insert("media-default".into(), vec![text("iso_a4_210x297mm")]);
 
         let s = status_from_attributes(&a, "ipp://x/ipp/print".into());
@@ -384,16 +364,9 @@ mod tests {
         .await;
         let _ = fetch_status(&http::client().unwrap(), &server.target()).await;
         let request = seen.lock().unwrap().take().expect("richiesta arrivata");
-        assert_eq!(
-            (request.method.as_str(), request.path.as_str()),
-            ("POST", "/ipp/print")
-        );
+        assert_eq!((request.method.as_str(), request.path.as_str()), ("POST", "/ipp/print"));
         for name in ["Content-Type", "Content-Length", "Host"] {
-            assert!(
-                request.has_exact_header(name),
-                "{name}: {:?}",
-                request.headers
-            );
+            assert!(request.has_exact_header(name), "{name}: {:?}", request.headers);
         }
         assert_eq!(request.header("content-type"), Some("application/ipp"));
     }
@@ -401,35 +374,27 @@ mod tests {
     #[tokio::test]
     async fn oversized_responses_are_refused() {
         // Corpo da 2 MB senza Content-Length: si scopre leggendo
-        let mut reply =
-            b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nConnection: close\r\n\r\n"
-                .to_vec();
+        let mut reply = b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nConnection: close\r\n\r\n".to_vec();
         reply.resize(reply.len() + 2 * 1024 * 1024, 0);
         let target = test_server::reply_once(reply).await;
         let body = ipp::get_printer_attributes_request(1, &target.ipp_uri(), &[]);
         let err = send_ipp(&http::client().unwrap(), &target, body, None)
             .await
             .unwrap_err();
-        assert!(
-            matches!(err, StatusError::Ipp(IppError::Malformed(_))),
-            "{err:?}"
-        );
+        assert!(matches!(err, StatusError::Ipp(IppError::Malformed(_))), "{err:?}");
     }
 
     #[tokio::test]
     async fn announced_oversized_responses_are_refused_before_reading() {
         // Content-Length enorme, corpo minuscolo: si rifiuta senza aspettare
-        let reply = b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nContent-Length: 4294967296\r\n\r\nxx"
-            .to_vec();
+        let reply =
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nContent-Length: 4294967296\r\n\r\nxx".to_vec();
         let target = test_server::reply_once(reply).await;
         let body = ipp::get_printer_attributes_request(1, &target.ipp_uri(), &[]);
         let err = send_ipp(&http::client().unwrap(), &target, body, None)
             .await
             .unwrap_err();
-        assert!(
-            matches!(err, StatusError::Ipp(IppError::Malformed(_))),
-            "{err:?}"
-        );
+        assert!(matches!(err, StatusError::Ipp(IppError::Malformed(_))), "{err:?}");
     }
 
     #[tokio::test]
@@ -439,18 +404,13 @@ mod tests {
         let elsewhere = FakeServer::start(|_: &Request| Reply::status(200)).await;
         for code in [301, 302, 303, 307, 308] {
             let location = format!("http://127.0.0.1:{}/ipp/print", elsewhere.port);
-            let reply = format!(
-                "HTTP/1.1 {code} Moved\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n"
-            );
+            let reply = format!("HTTP/1.1 {code} Moved\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n");
             let target = test_server::reply_once(reply.into_bytes()).await;
             let body = ipp::get_printer_attributes_request(1, &target.ipp_uri(), &[]);
             let err = send_ipp(&http::client().unwrap(), &target, body, None)
                 .await
                 .unwrap_err();
-            assert!(
-                matches!(err, StatusError::Redirect(c) if c == code),
-                "{code}: {err:?}"
-            );
+            assert!(matches!(err, StatusError::Redirect(c) if c == code), "{code}: {err:?}");
             assert_eq!(err.kind(), "protocol");
         }
         assert_eq!(elsewhere.stats.requests(), 0);

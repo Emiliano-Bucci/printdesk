@@ -3,9 +3,9 @@
 
 use serde::Serialize;
 
+use crate::endpoint::Endpoint;
 use crate::ipp::{self, Attributes, Value, first_int, strings};
 use crate::jobs::{MEDIA_RANGE_HMM, Quality};
-use crate::endpoint::Endpoint;
 use crate::printer::{StatusError, next_request_id, send_ipp};
 
 const REQUESTED: &[&str] = &[
@@ -46,10 +46,7 @@ pub struct Capabilities {
     pub monochrome: bool,
 }
 
-pub async fn fetch_capabilities(
-    client: &reqwest::Client,
-    target: &Endpoint,
-) -> Result<Capabilities, StatusError> {
+pub async fn fetch_capabilities(client: &reqwest::Client, target: &Endpoint) -> Result<Capabilities, StatusError> {
     let body = ipp::get_printer_attributes_request(next_request_id(), &target.ipp_uri(), REQUESTED);
     let attrs = send_ipp(client, target, body, None).await?;
     Ok(capabilities_from(&attrs))
@@ -81,11 +78,7 @@ pub fn capabilities_from(attrs: &Attributes) -> Capabilities {
         });
     let qualities = attrs
         .get("print-quality-supported")
-        .map(|v| {
-            v.iter()
-                .filter_map(|q| Quality::from_ipp(q.as_int()?))
-                .collect()
-        })
+        .map(|v| v.iter().filter_map(|q| Quality::from_ipp(q.as_int()?)).collect())
         .unwrap_or_default();
     let default_quality = first_int(attrs, "print-quality-default").and_then(Quality::from_ipp);
     let color_modes = strings(attrs, "print-color-mode-supported");
@@ -144,14 +137,8 @@ mod tests {
         assert_eq!(media_size_hmm("iso_a4_210x297mm"), Some((21000, 29700)));
         assert_eq!(media_size_hmm("na_letter_8.5x11in"), Some((21590, 27940)));
         assert_eq!(media_size_hmm("na_index-4x6_4x6in"), Some((10160, 15240)));
-        assert_eq!(
-            media_size_hmm("na_number-10_4.125x9.5in"),
-            Some((10478, 24130))
-        );
-        assert_eq!(
-            media_size_hmm("om_small-photo_100x150mm"),
-            Some((10000, 15000))
-        );
+        assert_eq!(media_size_hmm("na_number-10_4.125x9.5in"), Some((10478, 24130)));
+        assert_eq!(media_size_hmm("om_small-photo_100x150mm"), Some((10000, 15000)));
         assert_eq!(media_size_hmm("custom_max_8.5x14in"), None);
         assert_eq!(media_size_hmm("a4"), None);
     }
@@ -205,15 +192,9 @@ mod tests {
         a.insert("print-quality-default".into(), vec![Value::Enum(4)]);
         a.insert(
             "print-color-mode-supported".into(),
-            [
-                "auto",
-                "auto-monochrome",
-                "monochrome",
-                "color",
-                "process-monochrome",
-            ]
-            .map(text)
-            .to_vec(),
+            ["auto", "auto-monochrome", "monochrome", "color", "process-monochrome"]
+                .map(text)
+                .to_vec(),
         );
 
         let c = capabilities_from(&a);
@@ -230,10 +211,7 @@ mod tests {
         assert_eq!(c.default_media.as_deref(), Some("iso_a4_210x297mm"));
         assert_eq!(c.media_types.len(), 4);
         assert_eq!(c.default_media_type.as_deref(), Some("stationery"));
-        assert_eq!(
-            c.qualities,
-            vec![Quality::Draft, Quality::Normal, Quality::High]
-        );
+        assert_eq!(c.qualities, vec![Quality::Draft, Quality::Normal, Quality::High]);
         assert_eq!(c.default_quality, Some(Quality::Normal));
         assert!(c.color && c.monochrome);
     }

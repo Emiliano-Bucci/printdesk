@@ -116,9 +116,7 @@ pub(crate) fn parse_address(input: &str) -> Option<Endpoint> {
 
 /// Nome, IPv4 o IPv6 (anche con la zona, "fe80::1%en0")
 fn valid_host(host: &str) -> bool {
-    !host.is_empty()
-        && host.len() <= 253
-        && host.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:%".contains(&b))
+    !host.is_empty() && host.len() <= 253 && host.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:%".contains(&b))
 }
 
 /// Un indirizzo IP della rete di casa: IPv4 privati (10/8, 172.16/12,
@@ -223,7 +221,10 @@ mod tests {
     #[test]
     fn manual_addresses() {
         let t = parse_address(" 192.168.1.20 ").unwrap();
-        assert_eq!((t.host.as_str(), t.port, t.path.as_deref()), ("192.168.1.20", None, None));
+        assert_eq!(
+            (t.host.as_str(), t.port, t.path.as_deref()),
+            ("192.168.1.20", None, None)
+        );
         assert_eq!(t.base_url("http", &IPP), "http://192.168.1.20:631/ipp/print");
 
         let t = parse_address("ipp://HPC8D9D2670E03.local:631/ipp/print").unwrap();
@@ -329,7 +330,13 @@ mod tests {
 
     #[test]
     fn paths() {
-        for ok in ["eSCL", "/eSCL/", "ipp/print", "scan/v1.0_x~y-z", &"a".repeat(MAX_PATH_BYTES)] {
+        for ok in [
+            "eSCL",
+            "/eSCL/",
+            "ipp/print",
+            "scan/v1.0_x~y-z",
+            &"a".repeat(MAX_PATH_BYTES),
+        ] {
             assert!(valid_path(ok), "{ok}");
         }
         for bad in [
