@@ -1,0 +1,115 @@
+import { defineConfig } from "@pandacss/dev";
+
+// Colori e regole da design/Sistema-Colori.dc.html (variante E · Blu).
+// Ogni ruolo ha un valore chiaro e uno scuro: la modalità scura arriva alla tappa 5.
+export default defineConfig({
+  presets: ["@pandacss/preset-base"],
+  preflight: true,
+  include: ["./src/**/*.{ts,tsx}"],
+  exclude: [],
+  jsxFramework: "react",
+  outdir: "styled-system",
+
+  conditions: {
+    extend: {
+      dark: "[data-theme=dark] &",
+    },
+  },
+
+  globalFontface: {
+    Fredoka: {
+      src: 'url("/fonts/fredoka.woff2") format("woff2")',
+      // Solo 400–600: il 700 non esiste nell'app
+      fontWeight: "400 600",
+      fontStyle: "normal",
+      fontDisplay: "block",
+    },
+  },
+
+  globalCss: {
+    "html, body, #root": { height: "100%" },
+    body: {
+      fontFamily: "body",
+      color: "text",
+      bg: "zone",
+      WebkitFontSmoothing: "antialiased",
+      userSelect: "none",
+      cursor: "default",
+    },
+    "b, strong, h1, h2, h3, h4, h5, h6, th": { fontWeight: "semibold" },
+    "button, input, select": { fontFamily: "inherit" },
+    button: { cursor: "pointer" },
+    "button:disabled": { cursor: "not-allowed" },
+    "input, [data-selectable]": { userSelect: "text" },
+    ":focus-visible": { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
+  },
+
+  theme: {
+    keyframes: {
+      spin: { to: { transform: "rotate(360deg)" } },
+    },
+    tokens: {
+      fonts: {
+        body: { value: '"Fredoka", system-ui, sans-serif' },
+      },
+      fontWeights: {
+        normal: { value: "400" },
+        medium: { value: "500" },
+        semibold: { value: "600" },
+      },
+      letterSpacings: {
+        title: { value: "-0.035em" },
+        display: { value: "-0.045em" },
+        label: { value: "0.08em" },
+      },
+      radii: {
+        field: { value: "12px" },
+        button: { value: "14px" },
+        card: { value: "20px" },
+        tile: { value: "22px" },
+        pill: { value: "999px" },
+      },
+      sizes: {
+        touch: { value: "44px" },
+      },
+    },
+    semanticTokens: {
+      colors: {
+        prussian: { value: { base: "#12305C", _dark: "#0D2445" } },
+        primary: { value: { base: "#1F4F96", _dark: "#2F6CC7" } },
+        zone: { value: { base: "#E8F0F9", _dark: "#0F213D" } },
+        card: { value: { base: "#FFFFFF", _dark: "#172E52" } },
+        text: { value: { base: "#12305C", _dark: "#EAF1FA" } },
+        muted: { value: { base: "#4A6488", _dark: "#A3B7D3" } },
+        fieldBorder: { value: { base: "#6F87AB", _dark: "#6F8DB8" } },
+        divider: { value: { base: "#E1EAF5", _dark: "#22406B" } },
+        soft: { value: { base: "#DCE8F5", _dark: "#22406B" } },
+        error: { value: { base: "#B4432F", _dark: "#F4A48E" } },
+        errorSoft: { value: { base: "#FBEAE5", _dark: "#3A1E1A" } },
+        // Sopra il blu di Prussia
+        onPrussian: {
+          DEFAULT: { value: "#EEF3FA" },
+          sky: { value: "#CFE0F5" },
+          soft: { value: "#C3D3EA" },
+          muted: { value: "#A9BEDC" },
+          bar: { value: "#7FB2E5" },
+          track: { value: "rgba(207,224,245,.16)" },
+          alert: { value: "#F4A48E" },
+          alertText: { value: "#3A1208" },
+        },
+        // Ciano, magenta e giallo solo nei puntini della tricromia
+        ink: {
+          cyan: { value: "#3FA9D6" },
+          magenta: { value: "#D8589A" },
+          yellow: { value: "#E9C443" },
+        },
+      },
+      gradients: {
+        printerZone: {
+          value:
+            "radial-gradient(120% 80% at 0% 0%, #1E4A86 0%, #12305C 55%, #0E2749 100%)",
+        },
+      },
+    },
+  },
+});

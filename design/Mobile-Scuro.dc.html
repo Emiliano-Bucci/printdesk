@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>PrintDesk – Stato, modalità scura (telefono)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>b,strong,h1,h2,h3,h4,h5,h6,th{font-weight:600}
+body{margin:0;font-family:"Fredoka",system-ui,sans-serif;color:#EAF1FA}
+button,input,select{font-family:inherit}
+button{cursor:pointer}
+a{color:#8DB8EE}
+.t{font-weight:600;letter-spacing:-0.035em}
+.nav a{min-height:44px;display:inline-flex;align-items:center;font-size:14px;font-weight:500;color:#A9BEDC;text-decoration:none;background:linear-gradient(#EEF3FA,#EEF3FA) 0 calc(100% - 10px)/0 1px no-repeat;transition:color .15s,background-size .2s;cursor:pointer}
+.nav a:hover{color:#EEF3FA;background-size:100% 1px}
+.nav a[aria-current="page"]{color:#EEF3FA;background-size:100% 1px}
+.lbl{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#A3B7D3}
+.card{background:#172E52;border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.btnp{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:#2F6CC7;color:#FFFFFF;border-radius:14px;padding:0 20px;min-height:44px;font-size:15px;font-weight:600;text-decoration:none;box-sizing:border-box}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:#24406B;color:#CFE0F5;border-radius:14px;padding:0 18px;min-height:44px;font-size:15px;font-weight:600;text-decoration:none;box-sizing:border-box}
+.btnd{color:#F4A48E}
+.seg{display:flex;background:#0F213D;border-radius:12px;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:transparent;border-radius:10px;min-height:38px;font-size:14px;font-weight:500;color:#EAF1FA;padding:0 8px}
+.seg button.on{background:#2F6CC7;color:#FFFFFF;font-weight:600}
+.field{box-sizing:border-box;min-height:44px;border:1.5px solid #6F8DB8;border-radius:12px;background:#172E52;color:#EAF1FA;font-size:15px;padding:0 12px;width:100%}
+.sw{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:14px;background:#6F8DB8;position:relative;flex-shrink:0;margin:0;cursor:pointer;transition:background .15s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+.sw:checked{background:#2F6CC7}
+.sw:checked::after{left:21px}
+.ic{width:40px;height:40px;border-radius:12px;border:0;background:#0F213D;color:#8DB8EE;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.row{display:grid;grid-template-columns:auto 1fr auto auto;gap:16px;align-items:center;padding:12px 14px 12px 18px;border-top:1px solid #24406B}
+.row:first-child{border-top:0}
+.th{width:30px;height:38px;border-radius:4px;background:#fff;box-shadow:0 0 0 1px #2B4A78;padding:6px 5px;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;flex-shrink:0}
+.th b{height:2px;background:#CFDDEE;border-radius:1px}
+.opt{border:0;border-radius:22px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;min-height:172px;transition:transform .2s,box-shadow .2s;text-decoration:none;box-sizing:border-box}
+.opt:hover{transform:translateY(-2px);box-shadow:0 16px 30px -18px rgba(18,48,92,.55)}
+.opt i{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.muted{color:#A3B7D3}
+.btnp,.btn{min-height:52px;font-size:16px;border-radius:16px}
+.seg button{min-height:44px;font-size:15px}
+.field{min-height:48px;font-size:16px}
+.ic{width:44px;height:44px}
+.row{grid-template-columns:auto 1fr auto;gap:12px;padding:10px 12px 10px 14px}
+.th{width:28px;height:36px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:54px;font-size:11px;font-weight:600;text-decoration:none;color:#A3B7D3}
+.tab[aria-current="page"]{color:#8DB8EE}
+.tab[aria-current="page"] svg{background:#24406B;border-radius:12px;padding:4px 14px;box-sizing:content-box}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;border-top:1px solid #24406B;font-size:16px}
+.prow:first-child{border-top:0}
+.opt{min-height:118px;border-radius:22px}
+.opt i{width:42px;height:42px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0F213D; border-radius: 44px; overflow: hidden; position: relative; border: 1px solid #050E1C; display: flex; flex-direction: column">
+  <section aria-label="Stato della stampante" style="position: relative; overflow: hidden; flex-shrink: 0; background: radial-gradient(120% 80% at 0% 0%, #17396A 0%, #0D2445 55%, #081A33 100%); color: #EEF3FA; padding: 52px 22px 48px">
+    <svg width="320" height="320" viewBox="0 0 320 320" fill="none" stroke="#CFE0F5" aria-hidden="true" style="position: absolute; right: -130px; top: -90px; opacity: .09"><circle cx="160" cy="160" r="56"></circle><circle cx="160" cy="160" r="96"></circle><circle cx="160" cy="160" r="136"></circle></svg>
+    <div style="display: flex; align-items: center; justify-content: space-between; position: relative; min-height: 48px">
+      <span style="font-size: 14px; color: #C3D3EA">OfficeJet 3833</span>
+      <a href="Mobile-Ricerca.dc.html" style="min-height: 48px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; color: #CFE0F5">Cambia</a>
+    </div>
+    <h1 class="t" aria-live="polite" style="margin: 0; font-size: 54px; line-height: 1.02; letter-spacing: -0.045em; position: relative">Pronta.</h1>
+    <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: #C3D3EA; position: relative">A4 nel vassoio · sportelli chiusi · Wi‑Fi buono</p>
+    <div style="margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; position: relative">
+      <div><span style="font-size: 13px; color: #A9BEDC">Nero</span><div class="t" style="font-size: 34px; line-height: 1.05">30%</div><div role="img" aria-label="Nero al 30 per cento" style="height: 4px; border-radius: 2px; background: rgba(207,224,245,.16); margin-top: 8px"><div style="width: 30%; height: 100%; border-radius: 2px; background: #CFE0F5"></div></div></div>
+      <div><span style="font-size: 13px; color: #A9BEDC; display: flex; align-items: center; gap: 6px">Tricromia <span style="display: inline-flex; align-items: center; gap: 5px; background: #CFE0F5; color: #12305C; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 8v5M12 17h.01"></path><circle cx="12" cy="12" r="10"></circle></svg>Bassa</span></span><div class="t" style="font-size: 34px; line-height: 1.05">20%</div><div role="img" aria-label="Tricromia al 20 per cento" style="height: 4px; border-radius: 2px; background: rgba(207,224,245,.16); margin-top: 8px"><div style="width: 20%; height: 100%; border-radius: 2px; background: #7FB2E5"></div></div></div>
+    </div>
+  </section>
+  <main style="position: relative; margin-top: -26px; flex: 1; min-height: 0; background: #0F213D; border-radius: 28px 28px 0 0; padding: 22px 18px 104px; display: flex; flex-direction: column; gap: 12px">
+    <h2 class="t" style="margin: 0; font-size: 26px; line-height: 1.1">Cosa stampiamo <span style="color: #8DB8EE">oggi?</span></h2>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px">
+      <a class="opt" href="Mobile-Stampa.dc.html" style="background: #2F6CC7; color: #fff">
+        <i style="background: rgba(255,255,255,.14)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M7 14h10v7H7z"></path></svg></i>
+        <span><strong style="display: block; font-size: 20px; font-weight: 600">Stampa</strong><span style="font-size: 14px; color: #CFE0F5">PDF o foto</span></span>
+      </a>
+      <a class="opt" href="Mobile-Scansione.dc.html" style="background: #172E52; color: #EAF1FA">
+        <i style="background: #0F213D; color: #8DB8EE"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3M3 12h18"></path></svg></i>
+        <span><strong style="display: block; font-size: 20px; font-weight: 600">Scansiona</strong><span style="font-size: 14px; color: #A3B7D3">Vetro · 300 dpi</span></span>
+      </a>
+    </div>
+    <div style="display: flex; justify-content: space-between; align-items: center"><h3 class="lbl" style="margin: 0">Recenti</h3><a href="#" style="font-size: 13px; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center">Vedi tutto</a></div>
+    <div style="background: #172E52; border-radius: 18px; overflow: hidden">
+      <div class="row"><span class="th"><b></b><b></b><b style="width: 60%"></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Bolletta_novembre.pdf</div><div style="font-size: 13px; color: #A3B7D3">Stampato · ieri, 18:05</div></div><button class="ic" aria-label="Ristampa Bolletta_novembre.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg></button></div>
+      <div class="row"><span class="th"><b style="width: 50%"></b><b></b><b></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Ricevuta_farmacia.pdf</div><div style="font-size: 13px; color: #A3B7D3">Scansionato · ieri, 17:30</div></div><button class="ic" aria-label="Apri Ricevuta_farmacia.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></button></div>
+    </div>
+  </main>
+  <nav aria-label="Sezioni" style="position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 10px 24px; background: #0B1A31; border-top: 1px solid #24406B; display: flex">
+    <a class="tab" href="Mobile-Stato.dc.html" aria-current="page"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Stato</a>
+    <a class="tab" href="Mobile-Stampa.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M7 14h10v7H7z"></path></svg>Stampa</a>
+    <a class="tab" href="Mobile-Scansione.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3M3 12h18"></path></svg>Scansione</a>
+    <a class="tab" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"></path></svg>Archivio</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

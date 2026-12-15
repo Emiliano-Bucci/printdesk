@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>PrintDesk – Mac</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>b,strong,h1,h2,h3,h4,h5,h6,th{font-weight:600}
+body{margin:0;font-family:"Fredoka",system-ui,sans-serif;color:#12305C}
+button,input,select{font-family:inherit}
+button{cursor:pointer}
+a{color:#1F4F96}
+.t{font-weight:600;letter-spacing:-0.035em}
+.nav a{min-height:44px;display:inline-flex;align-items:center;font-size:14px;font-weight:500;color:#A9BEDC;text-decoration:none;background:linear-gradient(#EEF3FA,#EEF3FA) 0 calc(100% - 10px)/0 1px no-repeat;transition:color .15s,background-size .2s;cursor:pointer}
+.nav a:hover{color:#EEF3FA;background-size:100% 1px}
+.nav a[aria-current="page"]{color:#EEF3FA;background-size:100% 1px}
+.lbl{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4A6488}
+.card{background:#FFFFFF;border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.btnp{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:#1F4F96;color:#FFFFFF;border-radius:14px;padding:0 20px;min-height:44px;font-size:15px;font-weight:600;text-decoration:none;box-sizing:border-box}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:#DCE8F5;color:#1F4F96;border-radius:14px;padding:0 18px;min-height:44px;font-size:15px;font-weight:600;text-decoration:none;box-sizing:border-box}
+.btnd{color:#B4432F}
+.seg{display:flex;background:#E8F0F9;border-radius:12px;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:transparent;border-radius:10px;min-height:38px;font-size:14px;font-weight:500;color:#12305C;padding:0 8px}
+.seg button.on{background:#1F4F96;color:#FFFFFF;font-weight:600}
+.field{box-sizing:border-box;min-height:44px;border:1.5px solid #6F87AB;border-radius:12px;background:#FFFFFF;color:#12305C;font-size:15px;padding:0 12px;width:100%}
+.sw{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:14px;background:#6F87AB;position:relative;flex-shrink:0;margin:0;cursor:pointer;transition:background .15s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+.sw:checked{background:#1F4F96}
+.sw:checked::after{left:21px}
+.ic{width:40px;height:40px;border-radius:12px;border:0;background:#E8F0F9;color:#1F4F96;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.row{display:grid;grid-template-columns:auto 1fr auto auto;gap:16px;align-items:center;padding:12px 14px 12px 18px;border-top:1px solid #E1EAF5}
+.row:first-child{border-top:0}
+.th{width:30px;height:38px;border-radius:4px;background:#fff;box-shadow:0 0 0 1px #CFDDEE;padding:6px 5px;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;flex-shrink:0}
+.th b{height:2px;background:#CFDDEE;border-radius:1px}
+.opt{border:0;border-radius:22px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;min-height:172px;transition:transform .2s,box-shadow .2s;text-decoration:none;box-sizing:border-box}
+.opt:hover{transform:translateY(-2px);box-shadow:0 16px 30px -18px rgba(18,48,92,.55)}
+.opt i{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.muted{color:#4A6488}
+</style>
+</helmet>
+<sc-if value="{{ isStato }}" hint-placeholder-val="{{ true }}">
+<div style="width: 1120px; height: 720px; box-sizing: border-box; border-radius: 14px; overflow: hidden; border: 1px solid #0E284D; display: grid; grid-template-columns: 500px 1fr">
+  <section aria-label="Stato della stampante" style="position: relative; overflow: hidden; background: radial-gradient(120% 80% at 0% 0%, #1E4A86 0%, #12305C 55%, #0E2749 100%); color: #EEF3FA; padding: 16px 44px 34px; display: flex; flex-direction: column">
+    <svg width="460" height="460" viewBox="0 0 460 460" fill="none" stroke="#CFE0F5" aria-hidden="true" style="position: absolute; right: -170px; bottom: -150px; opacity: .09"><circle cx="230" cy="230" r="80"></circle><circle cx="230" cy="230" r="138"></circle><circle cx="230" cy="230" r="195"></circle></svg>
+    <span style="display: flex; gap: 8px; height: 12px; position: relative" aria-hidden="true"><i style="width: 12px; height: 12px; border-radius: 50%; background: #E06A5C"></i><i style="width: 12px; height: 12px; border-radius: 50%; background: #E2B04E"></i><i style="width: 12px; height: 12px; border-radius: 50%; background: #5DBB72"></i></span>
+    <nav class="nav" aria-label="Sezioni" style="display: flex; gap: 26px; margin-top: 18px; position: relative"><sc-for list="{{ nav }}" as="item" hint-placeholder-count="4"><a href="#" aria-current="{{ item.cur }}" onClick="{{ item.pick }}">{{ item.label }}</a></sc-for></nav>
+    <div style="margin-top: 52px; position: relative">
+      <span style="font-size: 13px; color: #A9BEDC; letter-spacing: .02em">OfficeJet 3833 · 192.168.1.20</span>
+      <h1 class="t" aria-live="polite" style="margin: 6px 0 0; font-size: 84px; line-height: 1; letter-spacing: -0.045em">Pronta.</h1>
+      <p style="margin: 16px 0 0; font-size: 16px; line-height: 1.5; color: #C3D3EA; max-width: 380px">Carta A4 nel vassoio, sportelli chiusi, segnale Wi‑Fi buono.</p>
+    </div>
+    <div style="margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; position: relative;">
+      <div>
+        <span style="font-size: 13px; color: #A9BEDC">Nero</span>
+        <div class="t" style="font-size: 54px; line-height: 1; margin-top: 4px">30%</div>
+        <div role="img" aria-label="Nero al 30 per cento" style="height: 4px; border-radius: 2px; background: rgba(207,224,245,.16); margin-top: 12px"><div style="width: 30%; height: 100%; border-radius: 2px; background: #CFE0F5"></div></div>
+        <span style="display: block; margin-top: 8px; font-size: 12px; color: #A9BEDC">circa 150 pagine</span>
+      </div>
+      <div>
+        <span style="font-size: 13px; color: #A9BEDC; display: flex; align-items: center; gap: 6px">Tricromia <i style="display: inline-flex; gap: 2px" aria-hidden="true"><b style="width: 6px; height: 6px; border-radius: 50%; background: #3FA9D6"></b><b style="width: 6px; height: 6px; border-radius: 50%; background: #D8589A"></b><b style="width: 6px; height: 6px; border-radius: 50%; background: #E9C443"></b></i></span>
+        <div style="display: flex; align-items: center; gap: 10px; margin-top: 4px"><span class="t" style="font-size: 54px; line-height: 1">20%</span><span style="display: inline-flex; align-items: center; gap: 5px; background: #CFE0F5; color: #12305C; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 8v5M12 17h.01"></path><circle cx="12" cy="12" r="10"></circle></svg>Bassa</span></div>
+        <div role="img" aria-label="Tricromia al 20 per cento" style="height: 4px; border-radius: 2px; background: rgba(207,224,245,.16); margin-top: 12px"><div style="width: 20%; height: 100%; border-radius: 2px; background: #7FB2E5"></div></div>
+        <span style="display: block; margin-top: 8px; font-size: 12px; color: #A9BEDC">circa 60 pagine · serve una HP 302</span>
+      </div>
+    </div>
+    <a href="Mac-Ricerca.dc.html" style="margin-top: 22px; align-self: flex-start; min-height: 40px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: #CFE0F5; position: relative">Cambia stampante<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+  </section>
+  <main style="background: #E8F0F9; padding: 66px 44px 34px; display: flex; flex-direction: column; min-width: 0">
+    <h2 class="t" style="margin: 0; font-size: 36px; line-height: 1.1">Cosa stampiamo <span style="color: #1F4F96">oggi?</span></h2>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 24px">
+      <button class="opt" onClick="{{ goStampa }}" style="background: #1F4F96; color: #fff">
+        <i style="background: rgba(255,255,255,.14)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M7 14h10v7H7z"></path></svg></i>
+        <span><strong style="display: block; font-size: 22px; font-weight: 600">Stampa un file</strong><span style="font-size: 14px; color: #CFE0F5">PDF o foto, oppure trascinalo qui</span></span>
+      </button>
+      <button class="opt" onClick="{{ goScan }}" style="background: #FFFFFF; color: #12305C">
+        <i style="background: #E8F0F9; color: #1F4F96"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3M3 12h18"></path></svg></i>
+        <span><strong style="display: block; font-size: 22px; font-weight: 600">Scansiona</strong><span style="font-size: 14px; color: #4A6488">Dal vetro o dall’alimentatore</span></span>
+      </button>
+    </div>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 30px">
+      <h3 class="lbl" style="margin: 0">Recenti</h3>
+      <a href="#" onClick="{{ goArchivio }}" style="font-size: 13px; font-weight: 600; color: #1F4F96; min-height: 36px; display: inline-flex; align-items: center">Vedi archivio</a>
+    </div>
+    <div style="margin-top: 8px; background: #FFFFFF; border-radius: 18px; overflow: hidden">
+      <div class="row"><span class="th"><b></b><b></b><b style="width: 60%"></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Bolletta_novembre.pdf</div><div style="font-size: 13px; color: #4A6488">Stampato · 2 pagine · bianco e nero</div></div><span style="font-size: 13px; color: #4A6488">ieri, 18:05</span><button class="ic" aria-label="Ristampa Bolletta_novembre.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg></button></div>
+      <div class="row"><span class="th"><b style="width: 50%"></b><b></b><b></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Ricevuta_farmacia.pdf</div><div style="font-size: 13px; color: #4A6488">Scansionato · 300 dpi · in Download</div></div><span style="font-size: 13px; color: #4A6488">ieri, 17:30</span><button class="ic" aria-label="Apri Ricevuta_farmacia.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></button></div>
+      <div class="row"><span class="th"><b style="background: #9CC3E4"></b><b></b><b style="width: 70%"></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Compiti_matematica.pdf</div><div style="font-size: 13px; color: #4A6488">Stampato · 4 pagine · a colori</div></div><span style="font-size: 13px; color: #4A6488">lun, 16:20</span><button class="ic" aria-label="Ristampa Compiti_matematica.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg></button></div>
+      <div class="row"><span class="th"><b></b><b style="width: 70%"></b><b style="width: 40%"></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Biglietto_treno.pdf</div><div style="font-size: 13px; color: #4A6488">Stampato · 1 pagina · bianco e nero</div></div><span style="font-size: 13px; color: #4A6488">lun, 09:40</span><button class="ic" aria-label="Ristampa Biglietto_treno.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg></button></div>
+    </div>
+  </main>
+</div>
+</sc-if>
+<sc-if value="{{ isRail }}" hint-placeholder-val="{{ false }}">
+<div style="width: 1120px; height: 720px; box-sizing: border-box; border-radius: 14px; overflow: hidden; border: 1px solid #0E284D; display: grid; grid-template-columns: 340px 1fr">
+  <section aria-label="Stato della stampante" style="position: relative; overflow: hidden; background: radial-gradient(120% 80% at 0% 0%, #1E4A86 0%, #12305C 55%, #0E2749 100%); color: #EEF3FA; padding: 16px 30px 28px; display: flex; flex-direction: column">
+    <svg width="380" height="380" viewBox="0 0 380 380" fill="none" stroke="#CFE0F5" aria-hidden="true" style="position: absolute; right: -190px; bottom: -120px; opacity: .09"><circle cx="190" cy="190" r="66"></circle><circle cx="190" cy="190" r="114"></circle><circle cx="190" cy="190" r="161"></circle></svg>
+    <span style="display: flex; gap: 8px; height: 12px; position: relative" aria-hidden="true"><i style="width: 12px; height: 12px; border-radius: 50%; background: #E06A5C"></i><i style="width: 12px; height: 12px; border-radius: 50%; background: #E2B04E"></i><i style="width: 12px; height: 12px; border-radius: 50%; background: #5DBB72"></i></span>
+    <nav class="nav" aria-label="Sezioni" style="display: flex; gap: 18px; margin-top: 18px; position: relative"><sc-for list="{{ nav }}" as="item" hint-placeholder-count="4"><a href="#" aria-current="{{ item.cur }}" onClick="{{ item.pick }}">{{ item.label }}</a></sc-for></nav>
+    <div style="margin-top: 44px; position: relative">
+      <span style="font-size: 13px; color: #A9BEDC; letter-spacing: .02em">OfficeJet 3833</span>
+      <h1 class="t" aria-live="polite" style="margin: 6px 0 0; font-size: 46px; line-height: 1.02; letter-spacing: -0.045em">Pronta.</h1>
+      
+      <p style="margin: 12px 0 0; font-size: 14px; line-height: 1.5; color: #C3D3EA">Carta A4 nel vassoio, sportelli chiusi, segnale Wi‑Fi buono.</p>
+    </div>
+    <div style="margin-top: auto; display: flex; flex-direction: column; gap: 14px; position: relative;">
+      <div><div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 13px; color: #A9BEDC">Nero</span><span class="t" style="font-size: 24px">30%</span></div>
+        <div role="img" aria-label="Nero al 30 per cento" style="height: 4px; border-radius: 2px; background: rgba(207,224,245,.16); margin-top: 6px"><div style="width: 30%; height: 100%; border-radius: 2px; background: #CFE0F5"></div></div></div>
+      <div><div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 13px; color: #A9BEDC; display: flex; align-items: center; gap: 6px">Tricromia <i style="display: inline-flex; gap: 2px" aria-hidden="true"><b style="width: 6px; height: 6px; border-radius: 50%; background: #3FA9D6"></b><b style="width: 6px; height: 6px; border-radius: 50%; background: #D8589A"></b><b style="width: 6px; height: 6px; border-radius: 50%; background: #E9C443"></b></i></span><span style="display: flex; align-items: center; gap: 8px"><span style="display: inline-flex; align-items: center; gap: 5px; background: #CFE0F5; color: #12305C; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 8v5M12 17h.01"></path><circle cx="12" cy="12" r="10"></circle></svg>Bassa</span><span class="t" style="font-size: 24px">20%</span></span></div>
+        <div role="img" aria-label="Tricromia al 20 per cento" style="height: 4px; border-radius: 2px; background: rgba(207,224,245,.16); margin-top: 6px"><div style="width: 20%; height: 100%; border-radius: 2px; background: #7FB2E5"></div></div></div>
+    </div>
+    <a href="Mac-Ricerca.dc.html" style="margin-top: 22px; align-self: flex-start; min-height: 40px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: #CFE0F5; position: relative">Cambia stampante<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+  </section>
+  <main style="background: #E8F0F9; padding: 54px 40px 30px; display: flex; flex-direction: column; gap: 18px; min-width: 0">
+    <sc-if value="{{ isStampa }}" hint-placeholder-val="{{ false }}">
+    <h2 class="t" style="margin: 0; font-size: 34px; line-height: 1.1">Stampa</h2>
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; align-items: stretch">
+      <section class="card">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><strong style="font-size: 16px; font-weight: 600">Contratto_affitto.pdf</strong><span style="font-size: 13px; color: #4A6488">3 pagine · 420 KB · trascina qui un altro file per sostituirlo</span></div>
+          <button class="btn" style="min-height: 40px; font-size: 14px; padding: 0 14px">Cambia file</button>
+          <button class="ic" aria-label="Togli il file"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+        </div>
+        <div role="group" aria-label="Anteprima delle pagine" style="display: flex; gap: 14px; background: #E8F0F9; border-radius: 14px; padding: 12px 14px">
+          <sc-for list="{{ pages }}" as="pg" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; opacity: {{ pg.opacity }}">
+              <div style="width: 70px; height: 98px; box-sizing: border-box; background: #fff; border-radius: 4px; border: {{ pg.border }}; padding: 10px 8px; display: flex; flex-direction: column; gap: 5px" aria-hidden="true"><div style="height: 6px; width: 60%; background: #B9CCE4; border-radius: 2px"></div><div style="height: 4px; width: 100%; background: #DCE6F2; border-radius: 2px"></div><div style="height: 4px; width: 92%; background: #DCE6F2; border-radius: 2px"></div><div style="height: 4px; width: 70%; background: #DCE6F2; border-radius: 2px"></div></div>
+              <span style="font-size: 12px; color: #4A6488">{{ pg.label }}</span>
+            </div>
+          </sc-for>
+        </div>
+        <span class="lbl" style="margin-top: 4px">Carta</span>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4A6488; min-width: 0">Formato<select class="field" onChange="{{ pickFormat }}"><option>A4 · 21 × 29,7 cm</option><option>A5 · 14,8 × 21 cm</option><option>A6 · 10,5 × 14,8 cm</option><option>Foto 10 × 15 cm</option><option>Foto 13 × 18 cm</option><option>B5 · 17,6 × 25 cm</option><option>Lettera (USA)</option><option>Legal (USA)</option><option>Busta DL</option><option>Busta C5</option><option>Busta C6</option></select></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4A6488; min-width: 0">Tipo<select class="field"><option>Carta comune</option><option>Fotografica lucida</option><option>Speciale lucida (brochure)</option><option>Speciale opaca (brochure)</option></select></label>
+        </div>
+        <sc-if value="{{ borderlessOk }}" hint-placeholder-val="{{ true }}">
+          <label style="display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer"><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Senza bordi</span><span style="font-size: 13px; color: #4A6488">Su A4, A5, A6, B5, Lettera, 10×15 e 13×18</span></span><input type="checkbox" class="sw"></label>
+        </sc-if>
+        <sc-if value="{{ borderlessNo }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600; color: #4A6488">Senza bordi</span><span style="font-size: 13px; color: #4A6488">Non disponibile per buste e Legal: la stampante lascia sempre un margine</span></span><input type="checkbox" class="sw" disabled aria-label="Senza bordi, non disponibile per questo formato" style="opacity: .4; cursor: not-allowed"></div>
+        </sc-if>
+      </section>
+      <section class="card">
+        <div style="display: flex; align-items: center; justify-content: space-between"><span class="lbl">Copie</span><div style="display: flex; align-items: center; gap: 12px"><button class="ic" aria-label="Una copia in meno" style="width: 40px; height: 40px; font-size: 20px; font-weight: 600">−</button><strong class="t" style="font-size: 22px; min-width: 22px; text-align: center" aria-live="polite">1</strong><button class="ic" aria-label="Una copia in più" style="width: 40px; height: 40px; font-size: 20px; font-weight: 600">+</button></div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl">Colore</span><div class="seg" role="group" aria-label="Colore"><button class="on" aria-pressed="true">A colori</button><button aria-pressed="false">Bianco e nero</button></div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl">Pagine</span>
+          <sc-if value="{{ allPages }}" hint-placeholder-val="{{ true }}"><div class="seg" role="group" aria-label="Pagine"><button class="on" aria-pressed="true">Tutte</button><button aria-pressed="false" onClick="{{ pickRange }}">Intervallo</button></div></sc-if>
+          <sc-if value="{{ rangePages }}" hint-placeholder-val="{{ false }}"><div class="seg" role="group" aria-label="Pagine"><button aria-pressed="false" onClick="{{ pickAll }}">Tutte</button><button class="on" aria-pressed="true">Intervallo</button></div>
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #4A6488; margin-top: 6px">Quali pagine<input class="field" type="text" value="1-2"><span>Esempio: 1-3, 5 (il file ne ha 3)</span></label>
+          </sc-if>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl">Qualità</span><div class="seg" role="group" aria-label="Qualità"><button aria-pressed="false">Bozza</button><button class="on" aria-pressed="true">Normale</button><button aria-pressed="false">Migliore</button></div></div>
+        <label style="display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer"><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Fronte-retro manuale</span><span style="font-size: 13px; color: #4A6488; line-height: 1.35">Prima le dispari, poi ti dico come girare i fogli</span></span><input type="checkbox" class="sw"></label>
+        <span style="flex: 1"></span>
+        <a class="btnp" href="Mac-StampaInCorso.dc.html" style="min-height: 48px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M7 14h10v7H7z"></path></svg>Stampa 3 pagine</a>
+      </section>
+    </div>
+    </sc-if>
+    <sc-if value="{{ isScan }}" hint-placeholder-val="{{ false }}">
+    <h2 class="t" style="margin: 0; font-size: 34px; line-height: 1.1">Scansione</h2>
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px">
+      <section class="card" style="align-items: center; justify-content: space-between">
+        <div style="align-self: stretch; display: flex; justify-content: space-between; align-items: center"><span class="lbl">Ultima scansione</span><span style="font-size: 13px; color: #4A6488">oggi, 10:12</span></div>
+        <div style="background: #D6E4F4; border-radius: 16px; align-self: stretch; flex: 1; display: flex; align-items: center; justify-content: center"><div style="width: 220px; height: 300px; box-sizing: border-box; background: #fff; border-radius: 4px; box-shadow: 0 10px 24px -14px rgba(18,48,92,.6); padding: 25px 22px; display: flex; flex-direction: column; gap: 7px" aria-hidden="true"><div style="height: 10px; width: 55%; background: #B9CCE4; border-radius: 2px"></div><div style="height: 5px; width: 100%; background: #DCE6F2; border-radius: 2px"></div><div style="height: 5px; width: 94%; background: #DCE6F2; border-radius: 2px"></div><div style="height: 5px; width: 97%; background: #DCE6F2; border-radius: 2px"></div><div style="height: 5px; width: 88%; background: #DCE6F2; border-radius: 2px"></div><div style="height: 5px; width: 100%; background: #DCE6F2; border-radius: 2px"></div><div style="height: 5px; width: 72%; background: #DCE6F2; border-radius: 2px"></div><div style="margin-top: auto; height: 50px; width: 45%; background: #E8F0F9; border-radius: 3px"></div></div></div>
+        <a class="btn" href="Main-Editor.dc.html" style="align-self: stretch"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2"></path></svg>Modifica e ritaglia</a>
+      </section>
+      <section class="card">
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl">Da dove</span><div class="seg" role="group" aria-label="Da dove"><button class="on" aria-pressed="true">Vetro</button><button aria-pressed="false">Alimentatore</button></div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl">Colore</span><div class="seg" role="group" aria-label="Colore"><button class="on" aria-pressed="true">Colori</button><button aria-pressed="false">Grigi</button></div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl">Qualità</span><div class="seg" role="group" aria-label="Qualità"><button aria-pressed="false">150 dpi</button><button class="on" aria-pressed="true">300 dpi</button><button aria-pressed="false">600 dpi</button></div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl">Formato</span><div class="seg" role="group" aria-label="Formato"><button class="on" aria-pressed="true">PDF</button><button aria-pressed="false">JPG</button></div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><span class="lbl">Salva in</span><div style="display: flex; align-items: center; gap: 10px; font-size: 15px"><span style="color: #1F4F96"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></span><span style="flex: 1">Documenti › Scansioni</span><a href="#" style="font-size: 14px; font-weight: 600; min-height: 40px; display: inline-flex; align-items: center">Cambia</a></div></div>
+        <span style="flex: 1"></span>
+        <button class="btnp" style="min-height: 48px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3M3 12h18"></path></svg>Scansiona</button>
+      </section>
+    </div>
+    </sc-if>
+    <sc-if value="{{ isArchivio }}" hint-placeholder-val="{{ false }}">
+    <h2 class="t" style="margin: 0; font-size: 34px; line-height: 1.1">Archivio</h2>
+    <div style="display: flex; align-items: center; gap: 14px">
+      <div class="seg" role="group" aria-label="Mostra" style="width: 340px"><button class="on" aria-pressed="true">Tutto</button><button aria-pressed="false">Stampe</button><button aria-pressed="false">Scansioni</button></div>
+      <span style="font-size: 13px; color: #4A6488">Restano qui per 30 giorni, solo su questo Mac.</span>
+    </div>
+    <div style="background: #FFFFFF; border-radius: 18px; overflow: hidden">
+      <div class="row"><span class="th"><b></b><b></b><b style="width: 60%"></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Bolletta_novembre.pdf</div><div style="font-size: 13px; color: #4A6488">Stampato · 2 pagine · bianco e nero</div></div><span style="font-size: 13px; color: #4A6488">ieri, 18:05</span><button class="ic" aria-label="Ristampa Bolletta_novembre.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg></button></div>
+      <div class="row"><span class="th"><b style="width: 50%"></b><b></b><b></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Ricevuta_farmacia.pdf</div><div style="font-size: 13px; color: #4A6488">Scansionato · 300 dpi · in Download</div></div><span style="font-size: 13px; color: #4A6488">ieri, 17:30</span><button class="ic" aria-label="Apri Ricevuta_farmacia.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></button></div>
+      <div class="row"><span class="th"><b style="background: #9CC3E4"></b><b></b><b style="width: 70%"></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Compiti_matematica.pdf</div><div style="font-size: 13px; color: #4A6488">Stampato · 4 pagine · a colori</div></div><span style="font-size: 13px; color: #4A6488">lun, 16:20</span><button class="ic" aria-label="Ristampa Compiti_matematica.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg></button></div>
+      <div class="row"><span class="th"><b></b><b style="width: 70%"></b><b style="width: 40%"></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Biglietto_treno.pdf</div><div style="font-size: 13px; color: #4A6488">Stampato · 1 pagina · bianco e nero</div></div><span style="font-size: 13px; color: #4A6488">lun, 09:40</span><button class="ic" aria-label="Ristampa Biglietto_treno.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg></button></div>
+      <div class="row"><span class="th"><b></b><b></b><b style="width: 60%"></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Carta_identita.jpg</div><div style="font-size: 13px; color: #4A6488">Scansionato · 600 dpi · in Documenti</div></div><span style="font-size: 13px; color: #4A6488">ven, 11:12</span><button class="ic" aria-label="Apri Carta_identita.jpg"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></button></div>
+      <div class="row"><span class="th"><b style="width: 50%"></b><b></b><b></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Ricetta_torta.pdf</div><div style="font-size: 13px; color: #4A6488">Stampato · 1 pagina · a colori</div></div><span style="font-size: 13px; color: #4A6488">gio, 19:48</span><button class="ic" aria-label="Ristampa Ricetta_torta.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg></button></div>
+      <div class="row"><span class="th"><b style="background: #9CC3E4"></b><b></b><b style="width: 70%"></b></span><div style="min-width: 0"><div style="font-size: 15px; font-weight: 600">Modulo_iscrizione.pdf</div><div style="font-size: 13px; color: #4A6488">Stampato · 2 pagine · fronte-retro</div></div><span style="font-size: 13px; color: #4A6488">mer, 08:30</span><button class="ic" aria-label="Ristampa Modulo_iscrizione.pdf"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"></path></svg></button></div>
+    </div>
+    </sc-if>
+  </main>
+</div>
+</sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1120,"height":720}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sec: 'stato', fmt: 'A4 · 21 × 29,7 cm', range: false }; }
+  renderVals() {
+    const sec = this.state.sec;
+    const go = (id) => () => this.setState({ sec: id });
+    const items = [['stato', 'Stato'], ['stampa', 'Stampa'], ['scan', 'Scansione'], ['archivio', 'Archivio']];
+    const noBorderless = /Busta|Legal/.test(this.state.fmt);
+    const range = this.state.range;
+    return {
+      isStato: sec === 'stato', isRail: sec !== 'stato',
+      isStampa: sec === 'stampa', isScan: sec === 'scan', isArchivio: sec === 'archivio',
+      nav: items.map(([id, label]) => ({ label, cur: id === sec ? 'page' : 'false', pick: go(id) })),
+      goStampa: go('stampa'), goScan: go('scan'), goArchivio: go('archivio'),
+      borderlessOk: !noBorderless, borderlessNo: noBorderless,
+      pickFormat: (e) => this.setState({ fmt: e.target.value }),
+      allPages: !range, rangePages: range,
+      pickRange: () => this.setState({ range: true }),
+      pickAll: () => this.setState({ range: false }),
+      pages: [1, 2, 3].map((n) => ({
+        label: 'Pag. ' + n,
+        opacity: !range || n <= 2 ? 1 : 0.4,
+        border: n === 1 ? '2px solid #1F4F96' : '1px solid #CFDDEE',
+      })),
+    };
+  }
+}
+</script>
+</body>
+</html>

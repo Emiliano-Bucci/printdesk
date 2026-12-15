@@ -1,0 +1,72 @@
+import { describe as suite, expect, it } from "vitest";
+import type { PrinterStatus } from "../api";
+import { blockingAlerts, describe, describeInks, formatContact } from "./describe";
+
+// Valori letti dalla HP OfficeJet 3833 vera con ipptool, il 2026-12-15
+const officejet: PrinterStatus = {
+  state: "idle",
+  reasons: [{ keyword: "media-empty", severity: "report" }],
+  message: null,
+  markers: [
+    { name: "tri-color ink", kind: "color", colors: ["#00FFFF", "#FF00FF", "#FFFF00"], level: 20, lowLevel: 1 },
+    { name: "black ink", kind: "black", colors: ["#000000"], level: 30, lowLevel: 1 },
+  ],
+  mediaReady: [],
+  defaultMedia: "A4",
+  name: "HP OfficeJet 3830 series [670E03]",
+  model: "HP OfficeJet 3830 series",
+  moreInfoUrl: null,
+  uuid: null,
+  uri: "ipp://192.168.1.33:631/ipp/print",
+  checkedAt: 0,
+};
+
+suite("describe", () => {
+  it("vassoio vuoto da ferma: Serve carta, senza colore di errore", () => {
+    const d = describe(officejet);
+    expect(d.word).toBe("Serve carta.");
+    expect(d.stopped).toBe(false);
+    const paper = d.alerts.find((a) => a.id === "paper");
+    expect(paper?.stops).toBe(false);
+    expect(paper?.heading).toEqual(["Carica", "la carta"]);
+  });
+
+  it("nero prima della tricromia, avviso sotto il 20%", () => {
+    const d = describe(officejet);
+    expect(d.inks.map((i) => i.label)).toEqual(["Nero", "Tricromia"]);
+    expect(d.inks[0].low).toBe(false);
+    expect(d.inks[1].low).toBe(true);
+    expect(d.inks[1].note).toContain("serve una HP 302");
+    expect(d.alerts.find((a) => a.id === "low-ink")?.action).toContain("Tricromia al 20%");
+    expect(blockingAlerts(d).map((a) => a.id)).toEqual(["paper"]);
+  });
+
+  it("tutto a posto: Pronta", () => {
+    const d = describe({ ...officejet, reasons: [], markers: [officejet.markers[1]] });
+    expect(d.word).toBe("Pronta.");
+    expect(d.detail).toBe("Carta A4 nel vassoio, sportelli chiusi.");
+    expect(d.alerts).toEqual([]);
+  });
+
+  it("in stampa e ferma", () => {
+    expect(describe({ ...officejet, reasons: [], state: "processing" }).word).toBe("In stampa.");
+    const jam = describe({ ...officejet, state: "stopped", reasons: [{ keyword: "media-jam", severity: "error" }] });
+    expect(jam.word).toBe("In pausa.");
+    expect(jam.stopped).toBe(true);
+    expect(jam.alerts[0]).toMatchObject({ id: "jam", stops: true });
+  });
+
+  it("livello sconosciuto: niente percentuale né stima", () => {
+    const [ink] = describeInks([{ ...officejet.markers[1], level: null }]);
+    expect(ink.low).toBe(false);
+    expect(ink.note).toBeNull();
+  });
+});
+
+suite("formatContact", () => {
+  it("oggi e ieri", () => {
+    const now = new Date(2026, 11, 15, 12, 0).getTime();
+    expect(formatContact(new Date(2026, 11, 15, 9, 41).getTime(), now)).toBe("oggi alle 9:41");
+    expect(formatContact(new Date(2026, 11, 14, 18, 5).getTime(), now)).toBe("ieri alle 18:05");
+  });
+});

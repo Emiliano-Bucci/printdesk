@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>PrintDesk – Stampa in corso (telefono)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>b,strong,h1,h2,h3,h4,h5,h6,th{font-weight:600}
+body{margin:0;font-family:"Fredoka",system-ui,sans-serif;color:#12305C}
+button,input,select{font-family:inherit}
+button{cursor:pointer}
+a{color:#1F4F96}
+.t{font-weight:600;letter-spacing:-0.035em}
+.nav a{min-height:44px;display:inline-flex;align-items:center;font-size:14px;font-weight:500;color:#A9BEDC;text-decoration:none;background:linear-gradient(#EEF3FA,#EEF3FA) 0 calc(100% - 10px)/0 1px no-repeat;transition:color .15s,background-size .2s;cursor:pointer}
+.nav a:hover{color:#EEF3FA;background-size:100% 1px}
+.nav a[aria-current="page"]{color:#EEF3FA;background-size:100% 1px}
+.lbl{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4A6488}
+.card{background:#FFFFFF;border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.btnp{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:#1F4F96;color:#FFFFFF;border-radius:14px;padding:0 20px;min-height:44px;font-size:15px;font-weight:600;text-decoration:none;box-sizing:border-box}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:#DCE8F5;color:#1F4F96;border-radius:14px;padding:0 18px;min-height:44px;font-size:15px;font-weight:600;text-decoration:none;box-sizing:border-box}
+.btnd{color:#B4432F}
+.seg{display:flex;background:#E8F0F9;border-radius:12px;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:transparent;border-radius:10px;min-height:38px;font-size:14px;font-weight:500;color:#12305C;padding:0 8px}
+.seg button.on{background:#1F4F96;color:#FFFFFF;font-weight:600}
+.field{box-sizing:border-box;min-height:44px;border:1.5px solid #6F87AB;border-radius:12px;background:#FFFFFF;color:#12305C;font-size:15px;padding:0 12px;width:100%}
+.sw{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:14px;background:#6F87AB;position:relative;flex-shrink:0;margin:0;cursor:pointer;transition:background .15s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+.sw:checked{background:#1F4F96}
+.sw:checked::after{left:21px}
+.ic{width:40px;height:40px;border-radius:12px;border:0;background:#E8F0F9;color:#1F4F96;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.row{display:grid;grid-template-columns:auto 1fr auto auto;gap:16px;align-items:center;padding:12px 14px 12px 18px;border-top:1px solid #E1EAF5}
+.row:first-child{border-top:0}
+.th{width:30px;height:38px;border-radius:4px;background:#fff;box-shadow:0 0 0 1px #CFDDEE;padding:6px 5px;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;flex-shrink:0}
+.th b{height:2px;background:#CFDDEE;border-radius:1px}
+.opt{border:0;border-radius:22px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;min-height:172px;transition:transform .2s,box-shadow .2s;text-decoration:none;box-sizing:border-box}
+.opt:hover{transform:translateY(-2px);box-shadow:0 16px 30px -18px rgba(18,48,92,.55)}
+.opt i{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.muted{color:#4A6488}
+.btnp,.btn{min-height:52px;font-size:16px;border-radius:16px}
+.seg button{min-height:44px;font-size:15px}
+.field{min-height:48px;font-size:16px}
+.ic{width:44px;height:44px}
+.row{grid-template-columns:auto 1fr auto;gap:12px;padding:10px 12px 10px 14px}
+.th{width:28px;height:36px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:54px;font-size:11px;font-weight:600;text-decoration:none;color:#4A6488}
+.tab[aria-current="page"]{color:#1F4F96}
+.tab[aria-current="page"] svg{background:#DCE8F5;border-radius:12px;padding:4px 14px;box-sizing:content-box}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;border-top:1px solid #E1EAF5;font-size:16px}
+.prow:first-child{border-top:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #E8F0F9; border-radius: 44px; overflow: hidden; position: relative; border: 1px solid #0E284D; display: flex; flex-direction: column">
+  <section aria-label="Stato della stampante" style="position: relative; overflow: hidden; flex-shrink: 0; background: radial-gradient(120% 80% at 0% 0%, #1E4A86 0%, #12305C 55%, #0E2749 100%); color: #EEF3FA; padding: 52px 22px 48px">
+    <svg width="320" height="320" viewBox="0 0 320 320" fill="none" stroke="#CFE0F5" aria-hidden="true" style="position: absolute; right: -130px; top: -90px; opacity: .09"><circle cx="160" cy="160" r="56"></circle><circle cx="160" cy="160" r="96"></circle><circle cx="160" cy="160" r="136"></circle></svg>
+    <div style="display: flex; align-items: center; justify-content: space-between; position: relative; min-height: 48px">
+      <span style="font-size: 14px; color: #C3D3EA">OfficeJet 3833</span>
+      <a href="Mobile-Ricerca.dc.html" style="min-height: 48px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; color: #CFE0F5">Cambia</a>
+    </div>
+    <h1 class="t" aria-live="polite" style="margin: 0; font-size: 40px; line-height: 1.02; letter-spacing: -0.045em; position: relative"><span style="display: inline-flex; vertical-align: middle; margin-right: 8px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7FB2E5" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-opacity=".25"></circle><path d="M21 12a9 9 0 0 0-9-9"></path></svg></span>In stampa.</h1>
+    <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: #C3D3EA; position: relative">Pagina 2 di 3 · tieni l’app aperta.</p>
+  </section>
+  <main style="position: relative; margin-top: -26px; flex: 1; min-height: 0; background: #E8F0F9; border-radius: 28px 28px 0 0; padding: 22px 18px 104px; display: flex; flex-direction: column; gap: 12px">
+    <h2 class="t" style="margin: 0; font-size: 28px; line-height: 1.1">Stampa <span style="color: #1F4F96">in corso</span></h2>
+    <section class="card" aria-busy="true" style="gap: 18px">
+      <div style="padding-bottom: 14px; border-bottom: 1px solid #E1EAF5"><div style="font-size: 16px; font-weight: 600">Contratto_affitto.pdf</div><div style="font-size: 13px; color: #4A6488">3 pagine · a colori · A4</div></div>
+      <ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px"><li style="display: flex; gap: 14px; align-items: flex-start"><span style="width: 30px; height: 30px; border-radius: 50%; background: #1F4F96; color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-top: 4px"><strong style="font-size: 16px; font-weight: 600; color: #12305C">Preparo le pagine</strong><span style="font-size: 14px; color: #4A6488; line-height: 1.45">Fatto. La stampante non legge i PDF, quindi ogni pagina è diventata un’immagine.</span></div></li><li style="display: flex; gap: 14px; align-items: flex-start"><span style="width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #1F4F96"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-opacity=".25"></circle><path d="M21 12a9 9 0 0 0-9-9"></path></svg></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-top: 4px"><strong style="font-size: 16px; font-weight: 600; color: #12305C">Invio alla stampante</strong><span style="font-size: 14px; color: #4A6488; line-height: 1.45">Pagina 2 di 3</span><div role="progressbar" aria-label="Invio delle pagine" aria-valuemin="0" aria-valuemax="3" aria-valuenow="2" aria-valuetext="Pagina 2 di 3" style="height: 6px; border-radius: 3px; background: #CFDDEE; overflow: hidden; margin-top: 8px"><div style="width: 66%; height: 100%; background: #1F4F96; border-radius: 3px"></div></div></div></li><li style="display: flex; gap: 14px; align-items: flex-start"><span style="width: 26px; height: 26px; border-radius: 50%; border: 2px solid #6F87AB; flex-shrink: 0; margin: 0 2px"></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-top: 4px"><strong style="font-size: 16px; font-weight: 600; color: #4A6488">Stampa</strong><span style="font-size: 14px; color: #4A6488; line-height: 1.45">In attesa</span></div></li></ol>
+    </section>
+    <span style="flex: 1"></span>
+    <a href="Mobile-FronteRetro.dc.html" style="font-size: 14px; font-weight: 500; text-align: center; min-height: 44px; display: flex; align-items: center; justify-content: center">Fronte-retro manuale: passaggio successivo →</a>
+    <button class="btn btnd">Annulla stampa</button>
+  </main>
+  <nav aria-label="Sezioni" style="position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 10px 24px; background: #FFFFFF; border-top: 1px solid #D6E2F1; display: flex">
+    <a class="tab" href="Mobile-Stato.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Stato</a>
+    <a class="tab" href="Mobile-Stampa.dc.html" aria-current="page"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M7 14h10v7H7z"></path></svg>Stampa</a>
+    <a class="tab" href="Mobile-Scansione.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3M3 12h18"></path></svg>Scansione</a>
+    <a class="tab" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"></path></svg>Archivio</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
