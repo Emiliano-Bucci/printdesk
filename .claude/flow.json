@@ -39,7 +39,7 @@
   },
   "tracker": null,
   "locks": {
-    "command": "~/.claude/scripts/agent-lock.sh"
+    "command": "sh ~/.claude/scripts/agent-lock.sh"
   },
   "maxRounds": {
     "default": 3,
