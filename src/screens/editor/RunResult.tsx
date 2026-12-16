@@ -3,7 +3,7 @@
 import { Check, RotateCw, X } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
-import type { RunState, Sheet } from "../../lib/printRun";
+import type { ArchiveOutcome, RunState, Sheet } from "../../lib/printRun";
 import { plural } from "../../lib/words";
 import { accent, buttonPrimary, buttonSoft, cardRaw, iconTile, panelTitle } from "../../ui";
 import { FileLine, sideWords } from "./parts";
@@ -27,6 +27,12 @@ export function outcomeText(run: Pick<RunState, "phase" | "printed" | "total" | 
   const verb = printed === 1 ? (female ? "È uscita" : "È uscito") : female ? "Sono uscite" : "Sono usciti";
   return `${verb} ${plural(printed, ...sideWords(run))} su ${total}.`;
 }
+
+/** La riga sotto l'esito, quando una stampa riuscita non è finita in Documenti */
+export const ARCHIVE_TEXT: Record<Exclude<ArchiveOutcome, "saved">, string> = {
+  "not-saved": "Stampa riuscita, ma non salvata in Documenti.",
+  "not-archivable": "Si salvano in Documenti solo le stampe di un PDF o di un JPEG.",
+};
 
 type Resumable = Pick<RunState, "resumeFrom" | "copies" | "turnAt" | "total">;
 
@@ -122,6 +128,9 @@ export function RunResult({
               </span>
             )}
             {back && <span className={css({ fontSize: "14px", color: "muted", lineHeight: 1.45 })}>{back.check}</span>}
+            {run.phase === "done" && run.archive && run.archive !== "saved" && (
+              <span className={css({ fontSize: "14px", color: "muted", lineHeight: 1.45 })}>{ARCHIVE_TEXT[run.archive]}</span>
+            )}
             {run.phase === "canceled" && run.jobOpen && (
               <span className={css({ fontSize: "14px", color: "muted", lineHeight: 1.45 })}>
                 Se un foglio era già nella stampante, può uscire lo stesso.

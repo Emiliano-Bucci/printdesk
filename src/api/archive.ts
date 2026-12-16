@@ -1,6 +1,10 @@
-// Le scansioni salvate su questo Mac: i comandi di src-tauri/src/commands/archive.rs.
+// I documenti salvati su questo Mac, scansioni e stampe: i comandi di
+// src-tauri/src/commands/archive.rs.
 import { invoke } from "@tauri-apps/api/core";
 import type { SaveFormat, ScanColor } from "./scan";
+
+/** Una scansione, o la copia di una stampa (archive/prints.rs) */
+export type DocumentKind = "scan" | "print";
 
 export interface ArchiveEntry {
   id: string;
@@ -14,9 +18,55 @@ export interface ArchiveEntry {
   /** Millisecondi dal 1970 */
   createdAt: number;
   bytes: number;
+  /** La parte Rust lo manda sempre; assente vale "scan" (le voci di prima) */
+  kind?: DocumentKind;
+  /** Per una stampa, le copie stampate; assente vale 1 */
+  copies?: number;
 }
 
+/** Solo le scansioni */
 export const listScans = () => invoke<ArchiveEntry[]>("list_scans");
+
+/** Scansioni e stampe, dalla più recente */
+export const listDocuments = () => invoke<ArchiveEntry[]>("list_documents");
+
+/** Il file stampato più grande che l'archivio tiene (MAX_FILE di archive/prints.rs) */
+export const MAX_ARCHIVED_FILE_BYTES = 100 * 1024 * 1024;
+
+/** Copia i byte di un Blob al loro posto nel corpo, senza un ArrayBuffer intermedio */
+async function copyInto(blob: Blob, body: Uint8Array, at: number): Promise<number> {
+  const reader = blob.stream().getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return at;
+    body.set(value, at);
+    at += value.length;
+  }
+}
+
+/**
+ * Archivia una stampa riuscita: la busta binaria di archive/prints.rs, cioè
+ * 4 byte con la lunghezza dell'intestazione (u32 little endian),
+ * l'intestazione JSON `{ name, fileName, settings, fileBytes,
+ * thumbnailBytes }`, i byte del file e quelli della miniatura JPEG.
+ * Restituisce la voce salvata.
+ */
+export async function archivePrint(print: { name: string; file: File; settings: object; thumbnail: Blob }): Promise<ArchiveEntry> {
+  const { name, file, settings, thumbnail } = print;
+  if (file.size > MAX_ARCHIVED_FILE_BYTES) {
+    throw new Error("il file è troppo grande per l'archivio");
+  }
+  const header = new TextEncoder().encode(
+    JSON.stringify({ name, fileName: file.name, settings, fileBytes: file.size, thumbnailBytes: thumbnail.size }),
+  );
+  const body = new Uint8Array(4 + header.length + file.size + thumbnail.size);
+  new DataView(body.buffer).setUint32(0, header.length, true);
+  body.set(header, 4);
+  const end = await copyInto(thumbnail, body, await copyInto(file, body, 4 + header.length));
+  // Il file è cambiato mentre lo si leggeva: le lunghezze non tornerebbero
+  if (end !== body.length) throw new Error("il file è cambiato durante la copia");
+  return invoke<ArchiveEntry>("archive_print", body.buffer);
+}
 
 /** Prima pagina in JPEG */
 export const scanPreview = (id: string) => invoke<ArrayBuffer>("scan_preview", { id });

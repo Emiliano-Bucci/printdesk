@@ -1,9 +1,19 @@
 // Tiene il giro di stampa vivo anche cambiando schermata.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelPrintJob, findPrintJob, FramedPage, printerStatus, printJobStatus, printPage, type PrintOptions } from "../api";
-import { blankPage, effectiveFit, openDocuments, TEST_SHEET_PAGES, testSheetDocument, type Fit, type PageDocument } from "./pages";
+import { blankPage, effectiveFit, isPdf, openDocuments, TEST_SHEET_PAGES, testSheetDocument, type Fit, type PageDocument, type PageLook } from "./pages";
 import { defaultSettings, summary, toPrintOptions, type PrintChoices, type PrintSettings } from "./printOptions";
-import { newTag, planSheets, runPrint, startState, type Duplex, type RunState, type Sheet, type SheetPlan } from "./printRun";
+import {
+  newTag,
+  planSheets,
+  runPrint,
+  startState,
+  type ArchiveOutcome,
+  type Duplex,
+  type RunState,
+  type Sheet,
+  type SheetPlan,
+} from "./printRun";
 import type { SavedPrinter } from "./storage";
 
 export interface PrintJobInfo {
@@ -67,6 +77,32 @@ export interface PrintRun {
   dismiss: () => void;
 }
 
+/**
+ * Archivia una stampa riuscita di un solo PDF o JPEG, con la miniatura della
+ * prima pagina. Rifiuta se non è riuscito.
+ */
+export type OnPrintDone = (request: PrintRequest, thumbnail: Blob) => Promise<void>;
+
+/** Il lato lungo della miniatura che va in archivio, in pixel */
+export const THUMBNAIL_LONG_SIDE = 400;
+const THUMBNAIL_QUALITY = 0.8;
+
+/** In archivio vanno solo le stampe di un solo file, PDF o JPEG */
+export function isArchivable(files: readonly File[]): boolean {
+  if (files.length !== 1) return false;
+  const [file] = files;
+  return isPdf(file) || file.type === "image/jpeg" || (!file.type.startsWith("image/") && /\.jpe?g$/i.test(file.name));
+}
+
+/** L'archivio di una stampa: condiviso dalle riprese, così si archivia una volta */
+interface JobArchive {
+  request: PrintRequest;
+  /** La prima pagina in JPEG; null finché non c'è, o se non si è potuta fare */
+  thumbnail: Blob | null;
+  /** Già fatto (o in corso): una ripresa che finisce non archivia di nuovo */
+  archived: boolean;
+}
+
 /** Quello che serve per ripartire: la stessa stampa, sulla stessa stampante */
 interface Job {
   name: string;
@@ -81,6 +117,11 @@ interface Job {
   tag: string;
   /** I retro lasciati indietro dalle riprese */
   skipped?: number;
+  /**
+   * Come va in archivio a stampa riuscita: l'oggetto da archiviare, o perché
+   * no (più file, un altro tipo). null: non se ne parla (foglio di prova).
+   */
+  archive: JobArchive | "not-archivable" | null;
 }
 
 /** I caratteri che girano il verso del testo: in un nome di file rovescerebbero « e altri N » */
@@ -103,7 +144,20 @@ export const documentName = (files: readonly File[]): string => {
   return first;
 };
 
-export function usePrintRun(printer: SavedPrinter): PrintRun {
+/** La prima pagina da stampare, piccola, per l'archivio. null se non si disegna. */
+async function makeThumbnail(doc: PageDocument, page: number, sheet: { widthHmm: number; heightHmm: number }, look: PageLook) {
+  // I dpi a cui il lato lungo del foglio misura THUMBNAIL_LONG_SIDE pixel:
+  // mezzo pixel in meno, così l'arrotondamento non lo porta oltre
+  const longInches = Math.max(sheet.widthHmm, sheet.heightHmm) / 2540;
+  const dpi = (THUMBNAIL_LONG_SIDE - 0.5) / longInches;
+  try {
+    return await doc.render(page, { ...sheet, dpi, quality: THUMBNAIL_QUALITY }, look);
+  } catch {
+    return null;
+  }
+}
+
+export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintRun {
   const [state, setState] = useState<RunState | null>(null);
   const [info, setInfo] = useState<PrintJobInfo | null>(null);
   const [canceling, setCanceling] = useState(false);
@@ -113,6 +167,33 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
   const turnWaiter = useRef<(() => void) | null>(null);
   const printerRef = useRef(printer);
   printerRef.current = printer;
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+
+  /**
+   * A stampa riuscita: archivia, una volta sola anche con le riprese, e
+   * mette l'esito nello stato. Dopo la fine del giro, così un archivio lento
+   * non tiene la stampa "in corso".
+   */
+  const archiveDone = useCallback(async (j: Job) => {
+    const a = j.archive;
+    if (a === null) return;
+    // Lo stato resta di questa stampa: se l'utente è passato ad altro, non si tocca
+    const show = (archive: ArchiveOutcome) => {
+      if (job.current?.archive === a) setState((s) => s && s.phase === "done" ? { ...s, archive } : s);
+    };
+    if (a === "not-archivable") return show("not-archivable");
+    if (a.archived) return;
+    a.archived = true;
+    const save = onDoneRef.current;
+    if (!save || !a.thumbnail) return show("not-saved");
+    try {
+      await save(a.request, a.thumbnail);
+      show("saved");
+    } catch {
+      show("not-saved");
+    }
+  }, []);
 
   // Chi esce dall'app a metà stampa non lascia un lavoro aperto sulla stampante
   useEffect(() => () => controller.current?.abort(new DOMException("Annullato", "AbortError")), []);
@@ -130,10 +211,22 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
     const { signal } = ctrl;
     void (async () => {
       let doc: PageDocument | null = null;
+      // La miniatura per l'archivio: si disegna insieme alla prima pagina e
+      // va aspettata prima che il documento si chiuda. Non fallisce mai.
+      let thumbnail: Promise<void> = Promise.resolve();
+      let done = false;
       try {
         doc = await j.open();
         const d = doc;
-        await runPrint(
+        // Dalla prima pagina stampata, una volta sola anche con le riprese
+        const a = j.archive;
+        if (a && a !== "not-archivable" && !a.thumbnail && !a.archived) {
+          const first = a.request.order[0];
+          thumbnail = makeThumbnail(d, first, sheet, { fit, turns: turns[first] }).then((jpeg) => {
+            a.thumbnail = jpeg;
+          });
+        }
+        const final = await runPrint(
           { fileName: j.name, pages: j.pages, copies: j.copies, tag: j.tag, start, skipped: j.skipped, ...j.plan },
           {
             render: ({ page, upsideDown }, signal) =>
@@ -173,6 +266,7 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
           ctrl.signal,
           setState,
         );
+        done = final.phase === "done";
       } catch (e) {
         // Il file non si riapre (spostato, cambiato): in questo giro non è
         // partito niente, ma i fogli prima della ripresa erano già usciti
@@ -184,12 +278,14 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
           resumeFrom: start ?? null,
         });
       } finally {
+        await thumbnail;
         doc?.release();
         controller.current = null;
         setCanceling(false);
       }
+      if (done) await archiveDone(j);
     })();
-  }, []);
+  }, [archiveDone]);
 
   const start = useCallback(
     ({ files, pages, order, fit, turns, settings, choices, duplex }: PrintRequest) => {
@@ -201,7 +297,21 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
       const open = () => openDocuments(files);
       // Il senza bordi che parte davvero (permesso da carta e formato), non la preferenza salvata
       const look = { fit: effectiveFit(fit ?? "fit", options.borderless), turns: turns ?? {} };
-      const j: Job = { name, open, pages, ...look, copies: settings.copies, plan, options, printer: printerRef.current, tag: newTag() };
+      const request: PrintRequest = { files, pages, order, fit, turns, settings, choices, duplex };
+      // Senza chi archivia non si prepara nemmeno la miniatura
+      const archive = !onDoneRef.current ? null : isArchivable(files) ? { request, thumbnail: null, archived: false } : "not-archivable";
+      const j: Job = {
+        name,
+        open,
+        pages,
+        ...look,
+        copies: settings.copies,
+        plan,
+        options,
+        printer: printerRef.current,
+        tag: newTag(),
+        archive,
+      };
       job.current = j;
       setInfo({ fileName: name, testSheet: null, summary: summary(settings, choices, order.length), sheets: plan.sheets, order });
       go(j);
@@ -220,7 +330,20 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
       const order = Array.from({ length: TEST_SHEET_PAGES }, (_, i) => i + 1);
       const plan = planSheets(order, 1, duplex);
       const open = async () => testSheetDocument();
-      const j: Job = { name, open, pages: TEST_SHEET_PAGES, fit: "fit", turns: {}, copies: 1, plan, options, printer: printerRef.current, tag: newTag() };
+      // Il foglio di prova non va in archivio
+      const j: Job = {
+        name,
+        open,
+        pages: TEST_SHEET_PAGES,
+        fit: "fit",
+        turns: {},
+        copies: 1,
+        plan,
+        options,
+        printer: printerRef.current,
+        tag: newTag(),
+        archive: null,
+      };
       job.current = j;
       setInfo({ fileName: name, testSheet: { choices, color, duplex }, summary: summary(test, choices, TEST_SHEET_PAGES), sheets: plan.sheets, order });
       go(j);

@@ -102,8 +102,12 @@ export interface E2EControl {
   overlaps: string[];
   /** Comandi sconosciuti: un test che li trova fallisce */
   unknown: string[];
-  /** L'archivio sul "disco", dalla più recente: start_scan aggiunge, delete_scan toglie, rename_document rinomina */
+  /** L'archivio sul "disco", dalla più recente: start_scan e archive_print aggiungono, delete_scan toglie, rename_document rinomina */
   archive: ArchiveEntry[];
+  /** Le stampe archiviate: per id, il testo di impostazioni.json e la copia del file */
+  prints: Record<string, { settings: string; fileName: string; mime: string; file: Uint8Array }>;
+  /** Con un errore, archive_print fallisce così (lo spazio finito sul disco) */
+  archivePrintError: CommandError | null;
   /** Le scansioni partite, con le impostazioni ricevute */
   scans: { settings: ScanSettings; format: SaveFormat; name: string }[];
   /** Gli avanzamenti mandati sul Channel di start_scan, nell'ordine */
@@ -200,7 +204,9 @@ function renameEntry(archive: ArchiveEntry[], entry: ArchiveEntry, rawName: stri
   const several = entry.files.length > 1;
   const files = entry.files.map((old, i) => {
     const ext = /\.pdf$/i.test(old) ? "pdf" : "jpg";
-    return several ? `${name} – ${i + 1}.${ext}` : `${name}.${ext}`;
+    // La copia di una stampa resta nella sua cartella stampe/<id>/
+    const dir = old.slice(0, old.lastIndexOf("/") + 1);
+    return several ? `${dir}${name} – ${i + 1}.${ext}` : `${dir}${name}.${ext}`;
   });
   const lower = name.toLowerCase();
   const targets = new Set(files.map((f) => f.toLowerCase()));
@@ -211,6 +217,66 @@ function renameEntry(archive: ArchiveEntry[], entry: ArchiveEntry, rawName: stri
   const renamed = { ...entry, name, files };
   archive.splice(archive.indexOf(entry), 1, renamed);
   return renamed;
+}
+
+/** Come is_document_name di names.rs, con i suffissi " 2"… " 99" di archive/prints.rs */
+function printNameFor(archive: ArchiveEntry[], name: string): string {
+  const taken = new Set(archive.map((e) => e.name.toLowerCase()));
+  for (let n = 1; n <= 99; n++) {
+    const candidate = n === 1 ? name : `${name} ${n}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+  throw { kind: "name-taken", message: "Esiste già un documento con questo nome" } satisfies CommandError;
+}
+
+/**
+ * Gli errori dell'archivio delle stampe (`invalid-print`, `not-print`):
+ * l'interfaccia non li distingue, e CommandError non li elenca
+ */
+const archiveError = (kind: "invalid-print" | "not-print", message: string) => ({ kind, message });
+const invalidPrint = (why: string) => archiveError("invalid-print", `stampa non valida: ${why}`);
+
+/**
+ * Il corpo di archive_print, come parse() di archive/prints.rs: lunghezza,
+ * intestazione JSON `{ name, fileName, settings, fileBytes, thumbnailBytes }`,
+ * file (PDF o JPEG) e miniatura JPEG.
+ */
+function readPrint(body: ArrayBuffer) {
+  const bytes = new Uint8Array(body);
+  if (bytes.length < 4) throw invalidPrint("busta troppo corta");
+  const headerLength = new DataView(body).getUint32(0, true);
+  if (4 + headerLength > bytes.length) throw invalidPrint("intestazione troppo lunga");
+  let header: { name?: unknown; fileName?: unknown; settings?: unknown; fileBytes?: unknown; thumbnailBytes?: unknown };
+  try {
+    header = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + headerLength)));
+  } catch {
+    throw invalidPrint("intestazione non valida");
+  }
+  const { name, fileName, settings, fileBytes, thumbnailBytes } = header;
+  if (typeof name !== "string" || typeof fileName !== "string" || typeof settings !== "object" || !settings || Array.isArray(settings)) {
+    throw invalidPrint("intestazione non valida");
+  }
+  const fileStart = 4 + headerLength;
+  const fileEnd = fileStart + Number(fileBytes);
+  if (fileEnd + Number(thumbnailBytes) !== bytes.length) throw invalidPrint("lunghezze che non tornano");
+  const file = bytes.subarray(fileStart, fileEnd);
+  const thumbnail = bytes.subarray(fileEnd);
+  const isJpeg = (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8;
+  if (!isJpeg(thumbnail)) throw invalidPrint("la miniatura non è un JPEG");
+  const pdf = new TextDecoder().decode(file.subarray(0, 5)) === "%PDF-";
+  if (!pdf && !isJpeg(file)) throw invalidPrint("il file non è un PDF o un JPEG");
+  const record = settings as { pages?: unknown; settings?: { copies?: unknown; color?: unknown } };
+  const copies = Number(record.settings?.copies);
+  return {
+    name: name.trim() || fileName.replace(/\.[^.]+$/, "") || "Stampa",
+    settings: JSON.stringify(settings, null, 2),
+    file,
+    format: (pdf ? "pdf" : "jpeg") as SaveFormat,
+    // Il PDF lo conta Rust; qui bastano le pagine del record
+    pages: pdf && Number.isInteger(record.pages) ? Number(record.pages) : 1,
+    copies: Number.isInteger(copies) && copies >= 1 ? copies : 1,
+    color: (record.settings?.color === true ? "color" : "gray") as ArchiveEntry["color"],
+  };
 }
 
 /** Il corpo di print_page: lunghezza, intestazione JSON, JPEG (api/printer.ts, FramedPage). */
@@ -294,6 +360,8 @@ export function installMockBackend() {
     overlaps: [],
     unknown: [],
     archive: [...(scenario.archive ?? [])],
+    prints: {},
+    archivePrintError: null,
     scans: [],
     scanEvents: [],
     opened: [],
@@ -394,6 +462,8 @@ export function installMockBackend() {
         color: request.settings.color,
         createdAt,
         bytes: request.format === "pdf" ? bytes + 2_100 : bytes,
+        kind: "scan",
+        copies: 1,
       };
       control.archive.unshift(entry);
       const outcome: ScanOutcome = { entry, incomplete: stop ? { pages, reason: stop.reason } : null };
@@ -516,8 +586,64 @@ export function installMockBackend() {
       // Scansione e archivio. L'archivio si legge all'avvio; lo scanner
       // quando si apre Scansione.
       case "list_scans":
-        // Come archive.rs: dalla più recente
+        // Come archive.rs: dalla più recente, solo le scansioni
+        return [...control.archive].filter((e) => e.kind !== "print").sort((x, y) => y.createdAt - x.createdAt);
+
+      case "list_documents":
+        // Scansioni e stampe, dalla più recente
         return [...control.archive].sort((x, y) => y.createdAt - x.createdAt);
+
+      // Risponde subito: gli screenshot dell'editor a stampa finita non cambiano
+      case "archive_print": {
+        if (!(payload instanceof ArrayBuffer)) throw invalidPrint("manca la stampa da archiviare");
+        if (control.archivePrintError) throw control.archivePrintError;
+        const print = readPrint(payload);
+        const createdAt = Date.now();
+        const id = `${createdAt}-${nextScanSeq++}`;
+        const name = printNameFor(control.archive, print.name);
+        const fileName = `${name}.${print.format === "pdf" ? "pdf" : "jpg"}`;
+        const entry: ArchiveEntry = {
+          id,
+          name,
+          files: [`stampe/${id}/${fileName}`],
+          format: print.format,
+          pages: print.pages,
+          resolution: 0,
+          color: print.color,
+          createdAt,
+          bytes: print.file.length,
+          kind: "print",
+          copies: print.copies,
+        };
+        control.archive.unshift(entry);
+        control.prints[id] = {
+          settings: print.settings,
+          fileName,
+          mime: print.format === "pdf" ? "application/pdf" : "image/jpeg",
+          file: print.file.slice(),
+        };
+        return entry;
+      }
+
+      case "print_settings": {
+        const entry = entryOf(a.id);
+        const print = control.prints[entry.id];
+        if (entry.kind !== "print" || !print) throw archiveError("not-print", "non è una stampa");
+        return print.settings;
+      }
+
+      case "document_file": {
+        const entry = entryOf(a.id);
+        const print = control.prints[entry.id];
+        if (entry.kind !== "print" || !print) throw archiveError("not-print", "non è una stampa");
+        // La busta di prints.rs: lunghezza, intestazione { fileName, mime }, file
+        const header = new TextEncoder().encode(JSON.stringify({ fileName: print.fileName, mime: print.mime }));
+        const body = new Uint8Array(4 + header.length + print.file.length);
+        new DataView(body.buffer).setUint32(0, header.length, true);
+        body.set(header, 4);
+        body.set(print.file, 4 + header.length);
+        return body.buffer;
+      }
 
       case "scan_preview": {
         entryOf(a.id);

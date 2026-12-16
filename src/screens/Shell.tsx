@@ -49,9 +49,10 @@ export function Shell(props: {
   onSearch: () => void;
   onManual: (target: Endpoint, status: PrinterStatus) => void;
 }) {
-  const run = usePrintRun(props.printer);
-  const printing = isRunning(run.state);
   const archive = useArchive();
+  // Ogni stampa riuscita di un solo PDF o JPEG finisce in Documenti
+  const run = usePrintRun(props.printer, archive.addPrint);
+  const printing = isRunning(run.state);
   const scanner = useScanner(props.printer, archive.add);
   const scanning = scanner.phase !== null;
   // Durante una stampa o una scansione la stampante non si cambia, né a mano

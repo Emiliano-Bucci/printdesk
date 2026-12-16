@@ -30,6 +30,13 @@ export interface Duplex {
   upsideDown: boolean;
 }
 
+/**
+ * Una stampa riuscita in Documenti: salvata, non salvata (l'archivio o la
+ * miniatura non ce l'hanno fatta), o non archiviabile (più file, o un tipo
+ * diverso da PDF e JPEG).
+ */
+export type ArchiveOutcome = "saved" | "not-saved" | "not-archivable";
+
 export interface RunState {
   phase: RunPhase;
   /** Pagine del documento, per i testi ("pagina 5 di 10") */
@@ -61,6 +68,8 @@ export interface RunState {
   jobOpen: boolean;
   /** Retro saltati riprendendo dal successivo: contati in printed, ma non stampati */
   skipped: number;
+  /** Per "done": com'è andata in Documenti; assente finché non si sa, o se non conta (foglio di prova) */
+  archive?: ArchiveOutcome;
 }
 
 /** La stampa è in corso: anche ferma ad aspettare i fogli girati */

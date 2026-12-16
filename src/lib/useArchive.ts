@@ -1,8 +1,19 @@
-// Le scansioni salvate su questo Mac. Vive sopra le schermate: Scansione
-// mostra l'ultima, Archivio le elenca tutte.
+// I documenti salvati su questo Mac, scansioni e stampe. Vive sopra le
+// schermate: Scansione mostra l'ultima, Archivio le elenca tutte.
 import { useCallback, useEffect, useState } from "react";
-import { asCommandError, deleteScan, listScans, openScan, renameDocument, revealScan, type ArchiveEntry } from "../api";
+import {
+  archivePrint,
+  asCommandError,
+  deleteScan,
+  listDocuments,
+  openScan,
+  renameDocument,
+  revealScan,
+  type ArchiveEntry,
+} from "../api";
+import { toPrintRecord } from "./printRecord";
 import { withCause } from "./scan";
+import { documentName, type PrintRequest } from "./usePrintRun";
 
 export interface ArchiveState {
   /** Dalla più recente; null finché non è letto */
@@ -14,6 +25,11 @@ export interface ArchiveState {
   refresh: () => Promise<void>;
   /** Una scansione appena salvata va in cima */
   add: (entry: ArchiveEntry) => void;
+  /**
+   * Archivia una stampa riuscita di un solo file, che va in cima. Rifiuta se
+   * non è riuscito: lo dice il risultato della stampa, non la riga dell'Archivio.
+   */
+  addPrint: (request: PrintRequest, thumbnail: Blob) => Promise<void>;
   /** false se non è riuscito: il motivo va nella riga dell'Archivio */
   remove: (id: string) => Promise<boolean>;
   /** Dà un nome nuovo al documento. Si risolve con il testo dell'errore, da
@@ -38,6 +54,9 @@ export const revealEntry = (id: string) =>
     (e: unknown) => failure("Non riesco ad aprire il Finder", e),
   );
 
+/** Il nome di una stampa in archivio: quello del file, senza estensione */
+export const printName = (file: File) => documentName([file]).replace(/\.[^.]+$/, "");
+
 export function useArchive(): ArchiveState {
   const [entries, setEntries] = useState<ArchiveEntry[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -45,7 +64,7 @@ export function useArchive(): ArchiveState {
   const refresh = useCallback(async () => {
     setMessage(null);
     try {
-      setEntries(await listScans());
+      setEntries(await listDocuments());
     } catch (e) {
       setEntries((prev) => prev ?? []);
       setMessage(failure("Non riesco a leggere l'archivio", e));
@@ -61,6 +80,15 @@ export function useArchive(): ArchiveState {
   const add = useCallback((entry: ArchiveEntry) => {
     setEntries((prev) => [entry, ...(prev ?? []).filter((x) => x.id !== entry.id)]);
   }, []);
+
+  const addPrint = useCallback(
+    async (request: PrintRequest, thumbnail: Blob) => {
+      const [file] = request.files;
+      if (!file || request.files.length > 1) throw new Error("Si archivia la stampa di un solo file");
+      add(await archivePrint({ name: printName(file), file, settings: toPrintRecord(request), thumbnail }));
+    },
+    [add],
+  );
 
   const remove = useCallback(async (id: string) => {
     setMessage(null);
@@ -88,5 +116,5 @@ export function useArchive(): ArchiveState {
     }
   }, []);
 
-  return { entries, message, report: setMessage, refresh, add, remove, rename };
+  return { entries, message, report: setMessage, refresh, add, addPrint, remove, rename };
 }
