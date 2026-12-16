@@ -501,3 +501,30 @@ export async function runPrint<P>(
     }
   }
 }
+
+/** Com'è andata una pagina del documento durante la stampa, per la colonna dell'editor */
+export type PageMark = "printed" | "printing" | "waiting" | "todo";
+
+/**
+ * Le pagine della stampa nell'ordine scelto, quello della colonna (che non si
+ * rimescola quando si preme Stampa, anche col fronte/retro), ognuna col suo stato:
+ * stampata quando tutti i suoi fogli (una copia ciascuno) sono usciti; in
+ * stampa, o in attesa se un avviso la ferma, quella del foglio in lavorazione
+ * (o da cui si riprende dopo un errore); da stampare le altre.
+ */
+export function pageMarks(
+  sheets: readonly Sheet[],
+  order: readonly number[],
+  run: Pick<RunState, "printed" | "current" | "resumeFrom">,
+  stuck: boolean,
+): [page: number, mark: PageMark][] {
+  const last = new Map<number, number>();
+  sheets.forEach((s, i) => s.page !== null && last.set(s.page, i));
+  const active = run.current?.page ?? (run.resumeFrom !== null ? (sheets[run.resumeFrom]?.page ?? null) : null);
+  return order
+    .filter((page) => last.has(page))
+    .map((page) => {
+      const i = last.get(page)!;
+      return [page, i < run.printed ? "printed" : page === active ? (stuck ? "waiting" : "printing") : "todo"];
+    });
+}

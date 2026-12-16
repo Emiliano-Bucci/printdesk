@@ -6,6 +6,7 @@ import {
   canBorderless,
   defaultSettings,
   genericMediaLabel,
+  sheetSummary,
   summary,
   toPrintOptions,
   validateSettings,
@@ -48,7 +49,7 @@ describe("choicesFor", () => {
       "Speciale lucida (brochure)",
       "Speciale opaca (brochure)",
     ]);
-    expect(c.qualities.map((q) => q.label)).toEqual(["Bozza", "Normale", "Migliore"]);
+    expect(c.qualities.map((q) => q.label)).toEqual(["Bozza", "Normale", "Alta"]);
   });
 
   it("offre anche i tipi di carta sconosciuti, con un nome generico", () => {
@@ -165,6 +166,29 @@ describe("toPrintOptions e summary", () => {
     expect(genericMediaLabel({ keyword: "na_index-4x6_4x6in", widthHmm: 10160, heightHmm: 15240 })).toBe(
       "Index 4x6 · 10,2 × 15,2 cm",
     );
+  });
+});
+
+describe("sheetSummary", () => {
+  const c = choicesFor(officejet);
+  const base = defaultSettings(c);
+
+  it("dice quanti fogli escono, e come", () => {
+    expect(sheetSummary(base, c, [1, 2])).toEqual({ head: "2 pagine, solo fronte, a colori: 2 fogli A4.", copies: null });
+    expect(sheetSummary({ ...base, color: false }, c, [3])).toEqual({ head: "1 pagina, solo fronte, in bianco e nero: 1 foglio A4.", copies: null });
+  });
+
+  it("fronte e retro con le copie: i fogli sono la metà, e le copie escono in ordine", () => {
+    expect(sheetSummary({ ...base, copies: 2, duplex: true }, c, [1, 2])).toEqual({
+      head: "2 copie di 2 pagine, fronte e retro, a colori: 2 fogli A4.",
+      copies: "Le copie escono già in ordine (1-2, 1-2).",
+    });
+    // Pagine dispari: l'ultimo foglio ha il retro bianco
+    expect(sheetSummary({ ...base, duplex: true }, c, [1, 2, 3]).head).toBe("3 pagine, fronte e retro, a colori: 2 fogli A4.");
+  });
+
+  it("un ordine lungo non entra nella frase", () => {
+    expect(sheetSummary({ ...base, copies: 3 }, c, [5, 1, 3, 2, 4]).copies).toBe("Le copie escono già in ordine.");
   });
 });
 

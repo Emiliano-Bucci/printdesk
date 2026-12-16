@@ -56,7 +56,7 @@ export function AlertList({ alerts }: { alerts: Alert[] }) {
         {alerts.map((a) => (
           <li
             key={a.id}
-            className={css({ py: "12px", borderTop: "1px solid token(colors.divider)", _first: { borderTop: 0 } })}
+            className={css({ py: "12px", borderTop: "1px solid {colors.divider}", _first: { borderTop: 0 } })}
           >
             <AlertRow alert={a} />
           </li>

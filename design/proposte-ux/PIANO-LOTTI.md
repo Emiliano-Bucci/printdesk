@@ -142,7 +142,7 @@ L'ordine consigliato, in tre ondate:
   - Un riepilogo che dice quanti fogli escono e un pulsante che dice cosa fa.
   - Le schede Salva e Condividi ci sono già ma restano spente fino al lotto 6.
 - **Stampa in corso e avvisi dentro l'editor** (`04-stampa-avviso`).
-  - Le pagine stampate sono segnate nella colonna.
+  - Le pagine stampate sono segnate nella colonna, che resta nell'ordine scelto: premendo Stampa non torna ai numeri, e col fronte e retro non si rimescola per i giri.
   - L'avviso arriva con i passi da fare e Riprendi.
   - Chiudi non ferma la stampa: lo dice, e lo stato resta nella barra.
   - `RunProgress`, `RunPaused` e `RunResult` si riusano così come sono.
@@ -154,6 +154,7 @@ Le opzioni della tappa 3 vanno sotto **Altre opzioni** nel pannello Stampa (`03-
 1. **Pagine.**
    - Tutte oppure Scegli, con il campo "1-3, 5".
    - Il campo e le caselle della colonna sono la stessa cosa: togliere la pagina 3 scrive "1-2", e scrivere "1, 3" toglie la 2.
+   - Scritto il campo, l'ordine lo decide lui: le pagine scritte nel loro ordine ("5-3" le stampa al contrario, e l'aiuto sotto il campo lo dice), e ogni pagina tolta subito dopo quella che la precede di numero. Il posto che aveva prima nella colonna non conta: con "1-3, 5" la colonna resta 1, 2, 3, 4, 5, con "3, 1" su 4 pagine diventa 3, 4, 1, 2.
    - L'analisi dell'intervallo della tappa 3 resta in `pages.ts`; si aggiunge solo la sincronia con la colonna.
 2. **Qualità.** Bozza / Normale / Alta, da `Capabilities.qualities`.
 3. **Fronte e retro** guidato (`duplex`).
@@ -169,6 +170,14 @@ Le opzioni della tappa 3 vanno sotto **Altre opzioni** nel pannello Stampa (`03-
    - Nessuna opzione nuova da mostrare.
 
 Il foglio di prova della tappa 3 resta dov'è adesso finché la manutenzione non arriva nella pagina Stampante (lotto 7).
+
+### Scelte fatte durante il lotto
+
+- **«Fatto, controlla».** Nell'avviso dentro l'editor il pulsante resta «Fatto, controlla», come nella pagina Stampa di prima: rilegge la stampante e, se l'avviso è sparito, la stampa riprende da sola. È una scelta voluta, già decisa con l'utente.
+- **Chiudi e la ripresa.** Chiudi non butta via una stampa fallita che si può riprendere: la Scrivania mostra «La stampa di … non è finita» con «Torna alla stampa». Scegliere un file nuovo invece la lascia andare. Dopo una stampa finita, o fallita senza ripresa, Chiudi chiude il documento.
+- **Il margine dell'anteprima.** Senza il senza bordi l'anteprima lascia un margine fisso di 3 mm, quello comune. Andrà preso dai margini che la stampante dichiara (`media-*-margin-supported`), quando li leggeremo.
+- **Reale.** Una foto alla misura vera usa i dpi scritti nel file (EXIF, JFIF, pHYs del PNG); senza, 300 dpi. Se esce dal foglio l'anteprima lo dice: se ne stampa il centro.
+- **Più file insieme.** Al massimo 20 file e 200 MB in tutto, oltre al limite di pagine di sempre.
 
 **File.**
 - Interfaccia:

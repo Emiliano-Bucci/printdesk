@@ -1,7 +1,7 @@
 // La finestra della stampante scelta: la barra laterale (Scrivania,
-// Documenti, Stampante e lo stato) e la pagina a destra. Stampa e Scansione si
-// aprono dai riquadri della Scrivania. Stato, stampa e scansione restano vivi
-// cambiando pagina.
+// Documenti, Stampante e lo stato) e la pagina a destra. L'editor (un file
+// aperto) e la Scansione si aprono dai riquadri della Scrivania. Stato, stampa
+// e scansione restano vivi cambiando pagina.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
@@ -19,18 +19,21 @@ import { usePrinterDetails } from "../lib/usePrinterDetails";
 import { usePrinterStatus } from "../lib/usePrinterStatus";
 import { usePrintRun } from "../lib/usePrintRun";
 import { useScanner } from "../lib/useScanner";
-import { DeskScreen } from "./DeskScreen";
+import { DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
 import { DocumentsScreen } from "./DocumentsScreen";
 import { PrinterScreen } from "./PrinterScreen";
-import { PrintScreen } from "./PrintScreen";
 import { ScanScreen } from "./ScanScreen";
+import { Editor } from "./editor/Editor";
+import { outcomeText } from "./editor/RunResult";
 import { statusView } from "../lib/statusView";
 
-type Page = Place | "stampa" | "scansione";
+type Page = Place | "editor" | "scansione";
+
+const FILE_ACCEPT = `application/pdf,.pdf,${IMAGE_ACCEPT}`;
 
 /**
- * La barra a icone si prova per ora solo da e2e (?barra-stretta): nell'app
- * arriva con il documento aperto, in un lotto successivo.
+ * La barra a icone arriva con il documento aperto; da e2e (?barra-stretta) si
+ * prova anche sulle altre pagine.
  */
 const NARROW = import.meta.env.DEV && import.meta.env.MODE === "e2e" && new URLSearchParams(window.location.search).has("barra-stretta");
 
@@ -67,36 +70,92 @@ export function Shell(props: {
   const focusTitle = useRef(false);
   const pageRef = useRef(page);
   pageRef.current = page;
-  const goInside = useCallback((p: Page) => {
-    if (p !== pageRef.current) focusTitle.current = true;
+  // Chi ha aperto l'editor, per tornarci alla chiusura: il data-opener del
+  // pulsante (il riquadro, "Torna alla stampa"), detto da chi apre. Non dal
+  // focus: WebKit non lo dà al pulsante cliccato, e il pulsante si ridisegna
+  const opener = useRef<{ from: Page; id: string } | null>(null);
+  const goInside = useCallback((p: Page, openedBy: string | null = null) => {
+    if (p === pageRef.current) return setPage(p);
+    focusTitle.current = true;
+    if (p === "editor") opener.current = openedBy ? { from: pageRef.current, id: openedBy } : null;
     setPage(p);
   }, []);
+  const lastPage = useRef(page);
   useEffect(() => {
+    const leftEditor = lastPage.current === "editor";
+    lastPage.current = page;
     if (!focusTitle.current) return;
     focusTitle.current = false;
-    const heading = document.querySelector<HTMLElement>("main h2") ?? document.querySelector<HTMLElement>("main");
+    if (leftEditor && opener.current?.from === page) {
+      const { id } = opener.current;
+      opener.current = null;
+      const back = document.querySelector<HTMLElement>(`main [data-opener="${CSS.escape(id)}"]`);
+      if (back) return back.focus({ preventScroll: true });
+    }
+    // Nell'editor: prima il titolo che chiede qualcosa (Gira i fogli), poi
+    // quello del pannello (l'avviso, l'avanzamento), poi il nome del file
+    const heading =
+      document.querySelector<HTMLElement>("main [data-focus-first]") ??
+      document.querySelector<HTMLElement>("main aside h2") ??
+      document.querySelector<HTMLElement>("main h2") ??
+      document.querySelector<HTMLElement>("main");
     if (!heading) return;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
   }, [page]);
   const canChoose = !printing && !props.search;
-  const draft = usePrintDraft({ enabled: canChoose, onDropped: () => goInside("stampa") });
+  // Un file nuovo vuol dire passare ad altro: il risultato della stampa di prima
+  // (e la sua ripresa) se ne va, così «Riprendi» non ristampa il file vecchio
+  const runRef = useRef(run);
+  runRef.current = run;
+  // Il riquadro che ha chiesto il file (non un file trascinato)
+  const choosingFrom = useRef<string | null>(null);
+  const onChosen = useCallback(() => {
+    runRef.current.dismiss();
+    goInside("editor", choosingFrom.current);
+    choosingFrom.current = null;
+  }, [goInside]);
+  const draft = usePrintDraft({ enabled: canChoose, onChosen });
   const onSearch = locked ? undefined : props.onSearch;
-  // Un solo campo per scegliere il file: il riquadro "Stampa un file", ⌘O e
-  // "Scegli il file" nella pagina Stampa lo aprono tutti
+  // Un solo campo per scegliere il file: il riquadro "Stampa un file" e ⌘O lo
+  // aprono tutti e due. Un altro aggiunge file al documento aperto
   const input = useRef<HTMLInputElement>(null);
+  const addInput = useRef<HTMLInputElement>(null);
   const canChooseRef = useRef(canChoose);
+  // Scelta annullata: il prossimo file (anche trascinato) non viene dal riquadro.
+  // «cancel» sul campo file non ha un prop React tipizzato
+  useEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    const forget = () => {
+      choosingFrom.current = null;
+    };
+    field.addEventListener("cancel", forget);
+    return () => field.removeEventListener("cancel", forget);
+  }, []);
   canChooseRef.current = canChoose;
   const pick = useCallback(() => {
     if (canChooseRef.current) input.current?.click();
   }, []);
-  // Stampa un file: prima la scelta del file, e la pagina Stampa solo quando
-  // c'è (onChange del campo); annullata la scelta, si resta dov'eri. Durante
-  // una stampa porta all'avanzamento
+  // Stampa un file: prima la scelta del file, e l'editor solo quando c'è
+  // (onChange del campo); annullata la scelta, si resta dov'eri. Durante una
+  // stampa porta all'editor, dove si vede come va
   const openPrint = useCallback(() => {
-    if (canChooseRef.current) pick();
-    else goInside("stampa");
+    if (!canChooseRef.current) return goInside("editor", PRINT_TILE);
+    choosingFrom.current = PRINT_TILE;
+    pick();
   }, [pick, goInside]);
+  // Chiudi: la stampa in corso continua, e il documento resta per quando si torna.
+  // Così anche una stampa fallita che si può riprendere: la Scrivania la offre.
+  // Altrimenti il documento si chiude, col risultato dell'ultima
+  const resumable = run.state?.phase === "failed" && run.resumeSheet !== null;
+  const closeEditor = useCallback(() => {
+    if (!printing && !resumable) {
+      run.dismiss();
+      draft.clear();
+    }
+    goInside("scrivania");
+  }, [printing, resumable, run, draft, goInside]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -112,26 +171,27 @@ export function Shell(props: {
 
   const view = statusView(state, { state: run.state, fileName: run.info?.fileName ?? "" }, scanner.phase);
   const toScan = () => goInside("scansione");
-  // Stampa e Scansione sono sottopagine della Scrivania: la voce resta accesa (aria-current="true")
-  const sub = page === "stampa" || page === "scansione";
+  // Editor e Scansione sono sottopagine della Scrivania: la voce resta accesa (aria-current="true")
+  const sub = page === "editor" || page === "scansione";
   const place: Place = sub ? "scrivania" : page;
-  // Il lotto 2 aggiunge qui l'editor: || page === "editor"
-  const narrow = NARROW;
+  // Con il documento aperto la barra lascia il posto all'editor
+  const narrow = NARROW || page === "editor";
 
   if (props.search) return props.search;
 
   let content: ReactNode;
   switch (page) {
-    case "stampa":
+    case "editor":
       content = (
-        <PrintScreen
+        <Editor
           printer={props.printer}
           state={state}
           caps={caps}
           borderless={borderless}
           run={run}
           draft={draft}
-          onPick={pick}
+          onAdd={() => canChooseRef.current && addInput.current?.click()}
+          onClose={closeEditor}
           // Stampa e scansione non vanno insieme: la stampante ne fa una alla volta
           blocked={scanning ? "Non durante una scansione" : undefined}
         />
@@ -174,8 +234,10 @@ export function Shell(props: {
           onPrint={openPrint}
           onScan={toScan}
           onDocuments={() => goInside("documenti")}
-          // Con una stampa in corso il suo avviso è nella pagina Stampa
-          onTrouble={() => goInside(printing ? "stampa" : "stampante")}
+          // Con una stampa in corso il suo avviso è nell'editor
+          onTrouble={() => goInside(printing ? "editor" : "stampante")}
+          resumable={resumable && run.state ? { name: run.info?.fileName ?? "", outcome: outcomeText(run.state) } : null}
+          onResume={() => goInside("editor", RESUME_BUTTON)}
         />
       );
   }
@@ -188,16 +250,30 @@ export function Shell(props: {
       <input
         ref={input}
         type="file"
-        accept={`application/pdf,.pdf,${IMAGE_ACCEPT}`}
+        accept={FILE_ACCEPT}
+        multiple
         hidden
         onChange={(e) => {
-          const f = e.target.files?.[0];
+          const files = Array.from(e.target.files ?? []);
           // Una stampa partita mentre la finestra era aperta: il file non si cambia
-          if (f && canChooseRef.current) {
-            draft.choose(f);
-            goInside("stampa");
+          if (files.length && canChooseRef.current) {
+            draft.choose(files);
+            onChosen();
           }
           e.target.value = ""; // lo stesso file si può riscegliere
+        }}
+      />
+      <input
+        ref={addInput}
+        type="file"
+        accept={FILE_ACCEPT}
+        multiple
+        hidden
+        aria-label="Aggiungi un file"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          if (files.length && canChooseRef.current) draft.add(files);
+          e.target.value = "";
         }}
       />
       <Sidebar current={place} sub={sub} go={setPage} documents={archive.entries?.length ?? 0} narrow={narrow}>

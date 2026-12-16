@@ -1,7 +1,7 @@
 // Tiene il giro di stampa vivo anche cambiando schermata.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelPrintJob, findPrintJob, FramedPage, printerStatus, printJobStatus, printPage, type PrintOptions } from "../api";
-import { blankPage, openDocument, TEST_SHEET_PAGES, testSheetDocument, type PageDocument } from "./pages";
+import { blankPage, effectiveFit, openDocuments, TEST_SHEET_PAGES, testSheetDocument, type Fit, type PageDocument } from "./pages";
 import { defaultSettings, summary, toPrintOptions, type PrintChoices, type PrintSettings } from "./printOptions";
 import { newTag, planSheets, runPrint, startState, type Duplex, type RunState, type Sheet, type SheetPlan } from "./printRun";
 import type { SavedPrinter } from "./storage";
@@ -14,6 +14,10 @@ export interface PrintJobInfo {
   testSheet: TestSheet | null;
   /** "3 pagine · a colori · A4 · carta comune" */
   summary: string;
+  /** I fogli in ordine di stampa: i primi `printed` sono usciti */
+  sheets: readonly Sheet[];
+  /** Le pagine nell'ordine scelto, quello della colonna */
+  order: readonly number[];
 }
 
 /** Il foglio di prova stampato: la carta della stampante, il colore e i retro provati */
@@ -25,11 +29,16 @@ export interface TestSheet {
 
 /** Cosa stampare: le pagine scelte, nell'ordine scelto, e come */
 export interface PrintRequest {
-  file: File;
+  /** I file aperti nell'editor: le loro pagine una dopo l'altra */
+  files: readonly File[];
   /** Pagine del documento */
   pages: number;
   /** Le pagine da stampare, nell'ordine dell'intervallo scritto */
   order: number[];
+  /** Come la pagina entra nel foglio, come nell'anteprima: Adatta se assente */
+  fit?: Fit;
+  /** Quarti di giro scelti per pagina, come nell'anteprima */
+  turns?: Readonly<Record<number, number>>;
   settings: PrintSettings;
   choices: PrintChoices;
   /** Fronte/retro guidato: come rimettere i fogli; null senza */
@@ -63,6 +72,8 @@ interface Job {
   name: string;
   open: () => Promise<PageDocument>;
   pages: number;
+  fit: Fit;
+  turns: Readonly<Record<number, number>>;
   copies: number;
   plan: SheetPlan;
   options: PrintOptions;
@@ -71,6 +82,26 @@ interface Job {
   /** I retro lasciati indietro dalle riprese */
   skipped?: number;
 }
+
+/** I caratteri che girano il verso del testo: in un nome di file rovescerebbero « e altri N » */
+const BIDI_CONTROLS = /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/g;
+/** Oltre, il primo nome si accorcia: il conteggio degli altri deve restare visibile */
+const FIRST_NAME_MAX = 40;
+
+const cleanName = (name: string) => name.replace(BIDI_CONTROLS, "");
+// Per caratteri, non per unità UTF-16: un'emoji non si spezza a metà
+const shortName = (name: string) => {
+  const chars = Array.from(name);
+  return chars.length > FIRST_NAME_MAX ? `${chars.slice(0, FIRST_NAME_MAX - 1).join("").trimEnd()}…` : name;
+};
+
+/** Il nome della stampa: il file, o il primo (accorciato) più quanti altri */
+export const documentName = (files: readonly File[]): string => {
+  const first = cleanName(files[0]?.name ?? "");
+  if (files.length > 2) return `${shortName(first)} e altri ${files.length - 1}`;
+  if (files.length === 2) return `${shortName(first)} e un altro`;
+  return first;
+};
 
 export function usePrintRun(printer: SavedPrinter): PrintRun {
   const [state, setState] = useState<RunState | null>(null);
@@ -94,8 +125,7 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
     // stampante sparisce la stampa si ferma, non passa a un altro indirizzo
     const { printer: { target: to }, options } = j;
     const sheet = { widthHmm: options.widthHmm, heightHmm: options.heightHmm };
-    // Senza bordi la pagina riempie il foglio: niente bande bianche ai lati
-    const fill = options.borderless;
+    const { fit, turns } = j;
     let framed: { jpeg: Blob; page: FramedPage } | null = null;
     const { signal } = ctrl;
     void (async () => {
@@ -107,7 +137,7 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
           { fileName: j.name, pages: j.pages, copies: j.copies, tag: j.tag, start, skipped: j.skipped, ...j.plan },
           {
             render: ({ page, upsideDown }, signal) =>
-              page === null ? blankPage(sheet) : d.render(page, sheet, { fill, upsideDown }, signal),
+              page === null ? blankPage(sheet) : d.render(page, sheet, { fit, turns: turns[page], upsideDown }, signal),
             // Il JPEG entra nella busta di print_page una volta per pagina
             // pronta: si riusa solo per i tentativi con la stampante occupata
             // e per le copie di una stampa di una pagina sola, dove la stessa
@@ -162,15 +192,18 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
   }, []);
 
   const start = useCallback(
-    ({ file, pages, order, settings, choices, duplex }: PrintRequest) => {
-      if (controller.current || order.length === 0) return;
+    ({ files, pages, order, fit, turns, settings, choices, duplex }: PrintRequest) => {
+      if (controller.current || order.length === 0 || files.length === 0) return;
+      const name = documentName(files);
       // Prima delle opzioni: se non sono valide non resta un giro appeso
-      const options = toPrintOptions(settings, choices, file.name);
+      const options = toPrintOptions(settings, choices, name);
       const plan = planSheets(order, settings.copies, settings.duplex ? duplex : null);
-      const open = () => openDocument(file);
-      const j: Job = { name: file.name, open, pages, copies: settings.copies, plan, options, printer: printerRef.current, tag: newTag() };
+      const open = () => openDocuments(files);
+      // Il senza bordi che parte davvero (permesso da carta e formato), non la preferenza salvata
+      const look = { fit: effectiveFit(fit ?? "fit", options.borderless), turns: turns ?? {} };
+      const j: Job = { name, open, pages, ...look, copies: settings.copies, plan, options, printer: printerRef.current, tag: newTag() };
       job.current = j;
-      setInfo({ fileName: file.name, testSheet: null, summary: summary(settings, choices, order.length) });
+      setInfo({ fileName: name, testSheet: null, summary: summary(settings, choices, order.length), sheets: plan.sheets, order });
       go(j);
     },
     [go],
@@ -187,9 +220,9 @@ export function usePrintRun(printer: SavedPrinter): PrintRun {
       const order = Array.from({ length: TEST_SHEET_PAGES }, (_, i) => i + 1);
       const plan = planSheets(order, 1, duplex);
       const open = async () => testSheetDocument();
-      const j: Job = { name, open, pages: TEST_SHEET_PAGES, copies: 1, plan, options, printer: printerRef.current, tag: newTag() };
+      const j: Job = { name, open, pages: TEST_SHEET_PAGES, fit: "fit", turns: {}, copies: 1, plan, options, printer: printerRef.current, tag: newTag() };
       job.current = j;
-      setInfo({ fileName: name, testSheet: { choices, color, duplex }, summary: summary(test, choices, TEST_SHEET_PAGES) });
+      setInfo({ fileName: name, testSheet: { choices, color, duplex }, summary: summary(test, choices, TEST_SHEET_PAGES), sheets: plan.sheets, order });
       go(j);
     },
     [go],

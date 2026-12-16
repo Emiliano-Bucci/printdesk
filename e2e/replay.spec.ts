@@ -3,7 +3,7 @@
 // salvate in e2e/replay/officejet, passate all'interfaccia così com'erano.
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, goTo, makePdf, openApp, printButton, test, zone, zoneWord } from "./fixtures";
+import { chooseFiles, expect, goTo, makePdf, openApp, printButton, test, zoneWord } from "./fixtures";
 
 const load = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`./replay/officejet/${name}.json`, import.meta.url), "utf8"));
@@ -85,9 +85,7 @@ test("in stampa con il vassoio vuoto: pausa subito, poi annulla", async ({ page 
   await expect(zoneWord(page)).toHaveText("Pronta.");
   await replay(page);
   await page.getByText("Stampa un file").click();
-  await page
-    .locator('input[type="file"]')
-    .setInputFiles({ name: "prova.pdf", mimeType: "application/pdf", buffer: makePdf(1) });
+  await chooseFiles(page, { name: "prova.pdf", mimeType: "application/pdf", buffer: makePdf(1) });
   const print = printButton(page);
   await expect(print).toBeEnabled({ timeout: 15_000 });
 
@@ -100,7 +98,8 @@ test("in stampa con il vassoio vuoto: pausa subito, poi annulla", async ({ page 
 
   await moment(page, "stopped");
   await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible();
-  await expect(zone(page).getByText("prova.pdf · in pausa alla pagina 1 di 1.")).toBeVisible();
+  // Nell'editor la barra è stretta: il punto della pausa si legge nel pannello
+  await expect(page.getByRole("complementary", { name: "Pannello" }).getByText(/prova\.pdf · in pausa alla pagina 1 di 1/)).toBeVisible();
 
   await page.getByRole("button", { name: "Annulla stampa" }).click();
   await expect(page.getByRole("heading", { name: "Stampa annullata" })).toBeVisible();

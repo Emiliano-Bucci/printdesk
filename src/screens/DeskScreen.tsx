@@ -33,9 +33,17 @@ interface Props {
   onDocuments: () => void;
   /** «Cosa fare» della scheda corta: porta dove c'è (Stampante, o Stampa con una stampa in corso) */
   onTrouble: () => void;
+  /** Una stampa non riuscita che si può riprendere: il file e quanto è uscito */
+  resumable?: { name: string; outcome: string } | null;
+  /** Torna all'editor, dove c'è «Riprendi» */
+  onResume?: () => void;
 }
 
-export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, onDocuments, onTrouble }: Props) {
+/** I data-opener dei pulsanti che aprono l'editor: chiudendolo, Shell ci rimette il focus */
+export const PRINT_TILE = "stampa-file";
+export const RESUME_BUTTON = "riprendi";
+
+export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, onDocuments, onTrouble, resumable, onResume }: Props) {
   // La scheda corta segue il blocco (view.silent); la scheda degli avvisi lo stato mostrato
   const alerting = !view.silent && hasAlerts(state);
   const trouble = !!view.silent || alerting;
@@ -57,11 +65,12 @@ export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, on
         </h2>
       )}
       <div className={css({ display: "grid", gridTemplateColumns: "1.25fr 1fr 1fr", gap: "14px", mt: "4px" })}>
-        <Tile icon={Printer} title="Stampa un file" text="PDF o foto, anche trascinati qui" shortcut="⌘O" primary onClick={onPrint} />
+        <Tile icon={Printer} title="Stampa un file" text="PDF o foto, anche trascinati qui" shortcut="⌘O" primary opener={PRINT_TILE} onClick={onPrint} />
         {/* La fotocopia vera (scansione e stampa in un passo) arriva in un lotto successivo */}
         <Tile icon={Copy} title="Fotocopia" text="Per ora: scansiona dal vetro, poi stampa" onClick={onScan} />
         <Tile icon={ScanLine} title="Scansiona" text="In PDF o JPG, anche più pagine" onClick={onScan} />
       </div>
+      {resumable && onResume && <ResumeCard {...resumable} onResume={onResume} />}
       {lowInk.length > 0 && <AlertList alerts={lowInk} />}
 
       {recent.length > 0 && (
@@ -117,6 +126,7 @@ function Tile({
   text,
   shortcut,
   primary,
+  opener,
   onClick,
 }: {
   icon: LucideIcon;
@@ -125,11 +135,14 @@ function Tile({
   /** La scorciatoia da tastiera, in alto a destra */
   shortcut?: string;
   primary?: boolean;
+  /** Apre l'editor: chiudendolo, il focus torna qui (vedi PRINT_TILE) */
+  opener?: string;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
+      data-opener={opener}
       onClick={onClick}
       aria-keyshortcuts={shortcut ? "Meta+O" : undefined}
       className={css({
@@ -243,6 +256,27 @@ function Recent({ entry, onOpen }: { entry: ArchiveEntry; onOpen: () => void }) 
         </span>
       </button>
     </li>
+  );
+}
+
+/**
+ * Una stampa si è fermata e l'editor è stato chiuso: la ripresa resta, e si
+ * ritrova da qui. Scegliere un altro file la lascia andare.
+ */
+function ResumeCard({ name, outcome, onResume }: { name: string; outcome: string; onResume: () => void }) {
+  return (
+    <section className={card} aria-labelledby="da-riprendere">
+      <h3 id="da-riprendere" className={css({ m: 0, fontSize: "16px", fontWeight: "semibold" })}>
+        La stampa di <bdi>{name}</bdi> non è finita
+      </h3>
+      <p className={css({ m: 0, fontSize: "14px", color: "muted", lineHeight: 1.45 })}>{outcome} Puoi riprendere da dove si è fermata.</p>
+      <div>
+        <button type="button" className={buttonSoft} data-opener={RESUME_BUTTON} onClick={onResume}>
+          Torna alla stampa
+          <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+      </div>
+    </section>
   );
 }
 

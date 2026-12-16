@@ -138,7 +138,10 @@ export function Steps({ run }: { run: RunState }) {
             >
               {s.title}
             </strong>
-            <span className={css({ fontSize: "13px", color: "muted", fontVariantNumeric: "tabular-nums" })}>{s.detail}</span>
+            {/* Due righe sempre: nel pannello stretto il dettaglio può andare a capo, e niente deve spostarsi */}
+            <span className={css({ fontSize: "13px", lineHeight: "18px", minH: "36px", color: "muted", fontVariantNumeric: "tabular-nums" })}>
+              {s.detail}
+            </span>
             {/* La barra c'è sempre: si vede solo nel passo attivo, così niente si sposta */}
             <div
               aria-hidden="true"

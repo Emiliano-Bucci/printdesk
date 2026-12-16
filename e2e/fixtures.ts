@@ -70,8 +70,36 @@ export const zone = (page: Page) => page.getByRole("region", { name: "Stato dell
 /** La parola grande del blocco di stato ("Pronta.", "In scansione.") */
 export const zoneWord = (page: Page) => zone(page).getByRole("heading", { level: 1 });
 
-/** Il pulsante Stampa della schermata Stampa */
-export const printButton = (page: Page) => page.getByRole("main").getByRole("button", { name: "Stampa", exact: true });
+/** Il pulsante che stampa, in fondo al pannello dell'editor: "Stampa 3 pagine", "Stampa 3 pagine × 2", "Stampa i fronti (1° giro)" */
+export const printButton = (page: Page) =>
+  page.getByRole("main").getByRole("button", { name: /^Stampa( 1 pagina| \d+ pagine)?( × \d+)?$|^Stampa i fronti \(1° giro\)$/ });
+/** Il riquadro sopra il pulsante: i fogli che escono, o perché non si stampa */
+export const sheetsBox = (page: Page) => page.getByRole("complementary", { name: "Pannello" }).locator("[aria-live]").last();
+/** Il campo file principale (il secondo, "Aggiungi un file", aggiunge al documento aperto) */
+export const fileInput = (page: Page) => page.locator('input[type="file"]:not([aria-label])');
+/** Sceglie i file come dal campo principale: si apre l'editor con questi */
+export const chooseFiles = (page: Page, files: FilePayload | FilePayload[]) => fileInput(page).setInputFiles(files);
+/** Il titolo dell'editor: il nome del documento */
+export const editorTitle = (page: Page, name: string | RegExp) => page.getByRole("main").getByRole("heading", { level: 2, name });
+
+/** Apre «Altre opzioni» nel pannello Stampa, se è chiuso */
+export async function openMoreOptions(page: Page) {
+  const fold = page.getByRole("main").getByRole("button", { name: /^Altre opzioni/ });
+  if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+}
+/** Un interruttore di «Altre opzioni»: "Fronte e retro", "Senza bordi" */
+/** La spiegazione sotto l'interruttore Senza bordi spento */
+export const BORDERLESS_NO = "Solo su carta fotografica. Con buste e Legal non si può.";
+
+export const optionSwitch = (page: Page, name: string) => page.getByRole("main").getByRole("switch", { name });
+/** Le pagine da stampare scritte a mano: «Altre opzioni» → Pagine → Scegli */
+export async function choosePages(page: Page, range: string) {
+  await openMoreOptions(page);
+  const field = page.getByRole("textbox", { name: "Quali pagine" });
+  if (!(await field.count())) await page.getByRole("group", { name: "Pagine" }).getByRole("button", { name: "Scegli" }).click();
+  await field.fill(range);
+}
 /** Il pulsante Scansiona della schermata Scansione */
 export const scanButton = (page: Page) => page.getByRole("button", { name: "Scansiona", exact: true });
 /** In Scansione, la riga sopra il pulsante: avanzamento, esito o consiglio */
@@ -103,7 +131,7 @@ export const navItem = (page: Page, place: Place) =>
 /**
  * Va a una pagina: Scrivania, Documenti e Stampante con la barra laterale,
  * Scansione con il riquadro della Scrivania (come l'utente). Stampa solo
- * durante una stampa, che il riquadro porta all'avanzamento: altrimenti apre
+ * durante una stampa, che il riquadro riporta all'editor: altrimenti apre
  * la scelta del file (openPrint, o il campo file).
  */
 export async function goTo(page: Page, where: Place | "Stampa" | "Scansione") {
@@ -136,9 +164,9 @@ export async function setScenario(page: Page, name: ScenarioName) {
 }
 
 /**
- * L'app con la stampante pronta, poi la schermata Stampa con un file: il
- * riquadro apre la scelta del file e la pagina Stampa arriva col file scelto
- * (di partenza un PDF di 3 pagine; la prova può sceglierne un altro dopo).
+ * L'app con la stampante pronta, poi l'editor con un file: il riquadro apre
+ * la scelta del file e l'editor arriva col file scelto (di partenza un PDF di
+ * 3 pagine; la prova può sceglierne un altro dopo).
  */
 export async function openPrint(page: Page, opts: OpenOptions & { file?: FilePayload } = {}) {
   await openApp(page, opts);
@@ -146,9 +174,12 @@ export async function openPrint(page: Page, opts: OpenOptions & { file?: FilePay
   await expect(zoneWord(page)).not.toHaveText("Un attimo.");
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("main").getByRole("button", { name: /^Stampa un file/ }).click();
-  await (await chooser).setFiles(opts.file ?? { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
-  await expect(page.getByRole("heading", { name: "Stampa", exact: true })).toBeVisible();
-  // Dalla Scrivania alla stampa il blocco di stato si rimpicciolisce (voluto, dopo un clic): da qui in poi niente si muove
+  const file = opts.file ?? { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) };
+  await (await chooser).setFiles(file);
+  await expect(editorTitle(page, file.name)).toBeVisible();
+  // Il file contato (o il motivo per cui non si apre): da qui il documento non cambia
+  await expect(page.getByRole("main").getByText(/^(\d+ pagin[ae] · |Non si può stampare$)/)).toBeVisible({ timeout: 10_000 });
+  // Dalla Scrivania all'editor la barra diventa a icone (voluto, dopo un clic): da qui in poi niente si muove
   await restartLayoutWatch(page);
 }
 

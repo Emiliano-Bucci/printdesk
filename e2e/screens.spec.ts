@@ -14,10 +14,15 @@ import {
   openPrint,
   openSection,
   preview,
+  choosePages,
+  openMoreOptions,
+  optionSwitch,
   printButton,
   restartLayoutWatch,
   SCAN_NOW,
   scanButton,
+  setScenario,
+  sheetsBox,
   sidebar,
   statusLine,
   test,
@@ -31,6 +36,16 @@ const moving = (page: Page) =>
   [page.getByText(/^Aggiornato alle/), page.getByText(/^Ultimo contatto /)].map((l) => l.filter({ visible: true }));
 
 const snap = (page: Page, name: string) => expect(page).toHaveScreenshot(`${name}.png`, { mask: moving(page) });
+
+/** Le immagini dell'editor (miniature, più l'anteprima se c'è) tutte disegnate: pdf.js arriva dopo il conteggio */
+async function pagesDrawn(page: Page, images: number) {
+  const drawn = () =>
+    page
+      .getByRole("main")
+      .locator("img")
+      .evaluateAll((els) => els.map((e) => (e as HTMLImageElement).complete && (e as HTMLImageElement).naturalWidth > 0));
+  await expect.poll(drawn, { timeout: 10_000 }).toEqual(Array(images).fill(true));
+}
 
 /** L'errore di expectNoLayoutShift, o null se la misura non ha visto niente */
 const layoutError = (page: Page) => expectNoLayoutShift(page).then(
@@ -157,42 +172,63 @@ test.describe("schermate", () => {
     await snap(page, "barra-stretta-serve-carta");
   });
 
-  test("stampa: file scelto", async ({ page }) => {
+  test("editor: pronto e altre opzioni", async ({ page }) => {
     await openPrint(page);
-    await expect(page.getByRole("main").getByText(/^3 pagine · a colori/)).toBeVisible();
-    await snap(page, "stampa-file");
+    await expect(sheetsBox(page)).toHaveText("3 pagine, solo fronte, a colori: 3 fogli A4.");
+    await pagesDrawn(page, 4);
+    await snap(page, "editor-pronto");
+
+    await openMoreOptions(page);
+    await optionSwitch(page, "Fronte e retro").click();
+    await choosePages(page, "1-3");
+    await expect(sheetsBox(page)).toHaveText("3 pagine, fronte e retro, a colori: 2 fogli A4.");
+    await snap(page, "editor-altre-opzioni");
   });
 
-  test("stampa: in corso e finita", async ({ page }) => {
+  test("editor: in corso e finita", async ({ page }) => {
+    await openPrint(page);
+    await pagesDrawn(page, 4);
+    await holdJobs(page, true);
+    await printButton(page).click();
+    await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
+    await pagesDrawn(page, 4);
+    await snap(page, "editor-in-corso");
+
+    await holdJobs(page, false);
+    await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
+    await pagesDrawn(page, 4);
+    await snap(page, "editor-finita");
+  });
+
+  test("editor: serve carta durante la stampa", async ({ page }) => {
     await openPrint(page);
     await holdJobs(page, true);
     await printButton(page).click();
     await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
-    await snap(page, "stampa-in-corso");
-
-    await holdJobs(page, false);
-    await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
-    await snap(page, "stampa-finita");
+    await setScenario(page, "carta-finita-in-stampa");
+    await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible({ timeout: 3_000 });
+    await pagesDrawn(page, 4);
+    await snap(page, "editor-serve-carta");
   });
 
-  test("stampa: pagine, fronte/retro e foglio di prova", async ({ page }) => {
+  test("editor: gira i fogli e foglio di prova", async ({ page }) => {
     await openPrint(page);
-    await page.getByRole("group", { name: "Lati" }).getByRole("button", { name: "Fronte e retro" }).click();
-    await page.getByLabel("Pagine").fill("1-3");
-    // Scrivere nel campo può far scorrere la pagina (dipende dal giro): la foto parte sempre dall'alto
-    await page.evaluate(() => {
-      for (const el of document.querySelectorAll("*")) if (el.scrollTop) el.scrollTop = 0;
-      window.scrollTo(0, 0);
-    });
-    await snap(page, "stampa-pagine");
+    await openMoreOptions(page);
+    await optionSwitch(page, "Fronte e retro").click();
+    await printButton(page).click();
+    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await pagesDrawn(page, 3);
+    await snap(page, "editor-gira-fogli");
 
+    await page.getByRole("button", { name: "Non stampare i retro" }).click();
+    await expect(page.getByRole("heading", { name: "Stampa annullata" })).toBeVisible();
+    await page.getByRole("button", { name: "Torna alle opzioni" }).click();
+    await openMoreOptions(page);
     await page.getByRole("button", { name: "Stampa il foglio di prova" }).click();
     await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
-    await snap(page, "stampa-gira-fogli");
-
     await page.getByRole("button", { name: "Ho rimesso i fogli, stampa i retro" }).click();
     await expect(page.getByRole("heading", { name: "Foglio di prova", exact: true })).toBeVisible({ timeout: 15_000 });
-    await snap(page, "stampa-foglio-di-prova");
+    await snap(page, "editor-foglio-di-prova");
   });
 });
 

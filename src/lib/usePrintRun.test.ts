@@ -9,7 +9,7 @@ import * as pages from "./pages";
 import { choicesFor, defaultSettings } from "./printOptions";
 import { JOB_POLL_MS } from "./printRun";
 import type { SavedPrinter } from "./storage";
-import { usePrintRun, type PrintRun } from "./usePrintRun";
+import { documentName, usePrintRun, type PrintRequest, type PrintRun } from "./usePrintRun";
 
 vi.mock("../api", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api")>();
@@ -24,14 +24,17 @@ vi.mock("../api", async (importOriginal) => {
   };
 });
 
-vi.mock("./pages", () => ({
+vi.mock("./pages", async (importOriginal) => ({
+  effectiveFit: (await importOriginal<typeof import("./pages")>()).effectiveFit,
   TEST_SHEET_PAGES: 4,
   blankPage: vi.fn(),
-  openDocument: vi.fn(),
+  openDocuments: vi.fn(),
   testSheetDocument: vi.fn(),
 }));
 
 const mocked = vi.mocked(api);
+/** Come è stata chiesta ogni pagina */
+const looks: pages.PageLook[] = [];
 const mockedPages = vi.mocked(pages);
 const framedFrom = vi.mocked(api.FramedPage.from);
 
@@ -78,15 +81,19 @@ beforeEach(() => {
   mocked.printerStatus.mockResolvedValue({ state: "idle" } as api.PrinterStatus);
   const doc = {
     pages: 4,
-    render: async (n: number, _sheet: unknown, look: { upsideDown?: boolean }) => new Blob([`p${n}${look.upsideDown ? "^" : ""}`]),
+    render: async (n: number, _sheet: unknown, look: pages.PageLook) => {
+      looks.push(look);
+      return new Blob([`p${n}${look.upsideDown ? "^" : ""}`]);
+    },
     release: () => {},
   };
-  mockedPages.openDocument.mockResolvedValue(doc as unknown as pages.PageDocument);
+  mockedPages.openDocuments.mockResolvedValue(doc as unknown as pages.PageDocument);
   mockedPages.testSheetDocument.mockReturnValue(doc as unknown as pages.PageDocument);
   mockedPages.blankPage.mockResolvedValue(new Blob(["bianca"]));
 });
 
 afterEach(() => {
+  looks.length = 0;
   vi.useRealTimers();
   vi.clearAllMocks();
 });
@@ -102,12 +109,59 @@ async function until(result: { current: PrintRun }, done: (r: PrintRun) => boole
 const phase = (p: string) => (r: PrintRun) => r.state?.phase === p;
 const pagesSent = () => sent.map((s) => s.page);
 
-function startFile(run: PrintRun, order: number[], copies = 1, duplex = straight) {
-  const settings = { ...defaultSettings(choices), copies, duplex: true };
-  run.start({ file: new File(["x"], "Contratto.pdf"), pages: 4, order, settings, choices, duplex });
+/** `duplex` null: solo fronte */
+function startFile(run: PrintRun, order: number[], copies = 1, duplex: typeof straight | null = straight, more: Partial<PrintRequest> = {}) {
+  const settings = { ...defaultSettings(choices), copies, duplex: duplex !== null };
+  run.start({ files: [new File(["x"], "Contratto.pdf")], pages: 4, order, settings, choices, duplex: duplex ?? straight, ...more });
 }
 
 describe("usePrintRun", () => {
+  it("stampa le pagine scelte nell'ordine scelto, girate e adattate come nell'anteprima", async () => {
+    const { result } = renderHook(() => usePrintRun(printer));
+    act(() => startFile(result.current, [3, 1], 1, null, { fit: "actual", turns: { 3: 1 } }));
+    await until(result, phase("done"));
+    expect(pagesSent()).toEqual(["p3", "p1"]);
+    expect(looks.map(({ fit, turns }) => ({ fit, turns }))).toEqual([
+      { fit: "actual", turns: 1 },
+      { fit: "actual", turns: undefined },
+    ]);
+  });
+
+  it("senza bordi Adatta diventa Riempi, Reale resta; salvato ma non permesso dalla carta resta Adatta", async () => {
+    const { result } = renderHook(() => usePrintRun(printer));
+    // Una stampante che fa l'A4 senza bordi
+    const photo = choicesFor(caps, [{ keyword: "iso_a4_210x297mm", widthHmm: 21000, heightHmm: 29700, mediaTypes: null }]);
+    const borderless = { ...defaultSettings(photo), borderless: true };
+    const file = () => [new File(["x"], "foto.jpg")];
+    act(() => result.current.start({ files: file(), pages: 4, order: [1], settings: borderless, choices: photo, duplex: null }));
+    await until(result, phase("done"));
+    act(() => result.current.dismiss());
+    act(() => result.current.start({ files: file(), pages: 4, order: [1], fit: "actual", settings: borderless, choices: photo, duplex: null }));
+    await until(result, phase("done"));
+    act(() => result.current.dismiss());
+    // La preferenza salvata, ma questa stampante non lo permette: i bordi non si tagliano
+    act(() => result.current.start({ files: file(), pages: 4, order: [1], settings: { ...defaultSettings(choices), borderless: true }, choices, duplex: null }));
+    await until(result, phase("done"));
+    expect(looks.map((l) => l.fit)).toEqual(["fill", "actual", "fit"]);
+    expect(sent.map((s) => s.options.borderless)).toEqual([true, true, false]);
+  });
+
+  it("più file aperti insieme: il nome della stampa li conta", () => {
+    expect(documentName([new File([""], "a.pdf")])).toBe("a.pdf");
+    expect(documentName([new File([""], "a.pdf"), new File([""], "b.jpg")])).toBe("a.pdf e un altro");
+    expect(documentName([new File([""], "a.pdf"), new File([""], "b.jpg"), new File([""], "c.png")])).toBe("a.pdf e altri 2");
+    // I caratteri che girano il testo spariscono; un primo nome lungo si accorcia, il conteggio resta
+    const rlo = new File([""], "fattura\u202Efdp.exe");
+    expect(documentName([rlo, rlo, rlo])).toBe("fatturafdp.exe e altri 2");
+    const long = new File([""], `${"x".repeat(60)}.pdf`);
+    expect(documentName([long, rlo])).toMatch(/^x{39}… e un altro$/);
+    expect(documentName([long])).toBe(long.name);
+    // Un'emoji al taglio resta intera; anche il segno arabo (U+061C) sparisce
+    const emoji = new File([""], `${"x".repeat(37)}😀😀😀.pdf`);
+    expect(documentName([emoji, rlo])).toBe(`${"x".repeat(37)}😀😀… e un altro`);
+    expect(documentName([new File([""], "a\u061Cb.pdf")])).toBe("ab.pdf");
+  });
+
   it("stampa i fronti, aspetta i fogli girati, poi i retro", async () => {
     const { result } = renderHook(() => usePrintRun(printer));
     act(() => startFile(result.current, [1, 2, 3]));
@@ -175,6 +229,36 @@ describe("usePrintRun", () => {
     await until(result, phase("done"));
     expect(pagesSent()).toEqual(["p1", "p3", "p2^", "p4^"]);
     expect(sent.every((s) => s.options.color === false)).toBe(true);
+  });
+
+  it("un secondo Stampa con un giro attivo non ne fa partire un altro", async () => {
+    const { result } = renderHook(() => usePrintRun(printer));
+    act(() => {
+      startFile(result.current, [1], 1, null);
+      startFile(result.current, [2], 1, null);
+    });
+    await until(result, phase("done"));
+    expect(pagesSent()).toEqual(["p1"]);
+    // Finito il giro, si riparte
+    act(() => result.current.dismiss());
+    act(() => startFile(result.current, [3], 1, null));
+    await until(result, phase("done"));
+    expect(pagesSent()).toEqual(["p1", "p3"]);
+  });
+
+  it("un secondo Riprendi con la ripresa già partita non manda le pagine due volte", async () => {
+    const { result } = renderHook(() => usePrintRun(printer));
+    aborted.add(101);
+    act(() => startFile(result.current, [1, 2, 3], 1, null));
+    await until(result, phase("failed"));
+    sent = [];
+    aborted.clear();
+    act(() => {
+      result.current.resume();
+      result.current.resume();
+    });
+    await until(result, phase("done"));
+    expect(pagesSent()).toEqual(["p2", "p3"]);
   });
 
   it("annullando mentre si prepara la busta non parte nessun lavoro", async () => {

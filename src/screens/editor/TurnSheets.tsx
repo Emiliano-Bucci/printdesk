@@ -1,5 +1,6 @@
 // Fronte/retro guidato, a metà stampa: i fronti sono usciti, l'utente rimette
-// i fogli nel vassoio e la stampa riparte con i retro.
+// i fogli nel vassoio e la stampa riparte con i retro. Nell'editor sta al
+// posto dell'anteprima, finché i fogli non sono girati.
 import { RefreshCcw } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import type { RunState } from "../../lib/printRun";
@@ -24,7 +25,7 @@ export function turnSteps(fronts: number): string[] {
   ];
 }
 
-export function RunTurn({
+export function TurnSheets({
   run,
   fileName,
   summaryText,
@@ -42,7 +43,7 @@ export function RunTurn({
   const fronts = run.turnAt ?? run.printed;
   return (
     <>
-      <h2 className={sectionTitle}>
+      <h2 className={sectionTitle} data-focus-first>
         Gira <span className={accent}>i fogli</span>
       </h2>
       <section className={css(cardRaw, { maxW: "620px", gap: "18px" })} role="status" aria-label="Gira i fogli">

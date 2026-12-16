@@ -1,27 +1,47 @@
-// Il file scelto per la stampa, da "Scegli file" o trascinato sulla finestra.
-import { useCallback, useEffect, useRef, useState } from "react";
-import { fileProblem, isPdf, openDocument, pagesProblem, type PageDocument } from "./pages";
+// Il documento aperto nell'editor: i file scelti (da "Scegli file", trascinati
+// sulla finestra o aggiunti), le loro pagine e come stamparle.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { allPages, extendList, listFromRange, movePage, parseRange, rangeOf, togglePage, type PageList } from "./pageRange";
+import { joinDocuments, openDocuments, type Fit, type Opened, type PageDocument } from "./pages";
 
 export interface PrintDraft {
-  file: File | null;
-  /** Pagine del file, null finché non sono contate (o se il file non si apre) */
+  /** I file aperti, nell'ordine in cui sono entrati */
+  files: readonly File[];
+  /** Le pagine di tutti i file, una dopo l'altra; null finché non sono aperte.
+   *  Lo chiude il draft: chi lo usa non chiama release(). */
+  doc: PageDocument | null;
+  /** Pagine del documento, null finché non sono contate (o se il file non si apre) */
   pages: number | null;
   counting: boolean;
   /** Il file non si può stampare, in parole semplici */
   error: string | null;
+  /** Un file aggiunto non è entrato: il documento resta com'era */
+  addError: string | null;
   /** Un file sta passando sopra la finestra */
   dragging: boolean;
-  /** Le pagine da stampare, come le scrive l'utente ("1-3, 5"); vuoto: tutte */
+  /** Le pagine nella colonna, in ordine, con quelle tolte dalla stampa */
+  list: PageList | null;
+  /** Il campo "Pagine" come lo scrive l'utente ("1-3, 5"); vuoto: tutte */
   range: string;
+  /** Il campo non si legge: la colonna resta com'era */
+  rangeError: string | null;
   setRange: (text: string) => void;
-  choose: (file: File) => void;
+  /** Toglie o rimette una pagina dalla stampa */
+  toggle: (page: number) => void;
+  /** Sposta una pagina al posto `to` della colonna (da 0) */
+  move: (page: number, to: number) => void;
+  /** Adatta, Reale o Riempi, per tutte le pagine */
+  fit: Fit;
+  setFit: (fit: Fit) => void;
+  /** Quarti di giro scelti, per pagina */
+  turns: Readonly<Record<number, number>>;
+  /** Gira la pagina di un quarto: 1 a destra, -1 a sinistra */
+  rotate: (page: number, by: 1 | -1) => void;
+  /** Apre questi file al posto di quelli aperti */
+  choose: (files: File | readonly File[]) => void;
+  /** Aggiunge le pagine di questi file in fondo */
+  add: (files: readonly File[]) => void;
   clear: () => void;
-}
-
-/** "420 KB", "3,2 MB" */
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toLocaleString("it-IT", { maximumFractionDigits: 1 })} MB`;
 }
 
 const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
@@ -38,89 +58,152 @@ export function preventFileNavigation() {
   window.addEventListener("drop", stop);
 }
 
+/** Apre i file; se non si può, il motivo in parole semplici */
+const tryOpen = (files: readonly File[], before?: Opened): Promise<PageDocument | string> =>
+  openDocuments(files, before).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+
 /**
  * `enabled` false (stampa in corso): i file trascinati vengono ignorati.
- * `onDropped` porta alla schermata Stampa quando arriva un file.
+ * `onChosen`: è arrivato un file trascinato (lo chiama anche chi apre con `choose`).
  */
-export function usePrintDraft({ enabled, onDropped }: { enabled: boolean; onDropped?: () => void }): PrintDraft {
-  const [file, setFile] = useState<File | null>(null);
-  const [pages, setPages] = useState<number | null>(null);
+export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChosen?: () => void }): PrintDraft {
+  const [files, setFiles] = useState<readonly File[]>([]);
+  const [docs, setDocs] = useState<readonly PageDocument[]>([]);
   const [counting, setCounting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [range, setRange] = useState("");
-  // Solo l'ultimo file scelto conta: un conteggio lento non sovrascrive quello nuovo
+  const [list, setList] = useState<PageList | null>(null);
+  const [range, setRangeText] = useState("");
+  const [rangeError, setRangeError] = useState<string | null>(null);
+  const [fit, setFit] = useState<Fit>("fit");
+  const [turns, setTurns] = useState<Readonly<Record<number, number>>>({});
+  // Solo l'ultima scelta conta: un'apertura lenta non sovrascrive quella nuova
   const token = useRef(0);
-  // Il documento resta aperto finché il file è scelto: la stampa usa lo stesso
-  // (openDocument lo condivide) invece di caricare di nuovo il PDF
-  const doc = useRef<PageDocument | null>(null);
-  const closeDoc = () => {
-    doc.current?.release();
-    doc.current = null;
+  // I documenti restano aperti finché il file è scelto: la stampa usa gli
+  // stessi (openDocument li condivide) invece di caricare di nuovo il PDF
+  const open = useRef<readonly PageDocument[]>([]);
+  const keep = (next: readonly PageDocument[]) => {
+    for (const d of open.current) if (!next.includes(d)) d.release();
+    open.current = next;
+    setDocs(next);
   };
 
-  const choose = useCallback((f: File) => {
+  const doc = useMemo(() => (docs.length ? joinDocuments(docs) : null), [docs]);
+  const pages = doc?.pages ?? null;
+
+  const listRef = useRef(list);
+  listRef.current = list;
+  const setPages = (next: PageList) => {
+    setList(next);
+    setRangeText(rangeOf(next));
+    setRangeError(null);
+  };
+
+  const choose = useCallback((chosen: File | readonly File[]) => {
+    const next = Array.isArray(chosen) ? (chosen as readonly File[]) : [chosen as File];
     const mine = ++token.current;
-    closeDoc();
-    setFile(f);
-    setPages(null);
-    setRange("");
-    const problem = fileProblem(f);
-    setError(problem);
-    setCounting(!problem);
-    if (problem) return;
+    keep([]);
+    setFiles(next);
+    setList(null);
+    setRangeText("");
+    setRangeError(null);
+    setFit("fit");
+    setTurns({});
+    setAddError(null);
+    setError(null);
+    setCounting(next.length > 0);
+    if (next.length === 0) return;
     // Un'immagine rotta (o enorme) si scopre subito, non al momento di stampare
-    openDocument(f)
-      .then((d) => {
-        if (token.current !== mine) {
-          d.release();
-          return;
-        }
-        const tooMany = pagesProblem(d.pages);
-        if (tooMany) {
-          d.release();
-          setError(tooMany);
-          return;
-        }
-        doc.current = d;
-        setPages(d.pages);
-      })
-      .catch((e: unknown) => {
-        if (token.current !== mine) return;
-        if (e instanceof Error && e.name === "PasswordException") {
-          setError("Questo PDF è protetto da password: PrintDesk non sa ancora aprirlo.");
-          return;
-        }
-        const what = isPdf(f) ? "questo PDF" : "questa immagine";
-        setError(`Non riesco ad aprire ${what}${e instanceof Error && e.message ? `: ${e.message}` : "."}`);
-      })
-      .finally(() => {
-        if (token.current === mine) setCounting(false);
-      });
+    void tryOpen(next).then((opened) => {
+      if (token.current !== mine) {
+        if (typeof opened !== "string") opened.release();
+        return;
+      }
+      setCounting(false);
+      if (typeof opened === "string") return setError(opened);
+      keep([opened]);
+      setList(allPages(opened.pages));
+    });
+  }, []);
+
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const add = useCallback((more: readonly File[]) => {
+    if (more.length === 0 || open.current.length === 0) return;
+    const mine = ++token.current;
+    setAddError(null);
+    setCounting(true);
+    const had = filesRef.current;
+    const before: Opened = {
+      files: had.length,
+      bytes: had.reduce((n, f) => n + f.size, 0),
+      pages: open.current.reduce((n, d) => n + d.pages, 0),
+    };
+    void tryOpen(more, before).then((opened) => {
+      if (token.current !== mine) {
+        if (typeof opened !== "string") opened.release();
+        return;
+      }
+      setCounting(false);
+      if (typeof opened === "string") return setAddError(opened);
+      const next = [...open.current, opened];
+      const total = before.pages + opened.pages;
+      keep(next);
+      setFiles((f) => [...f, ...more]);
+      const l = listRef.current;
+      setPages(l ? extendList(l, total) : allPages(total));
+    });
   }, []);
 
   const clear = useCallback(() => {
     token.current++;
-    closeDoc();
-    setFile(null);
-    setPages(null);
-    setRange("");
+    keep([]);
+    setFiles([]);
+    setList(null);
+    setRangeText("");
+    setRangeError(null);
+    setFit("fit");
+    setTurns({});
     setCounting(false);
     setError(null);
+    setAddError(null);
   }, []);
 
-  useEffect(() => () => {
-    token.current++;
-    closeDoc();
+  const setRange = useCallback(
+    (text: string) => {
+      setRangeText(text);
+      if (!list) return;
+      const parsed = parseRange(text, list.order.length);
+      if (!parsed.ok) return setRangeError(parsed.error);
+      setRangeError(null);
+      setList(listFromRange(list, parsed.pages));
+    },
+    [list],
+  );
+
+  const toggle = useCallback((page: number) => list && setPages(togglePage(list, page)), [list]);
+  const move = useCallback((page: number, to: number) => list && setPages(movePage(list, page, to)), [list]);
+  const rotate = useCallback((page: number, by: 1 | -1) => {
+    setTurns((t) => ({ ...t, [page]: (((t[page] ?? 0) + by) % 4 + 4) % 4 }));
   }, []);
+
+  useEffect(
+    () => () => {
+      token.current++;
+      for (const d of open.current) d.release();
+      open.current = [];
+    },
+    [],
+  );
 
   // Trascinamento su tutta la finestra (tauri.conf.json: dragDropEnabled false,
   // così il webview riceve i File). Il drop va sempre fermato, altrimenti il
   // webview aprirebbe il file al posto dell'app.
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
-  const onDroppedRef = useRef(onDropped);
-  onDroppedRef.current = onDropped;
+  const onChosenRef = useRef(onChosen);
+  onChosenRef.current = onChosen;
   useEffect(() => {
     let depth = 0;
     const enter = (e: DragEvent) => {
@@ -143,10 +226,10 @@ export function usePrintDraft({ enabled, onDropped }: { enabled: boolean; onDrop
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      const f = e.dataTransfer?.files[0];
-      if (!f || !enabledRef.current) return;
-      choose(f);
-      onDroppedRef.current?.();
+      const dropped = Array.from(e.dataTransfer?.files ?? []);
+      if (dropped.length === 0 || !enabledRef.current) return;
+      choose(dropped);
+      onChosenRef.current?.();
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragleave", leave);
@@ -160,5 +243,26 @@ export function usePrintDraft({ enabled, onDropped }: { enabled: boolean; onDrop
     };
   }, [choose]);
 
-  return { file, pages, counting, error, dragging, range, setRange, choose, clear };
+  return {
+    files,
+    doc,
+    pages,
+    counting,
+    error,
+    addError,
+    dragging,
+    list,
+    range,
+    rangeError,
+    setRange,
+    toggle,
+    move,
+    fit,
+    setFit,
+    turns,
+    rotate,
+    choose,
+    add,
+    clear,
+  };
 }

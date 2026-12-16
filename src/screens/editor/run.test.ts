@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RunState } from "../../lib/printRun";
 import { backResume, outcomeText, resumeLabel } from "./RunResult";
-import { turnSteps } from "./RunTurn";
+import { turnSteps } from "./TurnSheets";
 
 describe("turnSteps", () => {
   it("dice quanti fogli aspettare e come rimetterli", () => {

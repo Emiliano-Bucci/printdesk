@@ -1,7 +1,7 @@
 // Trasforma le pagine di un PDF o di un'immagine in JPEG della misura del foglio:
 // la stampante non legge i PDF e accetta un solo documento per lavoro.
 
-import { IMAGE_EXTENSIONS, IMAGE_TYPES, readImageSize } from "./imageSize";
+import { IMAGE_EXTENSIONS, IMAGE_TYPES, readImageDpi, readImageSize } from "./imageSize";
 
 const MM_PER_INCH = 25.4;
 
@@ -57,10 +57,27 @@ export function shouldRotate(srcW: number, srcH: number, dstW: number, dstH: num
   return srcW > srcH !== dstW > dstH;
 }
 
-/** Come va la pagina sul foglio, oltre all'adattamento automatico */
+/**
+ * Come la pagina entra nel foglio: intera (Adatta), alla sua misura vera
+ * (Reale, quello che esce dal foglio si taglia) o riempiendolo (Riempi, quello
+ * che avanza si taglia invece di lasciare bande bianche).
+ */
+export type Fit = "fit" | "actual" | "fill";
+
+export const FITS: readonly Fit[] = ["fit", "actual", "fill"];
+
+/**
+ * Senza bordi Adatta lascerebbe bande bianche, cioè i bordi: diventa Riempi.
+ * Reale resta: è la misura vera, chiesta apposta.
+ */
+export const effectiveFit = (fit: Fit, borderless: boolean): Fit => (borderless && fit === "fit" ? "fill" : fit);
+
+/** Come va la pagina sul foglio, oltre alla rotazione automatica */
 export interface PageLook {
-  /** Riempie il foglio (senza bordi): quello che avanza si taglia, invece di lasciare bande bianche */
-  fill?: boolean;
+  /** Adatta se assente */
+  fit?: Fit;
+  /** Quarti di giro in senso orario scelti dall'utente, sopra la rotazione automatica */
+  turns?: number;
   /** Capovolta: il retro di un fronte/retro, se la stampante riprende il foglio dall'altro lato */
   upsideDown?: boolean;
 }
@@ -74,15 +91,103 @@ export interface Placement {
   rect: { x: number; y: number; width: number; height: number };
 }
 
+/** Punti tipografici per pollice: l'unità delle pagine PDF */
+const PDF_POINTS_PER_INCH = 72;
+/**
+ * Una foto di solito non dice quanto è grande sul foglio (i dpi
+ * dell'intestazione sono quasi sempre 72, cioè nessuna scelta): Reale la
+ * stampa allora a 300 dpi, la risoluzione delle stampe fotografiche. Se il file
+ * ne scrive altri (readImageDpi) valgono quelli.
+ */
+const PHOTO_DPI = 300;
+/**
+ * Fin qui (anteprima e miniature) una foto si disegna da una copia ridotta:
+ * non si decodifica la foto intera per ogni miniatura.
+ */
+const PREVIEW_MAX_DPI = 200;
+/** Il lato lungo della copia per l'anteprima: basta per un A4 a 200 dpi (circa 17 MB) */
+const PREVIEW_LONG_SIDE = 2400;
+/** Il lato lungo della copia per le miniature, tenuta per ogni foto aperta (meno di 1 MB) */
+const THUMB_LONG_SIDE = 400;
+/** Le copie per l'anteprima in memoria, fra tutte le foto aperte: le ultime usate */
+const PREVIEW_COPIES = 2;
+
+type Copy = { bitmap: Promise<ImageBitmap>; users: number; dropped: boolean };
+const previewCopies = new Map<object, Copy>();
+const closeCopy = (c: Copy) => void c.bitmap.then((b) => b.close(), () => undefined);
+
+function dropCopy(key: object) {
+  const c = previewCopies.get(key);
+  if (!c) return;
+  previewCopies.delete(key);
+  c.dropped = true;
+  if (c.users === 0) closeCopy(c);
+}
+
+/**
+ * La copia per l'anteprima di una foto, dalla cache delle ultime usate: una
+ * copia scartata si chiude solo quando nessuno la sta disegnando (`done`).
+ * Esportata per i test.
+ */
+export function borrowCopy(key: object, make: () => Promise<ImageBitmap>): { bitmap: Promise<ImageBitmap>; done: () => void } {
+  let c = previewCopies.get(key);
+  if (c) previewCopies.delete(key);
+  else {
+    const made: Copy = { bitmap: make(), users: 0, dropped: false };
+    // Una copia non riuscita non resta in cache: la prossima volta si riprova
+    made.bitmap.catch(() => previewCopies.get(key) === made && previewCopies.delete(key));
+    c = made;
+  }
+  previewCopies.set(key, c);
+  c.users++;
+  for (const k of previewCopies.keys()) {
+    if (previewCopies.size <= PREVIEW_COPIES) break;
+    dropCopy(k);
+  }
+  const used = c;
+  return {
+    bitmap: used.bitmap,
+    done: () => {
+      used.users--;
+      if (used.dropped && used.users === 0) closeCopy(used);
+    },
+  };
+}
+
+/** La foto ridotta a `longSide` pixel di lato lungo (o intera, se è già più piccola) */
+async function scaledImage(file: File, size: { width: number; height: number }, longSide: number): Promise<ImageBitmap> {
+  const k = Math.min(1, longSide / Math.max(size.width, size.height));
+  const b = await openImage(file);
+  if (k === 1) return b;
+  try {
+    return await createImageBitmap(b, { resizeWidth: Math.max(1, Math.round(size.width * k)), resizeHeight: Math.max(1, Math.round(size.height * k)), resizeQuality: "high" });
+  } finally {
+    b.close();
+  }
+}
+
+/**
+ * Pixel del foglio per unità della sorgente, alla misura vera: per Reale.
+ * `perInch` sono le unità della sorgente in un pollice (72 punti, o i dpi della foto).
+ */
+export function actualScale(dstW: number, widthHmm: number, perInch: number): number {
+  return dstW / ((widthHmm / 100 / MM_PER_INCH) * perInch);
+}
+
 /**
  * La rotazione automatica (una foto orizzontale su un foglio verticale si
- * gira), più mezzo giro per un retro capovolto; poi la pagina si adatta al
- * foglio, intera (contain) o riempiendolo (fill), sempre centrata.
+ * gira), più i quarti di giro dell'utente, più mezzo giro per un retro
+ * capovolto; poi la pagina entra nel foglio come dice `fit`, sempre centrata.
+ * Le rotazioni dell'utente partono da quella automatica: girano quello che
+ * l'anteprima mostra. `actual` sono i pixel del foglio per unità della
+ * sorgente alla misura vera (actualScale), solo per Reale.
  */
-export function placement(srcW: number, srcH: number, dstW: number, dstH: number, look: PageLook = {}): Placement {
-  const quarters = ((shouldRotate(srcW, srcH, dstW, dstH) ? 1 : 0) + (look.upsideDown ? 2 : 0)) % 4;
+export function placement(srcW: number, srcH: number, dstW: number, dstH: number, look: PageLook = {}, actual = 1): Placement {
+  const auto = shouldRotate(srcW, srcH, dstW, dstH) ? 1 : 0;
+  const quarters = (((auto + (look.turns ?? 0) + (look.upsideDown ? 2 : 0)) % 4) + 4) % 4;
   const [w, h] = quarters % 2 ? [srcH, srcW] : [srcW, srcH];
-  const scale = (look.fill ? Math.max : Math.min)(dstW / w, dstH / h);
+  const fit = look.fit ?? "fit";
+  const scale = fit === "actual" ? actual : (fit === "fill" ? Math.max : Math.min)(dstW / w, dstH / h);
   const width = w * scale;
   const height = h * scale;
   return { rotation: quarters * 90, scale, rect: { x: (dstW - width) / 2, y: (dstH - height) / 2, width, height } };
@@ -266,6 +371,7 @@ export function testSheetDocument(): PageDocument {
         release(canvas);
       }
     },
+    measure: async () => ({ widthHmm: 21000, heightHmm: 29700 }),
     release() {},
   };
 }
@@ -273,10 +379,18 @@ export function testSheetDocument(): PageDocument {
 type Render = (n: number, sheet: SheetOptions, look?: PageLook, signal?: AbortSignal) => Promise<Blob>;
 
 /** Un documento aperto: il PDF resta caricato finché qualcuno lo usa. */
+/** La misura vera di una pagina, in centesimi di millimetro */
+export interface PageSize {
+  widthHmm: number;
+  heightHmm: number;
+}
+
 export interface PageDocument {
   readonly pages: number;
   /** Pagina n (da 1) come JPEG grande quanto il foglio. */
   render: Render;
+  /** Quanto è grande la pagina n alla misura vera (Reale) */
+  measure(n: number): Promise<PageSize>;
   /** Questo riferimento non serve più: con l'ultimo il documento si chiude. */
   release(): void;
 }
@@ -284,6 +398,7 @@ export interface PageDocument {
 interface Loaded {
   pages: number;
   render: Render;
+  measure(n: number): Promise<PageSize>;
   destroy(): void;
 }
 
@@ -321,12 +436,104 @@ export async function openDocument(file: File): Promise<PageDocument> {
       if (released) return Promise.reject(new Error("documento già chiuso"));
       return loaded.render(n, sheet, look, signal);
     },
+    measure: (n) => {
+      if (released) return Promise.reject(new Error("documento già chiuso"));
+      return loaded.measure(n);
+    },
     release: () => {
       if (released) return;
       released = true;
       drop();
     },
   };
+}
+
+/**
+ * Più documenti come uno solo, uno dopo l'altro: la pagina 1 del secondo
+ * segue l'ultima del primo. Si chiudono tutti insieme.
+ */
+export function joinDocuments(docs: readonly PageDocument[]): PageDocument {
+  if (docs.length === 1) return docs[0];
+  const pages = docs.reduce((n, d) => n + d.pages, 0);
+  return {
+    pages,
+    render(n, sheet, look, signal) {
+      let page = n;
+      for (const d of docs) {
+        if (page >= 1 && page <= d.pages) return d.render(page, sheet, look, signal);
+        page -= d.pages;
+      }
+      return Promise.reject(new RangeError(`Pagina ${n} fuori dal documento (${pages} pagine)`));
+    },
+    measure(n) {
+      let page = n;
+      for (const d of docs) {
+        if (page >= 1 && page <= d.pages) return d.measure(page);
+        page -= d.pages;
+      }
+      return Promise.reject(new RangeError(`Pagina ${n} fuori dal documento (${pages} pagine)`));
+    },
+    release() {
+      for (const d of docs) d.release();
+    },
+  };
+}
+
+/** Quanti file si aprono insieme nello stesso documento, al massimo */
+export const MAX_FILES = 20;
+
+/** Perché un file non si apre, in parole semplici */
+function openProblem(f: File, e: unknown): string {
+  if (e instanceof Error && e.name === "PasswordException") {
+    return "Questo PDF è protetto da password: PrintDesk non sa ancora aprirlo.";
+  }
+  const what = isPdf(f) ? "questo PDF" : "questa immagine";
+  return `Non riesco ad aprire ${what}${e instanceof Error && e.message ? `: ${e.message}` : "."}`;
+}
+
+/** Quello che il documento ha già, quando gli si aggiungono file */
+export interface Opened {
+  files: number;
+  bytes: number;
+  pages: number;
+}
+
+/**
+ * I file aperti uno dopo l'altro, come un documento solo (joinDocuments). I
+ * limiti contano anche quello che è già aperto (`before`): quanti file e quanto
+ * pesano si guarda prima di aprirne uno; le pagine mentre si aprono, così ci si
+ * ferma appena sono troppe. Al primo che non va si chiudono quelli già aperti, e
+ * l'errore dice perché in parole semplici.
+ */
+export async function openDocuments(files: readonly File[], before: Opened = { files: 0, bytes: 0, pages: 0 }): Promise<PageDocument> {
+  const count = before.files + files.length;
+  if (count > MAX_FILES) throw new Error(`Sono ${count} file: PrintDesk ne apre al massimo ${MAX_FILES} insieme.`);
+  const bytes = files.reduce((n, f) => n + f.size, before.bytes);
+  if (count > 1 && bytes > MAX_FILE_BYTES) {
+    throw new Error(`I file insieme pesano troppo: PrintDesk ne apre fino a ${MAX_FILE_BYTES / 1024 / 1024} MB in tutto.`);
+  }
+  const docs: PageDocument[] = [];
+  const fail = (problem: string) => {
+    for (const d of docs) d.release();
+    return new Error(problem);
+  };
+  let pages = before.pages;
+  for (const f of files) {
+    const problem = fileProblem(f);
+    if (problem) throw fail(count > 1 ? `${f.name}: ${problem}` : problem);
+    let doc: PageDocument;
+    try {
+      doc = await openDocument(f);
+    } catch (e) {
+      throw fail(openProblem(f, e));
+    }
+    docs.push(doc);
+    pages += doc.pages;
+    if (pages > MAX_PAGES) throw fail(pagesProblem(pages)!);
+  }
+  const none = pagesProblem(pages);
+  if (none) throw fail(none);
+  return joinDocuments(docs);
 }
 
 function sheetSettings(sheet: SheetOptions) {
@@ -337,26 +544,65 @@ function sheetSettings(sheet: SheetOptions) {
 async function loadImage(file: File): Promise<Loaded> {
   check(fileProblem(file));
   // Un'immagine rotta (o enorme) si scopre subito, non al momento di stampare.
-  // Non si tiene decodificata: 100 megapixel occupano 400 MB.
-  (await openImage(file)).close();
+  // Non si tiene decodificata intera: 100 megapixel occupano 400 MB.
+  const full = await openImage(file);
+  const size = { width: full.width, height: full.height };
+  full.close();
+  const dpi = (await readImageDpi(file)) ?? PHOTO_DPI;
+  // La copia per le miniature, fatta alla prima che serve; quella per l'anteprima sta in previewCopies
+  let thumb: Promise<ImageBitmap> | null = null;
+  const thumbCopy = () => {
+    thumb ??= scaledImage(file, size, THUMB_LONG_SIDE).catch((e: unknown) => {
+      thumb = null;
+      throw e;
+    });
+    return thumb;
+  };
+  const key = {};
+  // Chiusa: niente copie nuove, che nessuno chiuderebbe più
+  let released = false;
   return {
     pages: 1,
     async render(n, sheet, look, signal) {
+      if (released) throw new Error("documento già chiuso");
       if (n !== 1) throw new RangeError(`Pagina ${n} fuori dall'immagine`);
       throwIfAborted(signal);
       const { width, height, quality, maxBytes } = sheetSettings(sheet);
-      const bitmap = await openImage(file);
-      const { canvas, ctx } = blankSheet(width, height);
+      // Una miniatura dalla copia piccola, l'anteprima da quella grande, la stampa dalla foto intera
+      const small = Math.max(width, height) <= THUMB_LONG_SIDE;
+      const borrowed = !small && (sheet.dpi ?? 300) <= PREVIEW_MAX_DPI ? borrowCopy(key, () => scaledImage(file, size, PREVIEW_LONG_SIDE)) : null;
+      let bitmap: ImageBitmap;
       try {
+        bitmap = small ? await thumbCopy() : borrowed ? await borrowed.bitmap : await openImage(file);
+      } catch (e) {
+        borrowed?.done();
+        throw e;
+      }
+      let canvas: AnyCanvas | undefined;
+      try {
+        const sheetCanvas = blankSheet(width, height);
+        canvas = sheetCanvas.canvas;
+        const { ctx } = sheetCanvas;
         throwIfAborted(signal);
-        drawPlaced(ctx, bitmap, placement(bitmap.width, bitmap.height, width, height, look), width, height);
+        // Reale: la misura vera della foto intera, anche disegnando la copia ridotta
+        const actual = actualScale(width, sheet.widthHmm, dpi) * (size.width / bitmap.width);
+        drawPlaced(ctx, bitmap, placement(bitmap.width, bitmap.height, width, height, look, actual), width, height);
         return await toJpeg(canvas, quality, maxBytes);
       } finally {
-        bitmap.close();
-        release(canvas);
+        if (borrowed) borrowed.done();
+        else if (!small) bitmap.close();
+        if (canvas) release(canvas);
       }
     },
-    destroy() {},
+    async measure(n) {
+      if (n !== 1) throw new RangeError(`Pagina ${n} fuori dall'immagine`);
+      return { widthHmm: (size.width / dpi) * MM_PER_INCH * 100, heightHmm: (size.height / dpi) * MM_PER_INCH * 100 };
+    },
+    destroy() {
+      released = true;
+      void thumb?.then((b) => b.close(), () => undefined);
+      dropCopy(key);
+    },
   };
 }
 
@@ -403,7 +649,7 @@ async function loadPdf(file: File): Promise<Loaded> {
       try {
         // La pagina come si vede (con la sua rotazione) è la sorgente
         const base = page.getViewport({ scale: 1 });
-        const p = placement(base.width, base.height, width, height, look);
+        const p = placement(base.width, base.height, width, height, look, actualScale(width, sheet.widthHmm, PDF_POINTS_PER_INCH));
         const rotation = (page.rotate + p.rotation) % 360;
         // Il centro della pagina va al centro del foglio
         const [px, py] = base.convertToPdfPoint(base.width / 2, base.height / 2);
@@ -429,6 +675,12 @@ async function loadPdf(file: File): Promise<Loaded> {
         release(canvas);
         page.cleanup();
       }
+    },
+    async measure(n) {
+      checkPage(n);
+      const { width, height } = (await doc.getPage(n)).getViewport({ scale: 1 });
+      const hmm = (MM_PER_INCH * 100) / PDF_POINTS_PER_INCH;
+      return { widthHmm: width * hmm, heightHmm: height * hmm };
     },
     destroy: () => void task.destroy(),
   };

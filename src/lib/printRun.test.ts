@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { JobStatus } from "../api";
+import { allPages, chosenPages, movePage, togglePage } from "./pageRange";
 import {
   checkedDuplex,
   BUSY_GIVE_UP_MS,
   jobName,
   JOB_POLL_MS,
   newTag,
+  pageMarks,
   planSheets,
   runPrint,
   STATUS_GIVE_UP_MS,
@@ -522,6 +524,27 @@ describe("planSheets", () => {
   });
 });
 
+describe("pagine scelte nell'editor", () => {
+  const pagesOf = (plan: ReturnType<typeof planSheets>) => plan.sheets.map((s) => s.page);
+
+  it("pagine tolte e riordinate: solo quelle scelte, nell'ordine della colonna", () => {
+    // 3 pagine, tolta la 3, la 2 spostata in cima
+    const list = movePage(togglePage(allPages(3), 3), 2, 0);
+    expect(pagesOf(planSheets(chosenPages(list), 1, null))).toEqual([2, 1]);
+  });
+
+  it("fronte e retro con le pagine dispari: l'ultimo foglio ha il retro bianco", () => {
+    const plan = planSheets(chosenPages(togglePage(allPages(4), 2)), 1, { reverse: false, upsideDown: false });
+    expect(pagesOf(plan)).toEqual([1, 4, 3, null]);
+    expect(plan.turnAt).toBe(2);
+  });
+
+  it("copie in ordine: 1-2, 1-2, anche riordinate", () => {
+    expect(pagesOf(planSheets([1, 2], 2, null))).toEqual([1, 2, 1, 2]);
+    expect(pagesOf(planSheets([2, 1], 2, null))).toEqual([2, 1, 2, 1]);
+  });
+});
+
 describe("fronte/retro", () => {
   const duplex = { reverse: false, upsideDown: false };
 
@@ -678,5 +701,54 @@ describe("checkedDuplex", () => {
     expect(checkedDuplex(guess, 2, false)).toEqual({ reverse: false, upsideDown: true });
     // Si corregge rispetto a come è stata stampata la prova, non rispetto alla stima
     expect(checkedDuplex({ reverse: true, upsideDown: true }, 4, false)).toEqual(guess);
+  });
+});
+
+describe("pageMarks", () => {
+  const sheets = (order: number[], copies = 1, duplex: Duplex | null = null) => planSheets(order, copies, duplex).sheets;
+  const run = (printed: number, current: number | null = null, resumeFrom: number | null = null) => ({
+    printed,
+    current: current === null ? null : { page: current, copy: 1, jobId: null, job: null },
+    resumeFrom,
+  });
+
+  it("nell'ordine scelto, non in quello dei numeri: stampate, quella in stampa, le altre", () => {
+    expect(pageMarks(sheets([2, 1, 3]), [2, 1, 3], run(1, 1), false)).toEqual([
+      [2, "printed"],
+      [1, "printing"],
+      [3, "todo"],
+    ]);
+  });
+
+  it("col fronte/retro la colonna non si rimescola", () => {
+    // Fogli: 1, 3 (fronti), 2, 4 (retro)
+    const fb = sheets([1, 2, 3, 4], 1, { reverse: false, upsideDown: false });
+    expect(pageMarks(fb, [1, 2, 3, 4], run(2, 2), false).map(([p]) => p)).toEqual([1, 2, 3, 4]);
+    // E con un ordine scelto a mano resta quello
+    const back = sheets([4, 3, 2, 1], 1, { reverse: false, upsideDown: false });
+    expect(pageMarks(back, [4, 3, 2, 1], run(2, 2), false).map(([p]) => p)).toEqual([4, 3, 2, 1]);
+  });
+
+  it("un avviso ferma la pagina: in attesa", () => {
+    expect(pageMarks(sheets([1, 2]), [1, 2], run(1, 2), true)).toEqual([
+      [1, "printed"],
+      [2, "waiting"],
+    ]);
+  });
+
+  it("con le copie, stampata solo quando sono uscite tutte", () => {
+    // Fogli: 1, 2, 1, 2
+    expect(pageMarks(sheets([1, 2], 2), [1, 2], run(3, 2), false)).toEqual([
+      [1, "printed"],
+      [2, "printing"],
+    ]);
+  });
+
+  it("dopo un errore, la pagina da cui si riprende", () => {
+    expect(pageMarks(sheets([1, 2, 3]), [1, 2, 3], run(1, null, 1), true)).toEqual([
+      [1, "printed"],
+      [2, "waiting"],
+      [3, "todo"],
+    ]);
   });
 });

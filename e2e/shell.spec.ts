@@ -2,6 +2,7 @@
 // trascinamento di un file da ogni pagina, la barra a icone.
 import type { Page } from "@playwright/test";
 import {
+  editorTitle,
   expect,
   expectBackendHealthy,
   goTo,
@@ -69,10 +70,11 @@ function countChoosers(page: Page) {
 }
 
 const PDF3 = { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) };
-const printHeading = (page: Page) => page.getByRole("heading", { name: "Stampa", exact: true, level: 2 });
+/** L'editor è aperto: il suo pulsante Chiudi, in alto */
+const editorClose = (page: Page) => page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true });
 
 for (const from of ["Documenti", "Stampante"] as const) {
-  test(`⌘O da ${from}: prima la scelta del file, poi Stampa col file`, async ({ page }) => {
+  test(`⌘O da ${from}: prima la scelta dei file, poi l'editor col file`, async ({ page }) => {
     await openApp(page);
     await expect(zoneWord(page)).toHaveText("Pronta.");
     await goTo(page, from);
@@ -80,13 +82,16 @@ for (const from of ["Documenti", "Stampante"] as const) {
     const chooser = page.waitForEvent("filechooser");
     await page.keyboard.press("Meta+O");
     const picker = await chooser;
-    expect(picker.isMultiple()).toBe(false);
+    // Più file insieme diventano un documento solo
+    expect(picker.isMultiple()).toBe(true);
     // Finché non c'è un file si resta dove si era
     await expect(navItem(page, from)).toHaveAttribute("aria-current", "page");
-    await expect(printHeading(page)).toHaveCount(0);
+    await expect(editorClose(page)).toHaveCount(0);
     await picker.setFiles(PDF3);
-    await expect(printHeading(page)).toBeVisible();
-    await expect(page.getByRole("main").getByText(/^3 pagine · .*KB$/)).toBeVisible();
+    await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
+    await expect(page.getByRole("main").getByText("3 pagine · A4 · dal Mac")).toBeVisible();
+    // Con l'editor aperto la barra laterale è a icone
+    expect((await page.getByRole("complementary").first().boundingBox())!.width).toBe(84);
     await expectBackendHealthy(page);
   });
 }
@@ -99,10 +104,10 @@ test("il riquadro Stampa un file apre la scelta del file; annullata, si resta su
   const picker = await chooser;
   await picker.setFiles([]);
   await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
-  await expect(printHeading(page)).toHaveCount(0);
+  await expect(editorClose(page)).toHaveCount(0);
 });
 
-test("durante una stampa ⌘O e il trascinamento non fanno niente; il riquadro porta all'avanzamento", async ({ page }) => {
+test("durante una stampa ⌘O e il trascinamento non fanno niente; il riquadro riporta all'editor", async ({ page }) => {
   await openPrint(page);
   await holdJobs(page, true);
   await printButton(page).click();
@@ -118,13 +123,13 @@ test("durante una stampa ⌘O e il trascinamento non fanno niente; il riquadro p
 
   await goTo(page, "Stampa");
   expect(choosers.n).toBe(0);
-  await expect(page.getByRole("main").getByText("relazione.pdf")).toBeVisible();
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
   await expect(page.getByRole("main").getByText("bolletta.pdf")).toHaveCount(0);
   await holdJobs(page, false);
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
 });
 
-test("la pagina in stampa non ha risposta, lo stato sì: Cosa fare porta a Stampa, senza Ultimo contatto", async ({ page }) => {
+test("la pagina in stampa non ha risposta, lo stato sì: Cosa fare porta all'editor, senza Ultimo contatto", async ({ page }) => {
   await openPrint(page);
   await holdJobs(page, true);
   await printButton(page).click();
@@ -142,9 +147,9 @@ test("la pagina in stampa non ha risposta, lo stato sì: Cosa fare porta a Stamp
   await expect(card).toContainText("Controlla che sia accesa e sul Wi‑Fi.");
   await expect(card.getByText(/Ultimo contatto/)).toHaveCount(0);
   await card.getByRole("button", { name: "Cosa fare" }).click();
-  // La stampa in pausa, con il suo avviso: il titolo prende il focus
+  // La stampa in pausa nell'editor, con il suo avviso: il titolo dell'avviso prende il focus
   await expect(page.getByRole("main").getByRole("heading", { name: "Non risponde", level: 2 })).toBeFocused();
-  await expect(page.getByRole("main").getByText("relazione.pdf", { exact: true })).toBeVisible();
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
 
   await page.evaluate(() => (window.__e2e.jobStatusDown = false));
   await holdJobs(page, false);
@@ -162,7 +167,7 @@ test("con la ricerca aperta ⌘O e il trascinamento non fanno niente", async ({ 
   await dropPdf(page, "bolletta.pdf", 2);
   await page.waitForTimeout(300);
   expect(choosers.n).toBe(0);
-  await expect(printHeading(page)).toHaveCount(0);
+  await expect(editorClose(page)).toHaveCount(0);
   await expect(page.getByText("bolletta.pdf")).toHaveCount(0);
 });
 
@@ -187,14 +192,13 @@ test("la Fotocopia porta alla Scansione, per ora", async ({ page }) => {
   await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
 });
 
-test("un PDF trascinato su un'altra pagina arriva in Stampa, pronto", async ({ page }) => {
+test("un PDF trascinato su un'altra pagina apre l'editor, pronto", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta.");
   await goTo(page, "Stampante");
   await dropPdf(page, "bolletta.pdf", 2);
-  await expect(page.getByRole("heading", { name: "Stampa", exact: true, level: 2 })).toBeVisible();
-  await expect(page.getByRole("main").getByText("bolletta.pdf")).toBeVisible();
-  await expect(page.getByRole("main").getByText(/^2 pagine · .*KB$/)).toBeVisible();
+  await expect(editorTitle(page, "bolletta.pdf")).toBeVisible();
+  await expect(page.getByRole("main").getByText("2 pagine · A4 · dal Mac")).toBeVisible();
   await expectBackendHealthy(page);
 });
 
