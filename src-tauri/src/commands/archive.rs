@@ -116,3 +116,16 @@ pub(crate) async fn rename_document(
 ) -> Result<ArchiveEntry, CommandError> {
     on_archive(&archive, move |a| a.rename(&id, &name)).await
 }
+
+/// Unisce i documenti, nell'ordine degli `ids`, in un PDF nuovo di nome
+/// `name`, aggiunto all'archivio come scansione. I documenti di partenza
+/// restano com'erano. Restituisce la voce nuova.
+#[tauri::command]
+pub(crate) async fn merge_documents(
+    archive: State<'_, Arc<Archive>>,
+    ids: Vec<String>,
+    name: String,
+) -> Result<ArchiveEntry, CommandError> {
+    let now = crate::printer::now_ms();
+    on_archive(&archive, move |a| a.merge_documents(&ids, &name, now)).await
+}

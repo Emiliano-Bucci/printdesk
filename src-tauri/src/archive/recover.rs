@@ -20,7 +20,7 @@ use crate::pdf;
 /// Le intestazioni stanno ben dentro i primi 64 KB
 const HEAD: u64 = 64 * 1024;
 /// Quando il file non dice la risoluzione
-const DEFAULT_DPI: u32 = 300;
+pub(super) const DEFAULT_DPI: u32 = 300;
 /// `%%EOF` chiude il PDF entro le ultime righe
 const TAIL: u64 = 1024;
 

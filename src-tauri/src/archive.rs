@@ -13,6 +13,7 @@
 //! scansione che l'elenco non nomina vengono ritrovati.
 
 mod index;
+mod merge;
 #[cfg(test)]
 mod merge_tests;
 mod names;
@@ -131,6 +132,11 @@ pub(crate) enum ArchiveError {
     /// Impostazioni o file di stampa chiesti per una scansione
     #[error("il documento non è una stampa")]
     NotPrint,
+    /// Unisci: i documenti scelti non si possono unire (troppo pochi,
+    /// ripetuti, troppo grandi, un PDF illeggibile o cifrato). Il messaggio
+    /// è per l'utente; l'archivio resta com'era
+    #[error("{0}")]
+    NotMergeable(&'static str),
 }
 
 impl ArchiveError {
@@ -142,6 +148,7 @@ impl ArchiveError {
             ArchiveError::InvalidName => "invalid-name",
             ArchiveError::InvalidPrint(_) => "invalid-print",
             ArchiveError::NotPrint => "not-print",
+            ArchiveError::NotMergeable(_) => "not-mergeable",
             _ => "archive",
         }
     }
@@ -349,10 +356,7 @@ impl Archive {
         ext: &str,
         sync: impl FnOnce(&Path) -> io::Result<()>,
     ) -> io::Result<String> {
-        let (name, ()) = self.first_free(stem, ext, |path| match fs::hard_link(from, path) {
-            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => copy_new(from, path),
-            other => other,
-        })?;
+        let (name, ()) = self.first_free(stem, ext, |path| link_new(from, path))?;
         let path = self.dir.join(&name);
         if let Err(e) = sync(&path) {
             // Un file che non è sicuro sul disco non resta: al riavvio
@@ -415,6 +419,10 @@ impl Archive {
     /// salvata con loro.
     pub(crate) fn preview(&self, id: &str) -> Result<Vec<u8>, ArchiveError> {
         let entry = self.get(id)?;
+        self.preview_of(&entry)
+    }
+
+    fn preview_of(&self, entry: &ArchiveEntry) -> Result<Vec<u8>, ArchiveError> {
         if entry.kind == DocumentKind::Print {
             let folder = self.print_dir(&entry.id).ok_or(ArchiveError::NotFound)?;
             return read_limited(&folder.join(names::THUMBNAIL), MAX_PREVIEW);
@@ -545,7 +553,7 @@ fn rename_with(
         .iter()
         .position(|e| e.id == entry.id)
         .ok_or(ArchiveError::NotFound)?;
-    if name_taken(dir, &entries, entry, name, &files)? {
+    if name_taken(dir, &entries, Some(entry), name, &files)? {
         return Err(ArchiveError::NameTaken);
     }
     let renamed = ArchiveEntry {
@@ -612,20 +620,21 @@ fn renamed_files(entry: &ArchiveEntry, name: &str) -> Option<Vec<String>> {
 }
 
 /// Il nome è già di un altro documento dell'elenco, o di un file della
-/// cartella che non è di questo documento: uno dei file nuovi, o lo stesso
-/// nome con un'altra estensione o un altro numero di pagina. Senza
-/// distinguere maiuscole e minuscole, come il disco del Mac.
+/// cartella che non è del documento `own` (quello che si rinomina; nessuno
+/// per un documento nuovo): uno dei file nuovi, o lo stesso nome con
+/// un'altra estensione o un altro numero di pagina. Senza distinguere
+/// maiuscole e minuscole, come il disco del Mac.
 fn name_taken(
     dir: &Path,
     entries: &[ArchiveEntry],
-    entry: &ArchiveEntry,
+    own: Option<&ArchiveEntry>,
     name: &str,
     files: &[String],
 ) -> io::Result<bool> {
     let wanted = name.to_lowercase();
     if entries
         .iter()
-        .any(|e| e.id != entry.id && e.name.to_lowercase() == wanted)
+        .any(|e| own.is_none_or(|o| e.id != o.id) && e.name.to_lowercase() == wanted)
     {
         return Ok(true);
     }
@@ -634,7 +643,7 @@ fn name_taken(
         let Ok(found) = item.file_name().into_string() else {
             continue;
         };
-        if entry.files.contains(&found) {
+        if own.is_some_and(|o| o.files.contains(&found)) {
             continue;
         }
         let found = found.to_lowercase();
@@ -783,6 +792,16 @@ fn read_limited(path: &Path, max: u64) -> Result<Vec<u8>, ArchiveError> {
         return Err(ArchiveError::NotFound);
     }
     Ok(data)
+}
+
+/// Dà a un file finito un secondo nome, senza sovrascrivere: un
+/// collegamento fisico, che non copia niente, o dove il disco non lo
+/// permette una copia.
+fn link_new(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::hard_link(from, to) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => copy_new(from, to),
+        other => other,
+    }
 }
 
 /// Copia senza sovrascrivere.

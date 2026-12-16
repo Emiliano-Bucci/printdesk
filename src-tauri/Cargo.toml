@@ -33,6 +33,9 @@ reqwest = { version = "0.13.5", default-features = false }
 quick-xml = "0.42"
 tokio = { version = "1.54.2", features = ["sync", "time", "macros", "rt"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+# Unisci (archive/merge.rs): legge i PDF da unire, anche quelli fatti da
+# altri programmi, e scrive quello unito
+lopdf = "0.48.0"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

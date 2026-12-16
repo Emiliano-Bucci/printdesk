@@ -499,6 +499,7 @@ pub fn run() {
             commands::archive::rename_document,
             commands::archive::print_settings,
             commands::archive::document_file,
+            commands::archive::merge_documents,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
