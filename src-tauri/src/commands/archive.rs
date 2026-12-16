@@ -57,6 +57,21 @@ pub(crate) async fn scan_preview(archive: State<'_, Arc<Archive>>, id: String) -
     Ok(Response::new(on_archive(&archive, move |a| a.preview(&id)).await?))
 }
 
+/// Il testo di `impostazioni.json` di una stampa, così come salvato. Su una
+/// scansione l'errore `not-print`.
+#[tauri::command]
+pub(crate) async fn print_settings(archive: State<'_, Arc<Archive>>, id: String) -> Result<String, CommandError> {
+    on_archive(&archive, move |a| a.print_settings(&id)).await
+}
+
+/// La copia salvata di una stampa, come byte: una busta con l'intestazione
+/// `{ fileName, mime }` e il file (vedi `archive::prints`). Su una
+/// scansione l'errore `not-print`.
+#[tauri::command]
+pub(crate) async fn document_file(archive: State<'_, Arc<Archive>>, id: String) -> Result<Response, CommandError> {
+    Ok(Response::new(on_archive(&archive, move |a| a.document_file(&id)).await?))
+}
+
 /// Apre i file della scansione con l'app predefinita (Anteprima).
 #[tauri::command]
 pub(crate) async fn open_scan(
@@ -90,8 +105,9 @@ pub(crate) async fn delete_scan(archive: State<'_, Arc<Archive>>, id: String) ->
     on_archive(&archive, move |a| a.delete(&id)).await
 }
 
-/// Dà un nome nuovo alla scansione: ai suoi file e alla voce dell'elenco.
-/// Restituisce la voce aggiornata.
+/// Dà un nome nuovo al documento: ai file della scansione, o alla copia
+/// dentro la cartella della stampa, e alla voce dell'elenco. Restituisce la
+/// voce aggiornata.
 #[tauri::command]
 pub(crate) async fn rename_document(
     archive: State<'_, Arc<Archive>>,

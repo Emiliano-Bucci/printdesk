@@ -48,8 +48,7 @@ Le prove sulla stampante vera sono un passo manuale dopo la run.
   - I letterali `ArchiveEntry { .. }` di `archive.rs`, `archive/recover.rs`, `commands/scan.rs` e dei test esistenti ricevono i due campi nuovi; i test esistenti restano verdi.
   - Comando nuovo `list_documents`, che restituisce tutto. `list_scans` resta e restituisce solo le scansioni. Test in `src-tauri/src/archive/prints_tests.rs` con `archive::testing::temp_dir`.
   - screenshot toccati: nessuno
-- [!] T2 — Archivio: impostazioni, file e rinomina di una stampa (Rust) | tipo: form | file: src-tauri/src/archive.rs, src-tauri/src/archive/prints.rs, src-tauri/src/archive/prints_tests.rs, src-tauri/src/commands/archive.rs, src-tauri/src/lib.rs | dipende da: T1
-  - fallito: l'implementer chiede di cambiare dei test: src-tauri/src/archive/print_files_tests.rs, src-tauri/src/archive/rename_tests.rs, src-tauri/src/archive/prints_tests.rs (branch flow/20261216-2002/T2-failed)
+- [x] T2 — Archivio: impostazioni, file e rinomina di una stampa (Rust) | tipo: form | file: src-tauri/src/archive.rs, src-tauri/src/archive/prints.rs, src-tauri/src/archive/prints_tests.rs, src-tauri/src/commands/archive.rs, src-tauri/src/lib.rs | dipende da: T1
   - AC1: QUANDO si chiama `print_settings(id)` su una stampa IL SISTEMA DEVE restituire il testo di `impostazioni.json` così come salvato → verifica: test `print_settings_di_una_stampa`
   - AC2: SE `print_settings` riceve l'id di una scansione IL SISTEMA DEVE restituire l'errore `not-print`, e con un id sconosciuto `not-found` → verifica: test `print_settings_errori`
   - AC3: QUANDO si chiama `document_file(id)` su una stampa IL SISTEMA DEVE restituire i byte della copia salvata, con il nome del file e il tipo MIME (`application/pdf` o `image/jpeg`) in un'intestazione come quella di T1 → verifica: test `document_file_di_una_stampa`

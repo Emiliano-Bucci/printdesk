@@ -497,6 +497,8 @@ pub fn run() {
             commands::archive::reveal_scan,
             commands::archive::delete_scan,
             commands::archive::rename_document,
+            commands::archive::print_settings,
+            commands::archive::document_file,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

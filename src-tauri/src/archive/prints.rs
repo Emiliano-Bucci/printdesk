@@ -12,11 +12,16 @@
 //! lucchetto si sceglie il nome, si rinomina la cartella e si scrive
 //! l'elenco. Una cartella `.tmp` rimasta da un crash la toglie
 //! `remove_stale` all'avvio.
+//!
+//! Per ristampare: `print_settings` restituisce `impostazioni.json` così
+//! com'è, `document_file` la copia in una busta come quella d'arrivo, cioè
+//! 4 byte con la lunghezza dell'intestazione, l'intestazione JSON
+//! `{ fileName, mime }` e i byte del file. Su una scansione: `NotPrint`.
 
 use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -24,7 +29,10 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::names::{self, PRINT_TEMP_SUFFIX, PRINTS, SETTINGS, THUMBNAIL};
-use super::{Archive, ArchiveEntry, ArchiveError, DocumentKind, SEQ, SaveFormat, ensure_dir, index, is_dir};
+use super::{
+    Archive, ArchiveEntry, ArchiveError, DocumentKind, SEQ, SaveFormat, ensure_dir, index, is_dir, is_present,
+    read_limited,
+};
 use crate::escl::ScanColor;
 use crate::pdf;
 
@@ -33,6 +41,8 @@ const MAX_FILE: usize = 100 * 1024 * 1024;
 /// L'intestazione JSON, impostazioni comprese
 const MAX_HEADER: usize = 64 * 1024;
 const MAX_THUMBNAIL: usize = 2 * 1024 * 1024;
+/// `impostazioni.json`: l'intestazione d'arrivo, indentata, ci sta largamente
+const MAX_SETTINGS: u64 = 1024 * 1024;
 /// Un nome già usato diventa "<nome> 2", poi "<nome> 3"… fino a questo
 const LAST_SUFFIX: u32 = 99;
 /// Il nome della copia finché la stampa non ha il suo
@@ -88,6 +98,49 @@ impl Archive {
             let _ = fs::remove_dir_all(&tmp);
         }
         result
+    }
+
+    /// Il testo di `impostazioni.json` della stampa, così come salvato.
+    pub(crate) fn print_settings(&self, id: &str) -> Result<String, ArchiveError> {
+        let (entry, folder) = self.print_entry(id)?;
+        let data = read_limited(&folder.join(SETTINGS), MAX_SETTINGS)?;
+        String::from_utf8(data).map_err(|_| {
+            let why = format!("impostazioni di {} non in UTF-8", entry.id);
+            ArchiveError::Io(io::Error::new(io::ErrorKind::InvalidData, why))
+        })
+    }
+
+    /// La copia salvata della stampa, nella busta descritta in cima.
+    pub(crate) fn document_file(&self, id: &str) -> Result<Vec<u8>, ArchiveError> {
+        let (entry, _) = self.print_entry(id)?;
+        let [rel] = entry.files.as_slice() else {
+            return Err(ArchiveError::NotFound);
+        };
+        // `is_present`: un file vero dentro cartelle vere, niente
+        // collegamenti lungo la strada
+        if !is_present(&self.dir, rel) {
+            return Err(ArchiveError::NotFound);
+        }
+        let file = read_limited(&self.dir.join(rel), MAX_FILE as u64)?;
+        let file_name = rel.rsplit_once('/').map_or(rel.as_str(), |(_, name)| name);
+        let header = serde_json::json!({ "fileName": file_name, "mime": mime(entry.format) }).to_string();
+        let header_len = u32::try_from(header.len()).map_err(io::Error::other)?;
+        let mut body = Vec::with_capacity(4 + header.len() + file.len());
+        body.extend_from_slice(&header_len.to_le_bytes());
+        body.extend_from_slice(header.as_bytes());
+        body.extend_from_slice(&file);
+        Ok(body)
+    }
+
+    /// La voce di una stampa e la sua cartella. Con un id sconosciuto
+    /// `NotFound`, con quello di una scansione `NotPrint`.
+    fn print_entry(&self, id: &str) -> Result<(ArchiveEntry, PathBuf), ArchiveError> {
+        let entry = self.get(id)?;
+        if entry.kind != DocumentKind::Print {
+            return Err(ArchiveError::NotPrint);
+        }
+        let folder = self.print_dir(&entry.id).ok_or(ArchiveError::NotFound)?;
+        Ok((entry, folder))
     }
 
     /// Sotto il lucchetto: il nome, la cartella al suo posto, l'elenco.
@@ -240,6 +293,13 @@ fn extension(format: SaveFormat) -> &'static str {
     match format {
         SaveFormat::Pdf => "pdf",
         SaveFormat::Jpeg => "jpg",
+    }
+}
+
+fn mime(format: SaveFormat) -> &'static str {
+    match format {
+        SaveFormat::Pdf => "application/pdf",
+        SaveFormat::Jpeg => "image/jpeg",
     }
 }
 

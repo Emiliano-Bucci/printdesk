@@ -5,7 +5,8 @@
 //! Dentro: i file salvati (PDF o JPEG), `index.json` con l'elenco,
 //! `.previews/` con l'anteprima ridotta della prima pagina, `.spool/` con
 //! le pagine delle scansioni in corso e `stampe/<id>/` con le stampe
-//! archiviate (vedi `prints`).
+//! archiviate (vedi `prints`), con le loro impostazioni e il file da
+//! ristampare.
 //!
 //! Dell'elenco ci si fida poco: i nomi devono essere semplici, i
 //! collegamenti simbolici non si aprono né si cancellano, e i file di
@@ -125,6 +126,9 @@ pub(crate) enum ArchiveError {
     /// validi. L'archivio resta com'era
     #[error("stampa non archiviabile: {0}")]
     InvalidPrint(&'static str),
+    /// Impostazioni o file di stampa chiesti per una scansione
+    #[error("il documento non è una stampa")]
+    NotPrint,
 }
 
 impl ArchiveError {
@@ -135,6 +139,7 @@ impl ArchiveError {
             ArchiveError::NameTaken => "name-taken",
             ArchiveError::InvalidName => "invalid-name",
             ArchiveError::InvalidPrint(_) => "invalid-print",
+            ArchiveError::NotPrint => "not-print",
             _ => "archive",
         }
     }
@@ -682,6 +687,19 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Due metadati dello stesso file (sugli altri sistemi: due file veri).
+fn same_inode(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        a.dev() == b.dev() && a.ino() == b.ino()
+    }
+    #[cfg(not(unix))]
+    {
+        a.is_file() && b.is_file()
+    }
+}
+
 /// Rimette il nome di prima ai file già rinominati, dall'ultimo.
 fn undo_moves(moves: &[(PathBuf, PathBuf)], ops: &mut impl RenameOps) {
     for (from, to) in moves.iter().rev() {
@@ -751,8 +769,14 @@ fn read_limited(path: &Path, max: u64) -> Result<Vec<u8>, ArchiveError> {
     if !meta.is_file() || meta.len() > max {
         return Err(ArchiveError::NotFound);
     }
+    let file = fs::File::open(path)?;
+    // Tra il controllo e l'apertura il file può essere stato sostituito da
+    // un collegamento: quello aperto deve essere lo stesso file vero
+    if !same_inode(&meta, &file.metadata()?) {
+        return Err(ArchiveError::NotFound);
+    }
     let mut data = Vec::new();
-    fs::File::open(path)?.take(max + 1).read_to_end(&mut data)?;
+    file.take(max + 1).read_to_end(&mut data)?;
     if data.len() as u64 > max {
         return Err(ArchiveError::NotFound);
     }
