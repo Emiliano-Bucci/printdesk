@@ -2,6 +2,8 @@ import { describe as suite, expect, it } from "vitest";
 import type { ArchiveEntry } from "../api";
 import { daysAgo, dayGroup, filterCounts, groupByDay, matchesName, visibleDocuments } from "./documents";
 import { isValidDocumentName } from "./documents";
+import { copiesOf, documentTitle, formatPrinted, isScan, printedLine, printSettingsRows } from "./documents";
+import type { PrintRecord } from "./printRecord";
 
 // Martedì 15 dicembre 2026, 10.12 in ora locale (come SCAN_NOW delle prove e2e)
 const NOW = new Date(2026, 11, 15, 10, 12).getTime();
@@ -153,5 +155,114 @@ suite("nome di un documento (Rinomina)", () => {
       "📄".repeat(38),
     ];
     for (const name of invalid) expect(isValidDocumentName(name), JSON.stringify(name)).toBe(false);
+  });
+});
+
+/** Una stampa come la salva archive/prints.rs: la copia in stampe/<id>/ */
+const printEntry = (name: string, createdAt: number, extra: Partial<ArchiveEntry> = {}): ArchiveEntry => ({
+  ...entry(name, createdAt),
+  files: [`stampe/${createdAt}-1/${name}.pdf`],
+  resolution: 0,
+  kind: "print",
+  copies: 1,
+  ...extra,
+});
+
+suite("stampe nell'archivio", () => {
+  const scans = [entry("Bolletta luce", at(15, 9)), { ...entry("Ricetta nonna", at(14, 9)), kind: "scan" as const }];
+  const prints = [printEntry("relazione", at(15, 10, 40), { copies: 2 }), printEntry("foto-mare", at(3))];
+  const docs = [...scans, ...prints];
+
+  it("una voce senza kind è una scansione, kind print è una stampa", () => {
+    expect(docs.map(isScan)).toEqual([true, true, false, false]);
+  });
+
+  it("i chip contano scansioni e stampe secondo kind, e il filtro Stampe mostra solo le stampe", () => {
+    expect(filterCounts(docs, NOW)).toEqual({ tutti: 4, scansioni: 2, stampe: 2, settimana: 3 });
+    expect(visibleDocuments(docs, { filter: "stampe", query: "" }, NOW).map((e) => e.name)).toEqual(["relazione", "foto-mare"]);
+    expect(visibleDocuments(docs, { filter: "scansioni", query: "" }, NOW).map((e) => e.name)).toEqual(["Bolletta luce", "Ricetta nonna"]);
+  });
+
+  it("il nome di una stampa è il file copiato, e la ricerca lo trova anche con l'estensione", () => {
+    expect(documentTitle(prints[0])).toBe("relazione.pdf");
+    expect(documentTitle(scans[0])).toBe("Bolletta luce");
+    expect(matchesName(prints[0], "relazione.PDF")).toBe(true);
+    expect(matchesName(prints[0], "foto")).toBe(false);
+  });
+
+  it("le copie: quelle della stampa, almeno 1; una scansione ne ha 1", () => {
+    expect(copiesOf(prints[0])).toBe(2);
+    expect(copiesOf({ ...prints[1], copies: undefined })).toBe(1);
+    expect(copiesOf({ ...scans[0], copies: 3 })).toBe(1);
+  });
+
+  it("quando è stata stampata: oggi, ieri, il giorno della settimana, poi la data", () => {
+    expect(formatPrinted(at(15, 10, 40), NOW)).toBe("oggi alle 10.40");
+    expect(formatPrinted(at(14, 9, 5), NOW)).toBe("ieri alle 09.05");
+    expect(formatPrinted(at(10, 17, 30), NOW)).toBe("giovedì alle 17.30");
+    expect(formatPrinted(at(2), NOW)).toBe("il 2 dicembre");
+    expect(formatPrinted(at(8), NOW)).toBe("l'8 dicembre");
+    expect(formatPrinted(new Date(2025, 10, 11).getTime(), NOW)).toBe("l'11 novembre 2025");
+  });
+
+  it("la riga sotto il nome: quando, pagine e dimensione", () => {
+    const relazione = { ...prints[0], pages: 3, bytes: 1_200_000 };
+    expect(printedLine(relazione, NOW)).toBe("Stampato oggi alle 10.40 · 3 pagine, 1,2 MB");
+    expect(printedLine({ ...relazione, pages: 1, bytes: 180_000 }, NOW)).toBe("Stampato oggi alle 10.40 · 1 pagina, 180 KB");
+  });
+});
+
+suite("impostazioni usate da una stampa", () => {
+  const record: PrintRecord = {
+    version: 1,
+    settings: { media: "iso_a4_210x297mm", mediaType: "stationery", quality: "normal", color: true, copies: 2, borderless: false, duplex: true },
+    pages: 3,
+    order: [1, 2],
+    fit: "fit",
+    turns: {},
+    duplex: { reverse: false, upsideDown: false },
+  };
+
+  it("copie, pagine, colore, carta, qualità e fronte e retro", () => {
+    expect(printSettingsRows(record)).toEqual([
+      ["Copie", "2"],
+      ["Pagine", "1-2 di 3"],
+      ["Colore", "A colori"],
+      ["Carta", "A4, carta comune"],
+      ["Qualità", "Normale"],
+      ["Fronte e retro", "Sì, in due giri"],
+    ]);
+  });
+
+  it("tutte le pagine, bianco e nero, carta fotografica, altri formati e tipi con un nome generico", () => {
+    const photo = { ...record.settings, media: "om_small-photo_100x150mm", mediaType: "photographic-glossy", quality: "high" as const, color: false, copies: 1 };
+    expect(printSettingsRows({ ...record, settings: photo, order: [1, 2, 3] })).toEqual([
+      ["Copie", "1"],
+      ["Pagine", "Tutte e 3"],
+      ["Colore", "In bianco e nero"],
+      ["Carta", "Foto 10 × 15 cm, fotografica lucida"],
+      ["Qualità", "Alta"],
+      ["Fronte e retro", "Sì, in due giri"],
+    ]);
+    const other = { ...record.settings, media: "na_executive_7.25x10.5in", mediaType: "com.hp.advanced-photo", duplex: false };
+    expect(printSettingsRows({ settings: other })).toEqual([
+      ["Copie", "2"],
+      ["Colore", "A colori"],
+      ["Carta", "Executive, advanced photo"],
+      ["Qualità", "Normale"],
+      ["Fronte e retro", "No"],
+    ]);
+  });
+
+  it("con una pagina sola il fronte e retro non conta", () => {
+    const rows = printSettingsRows({ ...record, pages: 1, order: [1] });
+    expect(rows).toContainEqual(["Pagine", "1 di 1"]);
+    expect(rows).toContainEqual(["Fronte e retro", "No"]);
+  });
+
+  it("senza impostazioni (non JSON, campi sbagliati) non ci sono righe", () => {
+    expect(printSettingsRows(null)).toBeNull();
+    expect(printSettingsRows({})).toBeNull();
+    expect(printSettingsRows({ pages: 3, order: [1] })).toBeNull();
   });
 });

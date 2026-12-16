@@ -68,6 +68,9 @@ export async function archivePrint(print: { name: string; file: File; settings: 
   return invoke<ArchiveEntry>("archive_print", body.buffer);
 }
 
+/** Il testo di impostazioni.json di una stampa, così come salvato (errore `not-print` per una scansione) */
+export const printSettings = (id: string) => invoke<string>("print_settings", { id });
+
 /** Prima pagina in JPEG */
 export const scanPreview = (id: string) => invoke<ArrayBuffer>("scan_preview", { id });
 

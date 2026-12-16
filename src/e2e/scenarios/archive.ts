@@ -1,5 +1,6 @@
-// Le scansioni già salvate, all'ora fissa delle prove.
+// Le scansioni e le stampe già salvate, all'ora fissa delle prove.
 import type { ArchiveEntry } from "../../api";
+import type { PrintRecord } from "../../lib/printRecord";
 import { ready } from "./printer";
 import type { Scenario } from "./scenario";
 
@@ -102,8 +103,90 @@ export const ARCHIVE_24: ArchiveEntry[] = [
   scan(1, "Atto di nascita", "2026-09-02T16:10", { pages: 2, bytes: 720_000 }),
 ];
 
+/** 15 dicembre 2026, 11.00 a Roma: l'ora dello scenario "documenti-stampe", così la stampa delle 10.40 è di oggi */
+export const PRINTS_NOW = Date.parse("2026-12-15T11:00:00+01:00");
+
+/** Una stampa come la salva archive/prints.rs, con il suo impostazioni.json */
+function print(n: number, name: string, when: string, file: { format: "pdf" | "jpeg"; pages: number; bytes: number }, record: Omit<PrintRecord, "version">) {
+  const createdAt = rome(when);
+  const id = `${createdAt}-${n}`;
+  const entry: ArchiveEntry = {
+    id,
+    name,
+    files: [`stampe/${id}/${name}.${file.format === "pdf" ? "pdf" : "jpg"}`],
+    format: file.format,
+    pages: file.pages,
+    resolution: 0,
+    color: record.settings.color ? "color" : "gray",
+    createdAt,
+    bytes: file.bytes,
+    kind: "print",
+    copies: record.settings.copies,
+  };
+  return { entry, record: { version: 1, ...record } satisfies PrintRecord };
+}
+
+const A4 = { media: "iso_a4_210x297mm", mediaType: "stationery", quality: "normal", borderless: false } as const;
+
+/**
+ * Quattro stampe. La prima è quella scelta nell'artboard 08-documenti:
+ * relazione.pdf di oggi alle 10.40, 3 pagine e 1,2 MB, 2 copie delle pagine
+ * 1-2 a colori su A4 comune, fronte e retro.
+ */
+export const PRINTS = [
+  print(
+    28,
+    "relazione",
+    "2026-12-15T10:40",
+    { format: "pdf", pages: 3, bytes: 1_200_000 },
+    {
+      settings: { ...A4, color: true, copies: 2, duplex: true },
+      pages: 3,
+      order: [1, 2],
+      fit: "fit",
+      turns: {},
+      duplex: { reverse: false, upsideDown: false },
+    },
+  ),
+  print(
+    27,
+    "modulo-firmato",
+    "2026-12-14T15:00",
+    { format: "pdf", pages: 1, bytes: 180_000 },
+    { settings: { ...A4, color: false, copies: 1, duplex: false }, pages: 1, order: [1], fit: "fit", turns: {}, duplex: null },
+  ),
+  print(
+    26,
+    "foto-mare",
+    "2026-12-12T16:30",
+    { format: "jpeg", pages: 1, bytes: 2_400_000 },
+    {
+      settings: { media: "om_small-photo_100x150mm", mediaType: "photographic-glossy", quality: "high", borderless: true, color: true, copies: 1, duplex: false },
+      pages: 1,
+      order: [1],
+      fit: "fill",
+      turns: {},
+      duplex: null,
+    },
+  ),
+  print(
+    25,
+    "biglietti-treno",
+    "2026-12-11T08:50",
+    { format: "pdf", pages: 2, bytes: 640_000 },
+    { settings: { ...A4, color: false, copies: 1, duplex: false }, pages: 2, order: [1, 2], fit: "fit", turns: {}, duplex: null },
+  ),
+];
+
 export const ARCHIVE_SCENARIOS = {
   archivio: { ...ready, archive: ARCHIVE },
   /** La pagina Documenti piena: gruppi, ricerca e filtri */
   documenti: { ...ready, archive: ARCHIVE_24 },
+  /** Le 24 scansioni e 4 stampe (PRINTS), alle 11.00: lo stato dell'artboard 08-documenti */
+  "documenti-stampe": {
+    ...ready,
+    archive: [...ARCHIVE_24, ...PRINTS.map((p) => p.entry)].sort((a, b) => b.createdAt - a.createdAt),
+    prints: Object.fromEntries(PRINTS.map((p) => [p.entry.id, p.record])),
+    now: PRINTS_NOW,
+  },
 } satisfies Record<string, Scenario>;

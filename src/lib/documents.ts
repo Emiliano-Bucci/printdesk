@@ -1,8 +1,14 @@
-// Documenti: gruppi per giorno, filtri e ricerca per nome. Funzioni pure,
-// con l'ora di adesso passata da fuori (le prove la fissano a SCAN_NOW).
+// Documenti: gruppi per giorno, filtri e ricerca per nome, e le parole del
+// pannello di una stampa. Funzioni pure, con l'ora di adesso passata da fuori
+// (le prove la fissano a SCAN_NOW).
 import type { ArchiveEntry } from "../api";
+import { formatRange } from "./pageRange";
+import { mediaName, mediaTypeLabel, qualityLabel } from "./printOptions";
+import type { PrintRecord } from "./printRecord";
+import { formatBytes } from "./scan";
+import { plural } from "./words";
 
-/** Le scelte sopra la lista. Stampe resta a 0 finché le stampe non si archiviano */
+/** Le scelte sopra la lista */
 export type DocumentFilter = "tutti" | "scansioni" | "stampe" | "settimana";
 
 export const FILTERS: { id: DocumentFilter; label: string }[] = [
@@ -39,8 +45,21 @@ export function dayGroup(ms: number, now: number): DayGroup {
   return "prima";
 }
 
-/** Per ora l'archivio ha solo scansioni: le stampe arrivano quando si archiviano */
-export const isScan = (_entry: ArchiveEntry) => true;
+/** Una stampa archiviata (archive_print); le voci senza `kind`, di prima, sono scansioni */
+export const isPrint = (entry: ArchiveEntry) => entry.kind === "print";
+export const isScan = (entry: ArchiveEntry) => !isPrint(entry);
+
+/** Le copie stampate: 1 per una scansione o una stampa di una copia sola */
+export const copiesOf = (entry: ArchiveEntry) => (isPrint(entry) ? Math.max(1, entry.copies ?? 1) : 1);
+
+/**
+ * Il nome da mostrare: per una scansione il suo nome, per una stampa il file
+ * copiato ("relazione.pdf"), come lo si è scelto per stamparlo
+ */
+export function documentTitle(entry: ArchiveEntry): string {
+  const file = isPrint(entry) ? entry.files[0] : undefined;
+  return file ? file.slice(file.lastIndexOf("/") + 1) : entry.name;
+}
 
 /** Il filtro Questa settimana: gli ultimi 7 giorni, oggi e ieri compresi */
 export const isThisWeek = (entry: ArchiveEntry, now: number) => daysAgo(entry.createdAt, now) < 7;
@@ -78,10 +97,10 @@ export function isValidDocumentName(name: string): boolean {
   return !RESERVED.test(name.split(".")[0].trimEnd());
 }
 
-/** Il nome contiene il testo, senza distinguere maiuscole e minuscole. Vuoto = tutti */
+/** Il nome mostrato contiene il testo, senza distinguere maiuscole e minuscole. Vuoto = tutti */
 export function matchesName(entry: ArchiveEntry, query: string): boolean {
   const q = query.trim().toLocaleLowerCase("it");
-  return q === "" || entry.name.toLocaleLowerCase("it").includes(q);
+  return q === "" || documentTitle(entry).toLocaleLowerCase("it").includes(q);
 }
 
 /** Quanti documenti ha ogni filtro, prima della ricerca: i numeri dei chip non cambiano scrivendo */
@@ -118,4 +137,58 @@ export function groupByDay(entries: readonly ArchiveEntry[], now: number): Docum
     label: GROUP_LABELS[id],
     entries: sorted.filter((e) => dayGroup(e.createdAt, now) === id),
   })).filter((g) => g.entries.length > 0);
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Quando è uscita una stampa, da mettere dopo "Stampato": "oggi alle 10.40",
+ * "ieri alle 17.05", "lunedì alle 09.30" in questa settimana, poi "il 2
+ * dicembre" (con l'anno se non è quest'anno)
+ */
+export function formatPrinted(ms: number, now: number): string {
+  const d = new Date(ms);
+  const time = `alle ${pad(d.getHours())}.${pad(d.getMinutes())}`;
+  const days = daysAgo(ms, now);
+  if (days === 0) return `oggi ${time}`;
+  if (days === 1) return `ieri ${time}`;
+  if (days < 7) return `${d.toLocaleDateString("it-IT", { weekday: "long" })} ${time}`;
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  const date = d.toLocaleDateString("it-IT", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+  // "l'8 dicembre", "l'11 dicembre", "l'1 dicembre"
+  return `${[1, 8, 11].includes(d.getDate()) ? "l'" : "il "}${date}`;
+}
+
+/** La riga sotto il nome di una stampa: "Stampato oggi alle 10.40 · 3 pagine, 1,2 MB" */
+export const printedLine = (entry: ArchiveEntry, now: number) =>
+  `Stampato ${formatPrinted(entry.createdAt, now)} · ${plural(entry.pages, "pagina", "pagine")}, ${formatBytes(entry.bytes)}`;
+
+/** Le pagine stampate: "1-2 di 3", "Tutte e 3", "1 di 1" */
+function pagesWords(order: readonly number[], pages: number): string {
+  const range = formatRange(order, pages);
+  if (range !== "") return `${range} di ${pages}`;
+  return pages === 1 ? "1 di 1" : `Tutte e ${pages}`;
+}
+
+/**
+ * Le impostazioni usate da una stampa, riga per riga, dal record riletto con
+ * parsePrintRecord (print_settings). null se non ci sono: il testo non è
+ * JSON o mancano le impostazioni. Le pagine e il fronte e retro guardano
+ * anche l'ordine, se c'è: con una pagina sola il fronte e retro non conta.
+ */
+export function printSettingsRows(record: Partial<PrintRecord> | null): [string, string][] | null {
+  const s = record?.settings;
+  if (!s) return null;
+  const order = record.order;
+  const pages = record.pages;
+  const twoSided = s.duplex && (order ? order.length > 1 : true);
+  const rows: [string, string][] = [["Copie", String(s.copies)]];
+  if (order && pages) rows.push(["Pagine", pagesWords(order, pages)]);
+  rows.push(
+    ["Colore", s.color ? "A colori" : "In bianco e nero"],
+    ["Carta", `${mediaName(s.media)}, ${mediaTypeLabel(s.mediaType).toLocaleLowerCase("it")}`],
+    ["Qualità", qualityLabel(s.quality)],
+    ["Fronte e retro", twoSided ? "Sì, in due giri" : "No"],
+  );
+  return rows;
 }

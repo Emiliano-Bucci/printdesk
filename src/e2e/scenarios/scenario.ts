@@ -28,8 +28,15 @@ export interface Scenario {
    * stesso, incompleta. `reason` è il frammento già tradotto di escl/stop.rs.
    */
   feederStop?: { pages: number; reason: string };
-  /** Scansioni già nell'archivio all'avvio (dalla più recente) */
+  /** Scansioni e stampe già nell'archivio all'avvio (dalla più recente) */
   archive?: ArchiveEntry[];
+  /**
+   * Per le stampe di `archive`, per id, il contenuto di impostazioni.json
+   * (quello che print_settings restituisce, come testo)
+   */
+  prints?: Record<string, object>;
+  /** L'ora fissa delle prove con questo scenario (openSection); senza, SCAN_NOW */
+  now?: number;
   /**
    * Il primo stato dice il risparmio energetico ancora da leggere (null), come
    * all'avvio dell'app vera: LEDM si legge a parte e arriva al giro dopo

@@ -1,13 +1,41 @@
-// Documenti (08-documenti): le scansioni dell'archivio in miniatura, divise
-// per giorno, con la ricerca per nome e i filtri. Scelta una scansione, il
-// pannello a destra la mostra con Apri, Mostra nel Finder, Rinomina ed Elimina.
-// Per ora solo le scansioni: le stampe arrivano quando si archiviano.
+// Documenti (08-documenti): scansioni e stampe dell'archivio in miniatura,
+// divise per giorno, con la ricerca per nome e i filtri. Scelta una
+// scansione, il pannello a destra la mostra con Apri, Mostra nel Finder,
+// Rinomina ed Elimina; scelta una stampa, con la copia salvata, le
+// impostazioni usate (print_settings) e i comandi per ristamparla.
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { CalendarDays, Check, ExternalLink, FolderOpen, MousePointerClick, Pencil, Printer, ScanLine, Search, Trash2, type LucideIcon } from "lucide-react";
+import {
+  CalendarDays,
+  Check,
+  ExternalLink,
+  FolderOpen,
+  MousePointerClick,
+  Pencil,
+  Printer,
+  ScanLine,
+  Search,
+  Share,
+  SlidersHorizontal,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { MessageLine } from "../components/MessageLine";
-import { css } from "../../styled-system/css";
-import type { ArchiveEntry } from "../api";
-import { FILTERS, filterCounts, groupByDay, isValidDocumentName, visibleDocuments, type DocumentFilter } from "../lib/documents";
+import { css, cx } from "../../styled-system/css";
+import { printSettings, type ArchiveEntry } from "../api";
+import {
+  copiesOf,
+  documentTitle,
+  FILTERS,
+  filterCounts,
+  groupByDay,
+  isPrint,
+  isValidDocumentName,
+  printedLine,
+  printSettingsRows,
+  visibleDocuments,
+  type DocumentFilter,
+} from "../lib/documents";
+import { parsePrintRecord } from "../lib/printRecord";
 import { fileLabel, formatBytes, formatWhen } from "../lib/scan";
 import { openEntry, revealEntry, type ArchiveState } from "../lib/useArchive";
 import { createPreviewCache, useCachedPreview } from "../lib/usePreview";
@@ -144,25 +172,46 @@ export function DocumentsScreen({ archive, onScan }: Props) {
         <MessageLine error={archive.message} />
       </section>
 
-      {selected ? <Details key={selected.id} entry={selected} archive={archive} /> : <Invite />}
+      {selected ? (
+        isPrint(selected) ? (
+          <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} />
+        ) : (
+          <Details key={selected.id} entry={selected} archive={archive} />
+        )
+      ) : (
+        <Invite />
+      )}
     </main>
   );
 }
 
 /** Una scheda della griglia: miniatura, nome e cosa è. Un clic la sceglie */
 function DocCard({ entry, selected, onSelect }: { entry: ArchiveEntry; selected: boolean; onSelect: () => void }) {
+  const print = isPrint(entry);
+  const title = documentTitle(entry);
+  const copies = copiesOf(entry);
+  const Icon = print ? Printer : ScanLine;
   return (
     <button type="button" aria-pressed={selected} onClick={onSelect} className={selected ? docCardOn : docCard}>
-      <span className={css({ h: "108px", bg: "zone", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" })}>
+      <span
+        className={css({ position: "relative", h: "108px", bg: "zone", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" })}
+      >
         <Thumb entry={entry} height={88} />
+        {copies > 1 && (
+          <span role="img" aria-label={`${copies} copie`} className={copiesBadge}>
+            ×{copies}
+          </span>
+        )}
       </span>
       <span className={css({ display: "flex", flexDirection: "column", minW: 0 })}>
-        <span data-selectable className={css({ fontSize: "13px", fontWeight: "semibold", truncate: true })} title={entry.name}>
-          {entry.name}
+        <span data-selectable className={css({ fontSize: "13px", fontWeight: "semibold", truncate: true })} title={title}>
+          {title}
         </span>
         <span className={css({ fontSize: "12px", color: "muted", display: "flex", gap: "5px", alignItems: "center", minW: 0 })}>
-          <ScanLine size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
-          <span className={css({ truncate: true })}>Scansione · {plural(entry.pages, "pagina", "pagine")}</span>
+          <Icon size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
+          <span className={css({ truncate: true })}>
+            {print ? "Stampa" : "Scansione"} · {plural(entry.pages, "pagina", "pagine")}
+          </span>
         </span>
       </span>
     </button>
@@ -172,12 +221,15 @@ function DocCard({ entry, selected, onSelect }: { entry: ArchiveEntry; selected:
 /**
  * La prima pagina (scan_preview) sul foglio disegnato. Il foglio c'è subito,
  * con le sue righe: l'anteprima ci arriva sopra e non sposta niente. Se non
- * si legge restano le righe, il segnaposto.
+ * si legge restano le righe, il segnaposto. Una stampa di più copie è un
+ * foglio davanti a un altro, spostato in basso a destra (.thumb + .thumb del
+ * design).
  */
 function Thumb({ entry, height }: { entry: ArchiveEntry; height: number }) {
   const preview = useCachedPreview(thumbs, entry.id);
-  return (
-    <PageGlyph color={entry.color === "color"} height={height}>
+  const color = entry.color === "color";
+  const sheet = (
+    <PageGlyph color={color} height={height}>
       {preview && (
         <img
           src={preview}
@@ -187,18 +239,30 @@ function Thumb({ entry, height }: { entry: ArchiveEntry; height: number }) {
       )}
     </PageGlyph>
   );
+  if (copiesOf(entry) < 2) return sheet;
+  // Lo spostamento del foglio davanti, in proporzione: 23 e 6 px su 104 nel design
+  const dx = Math.round(height * 0.22);
+  const dy = Math.round(height * 0.06);
+  return (
+    <span aria-hidden="true" data-sheets="2" className={css({ position: "relative", display: "block", flex: "none" })} style={{ paddingRight: dx, paddingBottom: dy }}>
+      <PageGlyph color={color} height={height} />
+      <span className={css({ position: "absolute" })} style={{ left: dx, top: dy }}>
+        {sheet}
+      </span>
+    </span>
+  );
 }
 
-/** Il pannello a destra con la scansione scelta */
-function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveState }) {
+/**
+ * Elimina con la conferma: il primo clic chiede, il secondo (entro 4 s)
+ * elimina. Se va bene il pannello torna all'invito; altrimenti com'era.
+ */
+function useDelete(entry: ArchiveEntry, archive: ArchiveState) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  const renameButton = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  // Elimina chiede conferma con un secondo clic, senza cambiare misura
   const onDelete = async () => {
     if (!confirming) {
       setConfirming(true);
@@ -209,12 +273,42 @@ function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveStat
     setDeleting(true);
     const ok = await archive.remove(entry.id);
     if (ok) thumbs.drop(entry.id);
-    // Se è andata bene il pannello torna all'invito; altrimenti com'era
     if (!ok) {
       setDeleting(false);
       setConfirming(false);
     }
   };
+  return { confirming, deleting, onDelete };
+}
+
+/** Il cestino: secondo clic per confermare, senza cambiare misura */
+function DeleteButton({ confirming, deleting, onDelete }: ReturnType<typeof useDelete>) {
+  return (
+    <button
+      type="button"
+      className={confirming ? iconButtonConfirm : iconButtonDanger}
+      aria-label={confirming ? "Conferma: elimina" : "Elimina"}
+      title={confirming ? "Conferma" : "Elimina"}
+      disabled={deleting}
+      onClick={() => void onDelete()}
+    >
+      {deleting ? (
+        <Spinner size={15} />
+      ) : confirming ? (
+        <Check size={17} strokeWidth={2.5} aria-hidden="true" />
+      ) : (
+        <Trash2 size={17} strokeWidth={2} aria-hidden="true" />
+      )}
+    </button>
+  );
+}
+
+/** Il pannello a destra con la scansione scelta */
+function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveState }) {
+  const remove = useDelete(entry, archive);
+  const { confirming, deleting } = remove;
+  const [renaming, setRenaming] = useState(false);
+  const renameButton = useRef<HTMLButtonElement>(null);
 
   const rows: [string, string][] = [
     ["File", fileLabel(entry)],
@@ -248,17 +342,8 @@ function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveStat
           }}
         />
       )}
-      <div className={css({ fontSize: "11px", fontWeight: "semibold", letterSpacing: "label", textTransform: "uppercase", color: "muted" })}>Dettagli</div>
-      <dl className={css({ m: 0, display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "5px 14px", fontSize: "13px" })}>
-        {rows.map(([dt, dd]) => (
-          <div key={dt} className={css({ display: "contents" })}>
-            <dt className={css({ color: "muted" })}>{dt}</dt>
-            <dd data-selectable className={css({ m: 0, fontWeight: "medium", truncate: true })} title={dd}>
-              {dd}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div className={sectionLabel}>Dettagli</div>
+      <DetailRows rows={rows} />
       <div className={css({ mt: "auto", display: "flex", flexDirection: "column", gap: "8px" })}>
         <button type="button" className={buttonPrimaryBig} onClick={() => void openEntry(entry.id).then(archive.report)}>
           <ExternalLink size={18} strokeWidth={2} aria-hidden="true" />
@@ -280,25 +365,103 @@ function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveStat
           >
             <Pencil size={17} strokeWidth={2} aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            className={confirming ? iconButtonConfirm : iconButtonDanger}
-            aria-label={confirming ? "Conferma: elimina" : "Elimina"}
-            title={confirming ? "Conferma" : "Elimina"}
-            disabled={deleting}
-            onClick={() => void onDelete()}
-          >
-            {deleting ? (
-              <Spinner size={15} />
-            ) : confirming ? (
-              <Check size={17} strokeWidth={2.5} aria-hidden="true" />
-            ) : (
-              <Trash2 size={17} strokeWidth={2} aria-hidden="true" />
-            )}
-          </button>
+          <DeleteButton {...remove} />
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Le impostazioni di una stampa, lette da print_settings quando la si
+ * sceglie: undefined mentre arrivano, null se non si leggono.
+ */
+function usePrintSettingsRows(id: string): [string, string][] | null | undefined {
+  const [rows, setRows] = useState<[string, string][] | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    printSettings(id).then(
+      (text) => live && setRows(printSettingsRows(parsePrintRecord(text))),
+      () => live && setRows(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  return rows;
+}
+
+/**
+ * Il pannello a destra con la stampa scelta (08-documenti): la copia del
+ * file, le impostazioni usate e i comandi. Ristampa così e Cambia e stampa
+ * arrivano con la ristampa, Condividi più avanti: per ora sono spenti.
+ */
+function PrintDetails({ entry, archive, now }: { entry: ArchiveEntry; archive: ArchiveState; now: number }) {
+  const remove = useDelete(entry, archive);
+  const rows = usePrintSettingsRows(entry.id);
+  const title = documentTitle(entry);
+  return (
+    <section aria-label="Documento scelto" className={panel}>
+      <div className={css({ h: "130px", flex: "none", bg: "zone", borderRadius: "14px", display: "flex", alignItems: "center", justifyContent: "center" })}>
+        <Thumb entry={entry} height={104} />
+      </div>
+      {/* L'interlinea del design (normal): è la parte confrontata con l'artboard (e2e/design/T4.spec.ts) */}
+      <div className={css({ minW: 0, lineHeight: "normal" })}>
+        <h3 data-selectable className={css({ m: 0, fontSize: "19px", fontWeight: "semibold", truncate: true })} title={title}>
+          {title}
+        </h3>
+        <div aria-live="polite" className={css({ fontSize: "12px", mt: "2px", truncate: true, color: remove.confirming ? "error" : "muted" })}>
+          {remove.confirming ? "Clicca di nuovo il cestino per eliminarla dal Mac." : printedLine(entry, now)}
+        </div>
+      </div>
+      <p className={copyNote}>
+        <Check size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
+        <span>
+          <b className={css({ fontWeight: "semibold" })}>Copia del file salvata.</b> Ristampa funziona anche se sposti o cancelli l'originale.
+        </span>
+      </p>
+      <div className={sectionLabel}>Impostazioni usate</div>
+      {rows === null ? (
+        <p className={css({ m: 0, fontSize: "13px", color: "muted" })}>Impostazioni non disponibili</p>
+      ) : (
+        rows && <DetailRows rows={rows} />
+      )}
+      <div className={css({ mt: "auto", display: "flex", flexDirection: "column", gap: "8px" })}>
+        <button type="button" className={buttonPrimaryBig} disabled title="Arriva con la ristampa">
+          <Printer size={18} strokeWidth={2} aria-hidden="true" />
+          Ristampa così
+        </button>
+        <button type="button" className={cx(buttonSoft, css({ w: "100%" }))} disabled title="Arriva con la ristampa">
+          <SlidersHorizontal size={16} strokeWidth={2} aria-hidden="true" />
+          Cambia e stampa
+        </button>
+        <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" })}>
+          <button type="button" className={iconButton} aria-label="Condividi" title="Arriva più avanti" disabled>
+            <Share size={17} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <button type="button" className={iconButton} aria-label="Mostra nel Finder" title="Mostra nel Finder" onClick={() => void revealEntry(entry.id).then(archive.report)}>
+            <FolderOpen size={17} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <DeleteButton {...remove} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Le righe di Dettagli e di Impostazioni usate: nome a sinistra, valore a destra */
+function DetailRows({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl className={css({ m: 0, display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "5px 14px", fontSize: "13px" })}>
+      {rows.map(([dt, dd]) => (
+        <div key={dt} className={css({ display: "contents" })}>
+          <dt className={css({ color: "muted" })}>{dt}</dt>
+          <dd data-selectable className={css({ m: 0, fontWeight: "medium", truncate: true })} title={dd}>
+            {dd}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -389,7 +552,7 @@ function RenameForm({ entry, archive, onClose }: { entry: ArchiveEntry; archive:
   );
 }
 
-/** Il pannello senza una scansione scelta: stessa larghezza, la lista non si muove */
+/** Il pannello senza un documento scelto: stessa larghezza, la lista non si muove */
 function Invite() {
   return (
     <section aria-label="Documento scelto" className={css(panelRaw, { alignItems: "center", justifyContent: "center", textAlign: "center" })}>
@@ -464,12 +627,15 @@ const glyphBarRaw = css.raw({ display: "block", flex: "none", h: "3px", bg: "pap
 
 /**
  * La lista con le misure dell'artboard 08-documenti (538 px) e il pannello a
- * destra: la barra laterale è di 256 px invece dei 232 del design, e i 24 px
- * in più li cede il pannello (276 invece di 300).
+ * destra: la barra laterale è di 256 px invece dei 232 del design, e nella
+ * finestra di 1120 px i 24 px in più li cede il pannello (276 invece di 300).
+ * Con la finestra più larga il pannello cresce fino ai 300 px del design
+ * prima della lista: 100% è la pagina senza il margine a sinistra, 560 px
+ * sono la lista di 538 e lo spazio di 22.
  */
 const page = css({
   display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) 276px",
+  gridTemplateColumns: "minmax(0, 1fr) clamp(276px, calc(100% - 560px), 300px)",
   columnGap: "22px",
   pl: "28px",
   h: "100%",
@@ -580,6 +746,34 @@ const panelRaw = css.raw({
   overflowY: "auto",
 });
 const panel = css(panelRaw);
+
+const sectionLabel = css({ fontSize: "11px", fontWeight: "semibold", letterSpacing: "label", textTransform: "uppercase", color: "muted" });
+
+/** "Copia del file salvata.": il riquadro .copy del design, con la spunta del colore del testo */
+const copyNote = css({
+  m: 0,
+  bg: "zone",
+  borderRadius: "12px",
+  p: "10px 12px",
+  fontSize: "12.5px",
+  lineHeight: 1.4,
+  display: "flex",
+  gap: "8px",
+});
+
+/** "×2" sulla miniatura di una stampa di più copie (.badge del design) */
+const copiesBadge = css({
+  position: "absolute",
+  top: "8px",
+  right: "8px",
+  bg: "card",
+  color: "primary",
+  borderRadius: "pill",
+  fontSize: "11px",
+  fontWeight: "semibold",
+  p: "3px 8px",
+  lineHeight: "normal",
+});
 
 const iconButtonRaw = css.raw({
   w: "100%",

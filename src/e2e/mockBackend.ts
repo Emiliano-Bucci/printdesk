@@ -118,6 +118,8 @@ export interface E2EControl {
   deleted: string[];
   /** id delle scansioni la cui anteprima non si legge (scan_preview risponde con un errore) */
   brokenPreviews: string[];
+  /** id delle stampe il cui impostazioni.json non si legge (print_settings risponde con un errore) */
+  brokenPrintSettings: string[];
   /** I comandi di manutenzione partiti (run_maintenance) */
   maintenance: MaintenanceCommand[];
   /** Per quanto un comando partito tiene occupata la stampante (di solito 150 s, come la pulizia) */
@@ -279,6 +281,27 @@ function readPrint(body: ArrayBuffer) {
   };
 }
 
+/**
+ * Le stampe già nell'archivio dello scenario, come le scrive archive_print:
+ * impostazioni.json com'è nello scenario. La copia del file è vuota: in
+ * Documenti nessuno la legge.
+ */
+function scenarioPrints(scenario: Scenario): E2EControl["prints"] {
+  const prints: E2EControl["prints"] = {};
+  for (const entry of scenario.archive ?? []) {
+    const settings = scenario.prints?.[entry.id];
+    if (entry.kind !== "print" || !settings) continue;
+    const path = entry.files[0] ?? "";
+    prints[entry.id] = {
+      settings: JSON.stringify(settings, null, 2),
+      fileName: path.slice(path.lastIndexOf("/") + 1),
+      mime: entry.format === "pdf" ? "application/pdf" : "image/jpeg",
+      file: new Uint8Array(),
+    };
+  }
+  return prints;
+}
+
 /** Il corpo di print_page: lunghezza, intestazione JSON, JPEG (api/printer.ts, FramedPage). */
 function readPage(body: ArrayBuffer) {
   const view = new DataView(body);
@@ -360,7 +383,7 @@ export function installMockBackend() {
     overlaps: [],
     unknown: [],
     archive: [...(scenario.archive ?? [])],
-    prints: {},
+    prints: scenarioPrints(scenario),
     archivePrintError: null,
     scans: [],
     scanEvents: [],
@@ -368,6 +391,7 @@ export function installMockBackend() {
     revealed: [],
     deleted: [],
     brokenPreviews: [],
+    brokenPrintSettings: [],
     maintenance: [],
     maintenanceBusyMs: 150_000,
   };
@@ -629,6 +653,7 @@ export function installMockBackend() {
         const entry = entryOf(a.id);
         const print = control.prints[entry.id];
         if (entry.kind !== "print" || !print) throw archiveError("not-print", "non è una stampa");
+        if (control.brokenPrintSettings.includes(entry.id)) throw { kind: "archive", message: "impostazioni.json illeggibile" } satisfies CommandError;
         return print.settings;
       }
 

@@ -3,7 +3,7 @@
 import { deflateSync } from "node:zlib";
 import { test as base, expect, type Page } from "@playwright/test";
 import type { E2EControl, SentPage } from "../src/e2e/mockBackend";
-import type { ScenarioName } from "../src/e2e/scenarios";
+import type { Scenario, ScenarioName } from "../src/e2e/scenarios";
 import { FOUND, SCAN_NOW, SCENARIOS } from "../src/e2e/scenarios";
 
 /** Un file per la finestra di scelta: nome, tipo e contenuto */
@@ -109,14 +109,16 @@ export const lastScan = (page: Page) => page.getByRole("region", { name: "Ultima
 export const preview = (page: Page) => lastScan(page).getByRole("img");
 
 /**
- * Apre l'app all'ora fissa SCAN_NOW (nomi e date delle scansioni sempre
- * uguali, anche negli screenshot) e va a Scansione o Documenti. Dalla
+ * Apre l'app all'ora fissa SCAN_NOW, o a quella dello scenario (nomi e date
+ * delle scansioni sempre uguali, anche negli screenshot) e va a Scansione o
+ * Documenti. Dalla
  * Scrivania il blocco di stato passa da grande a piccolo (voluto, dopo un
  * clic): la misura degli spostamenti riparte da lì, così vale per tutto quello
  * che la pagina fa da sola.
  */
 export async function openSection(page: Page, section: "Scansione" | "Documenti", opts: OpenOptions = {}) {
-  await page.clock.setFixedTime(SCAN_NOW);
+  const scenario: Scenario | undefined = opts.scenario && SCENARIOS[opts.scenario];
+  await page.clock.setFixedTime(scenario?.now ?? SCAN_NOW);
   await openApp(page, opts);
   await expect(zoneWord(page)).toHaveText("Pronta.");
   await goTo(page, section);

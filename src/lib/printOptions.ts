@@ -78,17 +78,36 @@ const QUALITY_LABELS: Record<Quality, string> = {
 
 const cm = (hmm: number) => (hmm / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 });
 
-/** "na_executive_7.25x10.5in" → "Executive · 18,4 × 26,7 cm" */
-export function genericMediaLabel(m: MediaSize): string {
-  const name = m.keyword.split("_")[1] ?? "";
-  const pretty = name
+/** "na_executive_7.25x10.5in" → "Executive"; vuoto se la parola chiave non ha un nome */
+function genericMediaName(keyword: string): string {
+  const name = keyword.split("_")[1] ?? "";
+  return name
     .split("-")
     .filter(Boolean)
     .map((w) => (/^[a-c]\d+$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)))
     .join(" ");
+}
+
+/** "na_executive_7.25x10.5in" → "Executive · 18,4 × 26,7 cm" */
+export function genericMediaLabel(m: MediaSize): string {
+  const pretty = genericMediaName(m.keyword);
   const size = `${cm(m.widthHmm)} × ${cm(m.heightHmm)} cm`;
   return pretty ? `${pretty} · ${size}` : size;
 }
+
+/**
+ * Il nome breve di una carta dalla sola parola chiave, senza le capacità
+ * della stampante (una stampa archiviata): "A4", "Foto 10 × 15 cm", "Executive"
+ */
+export function mediaName(keyword: string): string {
+  const known = MEDIA_LABELS[keyword];
+  return known ? known.split(" · ")[0] : genericMediaName(keyword) || keyword;
+}
+
+/** "stationery" → "Carta comune"; gli altri tipi con un nome generico */
+export const mediaTypeLabel = (keyword: string) => MEDIA_TYPE_LABELS[keyword] ?? genericMediaTypeLabel(keyword);
+
+export const qualityLabel = (quality: Quality) => QUALITY_LABELS[quality];
 
 /** "com.hp.advanced-photo" → "Advanced photo" */
 export function genericMediaTypeLabel(keyword: string): string {
@@ -110,7 +129,7 @@ export function choicesFor(caps: Capabilities, borderless: BorderlessMedia[] = [
   const mediaTypes = [
     ...known.filter((t) => caps.mediaTypes.includes(t)),
     ...caps.mediaTypes.filter((t) => !known.includes(t)),
-  ].map((value) => ({ value, label: MEDIA_TYPE_LABELS[value] ?? genericMediaTypeLabel(value) }));
+  ].map((value) => ({ value, label: mediaTypeLabel(value) }));
   const qualities = (Object.keys(QUALITY_LABELS) as Quality[])
     .filter((q) => caps.qualities.includes(q))
     .map((value) => ({ value, label: QUALITY_LABELS[value] }));

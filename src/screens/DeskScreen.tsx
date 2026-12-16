@@ -9,6 +9,7 @@ import { AlertList } from "../components/Alerts";
 import { MovedCard } from "../components/MovedCard";
 import { MessageLine } from "../components/MessageLine";
 import { formatContact } from "../lib/describe";
+import { isScan } from "../lib/documents";
 import { STALLED, UNREACHABLE } from "../lib/halt";
 import { fileLabel, formatWhen } from "../lib/scan";
 import { openEntry, type ArchiveState } from "../lib/useArchive";
@@ -49,7 +50,8 @@ export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, on
   const trouble = !!view.silent || alerting;
   // L'inchiostro basso non ferma niente: sotto i riquadri. Con un problema è già nell'elenco degli avvisi
   const lowInk = trouble ? [] : lowInkAlerts(state);
-  const recent = archive.entries?.slice(0, RECENT) ?? [];
+  // Solo le scansioni: le stampe nei recenti arrivano con Ristampa così e Modifica
+  const recent = archive.entries?.filter(isScan).slice(0, RECENT) ?? [];
 
   return (
     <main className={sectionMain}>
