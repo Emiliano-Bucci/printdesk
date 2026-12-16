@@ -6,6 +6,7 @@ Riferimento grafico: `design/proposte-ux/b6-documenti.html`, finestra `.win` a 1
 
 ## Task
 - [!] T1 — Pagina Documenti: miniature, ricerca, filtri e gruppi per giorno | tipo: ui | file: src/screens/DocumentsScreen.tsx, src/lib/documents.ts, src/lib/documents.test.ts, src/lib/useArchive.ts, src/ui.tsx, src/e2e/scenarios/archive.ts, src/e2e/mockBackend.ts, e2e/documents.spec.ts, e2e/design/T1.spec.ts, e2e/archive.spec.ts, e2e/screens.spec.ts, e2e/scan.spec.ts | design: design/proposte-ux/b6-documenti.html / 08-documenti / .win 1120×720 | dipende da: -
+  - fallito: problemi irrisolti dopo 2 giri (branch flow/20261216-0953/T1-failed)
   - fallito: test indeboliti (e2e/design/T1.spec.ts:28 skip/only/ignore aggiunto) (branch flow/20261216-0931/T1-failed)
   - AC1: QUANDO l'archivio è vuoto IL SISTEMA DEVE mostrare lo stato vuoto nello stile del design, con Vai a Scansione che porta alla scansione → verifica: e2e `documenti-vuoti`
   - AC2: QUANDO l'archivio ha 24 scansioni in giorni diversi IL SISTEMA DEVE mostrarle con la miniatura di `scan_preview`, nei gruppi Oggi, Ieri, Questa settimana (da 2 a 6 giorni prima di oggi) e Prima (7 giorni o più), dalla più recente, e chiedere a `scan_preview` l'id di ogni scheda → verifica: e2e `documenti-molti`
