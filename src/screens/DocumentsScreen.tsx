@@ -2,7 +2,8 @@
 // divise per giorno, con la ricerca per nome e i filtri. Scelta una
 // scansione, il pannello a destra la mostra con Apri, Mostra nel Finder,
 // Rinomina ed Elimina; scelta una stampa, con la copia salvata, le
-// impostazioni usate (print_settings) e i comandi per ristamparla.
+// impostazioni usate (print_settings) e i comandi per ristamparla: Ristampa
+// così e Cambia e stampa la riaprono nell'editor.
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   CalendarDays,
@@ -37,15 +38,21 @@ import {
 } from "../lib/documents";
 import { parsePrintRecord } from "../lib/printRecord";
 import { fileLabel, formatBytes, formatWhen } from "../lib/scan";
-import { openEntry, revealEntry, type ArchiveState } from "../lib/useArchive";
+import { openEntry, reopenPrint, revealEntry, type ArchiveState, type ReopenedPrint } from "../lib/useArchive";
 import { createPreviewCache, useCachedPreview } from "../lib/usePreview";
 import { plural } from "../lib/words";
 import { buttonPrimary, buttonPrimaryBig, buttonSoft, field, iconTile, Spinner, titleRaw } from "../ui";
+
+/** Apre nell'editor una stampa riaperta; `auto`: parte da sola (Ristampa così). false se ora non si può */
+export type OnReprint = (print: ReopenedPrint, auto: boolean) => boolean;
 
 interface Props {
   archive: ArchiveState;
   /** Porta alla Scansione, quando non c'è ancora niente */
   onScan: () => void;
+  onReprint: OnReprint;
+  /** Perché ora non si ristampa: una stampa in corso */
+  reprintOff?: string;
 }
 
 /**
@@ -60,7 +67,7 @@ const FILTER_ICONS: Partial<Record<DocumentFilter, LucideIcon>> = {
   settimana: CalendarDays,
 };
 
-export function DocumentsScreen({ archive, onScan }: Props) {
+export function DocumentsScreen({ archive, onScan, onReprint, reprintOff }: Props) {
   const { entries, refresh } = archive;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<DocumentFilter>("tutti");
@@ -174,7 +181,7 @@ export function DocumentsScreen({ archive, onScan }: Props) {
 
       {selected ? (
         isPrint(selected) ? (
-          <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} />
+          <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} onReprint={onReprint} reprintOff={reprintOff} />
         ) : (
           <Details key={selected.id} entry={selected} archive={archive} />
         )
@@ -392,14 +399,57 @@ function usePrintSettingsRows(id: string): [string, string][] | null | undefined
 }
 
 /**
+ * Ristampa così e Cambia e stampa: rileggono file e impostazioni e passano
+ * all'editor. Un clic alla volta; se non si rileggono, l'errore resta qui.
+ */
+function useReprint(id: string, onReprint: OnReprint) {
+  const [busy, setBusy] = useState<"auto" | "edit" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Scelto un altro documento mentre si rilegge: non si apre più niente
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const reprint = async (auto: boolean) => {
+    if (busy) return;
+    setBusy(auto ? "auto" : "edit");
+    setError(null);
+    const print = await reopenPrint(id);
+    if (!alive.current) return;
+    if (typeof print === "string") setError(print);
+    // Aperta, si passa all'editor e il pannello se ne va
+    else if (onReprint(print, auto)) return;
+    setBusy(null);
+  };
+  return { busy, error, reprint };
+}
+
+/**
  * Il pannello a destra con la stampa scelta (08-documenti): la copia del
  * file, le impostazioni usate e i comandi. Ristampa così e Cambia e stampa
- * arrivano con la ristampa, Condividi più avanti: per ora sono spenti.
+ * sono spenti durante una stampa, Condividi arriva più avanti.
  */
-function PrintDetails({ entry, archive, now }: { entry: ArchiveEntry; archive: ArchiveState; now: number }) {
+function PrintDetails({
+  entry,
+  archive,
+  now,
+  onReprint,
+  reprintOff,
+}: {
+  entry: ArchiveEntry;
+  archive: ArchiveState;
+  now: number;
+  onReprint: OnReprint;
+  reprintOff?: string;
+}) {
   const remove = useDelete(entry, archive);
   const rows = usePrintSettingsRows(entry.id);
   const title = documentTitle(entry);
+  const { busy, error, reprint } = useReprint(entry.id, onReprint);
+  const off = !!reprintOff || !!busy || remove.deleting;
   return (
     <section aria-label="Documento scelto" className={panel}>
       <div className={css({ h: "130px", flex: "none", bg: "zone", borderRadius: "14px", display: "flex", alignItems: "center", justifyContent: "center" })}>
@@ -427,12 +477,17 @@ function PrintDetails({ entry, archive, now }: { entry: ArchiveEntry; archive: A
         rows && <DetailRows rows={rows} />
       )}
       <div className={css({ mt: "auto", display: "flex", flexDirection: "column", gap: "8px" })}>
-        <button type="button" className={buttonPrimaryBig} disabled title="Arriva con la ristampa">
-          <Printer size={18} strokeWidth={2} aria-hidden="true" />
+        {error && (
+          <p role="alert" data-selectable className={css({ m: 0, fontSize: "13px", color: "error", lineHeight: 1.45 })}>
+            {error}
+          </p>
+        )}
+        <button type="button" className={buttonPrimaryBig} disabled={off} title={reprintOff} onClick={() => void reprint(true)}>
+          {busy === "auto" ? <Spinner size={18} /> : <Printer size={18} strokeWidth={2} aria-hidden="true" />}
           Ristampa così
         </button>
-        <button type="button" className={cx(buttonSoft, css({ w: "100%" }))} disabled title="Arriva con la ristampa">
-          <SlidersHorizontal size={16} strokeWidth={2} aria-hidden="true" />
+        <button type="button" className={cx(buttonSoft, css({ w: "100%" }))} disabled={off} title={reprintOff} onClick={() => void reprint(false)}>
+          {busy === "edit" ? <Spinner size={16} /> : <SlidersHorizontal size={16} strokeWidth={2} aria-hidden="true" />}
           Cambia e stampa
         </button>
         <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" })}>

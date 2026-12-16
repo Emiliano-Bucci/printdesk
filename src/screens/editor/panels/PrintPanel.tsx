@@ -54,6 +54,7 @@ export function PrintPanel({
   duplex,
   onPrint,
   onTestSheet,
+  auto,
 }: {
   caps: CapabilitiesState;
   print: PrintSettingsState;
@@ -70,6 +71,9 @@ export function PrintPanel({
   /** `order`: le pagine da stampare, in ordine */
   onPrint: (settings: PrintSettings, choices: PrintChoices, order: number[]) => void;
   onTestSheet: (choices: PrintChoices, color: boolean) => void;
+  /** Ristampa così: la stampa parte da sola appena si sa se si può (`ok`:
+   *  la stampa riaperta torna tutta). `done` la toglie, partita o no */
+  auto?: { ok: boolean; done: () => void };
 }) {
   const { settings, choices, change, problem } = print;
   const [more, setMore] = useState(false);
@@ -138,6 +142,20 @@ export function PrintPanel({
     ready = true;
   }
   const sheets = settings && choices && order?.length ? sheetSummary(settings, choices, order) : null;
+
+  // Si aspetta ancora di sapere se si può stampare: le capacità, le carte
+  // senza bordi se servono, le pagine. Poi Ristampa così decide una volta
+  // sola: stampa, o lascia l'editor fermo con il motivo
+  const settling =
+    !draft.error && !blocked && (draft.counting || !order || (!choices && !caps.error) || print.borderlessPending);
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
+  useEffect(() => {
+    const a = autoRef.current;
+    if (!a || settling) return;
+    a.done();
+    if (a.ok && ready && settings && choices && order) onPrint(settings, choices, order);
+  });
 
   const baseLine = settings
     ? [

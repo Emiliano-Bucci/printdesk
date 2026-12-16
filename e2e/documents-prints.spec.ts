@@ -90,11 +90,9 @@ test("documenti-pannello-stampa: miniatura, nome, quando, copia salvata, imposta
   expect(reads.length).toBeGreaterThan(0);
   expect(new Set(reads.map((c) => (c.args as { id?: unknown } | undefined)?.id))).toEqual(new Set([RELAZIONE.id]));
 
-  // Ristampa così e Cambia e stampa arrivano con la ristampa, Condividi più avanti
-  await expect(panelButton(page, "Ristampa così")).toBeDisabled();
-  await expect(panelButton(page, "Ristampa così")).toHaveAttribute("title", "Arriva con la ristampa");
-  await expect(panelButton(page, "Cambia e stampa")).toBeDisabled();
-  await expect(panelButton(page, "Cambia e stampa")).toHaveAttribute("title", "Arriva con la ristampa");
+  // Ristampa così e Cambia e stampa accesi (e2e/reprint.spec.ts), Condividi arriva più avanti
+  await expect(panelButton(page, "Ristampa così")).toBeEnabled();
+  await expect(panelButton(page, "Cambia e stampa")).toBeEnabled();
   await expect(panelButton(page, "Condividi")).toBeDisabled();
   await expect(panelButton(page, "Condividi")).toHaveAttribute("title", "Arriva più avanti");
   // Niente dei comandi di una scansione

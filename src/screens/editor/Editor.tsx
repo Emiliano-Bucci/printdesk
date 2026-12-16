@@ -15,7 +15,7 @@ import type { SavedPrinter } from "../../lib/storage";
 import type { BorderlessState } from "../../lib/useBorderless";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
 import { useDuplexSetup } from "../../lib/useDuplexSetup";
-import type { PrintDraft } from "../../lib/usePrintDraft";
+import type { EditorDraft } from "../../lib/usePrintDraft";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
 import { documentName, type PrintRun } from "../../lib/usePrintRun";
 import { usePrintSettings } from "../../lib/usePrintSettings";
@@ -36,7 +36,7 @@ interface Props {
   caps: CapabilitiesState;
   borderless: BorderlessState;
   run: PrintRun;
-  draft: PrintDraft;
+  draft: EditorDraft;
   /** Apre la scelta dei file da aggiungere in fondo */
   onAdd: () => void;
   /** Torna alla Scrivania: la stampa in corso continua */
@@ -44,9 +44,16 @@ interface Props {
   /** Perché ora non si stampa: una scansione in corso (stampa e scansione
    *  usano la stessa coda della stampante, e la scansione la tiene a lungo) */
   blocked?: string;
+  /** Ristampa così: la stampa riaperta parte da sola appena si può */
+  autoPrint?: boolean;
+  /** Ristampa così ha deciso, partita o no */
+  onAutoPrint?: () => void;
 }
 
-export function Editor({ printer, state, caps, borderless, run, draft, onAdd, onClose, blocked }: Props) {
+/** Il file riaperto o le sue impostazioni non sono più quelli della stampa */
+const STALE_REPRINT = "Alcune impostazioni non sono più disponibili: controlla prima di stampare";
+
+export function Editor({ printer, state, caps, borderless, run, draft, onAdd, onClose, blocked, autoPrint, onAutoPrint }: Props) {
   const { ensure } = caps;
   // Durante una scansione la coda della stampante è occupata: le capacità si chiedono dopo
   useEffect(() => {
@@ -55,7 +62,10 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
   const { status, error } = state;
   const rs = run.state;
   const running = isRunning(rs);
-  const print = usePrintSettings(caps, borderless, !running && !blocked);
+  const reopened = draft.reopened;
+  const print = usePrintSettings(caps, borderless, !running && !blocked, reopened?.settings ?? null, draft.dropReopened);
+  // La stampa riaperta non torna tutta: impostazioni non più offerte, o pagine diverse
+  const stale = !!reopened && !draft.error && (print.stale || reopened.same === false);
   const [duplex, confirmDuplex] = useDuplexSetup(printer);
   const info = run.info;
   const fileName = info?.fileName ?? "";
@@ -230,7 +240,16 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
           draft={draft}
           printerDown={!status && !!error}
           printerBusy={status?.state === "processing"}
-          notice={<MovedCard state={state} />}
+          notice={
+            <>
+              <MovedCard state={state} />
+              {stale && (
+                <p role="status" className={staleNote}>
+                  {STALE_REPRINT}
+                </p>
+              )}
+            </>
+          }
           blocked={blocked ?? (testDone ? "Prima rispondi alle domande sul foglio di prova." : undefined)}
           duplex={duplex}
           onPrint={(settings, choices, chosen) => {
@@ -248,6 +267,7 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
             }
           }}
           onTestSheet={(choices, color) => run.startTestSheet({ choices, color, duplex })}
+          auto={autoPrint && onAutoPrint ? { ok: !!reopened && reopened.same === true && !print.stale, done: onAutoPrint } : undefined}
         />
       )}
     </main>
@@ -265,6 +285,16 @@ const panelRaw = css.raw({
   bg: "card",
   borderLeft: "1px solid {colors.divider}",
   "& section": { maxW: "none", boxShadow: "none", bg: "zone" },
+});
+
+const staleNote = css({
+  m: 0,
+  bg: "zone",
+  borderRadius: "12px",
+  p: "10px 12px",
+  fontSize: "13px",
+  lineHeight: 1.4,
+  color: "error",
 });
 
 const runCenter = css({

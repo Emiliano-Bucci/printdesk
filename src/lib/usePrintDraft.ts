@@ -3,6 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { allPages, extendList, listFromRange, movePage, parseRange, rangeOf, togglePage, type PageList } from "./pageRange";
 import { joinDocuments, openDocuments, type Fit, type Opened, type PageDocument } from "./pages";
+import type { PrintSettings } from "./printOptions";
+import type { PrintRecord } from "./printRecord";
+
+/** Una stampa archiviata riaperta nell'editor (Ristampa così, Cambia e stampa) */
+export interface Reopened {
+  /** Le sue impostazioni, al posto di quelle globali; null se il record non le ha */
+  settings: PrintSettings | null;
+  /** Pagine, ordine, adattamento e rotazioni sono proprio quelli della stampa;
+   *  null finché il file non è aperto */
+  same: boolean | null;
+}
 
 export interface PrintDraft {
   /** I file aperti, nell'ordine in cui sono entrati */
@@ -44,6 +55,16 @@ export interface PrintDraft {
   clear: () => void;
 }
 
+/** Il documento dell'editor, che si apre anche da una stampa archiviata (Documenti) */
+export interface EditorDraft extends PrintDraft {
+  /** Riapre la copia di una stampa archiviata, con pagine, ordine, adattamento e rotazioni del suo record */
+  open: (file: File, record: Partial<PrintRecord>) => void;
+  /** La stampa riaperta con `open`, finché non si sceglie altro o se ne cambiano le impostazioni */
+  reopened: Reopened | null;
+  /** Un'impostazione cambiata: da qui valgono quelle globali */
+  dropReopened: () => void;
+}
+
 const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
 
 /**
@@ -58,6 +79,33 @@ export function preventFileNavigation() {
   window.addEventListener("drop", stop);
 }
 
+/**
+ * La colonna della stampa riaperta: le pagine del record nel suo ordine, con
+ * quelle fuori dal documento scartate (tutte, se non ne resta nessuna), e le
+ * altre tolte dalla stampa. `same`: tutto torna con il documento.
+ */
+export function reopenedPages(record: Partial<PrintRecord>, total: number): { list: PageList; turns: Record<number, number>; same: boolean } {
+  const wanted = record.order ?? [];
+  const pages = wanted.filter((p, i) => p >= 1 && p <= total && wanted.indexOf(p) === i);
+  const list = pages.length ? listFromRange(allPages(total), pages) : allPages(total);
+  const turns: Record<number, number> = {};
+  const savedTurns = Object.entries(record.turns ?? {});
+  for (const [key, n] of savedTurns) {
+    const page = Number(key);
+    const turn = ((n % 4) + 4) % 4;
+    if (page >= 1 && page <= total && turn) turns[page] = turn;
+  }
+  const same =
+    !!record.settings &&
+    record.pages === total &&
+    !!record.fit &&
+    !!record.turns &&
+    wanted.length > 0 &&
+    pages.length === wanted.length &&
+    Object.keys(turns).length === savedTurns.filter(([, n]) => n % 4 !== 0).length;
+  return { list, turns, same };
+}
+
 /** Apre i file; se non si può, il motivo in parole semplici */
 const tryOpen = (files: readonly File[], before?: Opened): Promise<PageDocument | string> =>
   openDocuments(files, before).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
@@ -66,7 +114,7 @@ const tryOpen = (files: readonly File[], before?: Opened): Promise<PageDocument 
  * `enabled` false (stampa in corso): i file trascinati vengono ignorati.
  * `onChosen`: è arrivato un file trascinato (lo chiama anche chi apre con `choose`).
  */
-export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChosen?: () => void }): PrintDraft {
+export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChosen?: () => void }): EditorDraft {
   const [files, setFiles] = useState<readonly File[]>([]);
   const [docs, setDocs] = useState<readonly PageDocument[]>([]);
   const [counting, setCounting] = useState(false);
@@ -78,6 +126,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const [rangeError, setRangeError] = useState<string | null>(null);
   const [fit, setFit] = useState<Fit>("fit");
   const [turns, setTurns] = useState<Readonly<Record<number, number>>>({});
+  const [reopened, setReopened] = useState<Reopened | null>(null);
   // Solo l'ultima scelta conta: un'apertura lenta non sovrascrive quella nuova
   const token = useRef(0);
   // I documenti restano aperti finché il file è scelto: la stampa usa gli
@@ -110,6 +159,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     setRangeError(null);
     setFit("fit");
     setTurns({});
+    setReopened(null);
     setAddError(null);
     setError(null);
     setCounting(next.length > 0);
@@ -165,10 +215,44 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     setRangeError(null);
     setFit("fit");
     setTurns({});
+    setReopened(null);
     setCounting(false);
     setError(null);
     setAddError(null);
   }, []);
+
+  const reopen = useCallback((file: File, record: Partial<PrintRecord>) => {
+    const mine = ++token.current;
+    keep([]);
+    setFiles([file]);
+    setList(null);
+    setRangeText("");
+    setRangeError(null);
+    setFit(record.fit ?? "fit");
+    setTurns({});
+    setReopened({ settings: record.settings ?? null, same: null });
+    setAddError(null);
+    setError(null);
+    setCounting(true);
+    void tryOpen([file]).then((opened) => {
+      if (token.current !== mine) {
+        if (typeof opened !== "string") opened.release();
+        return;
+      }
+      setCounting(false);
+      if (typeof opened === "string") {
+        setReopened((r) => r && { ...r, same: false });
+        return setError(opened);
+      }
+      keep([opened]);
+      const { list: pages, turns: turned, same } = reopenedPages(record, opened.pages);
+      setPages(pages);
+      setTurns(turned);
+      setReopened((r) => r && { ...r, same });
+    });
+  }, []);
+
+  const dropReopened = useCallback(() => setReopened(null), []);
 
   const setRange = useCallback(
     (text: string) => {
@@ -263,6 +347,9 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     rotate,
     choose,
     add,
+    open: reopen,
+    reopened,
+    dropReopened,
     clear,
   };
 }

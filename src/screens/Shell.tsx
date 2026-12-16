@@ -20,7 +20,7 @@ import { usePrinterStatus } from "../lib/usePrinterStatus";
 import { usePrintRun } from "../lib/usePrintRun";
 import { useScanner } from "../lib/useScanner";
 import { DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
-import { DocumentsScreen } from "./DocumentsScreen";
+import { DocumentsScreen, type OnReprint } from "./DocumentsScreen";
 import { PrinterScreen } from "./PrinterScreen";
 import { ScanScreen } from "./ScanScreen";
 import { Editor } from "./editor/Editor";
@@ -135,6 +135,26 @@ export function Shell(props: {
     return () => field.removeEventListener("cancel", forget);
   }, []);
   canChooseRef.current = canChoose;
+  // Ristampa così: il file riaperto che parte da solo. Vale solo per quel
+  // file: un altro file, o uscire dall'editor prima che parta, la annulla
+  const [autoFile, setAutoFile] = useState<File | null>(null);
+  const { open: openReprint } = draft;
+  const reprint = useCallback<OnReprint>(
+    ({ file, record }, auto) => {
+      if (!canChooseRef.current) return false;
+      runRef.current.dismiss();
+      openReprint(file, record);
+      setAutoFile(auto ? file : null);
+      goInside("editor");
+      return true;
+    },
+    [openReprint, goInside],
+  );
+  useEffect(() => {
+    if (page !== "editor") setAutoFile(null);
+  }, [page]);
+  const autoPrint = autoFile !== null && draft.files.length === 1 && draft.files[0] === autoFile;
+  const autoPrinted = useCallback(() => setAutoFile(null), []);
   const pick = useCallback(() => {
     if (canChooseRef.current) input.current?.click();
   }, []);
@@ -195,6 +215,8 @@ export function Shell(props: {
           onClose={closeEditor}
           // Stampa e scansione non vanno insieme: la stampante ne fa una alla volta
           blocked={scanning ? "Non durante una scansione" : undefined}
+          autoPrint={autoPrint}
+          onAutoPrint={autoPrinted}
         />
       );
       break;
@@ -209,7 +231,15 @@ export function Shell(props: {
       );
       break;
     case "documenti":
-      content = <DocumentsScreen archive={archive} onScan={toScan} />;
+      content = (
+        <DocumentsScreen
+          archive={archive}
+          onScan={toScan}
+          onReprint={reprint}
+          // La stampante ne fa una alla volta: la porta di stampa non regge due lavori
+          reprintOff={printing ? "Non durante una stampa" : undefined}
+        />
+      );
       break;
     case "stampante":
       content = (

@@ -8,6 +8,8 @@ export interface BorderlessState {
   /** Vuoto finché non arrivano, e anche se la richiesta fallisce */
   media: BorderlessMedia[];
   loading: boolean;
+  /** Sono arrivate per questo indirizzo (vuote anche se la richiesta è fallita); assente vale false */
+  read?: boolean;
   /** Le chiede, se a questo indirizzo non sono già arrivate o in arrivo */
   ensure: () => void;
 }
@@ -50,5 +52,5 @@ export function useBorderless(target: Endpoint): BorderlessState {
   }, [key]);
 
   const current = read?.key === key ? read : null;
-  return { media: current?.media ?? NONE, loading: current?.loading ?? false, ensure };
+  return { media: current?.media ?? NONE, loading: current?.loading ?? false, read: !!current && !current.loading, ensure };
 }

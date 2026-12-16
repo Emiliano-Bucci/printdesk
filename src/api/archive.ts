@@ -71,6 +71,29 @@ export async function archivePrint(print: { name: string; file: File; settings: 
 /** Il testo di impostazioni.json di una stampa, così come salvato (errore `not-print` per una scansione) */
 export const printSettings = (id: string) => invoke<string>("print_settings", { id });
 
+/** I tipi di file che l'archivio tiene per una stampa (mime di archive/prints.rs) */
+const ARCHIVED_TYPES = ["application/pdf", "image/jpeg"];
+
+/**
+ * Apre la busta di `document_file`: 4 byte con la lunghezza
+ * dell'intestazione (u32 little endian), l'intestazione JSON
+ * `{ fileName, mime }`, i byte del file. Lancia un errore se non torna.
+ */
+export function unframeDocumentFile(body: ArrayBuffer): File {
+  if (body.byteLength < 4) throw new Error("la copia del file è incompleta");
+  const length = new DataView(body).getUint32(0, true);
+  if (length > body.byteLength - 4) throw new Error("la copia del file è incompleta");
+  const header: unknown = JSON.parse(new TextDecoder().decode(new Uint8Array(body, 4, length)));
+  const { fileName, mime } = (typeof header === "object" && header !== null ? header : {}) as Record<string, unknown>;
+  if (typeof fileName !== "string" || !fileName || typeof mime !== "string" || !ARCHIVED_TYPES.includes(mime)) {
+    throw new Error("la copia del file non dice cos'è");
+  }
+  return new File([body.slice(4 + length)], fileName, { type: mime });
+}
+
+/** La copia salvata di una stampa, come File con il suo nome e tipo (errore `not-print` per una scansione) */
+export const documentFile = async (id: string) => unframeDocumentFile(await invoke<ArrayBuffer>("document_file", { id }));
+
 /** Prima pagina in JPEG */
 export const scanPreview = (id: string) => invoke<ArrayBuffer>("scan_preview", { id });
 

@@ -5,13 +5,15 @@ import {
   archivePrint,
   asCommandError,
   deleteScan,
+  documentFile,
   listDocuments,
   openScan,
+  printSettings,
   renameDocument,
   revealScan,
   type ArchiveEntry,
 } from "../api";
-import { toPrintRecord } from "./printRecord";
+import { parsePrintRecord, toPrintRecord, type PrintRecord } from "./printRecord";
 import { withCause } from "./scan";
 import { documentName, type PrintRequest } from "./usePrintRun";
 
@@ -53,6 +55,28 @@ export const revealEntry = (id: string) =>
     () => null,
     (e: unknown) => failure("Non riesco ad aprire il Finder", e),
   );
+
+/** Una stampa archiviata da riaprire nell'editor: la copia del file e il suo record */
+export interface ReopenedPrint {
+  file: File;
+  record: Partial<PrintRecord>;
+}
+
+/**
+ * Rilegge la copia del file e le impostazioni di una stampa (document_file e
+ * print_settings, tutte e due ogni volta). Si risolve con la stampa, o con il
+ * testo dell'errore da mostrare in Documenti.
+ */
+export async function reopenPrint(id: string): Promise<ReopenedPrint | string> {
+  try {
+    const [text, file] = await Promise.all([printSettings(id), documentFile(id)]);
+    const record = parsePrintRecord(text);
+    if (!record) throw new Error("le impostazioni salvate non si leggono");
+    return { file, record };
+  } catch (e) {
+    return failure("Non riesco a riaprire questa stampa", e);
+  }
+}
 
 /** Il nome di una stampa in archivio: quello del file, senza estensione */
 export const printName = (file: File) => documentName([file]).replace(/\.[^.]+$/, "");
