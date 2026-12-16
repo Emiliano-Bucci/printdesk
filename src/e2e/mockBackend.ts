@@ -120,6 +120,8 @@ export interface E2EControl {
   brokenPreviews: string[];
   /** id delle stampe il cui impostazioni.json non si legge (print_settings risponde con un errore) */
   brokenPrintSettings: string[];
+  /** id delle stampe la cui copia del file non si legge (document_file risponde con un errore) */
+  brokenDocumentFiles: string[];
   /** I comandi di manutenzione partiti (run_maintenance) */
   maintenance: MaintenanceCommand[];
   /** Per quanto un comando partito tiene occupata la stampante (di solito 150 s, come la pulizia) */
@@ -392,6 +394,7 @@ export function installMockBackend() {
     deleted: [],
     brokenPreviews: [],
     brokenPrintSettings: [],
+    brokenDocumentFiles: [],
     maintenance: [],
     maintenanceBusyMs: 150_000,
   };
@@ -661,6 +664,7 @@ export function installMockBackend() {
         const entry = entryOf(a.id);
         const print = control.prints[entry.id];
         if (entry.kind !== "print" || !print) throw archiveError("not-print", "non è una stampa");
+        if (control.brokenDocumentFiles.includes(entry.id)) throw { kind: "archive", message: "copia del file illeggibile" } satisfies CommandError;
         // La busta di prints.rs: lunghezza, intestazione { fileName, mime }, file
         const header = new TextEncoder().encode(JSON.stringify({ fileName: print.fileName, mime: print.mime }));
         const body = new Uint8Array(4 + header.length + print.file.length);
