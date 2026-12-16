@@ -38,7 +38,7 @@ Riferimento grafico: `design/proposte-ux/b6-documenti.html`, finestra `.win` a 1
   - Un nome già usato è un errore, non un suffisso automatico.
   - Test Rust in `src-tauri/src/archive/rename_tests.rs`, con un archivio in una cartella temporanea; e2e in `e2e/documents-rename.spec.ts`, con il comando `rename_document` nel finto backend.
   - L'implementer aggiorna il test `documenti-selezione` di T1 (`e2e/documents.spec.ts`, autorizzato qui sotto), che conta i bottoni del pannello "Documento scelto": con Rinomina diventano quattro, `["Apri", "", "", ""]`. Nessun'altra modifica a quel file.
-  - test modificabili: e2e/fixtures.ts, src/e2e/*, e2e/documents.spec.ts
+  - test modificabili: e2e/fixtures.ts, src/e2e/*, e2e/documents.spec.ts, e2e/__screenshots__/*/screens.spec.ts/documenti-selezione*
 
 ## Autorizzazioni (valgono fino al completamento del piano)
 - commit su branch: sì
