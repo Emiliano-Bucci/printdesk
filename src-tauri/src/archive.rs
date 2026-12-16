@@ -13,6 +13,8 @@
 //! scansione che l'elenco non nomina vengono ritrovati.
 
 mod index;
+#[cfg(test)]
+mod merge_tests;
 mod names;
 mod preview;
 mod prints;
