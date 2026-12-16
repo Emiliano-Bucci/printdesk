@@ -13,7 +13,7 @@ use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use super::names::{is_scan_file_name, scan_extension};
-use super::{ArchiveEntry, SaveFormat};
+use super::{ArchiveEntry, DocumentKind, SaveFormat};
 use crate::escl::ScanColor;
 use crate::pdf;
 
@@ -90,6 +90,8 @@ fn describe(path: &Path, name: &str) -> Option<ArchiveEntry> {
         color,
         created_at,
         bytes: meta.len(),
+        kind: DocumentKind::Scan,
+        copies: 1,
     })
 }
 

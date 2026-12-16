@@ -1,9 +1,11 @@
-//! Archivio locale delle scansioni, nella cartella dati dell'app
-//! (`~/Library/Application Support/com.printdesk.app/scans` sul Mac).
+//! Archivio locale delle scansioni e delle stampe, nella cartella dati
+//! dell'app (`~/Library/Application Support/com.printdesk.app/scans` sul
+//! Mac).
 //!
 //! Dentro: i file salvati (PDF o JPEG), `index.json` con l'elenco,
-//! `.previews/` con l'anteprima ridotta della prima pagina e `.spool/` con
-//! le pagine delle scansioni in corso.
+//! `.previews/` con l'anteprima ridotta della prima pagina, `.spool/` con
+//! le pagine delle scansioni in corso e `stampe/<id>/` con le stampe
+//! archiviate (vedi `prints`).
 //!
 //! Dell'elenco ci si fida poco: i nomi devono essere semplici, i
 //! collegamenti simbolici non si aprono né si cancellano, e i file di
@@ -12,6 +14,7 @@
 mod index;
 mod names;
 mod preview;
+mod prints;
 #[cfg(test)]
 mod prints_tests;
 mod recover;
@@ -46,14 +49,27 @@ pub(crate) enum SaveFormat {
     Jpeg,
 }
 
-/// Una scansione salvata. Con il JPEG ogni pagina è un file a sé.
+/// Che documento è: una scansione o la copia di una stampa.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum DocumentKind {
+    /// Anche le voci salvate prima che le stampe entrassero nell'archivio
+    #[default]
+    Scan,
+    Print,
+}
+
+/// Un documento salvato. Con il JPEG ogni pagina di una scansione è un file
+/// a sé.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ArchiveEntry {
     id: String,
     /// Nome da mostrare, per esempio "Scansione 15-12-2026 10.12"
     name: String,
-    /// Nomi dei file nella cartella dell'archivio
+    /// Percorsi dei file, relativi alla cartella dell'archivio: nomi
+    /// semplici per una scansione, `stampe/<id>/<nome>.<pdf|jpg>` per una
+    /// stampa
     files: Vec<String>,
     format: SaveFormat,
     pages: u32,
@@ -62,6 +78,15 @@ pub(crate) struct ArchiveEntry {
     /// Millisecondi dal 1970
     created_at: u64,
     bytes: u64,
+    #[serde(default)]
+    kind: DocumentKind,
+    /// Le copie della stampa; 1 per le scansioni
+    #[serde(default = "one")]
+    copies: u32,
+}
+
+fn one() -> u32 {
+    1
 }
 
 /// Come è stata fatta la scansione.
@@ -96,6 +121,10 @@ pub(crate) enum ArchiveError {
     /// Rinomina: il nome non può diventare un nome di file dell'archivio
     #[error("Nome non valido")]
     InvalidName,
+    /// Stampa da archiviare: busta, intestazione, file o miniatura non
+    /// validi. L'archivio resta com'era
+    #[error("stampa non archiviabile: {0}")]
+    InvalidPrint(&'static str),
 }
 
 impl ArchiveError {
@@ -105,6 +134,7 @@ impl ArchiveError {
             ArchiveError::NotIndexed(..) => "not-indexed",
             ArchiveError::NameTaken => "name-taken",
             ArchiveError::InvalidName => "invalid-name",
+            ArchiveError::InvalidPrint(_) => "invalid-print",
             _ => "archive",
         }
     }
@@ -129,13 +159,15 @@ impl Archive {
         archive
     }
 
-    /// Avanzi: depositi, elenchi e PDF temporanei mai finiti. Solo dentro
-    /// una cartella vera: dietro un collegamento si cancellerebbe altrove.
+    /// Avanzi: depositi, elenchi, PDF e cartelle di stampa temporanei mai
+    /// finiti. Solo dentro una cartella vera: dietro un collegamento si
+    /// cancellerebbe altrove.
     fn remove_leftovers(&self, max_age: Duration) {
         if !is_dir(&self.dir) {
             return;
         }
         spool::remove_stale(&self.dir.join(spool::SPOOL), max_age);
+        prints::remove_stale(&self.dir.join(names::PRINTS), max_age);
         let Ok(list) = fs::read_dir(&self.dir) else {
             return;
         };
@@ -162,8 +194,15 @@ impl Archive {
         Spool::create(&self.dir.join(spool::SPOOL))
     }
 
-    /// Le scansioni, dalla più recente.
+    /// Le scansioni, dalla più recente. Le stampe restano nell'elenco.
     pub(crate) fn list(&self) -> Result<Vec<ArchiveEntry>, ArchiveError> {
+        let mut entries = self.list_documents()?;
+        entries.retain(|e| e.kind == DocumentKind::Scan);
+        Ok(entries)
+    }
+
+    /// Scansioni e stampe, dalla più recente.
+    pub(crate) fn list_documents(&self) -> Result<Vec<ArchiveEntry>, ArchiveError> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut entries = self.entries()?;
         entries.sort_by_key(|e| std::cmp::Reverse(e.created_at));
@@ -182,7 +221,7 @@ impl Archive {
         let (mut present, missing): (Vec<_>, Vec<_>) = loaded
             .entries
             .into_iter()
-            .partition(|e| e.files.iter().any(|f| is_regular(&self.dir.join(f))));
+            .partition(|e| e.files.iter().any(|f| is_present(&self.dir, f)));
         for e in &missing {
             self.remove_preview(&e.id);
         }
@@ -236,6 +275,8 @@ impl Archive {
             color: meta.color,
             created_at: now_ms,
             bytes,
+            kind: DocumentKind::Scan,
+            copies: 1,
         };
         entries.push(entry.clone());
         // I file sono al sicuro: se l'elenco non si scrive, non si cancellano.
@@ -344,15 +385,15 @@ impl Archive {
             .ok_or(ArchiveError::NotFound)
     }
 
-    /// I percorsi completi dei file della scansione: solo file veri, niente
+    /// I percorsi completi dei file del documento: solo file veri, niente
     /// collegamenti simbolici.
     pub(crate) fn paths(&self, id: &str) -> Result<Vec<PathBuf>, ArchiveError> {
         let entry = self.get(id)?;
         let paths: Vec<PathBuf> = entry
             .files
             .iter()
+            .filter(|f| is_present(&self.dir, f))
             .map(|f| self.dir.join(f))
-            .filter(|p| is_regular(p))
             .collect();
         if paths.is_empty() {
             Err(ArchiveError::NotFound)
@@ -363,9 +404,14 @@ impl Archive {
 
     /// L'anteprima ridotta della prima pagina. Per le scansioni in JPEG
     /// senza anteprima (ritrovate, o salvate quando non è riuscita) vale la
-    /// prima pagina, se non è troppo grande.
+    /// prima pagina, se non è troppo grande. Per le stampe, la miniatura
+    /// salvata con loro.
     pub(crate) fn preview(&self, id: &str) -> Result<Vec<u8>, ArchiveError> {
         let entry = self.get(id)?;
+        if entry.kind == DocumentKind::Print {
+            let folder = self.print_dir(&entry.id).ok_or(ArchiveError::NotFound)?;
+            return read_limited(&folder.join(names::THUMBNAIL), MAX_PREVIEW);
+        }
         let path = self.preview_path(&entry.id);
         // `.previews` deve essere una cartella vera, come quella dell'archivio
         let path = match (entry.format, entry.files.first()) {
@@ -376,15 +422,27 @@ impl Archive {
         read_limited(&path, MAX_PREVIEW)
     }
 
-    /// Toglie la scansione dall'elenco e ne cancella i file. I collegamenti
-    /// simbolici non sono file dell'archivio: restano dove sono.
+    /// Toglie il documento dall'elenco e ne cancella i file: quelli della
+    /// scansione, o tutta la cartella della stampa. I collegamenti
+    /// simbolici non sono file dell'archivio: restano dove sono, e da
+    /// quelli dentro la cartella di una stampa si cancella solo il
+    /// collegamento.
     pub(crate) fn delete(&self, id: &str) -> Result<(), ArchiveError> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut entries = self.entries()?;
         let pos = entries.iter().position(|e| e.id == id).ok_or(ArchiveError::NotFound)?;
         let entry = entries.remove(pos);
-        for path in entry.files.iter().map(|f| self.dir.join(f)).filter(|p| is_regular(p)) {
-            match fs::remove_file(path) {
+        let removals: Vec<io::Result<()>> = match entry.kind {
+            DocumentKind::Print => self.print_dir(&entry.id).map(fs::remove_dir_all).into_iter().collect(),
+            DocumentKind::Scan => entry
+                .files
+                .iter()
+                .filter(|f| is_present(&self.dir, f))
+                .map(|f| fs::remove_file(self.dir.join(f)))
+                .collect(),
+        };
+        for removed in removals {
+            match removed {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
                 _ => {}
             }
@@ -404,6 +462,14 @@ impl Archive {
             .find(|e| e.id == id)
             .ok_or(ArchiveError::NotFound)?;
         rename_with(&self.dir, &entry, name, &mut DiskOps)
+    }
+
+    /// La cartella della stampa, se è una cartella vera dentro una
+    /// `stampe/` vera.
+    fn print_dir(&self, id: &str) -> Option<PathBuf> {
+        let prints = self.dir.join(names::PRINTS);
+        let folder = prints.join(id);
+        (names::is_plain_name(id) && is_dir(&prints) && is_dir(&folder)).then_some(folder)
     }
 
     fn preview_path(&self, id: &str) -> PathBuf {
@@ -505,13 +571,22 @@ fn rename_with(
 }
 
 /// I nomi nuovi dei file, nello stesso ordine: "Nome.pdf", "Nome.jpg", o
-/// "Nome – 1.jpg", "Nome – 2.jpg"… per un JPEG di più pagine. `None` se
-/// uno non sarebbe un file di scansione accettato in lettura.
+/// "Nome – 1.jpg", "Nome – 2.jpg"… per un JPEG di più pagine. La copia di
+/// una stampa resta nella sua cartella. `None` se uno non sarebbe un file
+/// accettato in lettura.
 fn renamed_files(entry: &ArchiveEntry, name: &str) -> Option<Vec<String>> {
     let fallback = match entry.format {
         SaveFormat::Pdf => "pdf",
         SaveFormat::Jpeg => "jpg",
     };
+    if entry.kind == DocumentKind::Print {
+        let [old] = entry.files.as_slice() else {
+            return None;
+        };
+        let ext = names::scan_extension(old).unwrap_or(fallback);
+        let file = names::print_path(&entry.id, &format!("{name}.{ext}"));
+        return names::is_print_path(&entry.id, &file).then(|| vec![file]);
+    }
     let several = entry.files.len() > 1;
     entry
         .files
@@ -626,6 +701,26 @@ fn ensure_dir(dir: &Path) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => fs::create_dir_all(dir),
         Err(e) => Err(e),
     }
+}
+
+/// Un file dell'archivio dal suo percorso nell'elenco (già controllato da
+/// `index::load`): un file vero, dentro cartelle vere. Un collegamento
+/// lungo la strada porterebbe fuori dall'archivio.
+fn is_present(dir: &Path, rel: &str) -> bool {
+    let mut path = dir.to_path_buf();
+    let mut parts = rel.split('/').peekable();
+    while let Some(part) = parts.next() {
+        path.push(part);
+        let ok = if parts.peek().is_some() {
+            is_dir(&path)
+        } else {
+            is_regular(&path)
+        };
+        if !ok {
+            return false;
+        }
+    }
+    true
 }
 
 /// Un file vero: non una cartella, non un collegamento simbolico.

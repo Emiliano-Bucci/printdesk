@@ -5,8 +5,8 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use super::ArchiveEntry;
-use super::names::{is_plain_name, is_scan_file_name, unique};
+use super::names::{is_plain_name, is_print_path, is_scan_file_name, unique};
+use super::{ArchiveEntry, DocumentKind};
 
 pub(super) const INDEX: &str = "index.json";
 /// Migliaia di scansioni stanno in poche centinaia di KB
@@ -49,10 +49,19 @@ pub(super) fn load(dir: &Path) -> io::Result<Loaded> {
         .filter_map(|v| serde_json::from_value::<ArchiveEntry>(v).ok())
         // Solo nomi semplici: un elenco manomesso non deve far aprire o
         // cancellare file fuori dalla cartella dell'archivio
-        .filter(|e| is_plain_name(&e.id) && !e.files.is_empty() && e.files.iter().all(|f| is_scan_file_name(f)))
+        .filter(|e| is_plain_name(&e.id) && has_valid_files(e))
         .collect();
     let dirty = entries.len() != total;
     Ok(Loaded { entries, dirty })
+}
+
+/// I file di una scansione sono nella cartella principale; quello di una
+/// stampa, uno solo, nella sua cartella `stampe/<id>/`.
+fn has_valid_files(entry: &ArchiveEntry) -> bool {
+    match entry.kind {
+        DocumentKind::Scan => !entry.files.is_empty() && entry.files.iter().all(|f| is_scan_file_name(f)),
+        DocumentKind::Print => matches!(entry.files.as_slice(), [file] if is_print_path(&entry.id, file)),
+    }
 }
 
 /// Rinomina l'elenco illeggibile senza cancellarlo: resta lì per chi vuole

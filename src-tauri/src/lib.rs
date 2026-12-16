@@ -490,6 +490,8 @@ pub fn run() {
             commands::scan::start_scan,
             commands::scan::cancel_scan,
             commands::archive::list_scans,
+            commands::archive::list_documents,
+            commands::archive::archive_print,
             commands::archive::scan_preview,
             commands::archive::open_scan,
             commands::archive::reveal_scan,

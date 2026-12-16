@@ -1,8 +1,8 @@
-//! Le scansioni salvate su questo Mac.
+//! I documenti salvati su questo Mac: scansioni e stampe archiviate.
 
 use std::sync::Arc;
 
-use tauri::ipc::Response;
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -21,12 +21,37 @@ pub(crate) async fn on_archive<T: Send + 'static>(
         .map_err(internal)??)
 }
 
+/// Solo le scansioni, dalla più recente.
 #[tauri::command]
 pub(crate) async fn list_scans(archive: State<'_, Arc<Archive>>) -> Result<Vec<ArchiveEntry>, CommandError> {
     on_archive(&archive, |a| a.list()).await
 }
 
-/// Prima pagina in JPEG, come byte (l'interfaccia ne fa un Blob).
+/// Scansioni e stampe, dalla più recente, ognuna con il suo `kind`.
+#[tauri::command]
+pub(crate) async fn list_documents(archive: State<'_, Arc<Archive>>) -> Result<Vec<ArchiveEntry>, CommandError> {
+    on_archive(&archive, |a| a.list_documents()).await
+}
+
+/// Archivia una stampa: copia del file, impostazioni e miniatura. Il corpo
+/// è binario: vedi `archive::prints`. Restituisce la voce salvata.
+#[tauri::command]
+pub(crate) async fn archive_print(
+    archive: State<'_, Arc<Archive>>,
+    request: Request<'_>,
+) -> Result<ArchiveEntry, CommandError> {
+    let InvokeBody::Raw(body) = request.body() else {
+        return Err(CommandError::new("invalid-print", "manca la stampa da archiviare"));
+    };
+    // Il lavoro sul disco va su un altro thread, che non può prendere in
+    // prestito il corpo della richiesta
+    let body = body.clone();
+    let now = crate::printer::now_ms();
+    on_archive(&archive, move |a| a.save_print(&body, now)).await
+}
+
+/// Prima pagina in JPEG, come byte (l'interfaccia ne fa un Blob). Per una
+/// stampa, la sua miniatura.
 #[tauri::command]
 pub(crate) async fn scan_preview(archive: State<'_, Arc<Archive>>, id: String) -> Result<Response, CommandError> {
     Ok(Response::new(on_archive(&archive, move |a| a.preview(&id)).await?))
@@ -59,6 +84,7 @@ pub(crate) async fn reveal_scan(
     app.opener().reveal_item_in_dir(first).map_err(internal)
 }
 
+/// Elimina il documento: i file della scansione, o la cartella della stampa.
 #[tauri::command]
 pub(crate) async fn delete_scan(archive: State<'_, Arc<Archive>>, id: String) -> Result<(), CommandError> {
     on_archive(&archive, move |a| a.delete(&id)).await

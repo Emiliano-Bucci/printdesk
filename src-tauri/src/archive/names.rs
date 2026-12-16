@@ -73,6 +73,39 @@ pub(super) fn is_scan_file_name(name: &str) -> bool {
     is_plain_name(name) && scan_extension(name).is_some()
 }
 
+/// La cartella delle stampe archiviate, dentro quella dell'archivio
+pub(super) const PRINTS: &str = "stampe";
+/// Nella cartella di una stampa, accanto alla copia del file
+pub(super) const THUMBNAIL: &str = "miniatura.jpg";
+pub(super) const SETTINGS: &str = "impostazioni.json";
+/// Una cartella di stampa ancora in scrittura: `stampe/<id>.tmp/`
+pub(super) const PRINT_TEMP_SUFFIX: &str = ".tmp";
+
+/// La copia del file di una stampa, dentro la sua cartella: un file di
+/// scansione che non prende il posto della miniatura.
+pub(super) fn is_print_file_name(name: &str) -> bool {
+    is_scan_file_name(name) && !name.eq_ignore_ascii_case(THUMBNAIL)
+}
+
+/// Il percorso, relativo all'archivio, della copia di una stampa.
+pub(super) fn print_path(id: &str, file: &str) -> String {
+    format!("{PRINTS}/{id}/{file}")
+}
+
+/// Un percorso di stampa accettato dall'elenco: esattamente
+/// `stampe/<id>/<file>`, con l'id della voce, nomi semplici e niente
+/// cartelle in più. Niente `..` né percorsi assoluti.
+pub(super) fn is_print_path(id: &str, path: &str) -> bool {
+    is_plain_name(id)
+        && !id.ends_with(PRINT_TEMP_SUFFIX)
+        && path
+            .strip_prefix(PRINTS)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .and_then(|rest| rest.strip_prefix(id))
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(is_print_file_name)
+}
+
 /// L'estensione di un file di scansione, in minuscolo.
 pub(super) fn scan_extension(name: &str) -> Option<&'static str> {
     let (_, ext) = name.rsplit_once('.')?;
@@ -193,6 +226,28 @@ mod tests {
         assert!(!is_document_name(&"📄".repeat(38)));
         for name in ["", "a/b", "a:b", "a\nb", ".x", "fine.", "fine ", "CON", "aux.txt"] {
             assert!(!is_document_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn print_paths_stay_in_their_folder() {
+        assert_eq!(print_path("1-0", "Doc.pdf"), "stampe/1-0/Doc.pdf");
+        assert!(is_print_path("1-0", "stampe/1-0/Doc.pdf"));
+        assert!(is_print_path("1-0", "stampe/1-0/Foto.JPG"));
+        for (id, path) in [
+            ("1-0", "stampe/2-0/Doc.pdf"),
+            ("1-0", "stampe/1-0/../2-0/Doc.pdf"),
+            ("1-0", "stampe/1-0/sotto/Doc.pdf"),
+            ("1-0", "/stampe/1-0/Doc.pdf"),
+            ("1-0", "Doc.pdf"),
+            ("1-0", "stampe/1-0/miniatura.jpg"),
+            ("1-0", "stampe/1-0/impostazioni.json"),
+            ("1-0", "stampe/1-0/.Doc.pdf"),
+            ("1-0", "stampe/1-0Doc.pdf"),
+            ("..", "stampe/../Doc.pdf"),
+            ("1-0.tmp", "stampe/1-0.tmp/Doc.pdf"),
+        ] {
+            assert!(!is_print_path(id, path), "{id} {path}");
         }
     }
 
