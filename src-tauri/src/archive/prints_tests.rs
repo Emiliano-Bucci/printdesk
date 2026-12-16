@@ -1,4 +1,5 @@
-//! Le stampe salvate nell'archivio (lotto 5, T1): `Archive::save_print`
+//! Le stampe salvate nell'archivio (lotto 5, T1 e T2, vedi la sezione T2
+//! in fondo per impostazioni, file e rinomina): `Archive::save_print`
 //! (dietro il comando `archive_print`), `Archive::list_documents` (dietro
 //! `list_documents`), l'indice con `kind` e `copies`, anteprima,
 //! eliminazione e pulizia degli avanzi in `stampe/`.
@@ -23,7 +24,7 @@ use std::time::{Duration, SystemTime};
 use serde_json::{Value, json};
 
 use super::testing::{PAGE, temp_dir};
-use super::{Archive, ArchiveEntry, STALE, SaveFormat, ScanMeta, index, names};
+use super::{Archive, ArchiveEntry, ArchiveError, STALE, SaveFormat, ScanMeta, index, names};
 use crate::escl::ScanColor;
 
 const MB: usize = 1024 * 1024;
@@ -277,7 +278,7 @@ fn archive_print_salva_copia_impostazioni_miniatura() {
     let saved: Value = serde_json::from_slice(&fs::read(folder.join("impostazioni.json")).unwrap()).unwrap();
     assert_eq!(saved, settings);
     // Niente cartelle temporanee rimaste, niente copie nella cartella principale
-    assert_eq!(names_in(&dir.join("stampe")), [id.clone()]);
+    assert_eq!(names_in(&dir.join("stampe")), std::slice::from_ref(&id));
     assert_eq!(root_files(&dir), [index::INDEX]);
 
     // Un JPEG in bianco e nero, 1 copia: l'estensione diventa .jpg
@@ -801,4 +802,353 @@ fn avanzi_di_stampa_tolti_all_apertura() {
     assert_eq!(docs, [entry]);
     let _ = fs::remove_dir_all(&dir);
     let _ = fs::remove_dir_all(&outside);
+}
+
+// ---------------------------------------------------------------------------
+// T2: impostazioni, file e rinomina di una stampa
+//
+// - `Archive::print_settings(id) -> Result<String, ArchiveError>`, dietro il
+//   comando `print_settings`: il testo di `stampe/<id>/impostazioni.json`
+//   così come salvato.
+// - `Archive::document_file(id) -> Result<Vec<u8>, ArchiveError>`, dietro il
+//   comando `document_file`: una busta come quella di `archive_print`, cioè
+//   4 byte con la lunghezza dell'intestazione (u32 little endian),
+//   l'intestazione JSON `{ fileName, mime }`, poi i byte della copia salvata
+//   e nient'altro.
+// - `Archive::rename(id, name)`, dietro `rename_document`, su una stampa: la
+//   copia cambia nome dentro `stampe/<id>/`, con le regole e gli errori delle
+//   scansioni.
+//
+// Su una scansione `print_settings` e `document_file` danno
+// `ArchiveError::NotPrint` (`kind()` = "not-print"), con un id sconosciuto
+// `not-found`.
+
+/// Apre la busta di `document_file`: intestazione e byte del file.
+fn unframe(body: &[u8]) -> (Value, &[u8]) {
+    let (len, rest) = body.split_first_chunk::<4>().expect("busta troppo corta");
+    let len = u32::from_le_bytes(*len) as usize;
+    assert!(len <= rest.len(), "intestazione più lunga della busta");
+    let (header, file) = rest.split_at(len);
+    let header: Value = serde_json::from_slice(header).expect("intestazione JSON");
+    assert!(header.is_object(), "{header}");
+    (header, file)
+}
+
+fn settings_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join("stampe").join(id).join("impostazioni.json")
+}
+
+/// Il comando esiste ed è registrato in `generate_handler!` di lib.rs.
+fn registered(command: &str) {
+    let lib = include_str!("../lib.rs");
+    let path = format!("commands::archive::{command}");
+    assert!(
+        lib.contains(&path),
+        "{path} va registrato in generate_handler! di lib.rs"
+    );
+}
+
+/// T2/AC1
+#[test]
+fn print_settings_di_una_stampa() {
+    let _print_settings = crate::commands::archive::print_settings;
+    registered("print_settings");
+
+    let dir = temp_dir("print-files-settings");
+    let archive = Archive::open(dir.clone());
+    let pdf = pdf_bytes("print-files-settings-src", 2);
+    let doc_settings = record(2, true);
+    let photo_settings = record(1, false);
+    let doc = print(&archive, "Bolletta", "bolletta.pdf", &pdf, &doc_settings, 1000);
+    let photo = print(&archive, "Foto", "foto.jpg", PAGE, &photo_settings, 2000);
+
+    // Il testo del file, così come salvato, ed è il record mandato
+    // dall'interfaccia
+    for (entry, settings) in [(&doc, &doc_settings), (&photo, &photo_settings)] {
+        let on_disk = fs::read_to_string(settings_path(&dir, &entry.id)).unwrap();
+        let text: String = archive.print_settings(&entry.id).unwrap();
+        assert_eq!(text, on_disk, "{}", entry.name);
+        let parsed: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(&parsed, settings, "{}", entry.name);
+    }
+
+    // Il testo esatto del file, anche se non è quello che scriverebbe
+    // l'archivio: niente riformattazione
+    let custom = "{\"version\":1,  \"settings\": {\"copies\": 3}, \"extra\": \"àè\"}\n";
+    fs::write(settings_path(&dir, &photo.id), custom).unwrap();
+    assert_eq!(archive.print_settings(&photo.id).unwrap(), custom);
+
+    // Anche dopo aver riaperto l'archivio
+    let archive = Archive::open(dir.clone());
+    let parsed: Value = serde_json::from_str(&archive.print_settings(&doc.id).unwrap()).unwrap();
+    assert_eq!(parsed, doc_settings);
+
+    // Un file di impostazioni sostituito da un collegamento verso fuori non
+    // si legge, e il file di fuori resta com'era
+    #[cfg(unix)]
+    {
+        let outside = dir.with_extension("print-files-settings-outside.json");
+        fs::write(&outside, br#"{"segreto":true}"#).unwrap();
+        let link = settings_path(&dir, &photo.id);
+        fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        let read = archive.print_settings(&photo.id);
+        assert!(!matches!(&read, Ok(text) if text.contains("segreto")), "{read:?}");
+        assert_eq!(fs::read(&outside).unwrap(), br#"{"segreto":true}"#);
+        let _ = fs::remove_file(&outside);
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// T2/AC2
+#[test]
+fn print_settings_errori() {
+    let dir = temp_dir("print-files-settings-errors");
+    let archive = Archive::open(dir.clone());
+    let pdf = pdf_bytes("print-files-settings-errors-src", 1);
+    let pdf_scan = scan(&archive, 1, "Ricevuta", SaveFormat::Pdf, 1000);
+    let jpeg_scan = scan(&archive, 2, "Contratto", SaveFormat::Jpeg, 2000);
+    let doc = print(&archive, "Bolletta", "bolletta.pdf", &pdf, &record(1, true), 3000);
+    let before = tree(&dir);
+
+    // Una scansione non ha impostazioni di stampa
+    for id in [&pdf_scan.id, &jpeg_scan.id] {
+        let err = archive.print_settings(id).unwrap_err();
+        assert!(matches!(err, ArchiveError::NotPrint), "{id}: {err:?}");
+        assert_eq!(err.kind(), "not-print", "{id}");
+    }
+    // Un id che l'archivio non conosce, o che non è un nome semplice
+    for id in ["sconosciuto", "", "..", "../stampe", "stampe/x"] {
+        let err = archive.print_settings(id).unwrap_err();
+        assert!(matches!(err, ArchiveError::NotFound), "{id:?}: {err:?}");
+        assert_eq!(err.kind(), "not-found", "{id:?}");
+    }
+    // Leggere non tocca niente
+    assert_eq!(tree(&dir), before);
+
+    // Una stampa eliminata non c'è più
+    archive.delete(&doc.id).unwrap();
+    assert_eq!(archive.print_settings(&doc.id).unwrap_err().kind(), "not-found");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// T2/AC3
+#[test]
+fn document_file_di_una_stampa() {
+    let _document_file = crate::commands::archive::document_file;
+    registered("document_file");
+
+    let dir = temp_dir("print-files-file");
+    let archive = Archive::open(dir.clone());
+    let pdf = pdf_bytes("print-files-file-src", 2);
+    let doc = print(
+        &archive,
+        "Bolletta luce",
+        "bolletta-luce.pdf",
+        &pdf,
+        &record(1, true),
+        1000,
+    );
+    let photo = print(&archive, "Foto", "foto.jpg", PAGE, &record(1, true), 2000);
+    let before = tree(&dir);
+
+    let served: Vec<u8> = archive.document_file(&doc.id).unwrap();
+    let (header, file) = unframe(&served);
+    assert_eq!(header["fileName"], "Bolletta luce.pdf", "{header}");
+    assert_eq!(header["mime"], "application/pdf", "{header}");
+    assert_eq!(file, pdf.as_slice());
+
+    let served = archive.document_file(&photo.id).unwrap();
+    let (header, file) = unframe(&served);
+    assert_eq!(header["fileName"], "Foto.jpg", "{header}");
+    assert_eq!(header["mime"], "image/jpeg", "{header}");
+    assert_eq!(file, PAGE);
+
+    // Leggere non tocca niente
+    assert_eq!(tree(&dir), before);
+
+    // Un id sconosciuto
+    assert_eq!(archive.document_file("sconosciuto").unwrap_err().kind(), "not-found");
+
+    // La copia sparita a mano: un errore, non una busta vuota
+    fs::remove_file(dir.join(&photo.files[0])).unwrap();
+    assert!(archive.document_file(&photo.id).is_err());
+
+    // Una copia sostituita da un collegamento verso fuori non si legge
+    #[cfg(unix)]
+    {
+        let outside = dir.with_extension("print-files-file-outside.pdf");
+        fs::write(&outside, b"segreto").unwrap();
+        let link = dir.join(&doc.files[0]);
+        fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        let read = archive.document_file(&doc.id);
+        assert!(
+            !matches!(&read, Ok(data) if data.windows(7).any(|w| w == b"segreto")),
+            "{:?}",
+            read.as_ref().map(Vec::len)
+        );
+        assert_eq!(fs::read(&outside).unwrap(), b"segreto");
+        let _ = fs::remove_file(&outside);
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// T2/AC4
+#[test]
+fn document_file_di_una_scansione() {
+    let dir = temp_dir("print-files-file-scan");
+    let archive = Archive::open(dir.clone());
+    let pdf_scan = scan(&archive, 1, "Ricevuta", SaveFormat::Pdf, 1000);
+    let jpeg_scan = scan(&archive, 2, "Contratto", SaveFormat::Jpeg, 2000);
+    let before = tree(&dir);
+    for id in [&pdf_scan.id, &jpeg_scan.id] {
+        let err = archive.document_file(id).unwrap_err();
+        assert!(matches!(err, ArchiveError::NotPrint), "{id}: {err:?}");
+        assert_eq!(err.kind(), "not-print", "{id}");
+    }
+    // Nessun file toccato
+    assert_eq!(tree(&dir), before);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// T2/AC5
+#[test]
+fn stampa_rinominata() {
+    let dir = temp_dir("print-files-rename");
+    let archive = Archive::open(dir.clone());
+    let pdf = pdf_bytes("print-files-rename-src", 2);
+    let mini = thumb();
+    let settings = record(2, true);
+    let ricevuta = scan(&archive, 1, "Ricevuta", SaveFormat::Pdf, 1000);
+    let doc = print(&archive, "Bolletta", "bolletta.pdf", &pdf, &settings, 2000);
+    let photo = print(&archive, "Foto", "foto.jpg", PAGE, &record(1, true), 3000);
+    let folder = dir.join("stampe").join(&doc.id);
+    let settings_before = fs::read(folder.join("impostazioni.json")).unwrap();
+
+    // La copia cambia nome dentro la sua cartella; il resto della voce no
+    let renamed = archive.rename(&doc.id, "  Bolletta luce  ").unwrap();
+    let new_file = format!("stampe/{}/Bolletta luce.pdf", doc.id);
+    assert_eq!(renamed.name, "Bolletta luce");
+    assert_eq!(renamed.files, std::slice::from_ref(&new_file));
+    let mut expected = wire(&doc);
+    expected["name"] = json!("Bolletta luce");
+    expected["files"] = json!([new_file]);
+    assert_eq!(wire(&renamed), expected);
+    assert_eq!(
+        names_in(&folder),
+        ["Bolletta luce.pdf", "impostazioni.json", "miniatura.jpg"]
+    );
+    assert_eq!(fs::read(folder.join("Bolletta luce.pdf")).unwrap(), pdf);
+    assert_eq!(fs::read(folder.join("impostazioni.json")).unwrap(), settings_before);
+    assert_eq!(archive.preview(&doc.id).unwrap(), mini);
+    // Il file e le impostazioni della stampa sono quelli di prima, con il
+    // nome nuovo
+    let served = archive.document_file(&doc.id).unwrap();
+    let (header, file) = unframe(&served);
+    assert_eq!(header["fileName"], "Bolletta luce.pdf", "{header}");
+    assert_eq!(header["mime"], "application/pdf", "{header}");
+    assert_eq!(file, pdf.as_slice());
+    let parsed: Value = serde_json::from_str(&archive.print_settings(&doc.id).unwrap()).unwrap();
+    assert_eq!(parsed, settings);
+    // Nella cartella principale non compare niente
+    assert!(
+        !names_in(&dir).iter().any(|f| f.contains("Bolletta")),
+        "{:?}",
+        names_in(&dir)
+    );
+    // L'indice su disco ha la voce nuova, e la tiene riaprendo l'archivio
+    let on_disk = index::load(&dir).unwrap().entries;
+    assert!(on_disk.contains(&renamed), "{on_disk:?}");
+    let archive = Archive::open(dir.clone());
+    let docs = archive.list_documents().unwrap();
+    assert!(docs.contains(&renamed), "{docs:?}");
+    assert_eq!(docs.len(), 3);
+
+    // Una stampa JPEG resta un .jpg
+    let vacanze = archive.rename(&photo.id, "Vacanze").unwrap();
+    assert_eq!(vacanze.files, [format!("stampe/{}/Vacanze.jpg", photo.id)]);
+    assert_eq!(fs::read(dir.join(&vacanze.files[0])).unwrap(), PAGE);
+    let served = archive.document_file(&photo.id).unwrap();
+    let (header, file) = unframe(&served);
+    assert_eq!(header["fileName"], "Vacanze.jpg", "{header}");
+    assert_eq!(header["mime"], "image/jpeg", "{header}");
+    assert_eq!(file, PAGE);
+
+    // Solo maiuscole diverse: si può
+    let upper = archive.rename(&doc.id, "BOLLETTA LUCE").unwrap();
+    assert_eq!(upper.files, [format!("stampe/{}/BOLLETTA LUCE.pdf", doc.id)]);
+    assert_eq!(fs::read(dir.join(&upper.files[0])).unwrap(), pdf);
+    // Lo stesso nome: niente cambia
+    assert_eq!(archive.rename(&doc.id, "BOLLETTA LUCE").unwrap(), upper);
+
+    // Gli errori delle scansioni, e l'archivio resta com'era
+    let before = tree(&dir);
+    let index_before = index::load(&dir).unwrap().entries;
+    // Il nome di un altro documento, scansione o stampa, anche con
+    // maiuscole diverse
+    for taken in ["Ricevuta", "ricevuta", "Vacanze", "VACANZE"] {
+        assert_eq!(
+            archive.rename(&doc.id, taken).unwrap_err().kind(),
+            "name-taken",
+            "{taken}"
+        );
+    }
+    // Nomi non validi, come per le scansioni
+    let long_ascii = "x".repeat(151);
+    let long_emoji = "📄".repeat(38);
+    let invalid: Vec<&str> = vec![
+        "",
+        "   ",
+        "\t",
+        "a/b",
+        "a\\b",
+        "a:b",
+        "Ore 10:12",
+        "a\nb",
+        "a\0b",
+        ".nascosto",
+        "..",
+        ".",
+        "fine.",
+        "CON",
+        "nul",
+        "Com1",
+        "lpt9",
+        "aux.txt",
+        &long_ascii,
+        &long_emoji,
+    ];
+    for bad in &invalid {
+        assert_eq!(
+            archive.rename(&doc.id, bad).unwrap_err().kind(),
+            "invalid-name",
+            "{bad:?}"
+        );
+    }
+    assert_eq!(tree(&dir), before);
+    assert_eq!(index::load(&dir).unwrap().entries, index_before);
+
+    // Un file che c'è già nella cartella della stampa non si sovrascrive:
+    // né un altro file, né la miniatura di una stampa JPEG
+    let photo_folder = dir.join("stampe").join(&photo.id);
+    fs::write(folder.join("Altro.pdf"), b"di qualcun altro").unwrap();
+    let before = tree(&dir);
+    assert!(archive.rename(&doc.id, "Altro").is_err());
+    assert!(archive.rename(&photo.id, "miniatura").is_err());
+    assert!(archive.rename(&photo.id, "MINIATURA").is_err());
+    assert_eq!(fs::read(folder.join("Altro.pdf")).unwrap(), b"di qualcun altro");
+    assert_eq!(fs::read(photo_folder.join("miniatura.jpg")).unwrap(), mini);
+    assert_eq!(tree(&dir), before);
+    assert_eq!(index::load(&dir).unwrap().entries, index_before);
+
+    // Un id sconosciuto
+    assert_eq!(archive.rename("sconosciuto", "Nuovo").unwrap_err().kind(), "not-found");
+
+    // La scansione non è stata toccata
+    assert_eq!(
+        fs::read(dir.join(&ricevuta.files[0])).unwrap().len() as u64,
+        ricevuta.bytes
+    );
+    let _ = fs::remove_dir_all(&dir);
 }

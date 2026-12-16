@@ -122,14 +122,23 @@ fn rename_document_ok() {
     assert_eq!(listed.iter().find(|e| e.id == renamed.id), Some(&renamed));
     assert!(!listed.iter().any(|e| e.name == "Ricetta"));
     // …anche a un nuovo avvio
-    let names: Vec<_> = Archive::open(dir.clone()).list().unwrap().into_iter().map(|e| e.name).collect();
+    let names: Vec<_> = Archive::open(dir.clone())
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|e| e.name)
+        .collect();
     assert_eq!(names, ["Ricetta della nonna", "Bolletta"]);
 
     // PDF di un solo file
     let pdf = archive.rename(&bolletta.id, "Bolletta luce dicembre").unwrap();
     assert_eq!(pdf.name, "Bolletta luce dicembre");
     assert_eq!(pdf.files, ["Bolletta luce dicembre.pdf"]);
-    assert!(fs::read(dir.join("Bolletta luce dicembre.pdf")).unwrap().starts_with(b"%PDF-"));
+    assert!(
+        fs::read(dir.join("Bolletta luce dicembre.pdf"))
+            .unwrap()
+            .starts_with(b"%PDF-")
+    );
     assert!(!file_names(&dir).contains(&"Bolletta.pdf".to_string()));
 
     // Solo le maiuscole dello stesso documento: è valido, non è "già usato"
@@ -170,7 +179,12 @@ fn rename_document_nome_usato() {
     fs::write(dir.join("nuovo – 2.jpg"), b"non un jpeg").unwrap();
     archive.list().unwrap();
     let indexed = index::load(&dir).unwrap().entries;
-    assert!(!indexed.iter().any(|e| e.name == "ESTRANEO" || e.name.starts_with("nuovo")), "{indexed:?}");
+    assert!(
+        !indexed
+            .iter()
+            .any(|e| e.name == "ESTRANEO" || e.name.starts_with("nuovo")),
+        "{indexed:?}"
+    );
     let before = snapshot(&dir);
 
     let cases = [
@@ -192,7 +206,12 @@ fn rename_document_nome_usato() {
     for (entry, name) in cases {
         let err = archive.rename(&entry.id, name).unwrap_err();
         assert_eq!(err.to_string(), NAME_TAKEN, "{} → {name}", entry.name);
-        assert_eq!(snapshot(&dir), before, "{} → {name}: file e indice come prima", entry.name);
+        assert_eq!(
+            snapshot(&dir),
+            before,
+            "{} → {name}: file e indice come prima",
+            entry.name
+        );
     }
     // Il file estraneo è intatto
     assert_eq!(fs::read(dir.join("ESTRANEO.pdf")).unwrap(), b"%PDF-1.4\n1 0 obj");
@@ -243,11 +262,19 @@ fn rename_document_nome_non_valido() {
                 "{} → {name:?} deve essere rifiutato",
                 entry.name
             );
-            assert_eq!(snapshot(&dir), before, "{} → {name:?}: file e indice come prima", entry.name);
+            assert_eq!(
+                snapshot(&dir),
+                before,
+                "{} → {name:?}: file e indice come prima",
+                entry.name
+            );
         }
     }
     // Il rifiuto riguarda il nome, non il documento: uno valido passa
-    assert_eq!(archive.rename(&ricetta.id, "Ricetta valida").unwrap().name, "Ricetta valida");
+    assert_eq!(
+        archive.rename(&ricetta.id, "Ricetta valida").unwrap().name,
+        "Ricetta valida"
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -352,8 +379,14 @@ fn rename_document_ripristino_file() {
     assert!(result.is_err());
 
     // La prova è passata davvero dal secondo file, dopo aver rinominato il primo
-    let first = ops.renames.iter().position(|(from, _)| from == &dir.join("Ricetta – 1.jpg"));
-    let second = ops.renames.iter().position(|(from, _)| from == &dir.join("Ricetta – 2.jpg"));
+    let first = ops
+        .renames
+        .iter()
+        .position(|(from, _)| from == &dir.join("Ricetta – 1.jpg"));
+    let second = ops
+        .renames
+        .iter()
+        .position(|(from, _)| from == &dir.join("Ricetta – 2.jpg"));
     assert!(
         matches!((first, second), (Some(a), Some(b)) if a < b),
         "prima il primo file, poi il secondo: {:?}",
@@ -363,7 +396,10 @@ fn rename_document_ripristino_file() {
     // e l'indice è quello di prima
     assert_eq!(snapshot(&dir), before);
     assert!(!file_names(&dir).iter().any(|n| n.starts_with("Ricetta della nonna")));
-    assert_eq!(ops.index_writes, 0, "l'indice non si scrive se i file non sono rinominati");
+    assert_eq!(
+        ops.index_writes, 0,
+        "l'indice non si scrive se i file non sono rinominati"
+    );
     let listed = archive.list().unwrap();
     assert_eq!(listed.iter().find(|e| e.id == ricetta.id), Some(&ricetta));
     let _ = fs::remove_dir_all(&dir);
