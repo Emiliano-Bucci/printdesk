@@ -1,36 +1,68 @@
-// Archivio: l'elenco delle scansioni salvate, con Apri, Mostra nel Finder ed
-// Elimina (con il secondo clic di conferma), e l'ultima scansione con la sua
-// anteprima nella schermata Scansione.
+// Archivio: la pagina Documenti con le schede delle scansioni salvate e il
+// pannello della scansione scelta (Apri, Mostra nel Finder ed Elimina con il
+// secondo clic di conferma), e l'ultima scansione con la sua anteprima nella
+// schermata Scansione.
 import type { Page } from "@playwright/test";
 import { ARCHIVE } from "../src/e2e/scenarios";
-import { backend, expect, expectBackendHealthy, expectNoLayoutShift, goTo, openApp, openSection, restartLayoutWatch, SCAN_NOW, scanButton, test } from "./fixtures";
+import {
+  backend,
+  docCard,
+  docCards,
+  docPanel,
+  expect,
+  expectBackendHealthy,
+  expectNoLayoutShift,
+  goTo,
+  openApp,
+  openSection,
+  restartLayoutWatch,
+  SCAN_NOW,
+  scanButton,
+  test,
+} from "./fixtures";
 
 const [bolletta, ricetta, contratto] = ARCHIVE;
 
-const rows = (page: Page) => page.getByRole("main").getByRole("listitem");
-const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 const messageLine = (page: Page) => page.getByRole("main").getByRole("status");
 
-test("elenco dalla più recente, con nome, dettagli e data, senza spostamenti", async ({ page }) => {
+test("schede dalla più recente, con il nome e cosa sono, senza spostamenti", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "archivio" });
-  await expect(rows(page)).toHaveCount(3);
-  await expect(rows(page).nth(0)).toContainText("Bolletta luce.pdf");
-  await expect(rows(page).nth(0)).toContainText("PDF · 2 pagine · 300 dpi · a colori · 842 KB");
-  await expect(rows(page).nth(0)).toContainText("oggi, 09:12");
-  // Più JPG: il nome della scansione con il numero dei file
-  await expect(rows(page).nth(1)).toContainText("Ricetta nonna (2 JPG)");
-  await expect(rows(page).nth(1)).toContainText("JPG · 2 pagine · 200 dpi · in grigi · 1,4 MB");
-  await expect(rows(page).nth(1)).toContainText("ieri, 17:12");
-  await expect(rows(page).nth(2)).toContainText("Contratto affitto.pdf");
-  await expect(rows(page).nth(2)).toContainText("12 nov");
+  await expect(docCards(page)).toHaveCount(3);
+  await expect(docCards(page).nth(0)).toContainText("Bolletta luce");
+  await expect(docCards(page).nth(0)).toContainText("Scansione · 2 pagine");
+  await expect(docCards(page).nth(1)).toContainText("Ricetta nonna");
+  await expect(docCards(page).nth(1)).toContainText("Scansione · 2 pagine");
+  await expect(docCards(page).nth(2)).toContainText("Contratto affitto");
+  await expect(docCards(page).nth(2)).toContainText("Scansione · 6 pagine");
+  await expect(page.getByRole("main").locator("img")).toHaveCount(3);
   await expect(messageLine(page)).toHaveText("Le scansioni restano solo su questo Mac, nella cartella di PrintDesk.");
+  await expectNoLayoutShift(page);
+});
+
+test("il pannello della scelta: file, dettagli e data", async ({ page }) => {
+  await openSection(page, "Documenti", { scenario: "archivio" });
+  await docCard(page, "Bolletta luce").click();
+  await expect(docPanel(page)).toContainText("Bolletta luce.pdf");
+  for (const text of ["PDF", "2", "300 dpi", "A colori", "842 KB", "Scansione · oggi, 09:12"]) {
+    await expect(docPanel(page)).toContainText(text);
+  }
+  // Più JPG: il nome della scansione con il numero dei file
+  await docCard(page, "Ricetta nonna").click();
+  await expect(docPanel(page)).toContainText("Ricetta nonna (2 JPG)");
+  await expect(docPanel(page)).toContainText("JPG, 2 immagini");
+  await expect(docPanel(page)).toContainText("ieri, 17:12");
+  await docCard(page, "Contratto affitto").click();
+  await expect(docPanel(page)).toContainText("Contratto affitto.pdf");
+  await expect(docPanel(page)).toContainText("12 nov");
   await expectNoLayoutShift(page);
 });
 
 test("Apri e Mostra nel Finder passano l'id giusto", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "archivio" });
-  await page.getByRole("button", { name: "Apri Ricetta nonna (2 JPG)" }).click();
-  await page.getByRole("button", { name: "Mostra Contratto affitto.pdf nel Finder" }).click();
+  await docCard(page, "Ricetta nonna").click();
+  await docPanel(page).getByRole("button", { name: "Apri" }).click();
+  await docCard(page, "Contratto affitto").click();
+  await docPanel(page).getByRole("button", { name: "Mostra nel Finder" }).click();
   await expect.poll(() => backend(page, "opened")).toEqual([ricetta.id]);
   await expect.poll(() => backend(page, "revealed")).toEqual([contratto.id]);
   await expect(messageLine(page)).toHaveText("Le scansioni restano solo su questo Mac, nella cartella di PrintDesk.");
@@ -47,52 +79,55 @@ test("Scrivania: un documento recente si apre con il suo id, Tutti i documenti p
   await expect(page.getByRole("heading", { name: "Documenti", level: 2 })).toBeVisible();
 });
 
-test("un file sparito dall'archivio: Apri lo dice nella riga sotto il titolo", async ({ page }) => {
+test("un file sparito dall'archivio: Apri lo dice nella riga dei messaggi", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "archivio" });
   // Cancellato dal Finder dopo l'ultima lettura dell'elenco
   await page.evaluate((id) => {
     const archive = window.__e2e.archive;
     archive.splice(archive.findIndex((e) => e.id === id), 1);
   }, contratto.id);
-  await page.getByRole("button", { name: "Apri Contratto affitto.pdf" }).click();
+  await docCard(page, "Contratto affitto").click();
+  await docPanel(page).getByRole("button", { name: "Apri" }).click();
   await expect(messageLine(page)).toHaveText("Non riesco ad aprire il file: scansione non trovata nell'archivio.");
   await expectNoLayoutShift(page);
 });
 
-test("Elimina chiede un secondo clic, poi toglie la riga e il file", async ({ page }) => {
+test("Elimina chiede un secondo clic, poi toglie la scheda e il file", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "archivio" });
-  await page.getByRole("button", { name: "Elimina Bolletta luce.pdf" }).click();
-  await expect(row(page, "Bolletta luce.pdf")).toContainText("Clicca di nuovo il cestino per eliminarla dal Mac.");
+  await docCard(page, "Bolletta luce").click();
+  await docPanel(page).getByRole("button", { name: "Elimina" }).click();
+  await expect(docPanel(page)).toContainText("Clicca di nuovo il cestino per eliminarla dal Mac.");
   // Niente è ancora cancellato
   expect(await backend(page, "deleted")).toEqual([]);
 
-  await page.getByRole("button", { name: "Conferma: elimina Bolletta luce.pdf" }).click();
-  await expect(row(page, "Bolletta luce.pdf")).toHaveCount(0);
-  await expect(rows(page)).toHaveCount(2);
+  await docPanel(page).getByRole("button", { name: "Conferma: elimina" }).click();
+  await expect(docCard(page, "Bolletta luce")).toHaveCount(0);
+  await expect(docCards(page)).toHaveCount(2);
   expect(await backend(page, "deleted")).toEqual([bolletta.id]);
 
   // Rileggendo l'archivio non torna
   await goTo(page, "Scansione");
   await goTo(page, "Documenti");
-  await expect(rows(page)).toHaveCount(2);
-  await expect(row(page, "Bolletta luce.pdf")).toHaveCount(0);
+  await expect(docCards(page)).toHaveCount(2);
+  await expect(docCard(page, "Bolletta luce")).toHaveCount(0);
   await expectBackendHealthy(page);
 });
 
 test("Elimina senza il secondo clic: dopo qualche secondo torna com'era", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "archivio" });
-  await page.getByRole("button", { name: "Elimina Ricetta nonna (2 JPG)" }).click();
-  await expect(page.getByRole("button", { name: "Conferma: elimina Ricetta nonna (2 JPG)" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Elimina Ricetta nonna (2 JPG)" })).toBeVisible({ timeout: 6_000 });
-  await expect(row(page, "Ricetta nonna")).toContainText("JPG · 2 pagine");
+  await docCard(page, "Ricetta nonna").click();
+  await docPanel(page).getByRole("button", { name: "Elimina" }).click();
+  await expect(docPanel(page).getByRole("button", { name: "Conferma: elimina" })).toBeVisible();
+  await expect(docPanel(page).getByRole("button", { name: "Elimina" })).toBeVisible({ timeout: 6_000 });
+  await expect(docPanel(page)).toContainText("JPG, 2 immagini");
   expect(await backend(page, "deleted")).toEqual([]);
-  await expect(rows(page)).toHaveCount(3);
+  await expect(docCards(page)).toHaveCount(3);
 });
 
 test("archivio vuoto: Vai a Scansione porta alla scansione", async ({ page }) => {
   await openSection(page, "Documenti");
-  await expect(page.getByText("Ancora nessuna scansione.")).toBeVisible();
-  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByText("Ancora nessun documento.")).toBeVisible();
+  await expect(docCards(page)).toHaveCount(0);
   await expectNoLayoutShift(page);
   await page.getByRole("button", { name: "Vai a Scansione" }).click();
   await expect(page.getByRole("heading", { name: "Scansione", level: 2 })).toBeVisible();

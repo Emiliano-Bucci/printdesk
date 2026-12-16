@@ -4,6 +4,8 @@
 // Aggiornare i riferimenti dopo un cambio voluto: pnpm test:e2e:update
 import type { Page } from "@playwright/test";
 import {
+  docCard,
+  docPanel,
   expect,
   expectNoLayoutShift,
   goTo,
@@ -234,15 +236,31 @@ test.describe("schermate di scansione e documenti", () => {
     await snap(page, "alimentatore-vuoto");
   });
 
+  /** Le 24 schede dello scenario "documenti", con tutte le miniature disegnate */
+  async function openDocuments(page: Page) {
+    await openSection(page, "Documenti", { scenario: "documenti" });
+    const imgs = page.getByRole("main").locator("img");
+    await expect(imgs).toHaveCount(24);
+    await expect.poll(() => imgs.evaluateAll((all: HTMLImageElement[]) => all.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+  }
+
   test("documenti", async ({ page }) => {
-    await openSection(page, "Documenti", { scenario: "archivio" });
-    await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(3);
+    await openDocuments(page);
     await snap(page, "documenti");
+  });
+
+  test("documenti con una scansione scelta", async ({ page }) => {
+    await openDocuments(page);
+    await docCard(page, "Bolletta luce").click();
+    await expect(docPanel(page).locator("img")).toHaveCount(1);
+    await expect.poll(() => docPanel(page).locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    await page.mouse.move(0, 0);
+    await snap(page, "documenti-selezione");
   });
 
   test("documenti vuoti", async ({ page }) => {
     await openSection(page, "Documenti");
-    await expect(page.getByText("Ancora nessuna scansione.")).toBeVisible();
+    await expect(page.getByText("Ancora nessun documento.")).toBeVisible();
     await snap(page, "documenti-vuoti");
   });
 });

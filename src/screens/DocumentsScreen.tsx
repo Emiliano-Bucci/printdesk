@@ -1,13 +1,18 @@
-// Documenti: l'archivio delle scansioni (era la sezione Archivio).
-// Per ora solo le scansioni: le stampe non si archiviano.
-import { useEffect, useRef, useState } from "react";
-import { Check, ExternalLink, FolderOpen, ScanLine, Trash2 } from "lucide-react";
+// Documenti (08-documenti): le scansioni dell'archivio in miniatura, divise
+// per giorno, con la ricerca per nome e i filtri. Scelta una scansione, il
+// pannello a destra la mostra con Apri, Mostra nel Finder ed Elimina.
+// Per ora solo le scansioni: le stampe arrivano quando si archiviano.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CalendarDays, Check, ExternalLink, FolderOpen, MousePointerClick, Printer, ScanLine, Search, Trash2, type LucideIcon } from "lucide-react";
 import { MessageLine } from "../components/MessageLine";
 import { css } from "../../styled-system/css";
 import type { ArchiveEntry } from "../api";
-import { entryMeta, fileLabel, formatWhen } from "../lib/scan";
+import { FILTERS, filterCounts, groupByDay, visibleDocuments, type DocumentFilter } from "../lib/documents";
+import { fileLabel, formatBytes, formatWhen } from "../lib/scan";
 import { openEntry, revealEntry, type ArchiveState } from "../lib/useArchive";
-import { buttonPrimary, sectionMainTight, sectionTitle, Spinner } from "../ui";
+import { createPreviewCache, useCachedPreview } from "../lib/usePreview";
+import { plural } from "../lib/words";
+import { buttonPrimary, buttonPrimaryBig, iconTile, Spinner, titleRaw } from "../ui";
 
 interface Props {
   archive: ArchiveState;
@@ -15,64 +20,183 @@ interface Props {
   onScan: () => void;
 }
 
+/**
+ * Le miniature delle schede e del pannello: una richiesta per scansione, poche
+ * alla volta, riusate tra filtri, ricerca, pannello e visite alla pagina.
+ */
+const thumbs = createPreviewCache();
+
+const FILTER_ICONS: Partial<Record<DocumentFilter, LucideIcon>> = {
+  scansioni: ScanLine,
+  stampe: Printer,
+  settimana: CalendarDays,
+};
+
 export function DocumentsScreen({ archive, onScan }: Props) {
-  const { entries } = archive;
+  const { entries, refresh } = archive;
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<DocumentFilter>("tutti");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // All'apertura si rilegge l'archivio (file cancellati dal Finder);
   // dopo ogni scansione la lista si aggiorna da sola.
-  const { refresh } = archive;
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
-  return (
-    <main className={sectionMainTight}>
-      <h2 className={sectionTitle}>Documenti</h2>
-      <MessageLine error={archive.message} />
+  // L'ora di adesso per i gruppi: si rilegge quando cambia l'elenco
+  const now = useMemo(() => Date.now(), [entries]);
+  const counts = useMemo(() => filterCounts(entries ?? [], now), [entries, now]);
+  const groups = useMemo(() => groupByDay(visibleDocuments(entries ?? [], { filter, query }, now), now), [entries, filter, query, now]);
+  // Una scansione eliminata (anche dal Finder) non resta scelta
+  const selected = entries?.find((e) => e.id === selectedId) ?? null;
 
-      {/* Ancora da leggere (succede solo nei primi istanti dopo l'avvio):
-          niente al posto dell'elenco, che poi compare senza spostare nulla */}
-      {entries === null ? null : entries.length === 0 ? (
-        <section
-          className={css({
-            bg: "card",
-            borderRadius: "18px",
-            p: "28px",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "flex-start",
-            gap: "14px",
-          })}
-        >
-          <strong className={css({ fontSize: "17px", fontWeight: "semibold" })}>Ancora nessuna scansione.</strong>
-          <span className={css({ fontSize: "14px", color: "muted" })}>
-            Quello che scansioni con PrintDesk compare qui, dal più recente.
-          </span>
-          <button type="button" className={buttonPrimary} onClick={onScan}>
-            <ScanLine size={16} strokeWidth={2} aria-hidden="true" />
-            Vai a Scansione
-          </button>
+  // Ancora da leggere (succede solo nei primi istanti dopo l'avvio): solo il titolo
+  if (entries === null || entries.length === 0) {
+    return (
+      <main className={page}>
+        <section className={css(listRaw, { gridColumn: "1 / -1", pr: "28px" })}>
+          <div className={bar}>
+            <h2 className={pageTitle}>Documenti</h2>
+          </div>
+          {entries !== null && (
+            <Notice
+              title="Ancora nessun documento."
+              text="Quello che scansioni con PrintDesk compare qui, dal più recente."
+              action={
+                <button type="button" className={buttonPrimary} onClick={onScan}>
+                  <ScanLine size={16} strokeWidth={2} aria-hidden="true" />
+                  Vai a Scansione
+                </button>
+              }
+            />
+          )}
+          <div className={css({ mt: "auto" })}>
+            <MessageLine error={archive.message} />
+          </div>
         </section>
-      ) : (
-        <ul className={css({ m: 0, p: 0, listStyle: "none", bg: "card", borderRadius: "18px", overflow: "hidden" })}>
-          {entries.map((e) => (
-            <Row key={e.id} entry={e} archive={archive} />
+      </main>
+    );
+  }
+
+  const empty =
+    groups.length > 0 ? null : filter === "stampe" ? (
+      <Notice title="Ancora nessuna stampa." text="Le stampe arrivano qui da quando si archiviano: quelle fatte prima non ci sono." />
+    ) : counts[filter] === 0 ? (
+      <Notice title="Niente di questa settimana." text="Le scansioni degli ultimi sette giorni compaiono qui." />
+    ) : (
+      <Notice title={`Nessun documento con «${query.trim()}» nel nome.`} text="Prova con una parte del nome, o scegli Tutti." />
+    );
+
+  return (
+    <main className={page}>
+      <section className={list} aria-label="Elenco dei documenti">
+        <div className={bar}>
+          <h2 className={pageTitle}>Documenti</h2>
+          <label className={searchField}>
+            <Search size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cerca per nome…"
+              aria-label="Cerca per nome"
+              spellCheck={false}
+              autoComplete="off"
+              className={searchInput}
+            />
+          </label>
+        </div>
+
+        <div role="group" aria-label="Filtri" className={css({ display: "flex", gap: "6px", flexShrink: 0 })}>
+          {FILTERS.map(({ id, label }) => {
+            const Icon = FILTER_ICONS[id];
+            return (
+              <button key={id} type="button" aria-pressed={filter === id} className={chip} onClick={() => setFilter(id)}>
+                {Icon && <Icon size={16} strokeWidth={2} aria-hidden="true" />}
+                {label}{" "}
+                <em className={css({ fontStyle: "normal", fontSize: "12px", opacity: 0.7 })}>{counts[id]}</em>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Scorre solo questa parte: titolo, ricerca e filtri restano in vista.
+            Il bordo di 3 px attorno lascia spazio all'anello della scheda scelta */}
+        <div className={css({ flex: 1, minH: 0, overflowY: "auto", m: "-3px", p: "3px", display: "flex", flexDirection: "column", gap: "14px" })}>
+          {empty}
+          {groups.map((g) => (
+            <section key={g.id} aria-labelledby={`giorno-${g.id}`} className={css({ display: "flex", flexDirection: "column", gap: "8px" })}>
+              <h3 id={`giorno-${g.id}`} className={css({ m: 0, fontSize: "13px", fontWeight: "semibold", color: "muted" })}>
+                {g.label}
+              </h3>
+              <ul className={css({ m: 0, p: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "12px" })}>
+                {g.entries.map((e) => (
+                  <li key={e.id}>
+                    <DocCard entry={e} selected={e.id === selectedId} onSelect={() => setSelectedId(e.id)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
-      )}
+        </div>
+
+        <MessageLine error={archive.message} />
+      </section>
+
+      {selected ? <Details key={selected.id} entry={selected} archive={archive} /> : <Invite />}
     </main>
   );
 }
 
-/** Una riga: icona, nome e dettagli, data, Apri, Finder, Elimina.
- *  Elimina chiede conferma con un secondo clic, senza cambiare larghezza. */
-function Row({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveState }) {
+/** Una scheda della griglia: miniatura, nome e cosa è. Un clic la sceglie */
+function DocCard({ entry, selected, onSelect }: { entry: ArchiveEntry; selected: boolean; onSelect: () => void }) {
+  return (
+    <button type="button" aria-pressed={selected} onClick={onSelect} className={selected ? docCardOn : docCard}>
+      <span className={css({ h: "108px", bg: "zone", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" })}>
+        <Thumb entry={entry} height={88} />
+      </span>
+      <span className={css({ display: "flex", flexDirection: "column", minW: 0 })}>
+        <span data-selectable className={css({ fontSize: "13px", fontWeight: "semibold", truncate: true })} title={entry.name}>
+          {entry.name}
+        </span>
+        <span className={css({ fontSize: "12px", color: "muted", display: "flex", gap: "5px", alignItems: "center", minW: 0 })}>
+          <ScanLine size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
+          <span className={css({ truncate: true })}>Scansione · {plural(entry.pages, "pagina", "pagine")}</span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/**
+ * La prima pagina (scan_preview) sul foglio disegnato. Il foglio c'è subito,
+ * con le sue righe: l'anteprima ci arriva sopra e non sposta niente. Se non
+ * si legge restano le righe, il segnaposto.
+ */
+function Thumb({ entry, height }: { entry: ArchiveEntry; height: number }) {
+  const preview = useCachedPreview(thumbs, entry.id);
+  return (
+    <PageGlyph color={entry.color === "color"} height={height}>
+      {preview && (
+        <img
+          src={preview}
+          alt=""
+          className={css({ position: "absolute", inset: 0, w: "100%", h: "100%", objectFit: "cover", display: "block" })}
+        />
+      )}
+    </PageGlyph>
+  );
+}
+
+/** Il pannello a destra con la scansione scelta */
+function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveState }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const name = fileLabel(entry);
+  // Elimina chiede conferma con un secondo clic, senza cambiare misura
   const onDelete = async () => {
     if (!confirming) {
       setConfirming(true);
@@ -82,76 +206,272 @@ function Row({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveState })
     window.clearTimeout(timer.current);
     setDeleting(true);
     const ok = await archive.remove(entry.id);
-    // Se è andata bene la riga sparisce; altrimenti torna com'era
+    if (ok) thumbs.drop(entry.id);
+    // Se è andata bene il pannello torna all'invito; altrimenti com'era
     if (!ok) {
       setDeleting(false);
       setConfirming(false);
     }
   };
 
+  const rows: [string, string][] = [
+    ["File", fileLabel(entry)],
+    ["Formato", entry.format === "pdf" ? "PDF" : entry.files.length > 1 ? `JPG, ${entry.files.length} immagini` : "JPG"],
+    ["Pagine", String(entry.pages)],
+    ["Qualità", `${entry.resolution} dpi`],
+    ["Colore", entry.color === "color" ? "A colori" : "In grigi"],
+    ["Dimensione", formatBytes(entry.bytes)],
+  ];
+
   return (
-    <li
-      className={css({
-        display: "grid",
-        gridTemplateColumns: "auto 1fr auto auto auto auto",
-        gap: "12px",
-        alignItems: "center",
-        p: "12px 14px 12px 18px",
-        // Le tre proprietà separate: "borderTop" prevale su "borderColor" e
-        // la riga prenderebbe il colore del testo
-        borderTopWidth: "1px",
-        borderTopStyle: "solid",
-        borderTopColor: "divider",
-        _first: { borderTopWidth: 0 },
-      })}
-    >
-      <PageGlyph color={entry.color === "color"} />
+    <section aria-label="Documento scelto" className={panel}>
+      <div className={css({ h: "130px", flex: "none", bg: "zone", borderRadius: "14px", display: "flex", alignItems: "center", justifyContent: "center" })}>
+        <Thumb entry={entry} height={104} />
+      </div>
       <div className={css({ minW: 0 })}>
-        <div data-selectable className={css({ fontSize: "15px", fontWeight: "semibold", truncate: true })} title={name}>
-          {name}
-        </div>
-        <div aria-live="polite" className={css({ fontSize: "13px", truncate: true, color: confirming ? "error" : "muted" })}>
-          {confirming ? "Clicca di nuovo il cestino per eliminarla dal Mac." : entryMeta(entry)}
+        <h3 data-selectable className={css({ m: 0, fontSize: "19px", fontWeight: "semibold", truncate: true })} title={entry.name}>
+          {entry.name}
+        </h3>
+        <div aria-live="polite" className={css({ fontSize: "12px", mt: "2px", truncate: true, color: confirming ? "error" : "muted" })}>
+          {confirming ? "Clicca di nuovo il cestino per eliminarla dal Mac." : `Scansione · ${formatWhen(entry.createdAt)}`}
         </div>
       </div>
-      <span className={css({ fontSize: "13px", color: "muted", whiteSpace: "nowrap", mr: "4px" })}>
-        {formatWhen(entry.createdAt)}
-      </span>
-      <button type="button" className={iconButton} aria-label={`Apri ${name}`} title="Apri" onClick={() => void openEntry(entry.id).then(archive.report)}
-      >
-        <ExternalLink size={17} strokeWidth={2} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className={iconButton}
-        aria-label={`Mostra ${name} nel Finder`}
-        title="Mostra nel Finder"
-        onClick={() => void revealEntry(entry.id).then(archive.report)}
-      >
-        <FolderOpen size={17} strokeWidth={2} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className={confirming ? iconButtonConfirm : iconButton}
-        aria-label={confirming ? `Conferma: elimina ${name}` : `Elimina ${name}`}
-        title={confirming ? "Conferma" : "Elimina"}
-        disabled={deleting}
-        onClick={() => void onDelete()}
-      >
-        {deleting ? (
-          <Spinner size={15} />
-        ) : confirming ? (
-          <Check size={17} strokeWidth={2.5} aria-hidden="true" />
-        ) : (
-          <Trash2 size={17} strokeWidth={2} aria-hidden="true" />
-        )}
-      </button>
-    </li>
+      <div className={css({ fontSize: "11px", fontWeight: "semibold", letterSpacing: "label", textTransform: "uppercase", color: "muted" })}>Dettagli</div>
+      <dl className={css({ m: 0, display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "5px 14px", fontSize: "13px" })}>
+        {rows.map(([dt, dd]) => (
+          <div key={dt} className={css({ display: "contents" })}>
+            <dt className={css({ color: "muted" })}>{dt}</dt>
+            <dd data-selectable className={css({ m: 0, fontWeight: "medium", truncate: true })} title={dd}>
+              {dd}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className={css({ mt: "auto", display: "flex", flexDirection: "column", gap: "8px" })}>
+        <button type="button" className={buttonPrimaryBig} onClick={() => void openEntry(entry.id).then(archive.report)}>
+          <ExternalLink size={18} strokeWidth={2} aria-hidden="true" />
+          Apri
+        </button>
+        <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" })}>
+          <button type="button" className={iconButton} aria-label="Mostra nel Finder" title="Mostra nel Finder" onClick={() => void revealEntry(entry.id).then(archive.report)}>
+            <FolderOpen size={17} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={confirming ? iconButtonConfirm : iconButtonDanger}
+            aria-label={confirming ? "Conferma: elimina" : "Elimina"}
+            title={confirming ? "Conferma" : "Elimina"}
+            disabled={deleting}
+            onClick={() => void onDelete()}
+          >
+            {deleting ? (
+              <Spinner size={15} />
+            ) : confirming ? (
+              <Check size={17} strokeWidth={2.5} aria-hidden="true" />
+            ) : (
+              <Trash2 size={17} strokeWidth={2} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 
+/** Il pannello senza una scansione scelta: stessa larghezza, la lista non si muove */
+function Invite() {
+  return (
+    <section aria-label="Documento scelto" className={css(panelRaw, { alignItems: "center", justifyContent: "center", textAlign: "center" })}>
+      <span className={iconTile}>
+        <MousePointerClick size={20} strokeWidth={2} aria-hidden="true" />
+      </span>
+      <strong className={css({ fontSize: "15px", fontWeight: "semibold" })}>Scegli un documento</strong>
+      <span className={css({ fontSize: "13px", color: "muted", lineHeight: 1.45 })}>Qui vedi la sua anteprima, i dettagli e i comandi per aprirlo.</span>
+    </section>
+  );
+}
+
+/** Al posto della griglia: archivio vuoto, nessuna stampa, nessun nome trovato */
+function Notice({ title, text, action }: { title: string; text: string; action?: ReactNode }) {
+  return (
+    <div
+      className={css({
+        bg: "card",
+        borderRadius: "16px",
+        p: "24px",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-start",
+        gap: "10px",
+      })}
+    >
+      <PageGlyph color={false} height={56} />
+      <strong className={css({ fontSize: "17px", fontWeight: "semibold" })}>{title}</strong>
+      <span className={css({ fontSize: "14px", color: "muted" })}>{text}</span>
+      {action && <div className={css({ mt: "4px" })}>{action}</div>}
+    </div>
+  );
+}
+
+/** Il foglio disegnato con le sue righe (.thumb e .lines del design), alto `height` px */
+function PageGlyph({ color, height, children }: { color: boolean; height: number; children?: ReactNode }) {
+  // Margini del foglio in proporzione (10% in alto, 11% ai lati), e quante righe ci stanno
+  const padY = Math.round(height * 0.1);
+  const padX = Math.round(((height * 210) / 297) * 0.11);
+  const lines = Math.max(2, Math.floor((height - 2 * padY - 6) / 8));
+  return (
+    <span
+      aria-hidden="true"
+      className={css({
+        position: "relative",
+        display: "block",
+        flex: "none",
+        aspectRatio: "210 / 297",
+        borderRadius: "4px",
+        bg: "paper",
+        boxShadow: "paperEdge",
+        overflow: "hidden",
+      })}
+      style={{ height }}
+    >
+      <span className={css({ display: "flex", flexDirection: "column", gap: "5px" })} style={{ padding: `${padY}px ${padX}px` }}>
+        {/* La prima riga è azzurra se la scansione è a colori */}
+        <b className={css(glyphBarRaw, { h: "6px", w: "55%", bg: color ? "paper.tint" : "paper.heading" })} />
+        {Array.from({ length: lines }, (_, i) => (
+          <b key={i} className={css(glyphBarRaw)} style={{ width: `${LINE_WIDTHS[i % LINE_WIDTHS.length]}%` }} />
+        ))}
+      </span>
+      {children}
+    </span>
+  );
+}
+
+const LINE_WIDTHS = [100, 94, 97, 70, 100, 90, 96, 60];
+const glyphBarRaw = css.raw({ display: "block", flex: "none", h: "3px", bg: "paper.line", borderRadius: "2px" });
+
+// ——— Stili ———
+
+/**
+ * La lista con le misure dell'artboard 08-documenti (538 px) e il pannello a
+ * destra: la barra laterale è di 256 px invece dei 232 del design, e i 24 px
+ * in più li cede il pannello (276 invece di 300).
+ */
+const page = css({
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) 276px",
+  columnGap: "22px",
+  pl: "28px",
+  h: "100%",
+  minW: 0,
+  minH: 0,
+  overflow: "hidden",
+  bg: "zone",
+});
+
+const listRaw = css.raw({
+  display: "flex",
+  flexDirection: "column",
+  gap: "14px",
+  minW: 0,
+  minH: 0,
+  pt: "50px",
+  pb: "18px",
+});
+const list = css(listRaw);
+
+/** Titolo e ricerca: la parte confrontata con l'artboard (e2e/design/T1.spec.ts) */
+const bar = css({ display: "flex", alignItems: "center", gap: "10px", minH: "40px", flexShrink: 0 });
+
+const pageTitle = css(titleRaw, { m: 0, fontSize: "30px", lineHeight: "normal" });
+
+const searchField = css({
+  ml: "auto",
+  boxSizing: "border-box",
+  w: "210px",
+  minH: "40px",
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  px: "12px",
+  bg: "card",
+  border: "1.5px solid transparent",
+  borderRadius: "field",
+  color: "muted",
+  fontSize: "14px",
+  cursor: "text",
+  _focusWithin: { outline: "2px solid", outlineColor: "primary", outlineOffset: "1px" },
+});
+
+const searchInput = css({
+  flex: 1,
+  minW: 0,
+  border: 0,
+  p: 0,
+  m: 0,
+  bg: "transparent",
+  color: "text",
+  fontSize: "14px",
+  appearance: "none",
+  outline: "none",
+  _placeholder: { color: "muted", opacity: 1 },
+  _focusVisible: { outline: "none" },
+  "&::-webkit-search-decoration": { appearance: "none" },
+});
+
+const chip = css({
+  minH: "36px",
+  px: "13px",
+  border: 0,
+  borderRadius: "pill",
+  bg: "card",
+  color: "text",
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "6px",
+  fontSize: "14px",
+  fontWeight: "medium",
+  whiteSpace: "nowrap",
+  transition: "background .15s, color .15s",
+  _hover: { bg: "soft" },
+  "&[aria-pressed=true]": { bg: "primary", color: "onPrimary", _hover: { bg: "primaryHover" } },
+  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
+});
+
+const docCardRaw = css.raw({
+  w: "100%",
+  border: 0,
+  bg: "card",
+  color: "text",
+  borderRadius: "16px",
+  p: "10px",
+  display: "flex",
+  flexDirection: "column",
+  gap: "8px",
+  textAlign: "left",
+  transition: "box-shadow .15s",
+  _hover: { boxShadow: "0 0 0 1px {colors.soft}" },
+  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
+});
+const docCard = css(docCardRaw);
+const docCardOn = css(docCardRaw, { boxShadow: "0 0 0 3px {colors.primary}", _hover: { boxShadow: "0 0 0 3px {colors.primary}" } });
+
+const panelRaw = css.raw({
+  bg: "card",
+  borderLeftWidth: "1px",
+  borderLeftStyle: "solid",
+  borderLeftColor: "divider",
+  p: "50px 22px 22px",
+  display: "flex",
+  flexDirection: "column",
+  gap: "12px",
+  minW: 0,
+  minH: 0,
+  overflowY: "auto",
+});
+const panel = css(panelRaw);
+
 const iconButtonRaw = css.raw({
-  w: "touch",
+  w: "100%",
   h: "touch",
   borderRadius: "12px",
   border: 0,
@@ -160,42 +480,12 @@ const iconButtonRaw = css.raw({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  flexShrink: 0,
   transition: "background .15s, color .15s",
   _hover: { _enabled: { bg: "soft" } },
   _disabled: { opacity: 0.6 },
   _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "1px" },
 });
 const iconButton = css(iconButtonRaw);
+const iconButtonDanger = css(iconButtonRaw, { color: "error" });
 // Secondo clic su Elimina: stessa misura, colori dell'errore
 const iconButtonConfirm = css(iconButtonRaw, { bg: "errorSoft", color: "error", _hover: { _enabled: { bg: "errorSoft" } } });
-
-/** Il foglietto della riga (.th del design) */
-function PageGlyph({ color }: { color: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={css({
-        w: "30px",
-        h: "38px",
-        borderRadius: "4px",
-        bg: "paper",
-        boxShadow: "paperEdge",
-        p: "6px 5px",
-        boxSizing: "border-box",
-        display: "flex",
-        flexDirection: "column",
-        gap: "3px",
-        flexShrink: 0,
-      })}
-    >
-      {/* La prima riga è azzurra se la scansione è a colori */}
-      <b className={css(glyphBarRaw, { bg: color ? "paper.tint" : "paper.edge" })} />
-      <b className={css(glyphBarRaw)} />
-      <b className={css(glyphBarRaw, { w: "60%" })} />
-    </span>
-  );
-}
-
-const glyphBarRaw = css.raw({ h: "2px", bg: "paper.edge", borderRadius: "1px" });
-

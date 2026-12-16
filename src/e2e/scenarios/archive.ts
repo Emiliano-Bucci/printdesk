@@ -44,6 +44,66 @@ export const ARCHIVE: ArchiveEntry[] = [
   },
 ];
 
+/** Un istante del dicembre 2026 (o prima), ora di Roma: "2026-12-14T17:12" */
+const rome = (when: string) => Date.parse(`${when}:00+01:00`);
+
+/** Una scansione come la salva archive.rs, con i nomi dei file che sceglie */
+function scan(
+  n: number,
+  name: string,
+  when: string,
+  { format = "pdf", pages = 1, resolution = 300, color = "gray", bytes = 400_000 }: Partial<ArchiveEntry> = {},
+): ArchiveEntry {
+  const createdAt = rome(when);
+  const files =
+    format === "pdf"
+      ? [`${name}.pdf`]
+      : pages === 1
+        ? [`${name}.jpg`]
+        : Array.from({ length: pages }, (_, i) => `${name} – ${i + 1}.jpg`);
+  return { id: `${createdAt}-${n}`, name, files, format, pages, resolution, color, createdAt, bytes };
+}
+
+/**
+ * Ventiquattro scansioni in giorni diversi, rispetto a SCAN_NOW (martedì 15
+ * dicembre 2026, 10.12): 3 di oggi, 4 di ieri, 7 di questa settimana (da 2 a 6
+ * giorni fa, con il 9 dicembre alle 00.05 sul confine) e 10 di prima (dall'8
+ * dicembre alle 23.59, 7 giorni fa). Quattro bollette, scritte in modi diversi,
+ * per la ricerca. L'ordine lo fa list_scans, dalla più recente.
+ */
+export const ARCHIVE_24: ArchiveEntry[] = [
+  // Oggi
+  scan(24, "Scansione 2026-12-15 09.40", "2026-12-15T09:40", { pages: 3, color: "color", bytes: 1_200_000 }),
+  scan(23, "Bolletta luce", "2026-12-15T09:12", { pages: 2, color: "color", bytes: 842_000 }),
+  scan(22, "Modulo iscrizione", "2026-12-15T08:05"),
+  // Ieri
+  scan(21, "Ricetta nonna", "2026-12-14T17:12", { format: "jpeg", pages: 2, resolution: 200, bytes: 1_380_000 }),
+  scan(20, "Bolletta gas", "2026-12-14T11:30", { color: "color", bytes: 512_000 }),
+  scan(19, "Scontrino farmacia", "2026-12-14T09:05", { format: "jpeg", resolution: 200, bytes: 210_000 }),
+  scan(18, "Disegno di Marta", "2026-12-14T08:20", { format: "jpeg", resolution: 600, color: "color", bytes: 3_100_000 }),
+  // Questa settimana: da 2 a 6 giorni fa
+  scan(17, "Verbale condominio", "2026-12-13T16:45", { pages: 4, bytes: 1_600_000 }),
+  scan(16, "Pagella primo quadrimestre", "2026-12-12T10:00", { pages: 2, color: "color", bytes: 980_000 }),
+  scan(15, "BOLLETTA acqua", "2026-12-11T18:20", { color: "color", bytes: 450_000 }),
+  scan(14, "Biglietti treno", "2026-12-11T09:15", { pages: 2, color: "color", bytes: 760_000 }),
+  scan(13, "Certificato medico", "2026-12-10T12:00"),
+  scan(12, "Foto vacanze", "2026-12-09T15:30", { format: "jpeg", pages: 3, resolution: 600, color: "color", bytes: 7_400_000 }),
+  scan(11, "Garanzia lavatrice", "2026-12-09T00:05"),
+  // Prima: 7 giorni o più
+  scan(10, "Ricevuta bonifico", "2026-12-08T23:59"),
+  scan(9, "Libretto auto", "2026-12-05T10:00", { pages: 2, bytes: 830_000 }),
+  scan(8, "Dichiarazione redditi", "2026-12-02T15:20", { pages: 6, resolution: 600, bytes: 5_400_000 }),
+  scan(7, "Tessera sanitaria", "2026-11-28T11:00", { color: "color", bytes: 300_000 }),
+  scan(6, "Preventivo idraulico", "2026-11-20T09:30"),
+  scan(5, "Bolletta telefono", "2026-11-15T19:00", { pages: 2, bytes: 640_000 }),
+  scan(4, "Contratto affitto", "2026-11-12T09:12", { pages: 6, resolution: 600, bytes: 5_400_000 }),
+  scan(3, "Carta d'identità", "2026-11-03T10:40", { format: "jpeg", pages: 2, color: "color", bytes: 2_200_000 }),
+  scan(2, "Lettera banca", "2026-10-20T14:00"),
+  scan(1, "Atto di nascita", "2026-09-02T16:10", { pages: 2, bytes: 720_000 }),
+];
+
 export const ARCHIVE_SCENARIOS = {
   archivio: { ...ready, archive: ARCHIVE },
+  /** La pagina Documenti piena: gruppi, ricerca e filtri */
+  documenti: { ...ready, archive: ARCHIVE_24 },
 } satisfies Record<string, Scenario>;

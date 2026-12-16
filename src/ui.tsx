@@ -97,12 +97,16 @@ export const textLink = cva({
   defaultVariants: { surface: "card" },
 });
 
-export const buttonPrimary = css({
+export const buttonPrimaryRaw = css.raw({
   ...buttonBase,
   bg: "primary",
   color: "onPrimary",
   _hover: { _enabled: { bg: "primaryHover" } },
 });
+export const buttonPrimary = css(buttonPrimaryRaw);
+
+/** Il comando principale di un pannello, a tutta larghezza: "Apri" in Documenti */
+export const buttonPrimaryBig = css(buttonPrimaryRaw, { w: "100%", minH: "48px", fontSize: "16px" });
 
 export const buttonSoft = css({
   ...buttonBase,

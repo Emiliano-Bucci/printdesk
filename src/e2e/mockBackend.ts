@@ -111,6 +111,8 @@ export interface E2EControl {
   opened: string[];
   revealed: string[];
   deleted: string[];
+  /** id delle scansioni la cui anteprima non si legge (scan_preview risponde con un errore) */
+  brokenPreviews: string[];
   /** I comandi di manutenzione partiti (run_maintenance) */
   maintenance: MaintenanceCommand[];
   /** Per quanto un comando partito tiene occupata la stampante (di solito 150 s, come la pulizia) */
@@ -271,6 +273,7 @@ export function installMockBackend() {
     opened: [],
     revealed: [],
     deleted: [],
+    brokenPreviews: [],
     maintenance: [],
     maintenanceBusyMs: 150_000,
   };
@@ -492,6 +495,7 @@ export function installMockBackend() {
 
       case "scan_preview": {
         entryOf(a.id);
+        if (control.brokenPreviews.includes(String(a.id))) throw { kind: "archive", message: "anteprima illeggibile" } satisfies CommandError;
         // Come la Response di Rust: i byte arrivano come ArrayBuffer
         return (await fetch(previewUrl)).arrayBuffer();
       }

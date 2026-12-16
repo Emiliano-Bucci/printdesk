@@ -4,6 +4,9 @@
 import type { Page } from "@playwright/test";
 import {
   backend,
+  docCard,
+  docCards,
+  docPanel,
   expect,
   expectBackendHealthy,
   expectNoLayoutShift,
@@ -71,10 +74,11 @@ test("dal vetro: Scansiona, avanzamento, salvata con l'anteprima, poi nell'Archi
   await expectNoLayoutShift(page);
 
   await goTo(page, "Documenti");
-  const row = page.getByRole("listitem").filter({ hasText: `${NAME}.pdf` });
-  await expect(row).toContainText("PDF · 1 pagina · 300 dpi · a colori · 421 KB");
-  await expect(row).toContainText("oggi, 10:12");
-  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await expect(docCards(page)).toHaveCount(1);
+  await docCard(page, NAME).click();
+  for (const text of [`${NAME}.pdf`, "PDF", "300 dpi", "A colori", "421 KB", "Scansione · oggi, 10:12"]) {
+    await expect(docPanel(page)).toContainText(text);
+  }
   await expectBackendHealthy(page);
 });
 
@@ -155,7 +159,7 @@ test("l'alimentatore si inceppa dopo 2 pagine: scansione incompleta, ma le 2 pag
   await expectNoLayoutShift(page);
 
   await goTo(page, "Documenti");
-  await expect(page.getByRole("listitem").filter({ hasText: `${NAME}.pdf` })).toContainText("2 pagine");
+  await expect(docCard(page, NAME)).toContainText("Scansione · 2 pagine");
 });
 
 test("annulla durante la scansione: lo dice e non salva niente", async ({ page }) => {
