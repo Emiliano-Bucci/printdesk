@@ -12,6 +12,8 @@
 mod index;
 mod names;
 mod preview;
+#[cfg(test)]
+mod prints_tests;
 mod recover;
 #[cfg(test)]
 mod rename_tests;
