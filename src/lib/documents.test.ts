@@ -1,6 +1,7 @@
 import { describe as suite, expect, it } from "vitest";
 import type { ArchiveEntry } from "../api";
 import { daysAgo, dayGroup, filterCounts, groupByDay, matchesName, visibleDocuments } from "./documents";
+import { isValidDocumentName } from "./documents";
 
 // Martedì 15 dicembre 2026, 10.12 in ora locale (come SCAN_NOW delle prove e2e)
 const NOW = new Date(2026, 11, 15, 10, 12).getTime();
@@ -116,5 +117,41 @@ suite("ricerca e filtri", () => {
       "Contratto affitto",
       "Pagella",
     ]);
+  });
+});
+
+suite("nome di un documento (Rinomina)", () => {
+  it("accetta un nome semplice, fino a 150 byte", () => {
+    for (const name of ["Ricetta della nonna", "Bolletta luce – dicembre", "Comune", "CONSOLE", "COM0", "x".repeat(150), "è".repeat(75)]) {
+      expect(isValidDocumentName(name), name).toBe(true);
+    }
+  });
+
+  it("rifiuta vuoto, separatori, due punti, controllo, nascosti, fine con punto o spazio, riservati, oltre 150 byte", () => {
+    const invalid = [
+      "",
+      "a/b",
+      "a\\b",
+      "Ore 10:12",
+      "a\nb",
+      "a\u0000b",
+      "a\u0085b",
+      ".nascosto",
+      ".",
+      "..",
+      "fine.",
+      "fine ",
+      "CON",
+      "nul",
+      "Com1",
+      "lpt9",
+      "aux.txt",
+      "CON .pdf",
+      "x".repeat(151),
+      // 76 caratteri, 152 byte: contano i byte
+      "è".repeat(76),
+      "📄".repeat(38),
+    ];
+    for (const name of invalid) expect(isValidDocumentName(name), JSON.stringify(name)).toBe(false);
   });
 });

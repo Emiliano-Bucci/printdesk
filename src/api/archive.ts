@@ -26,3 +26,6 @@ export const openScan = (id: string) => invoke<void>("open_scan", { id });
 export const revealScan = (id: string) => invoke<void>("reveal_scan", { id });
 
 export const deleteScan = (id: string) => invoke<void>("delete_scan", { id });
+
+/** Dà un nome nuovo al documento (file e voce dell'elenco); restituisce la voce aggiornata */
+export const renameDocument = (id: string, name: string) => invoke<ArchiveEntry>("rename_document", { id, name });

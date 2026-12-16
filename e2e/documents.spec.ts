@@ -243,7 +243,7 @@ test("documenti-selezione: il pannello mostra la scansione scelta con Apri, Find
   expect({ list: await listColumn(page).boundingBox(), panel: await panel.boundingBox() }).toEqual(before);
 
   // Solo i comandi di una scansione: niente Ristampa né Cambia e stampa
-  await expect(panel.getByRole("button")).toHaveText(["Apri", "", ""]);
+  await expect(panel.getByRole("button")).toHaveText(["Apri", "", "", ""]);
   await expect(panel.getByRole("button", { name: /Ristampa/ })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: /Cambia e stampa/ })).toHaveCount(0);
 

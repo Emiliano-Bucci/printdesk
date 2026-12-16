@@ -58,6 +58,26 @@ export function matchesFilter(entry: ArchiveEntry, filter: DocumentFilter, now: 
   }
 }
 
+/** Il nome di un documento, in byte: come MAX_NAME_BYTES di archive/names.rs */
+export const MAX_NAME_BYTES = 150;
+
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+const utf8 = new TextEncoder();
+
+/**
+ * Un nome che Rinomina può mandare a rename_document, già senza spazi ai lati:
+ * le stesse regole di is_document_name in archive/names.rs. Niente separatori,
+ * due punti o caratteri di controllo, non nascosto, non finisce con un punto o
+ * uno spazio, non riservato, al massimo MAX_NAME_BYTES byte.
+ */
+export function isValidDocumentName(name: string): boolean {
+  if (name === "" || utf8.encode(name).length > MAX_NAME_BYTES) return false;
+  if (name.startsWith(".") || name.endsWith(".") || name.endsWith(" ")) return false;
+  if (/[/:\\\u0000-\u001f\u007f-\u009f]/.test(name)) return false;
+  // Windows guarda la parte prima del primo punto, senza spazi finali
+  return !RESERVED.test(name.split(".")[0].trimEnd());
+}
+
 /** Il nome contiene il testo, senza distinguere maiuscole e minuscole. Vuoto = tutti */
 export function matchesName(entry: ArchiveEntry, query: string): boolean {
   const q = query.trim().toLocaleLowerCase("it");

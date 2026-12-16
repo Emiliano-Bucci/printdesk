@@ -1,18 +1,18 @@
 // Documenti (08-documenti): le scansioni dell'archivio in miniatura, divise
 // per giorno, con la ricerca per nome e i filtri. Scelta una scansione, il
-// pannello a destra la mostra con Apri, Mostra nel Finder ed Elimina.
+// pannello a destra la mostra con Apri, Mostra nel Finder, Rinomina ed Elimina.
 // Per ora solo le scansioni: le stampe arrivano quando si archiviano.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CalendarDays, Check, ExternalLink, FolderOpen, MousePointerClick, Printer, ScanLine, Search, Trash2, type LucideIcon } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { CalendarDays, Check, ExternalLink, FolderOpen, MousePointerClick, Pencil, Printer, ScanLine, Search, Trash2, type LucideIcon } from "lucide-react";
 import { MessageLine } from "../components/MessageLine";
 import { css } from "../../styled-system/css";
 import type { ArchiveEntry } from "../api";
-import { FILTERS, filterCounts, groupByDay, visibleDocuments, type DocumentFilter } from "../lib/documents";
+import { FILTERS, filterCounts, groupByDay, isValidDocumentName, visibleDocuments, type DocumentFilter } from "../lib/documents";
 import { fileLabel, formatBytes, formatWhen } from "../lib/scan";
 import { openEntry, revealEntry, type ArchiveState } from "../lib/useArchive";
 import { createPreviewCache, useCachedPreview } from "../lib/usePreview";
 import { plural } from "../lib/words";
-import { buttonPrimary, buttonPrimaryBig, iconTile, Spinner, titleRaw } from "../ui";
+import { buttonPrimary, buttonPrimaryBig, buttonSoft, field, iconTile, Spinner, titleRaw } from "../ui";
 
 interface Props {
   archive: ArchiveState;
@@ -193,6 +193,8 @@ function Thumb({ entry, height }: { entry: ArchiveEntry; height: number }) {
 function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveState }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const renameButton = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -236,6 +238,16 @@ function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveStat
           {confirming ? "Clicca di nuovo il cestino per eliminarla dal Mac." : `Scansione · ${formatWhen(entry.createdAt)}`}
         </div>
       </div>
+      {renaming && (
+        <RenameForm
+          entry={entry}
+          archive={archive}
+          onClose={() => {
+            setRenaming(false);
+            renameButton.current?.focus();
+          }}
+        />
+      )}
       <div className={css({ fontSize: "11px", fontWeight: "semibold", letterSpacing: "label", textTransform: "uppercase", color: "muted" })}>Dettagli</div>
       <dl className={css({ m: 0, display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "5px 14px", fontSize: "13px" })}>
         {rows.map(([dt, dd]) => (
@@ -252,9 +264,21 @@ function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveStat
           <ExternalLink size={18} strokeWidth={2} aria-hidden="true" />
           Apri
         </button>
-        <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" })}>
+        <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" })}>
           <button type="button" className={iconButton} aria-label="Mostra nel Finder" title="Mostra nel Finder" onClick={() => void revealEntry(entry.id).then(archive.report)}>
             <FolderOpen size={17} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <button
+            ref={renameButton}
+            type="button"
+            className={iconButton}
+            aria-label="Rinomina"
+            title="Rinomina"
+            aria-expanded={renaming}
+            disabled={deleting}
+            onClick={() => setRenaming(true)}
+          >
+            <Pencil size={17} strokeWidth={2} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -275,6 +299,93 @@ function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveStat
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Il campo del nome, sotto il titolo: il nome senza estensione. Salva o Invio
+ * lo mandano a rename_document se è valido; Esc o Annulla chiudono senza
+ * mandarlo. L'errore, del campo o di Rust, resta sotto il campo.
+ */
+function RenameForm({ entry, archive, onClose }: { entry: ArchiveEntry; archive: ArchiveState; onClose: () => void }) {
+  const id = useId();
+  const [value, setValue] = useState(entry.name);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  // Il campo si apre con il nome già scelto: si scrive subito quello nuovo
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    // Un secondo Invio mentre salva non parte due volte
+    if (saving) return;
+    const name = value.trim();
+    if (!isValidDocumentName(name)) {
+      setError("Nome non valido");
+      return;
+    }
+    if (name === entry.name) {
+      onClose();
+      return;
+    }
+    setSaving(true);
+    const failed = await archive.rename(entry.id, name);
+    if (failed === null) {
+      onClose();
+      return;
+    }
+    setError(failed);
+    setSaving(false);
+    input.current?.focus();
+  };
+
+  return (
+    <form onSubmit={(e) => void submit(e)} noValidate className={css({ display: "flex", flexDirection: "column", gap: "6px" })}>
+      <label htmlFor={id} className={css({ fontSize: "13px", color: "muted" })}>
+        Nome
+      </label>
+      <input
+        ref={input}
+        id={id}
+        type="text"
+        className={field}
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setError(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !saving) {
+            e.preventDefault();
+            onClose();
+          }
+        }}
+        readOnly={saving}
+        spellCheck={false}
+        autoComplete="off"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-errore` : undefined}
+      />
+      {error && (
+        <p id={`${id}-errore`} role="alert" data-selectable className={css({ m: 0, fontSize: "13px", color: "error", lineHeight: 1.45 })}>
+          {error}
+        </p>
+      )}
+      <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", mt: "2px" })}>
+        <button type="submit" className={buttonPrimary} disabled={saving}>
+          {saving && <Spinner />}
+          Salva
+        </button>
+        <button type="button" className={buttonSoft} disabled={saving} onClick={onClose}>
+          Annulla
+        </button>
+      </div>
+    </form>
   );
 }
 

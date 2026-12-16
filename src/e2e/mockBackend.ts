@@ -17,6 +17,7 @@ import type {
   ScanOutcome,
   ScanSettings,
 } from "../api";
+import { isValidDocumentName } from "../lib/documents";
 import { readImageSize } from "../lib/imageSize";
 // L'anteprima che archive.rs ricava dalla prima pagina: un JPEG vero
 import previewUrl from "./scan-preview.jpg";
@@ -101,7 +102,7 @@ export interface E2EControl {
   overlaps: string[];
   /** Comandi sconosciuti: un test che li trova fallisce */
   unknown: string[];
-  /** L'archivio sul "disco", dalla più recente: start_scan aggiunge, delete_scan toglie */
+  /** L'archivio sul "disco", dalla più recente: start_scan aggiunge, delete_scan toglie, rename_document rinomina */
   archive: ArchiveEntry[];
   /** Le scansioni partite, con le impostazioni ricevute */
   scans: { settings: ScanSettings; format: SaveFormat; name: string }[];
@@ -185,6 +186,31 @@ function scanFiles(archive: ArchiveEntry[], name: string, format: SaveFormat, pa
       format === "pdf" ? [`${base}.pdf`] : Array.from({ length: pages }, (_, i) => `${base} – ${i + 1}.jpg`);
     if (!files.some((f) => taken.has(f))) return files;
   }
+}
+
+/**
+ * Come rename_with in archive.rs: nome valido (le stesse regole), non già di
+ * un altro documento né di un suo file, senza guardare le maiuscole; poi nome
+ * e file nuovi. L'archivio cambia solo se va bene, con una voce nuova al posto
+ * della vecchia.
+ */
+function renameEntry(archive: ArchiveEntry[], entry: ArchiveEntry, rawName: string): ArchiveEntry {
+  const name = rawName.trim();
+  if (!isValidDocumentName(name)) throw { kind: "invalid-name", message: "Nome non valido" } satisfies CommandError;
+  const several = entry.files.length > 1;
+  const files = entry.files.map((old, i) => {
+    const ext = /\.pdf$/i.test(old) ? "pdf" : "jpg";
+    return several ? `${name} – ${i + 1}.${ext}` : `${name}.${ext}`;
+  });
+  const lower = name.toLowerCase();
+  const targets = new Set(files.map((f) => f.toLowerCase()));
+  const others = archive.filter((e) => e.id !== entry.id);
+  if (others.some((e) => e.name.toLowerCase() === lower || e.files.some((f) => targets.has(f.toLowerCase())))) {
+    throw { kind: "name-taken", message: "Esiste già un documento con questo nome" } satisfies CommandError;
+  }
+  const renamed = { ...entry, name, files };
+  archive.splice(archive.indexOf(entry), 1, renamed);
+  return renamed;
 }
 
 /** Il corpo di print_page: lunghezza, intestazione JSON, JPEG (api/printer.ts, FramedPage). */
@@ -516,6 +542,9 @@ export function installMockBackend() {
         control.deleted.push(entry.id);
         return null;
       }
+
+      case "rename_document":
+        return renameEntry(control.archive, entryOf(a.id), String(a.name));
 
       case "start_scan":
         return startScan(a.request as Parameters<typeof startScan>[0], a.onEvent);
