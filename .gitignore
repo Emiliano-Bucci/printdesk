@@ -32,3 +32,6 @@ styled-system
 # Playwright (gli screenshot di riferimento in e2e/__screenshots__ restano nel repo)
 test-results
 playwright-report
+
+# Stato delle run del plugin flow
+.claude/flow-runs/
