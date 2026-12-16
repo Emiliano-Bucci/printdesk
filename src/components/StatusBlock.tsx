@@ -107,8 +107,7 @@ export function StatusBlock({ size, caption, view, onChangePrinter, locked, onDe
         )}
         {onDetails && (
           <button type="button" onClick={onDetails} className={css(textLink.raw({ surface: "prussian" }), { mt: "6px" })}>
-            {/* "e manutenzione" quando la pagina avrà la manutenzione (lotto 7) */}
-            Dettagli
+            Dettagli e manutenzione
             <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
           </button>
         )}

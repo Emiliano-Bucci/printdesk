@@ -392,7 +392,9 @@ export async function runPrint<P>(
         return await deps.send(page, name);
       } catch (e) {
         if (signal.aborted) throw new Stop("canceled");
-        const err = asCommandError(e);
+        const raw = asCommandError(e);
+        // La manutenzione (activity.rs) finisce da sola entro pochi minuti: si aspetta come per «occupata»
+        const err = raw.kind === "maintenance" ? { ...raw, kind: "busy" as const } : raw;
         if (err.kind === "busy" || err.kind === "not-accepting") {
           // Ferma per la carta o uno sportello: aspetta l'utente, senza scadenza
           if (err.kind === "not-accepting" && (await deps.printerStopped().catch(() => false))) waitingSince = now();

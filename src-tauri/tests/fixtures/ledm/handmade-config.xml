@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Costruita a mano sui nomi LEDM pubblicati in giro (HPLIP, pannelli web HP): da sostituire con la risposta vera della OfficeJet 3830. Indirizzi e numeri finti. -->
+<prdcfgdyn:ProductConfigDyn xmlns:prdcfgdyn="http://www.hp.com/schemas/imaging/con/ledm/productconfigdyn/2007/11/05" xmlns:dd="http://www.hp.com/schemas/imaging/con/dictionaries/1.0/">
+  <prdcfgdyn:ProductInformation>
+    <dd:MakeAndModel>HP OfficeJet 3830 series</dd:MakeAndModel>
+    <dd:SerialNumber>XX0000000X</dd:SerialNumber>
+    <dd:Version>
+      <dd:Revision>FIRMWARE0001</dd:Revision>
+      <dd:Date>2024-01-01</dd:Date>
+    </dd:Version>
+  </prdcfgdyn:ProductInformation>
+  <prdcfgdyn:ProductSettings>
+    <dd:SleepTime>15</dd:SleepTime>
+    <dd:AutoOffTime>twoHours</dd:AutoOffTime>
+  </prdcfgdyn:ProductSettings>
+</prdcfgdyn:ProductConfigDyn>

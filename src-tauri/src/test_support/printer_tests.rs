@@ -256,6 +256,23 @@ async fn no_media_read_while_scanning() {
     assert!(state.check_borderless(&server.target(), &photo_options()).await.is_ok());
 }
 
+/// Lo stesso durante la manutenzione: la stampante pulisce le testine, e una
+/// richiesta IPP la caricherebbe.
+#[tokio::test]
+async fn no_media_read_during_maintenance() {
+    let (printer, server) = FakePrinter::start().await;
+    let state = AppState::new(quick_client(), None);
+    let turn = state.activity.enter_maintenance().unwrap();
+    let err = state
+        .check_borderless(&server.target(), &photo_options())
+        .await
+        .unwrap_err();
+    assert_eq!(err.kind, "maintenance");
+    assert_eq!(attribute_requests(&printer), 0);
+    drop(turn);
+    assert!(state.check_borderless(&server.target(), &photo_options()).await.is_ok());
+}
+
 #[tokio::test]
 async fn borderless_photo_asks_for_zero_margins() {
     let (printer, server) = FakePrinter::start().await;

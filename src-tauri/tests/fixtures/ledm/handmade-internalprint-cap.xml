@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Costruita a mano sui nomi LEDM pubblicati in giro (HPLIP, pannelli web HP): da sostituire con la risposta vera della OfficeJet 3830. Indirizzi e numeri finti. -->
+<ipcap:InternalPrintCap xmlns:ipcap="http://www.hp.com/schemas/imaging/con/ledm/internalprintcap/2008/03/21">
+  <ipcap:JobType>cleaningPage</ipcap:JobType>
+  <ipcap:JobType>alignmentPage</ipcap:JobType>
+  <ipcap:JobType>pqDiagnosticsPage</ipcap:JobType>
+  <ipcap:JobType>configurationPage</ipcap:JobType>
+</ipcap:InternalPrintCap>

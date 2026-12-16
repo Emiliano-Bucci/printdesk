@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Costruita a mano sui nomi LEDM pubblicati in giro (HPLIP, pannelli web HP): da sostituire con la risposta vera della OfficeJet 3830. Indirizzi e numeri finti. -->
+<ccdyn:ConsumableConfigDyn xmlns:ccdyn="http://www.hp.com/schemas/imaging/con/ledm/consumableconfigdyn/2007/11/19" xmlns:dd="http://www.hp.com/schemas/imaging/con/dictionaries/1.0/">
+  <ccdyn:ConsumableInfo>
+    <dd:ConsumableTypeEnum>printhead</dd:ConsumableTypeEnum>
+    <dd:ConsumableLabelCode>K</dd:ConsumableLabelCode>
+  </ccdyn:ConsumableInfo>
+  <ccdyn:ConsumableInfo>
+    <dd:ConsumableTypeEnum>ink</dd:ConsumableTypeEnum>
+    <dd:ConsumableLabelCode>K</dd:ConsumableLabelCode>
+    <dd:ConsumablePercentageLevelRemaining>80</dd:ConsumablePercentageLevelRemaining>
+    <dd:ConsumableSelectibilityNumber>302</dd:ConsumableSelectibilityNumber>
+  </ccdyn:ConsumableInfo>
+  <ccdyn:ConsumableInfo>
+    <dd:ConsumableTypeEnum>ink</dd:ConsumableTypeEnum>
+    <dd:ConsumableLabelCode>CMY</dd:ConsumableLabelCode>
+    <dd:ConsumablePercentageLevelRemaining>70</dd:ConsumablePercentageLevelRemaining>
+    <dd:ConsumableSelectibilityNumber>302</dd:ConsumableSelectibilityNumber>
+  </ccdyn:ConsumableInfo>
+</ccdyn:ConsumableConfigDyn>

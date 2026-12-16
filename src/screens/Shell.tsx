@@ -15,6 +15,7 @@ import { useArchive } from "../lib/useArchive";
 import { useBorderless } from "../lib/useBorderless";
 import { useCapabilities } from "../lib/useCapabilities";
 import { usePrintDraft } from "../lib/usePrintDraft";
+import { usePrinterDetails } from "../lib/usePrinterDetails";
 import { usePrinterStatus } from "../lib/usePrinterStatus";
 import { usePrintRun } from "../lib/usePrintRun";
 import { useScanner } from "../lib/useScanner";
@@ -57,6 +58,8 @@ export function Shell(props: {
   const caps = useCapabilities(props.printer);
   const borderless = useBorderless(props.printer.target);
   const [page, setPage] = useState<Page>("scrivania");
+  // Qui e non nella pagina: un comando partito resta in vista tornandoci
+  const details = usePrinterDetails(props.printer, page === "stampante");
   // Un pulsante dentro la pagina (un riquadro, "Cosa fare", "Dettagli") la
   // cambia: il focus va sul titolo della nuova, non sul body. Con la barra
   // laterale resta sulla voce. Solo se la pagina cambia davvero: sulla stessa
@@ -157,6 +160,7 @@ export function Shell(props: {
           onSearch={onSearch}
           onManual={props.onManual}
           locked={locked}
+          details={details}
         />
       );
       break;

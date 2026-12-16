@@ -10,6 +10,7 @@ mod http;
 mod ipp;
 mod jobs;
 mod ledm;
+mod maintenance;
 mod pdf;
 mod printer;
 mod queue;
@@ -32,6 +33,7 @@ use endpoint::Endpoint;
 use escl::{ScannerCapabilities, ScannerStatus};
 use jobs::JobStatus;
 use ledm::PowerSave;
+use maintenance::Maintenance;
 use printer::{PrinterStatus, StatusError};
 use queue::PrinterQueue;
 use stall::{Ask, Stalls};
@@ -60,6 +62,8 @@ struct AppState {
     scanner_port: u16,
     /// Il risparmio energetico, dal canale HP (vedi `ledm`)
     power_save: PowerSave,
+    /// Dettagli e manutenzione, dallo stesso canale (vedi `maintenance`)
+    maintenance: Maintenance,
     /// Le carte senza bordi di ogni stampante (indirizzo): la stampa chiede i
     /// margini a zero solo per queste. Si leggono una volta sola, vedi
     /// `borderless`.
@@ -97,7 +101,8 @@ enum JobError {
 /// Quello che fanno i comandi, sempre dalla coda. I test d'integrazione
 /// (`test_support::printer_tests`) li chiamano così, senza Tauri.
 impl AppState {
-    /// `ledm_port`: dove si legge il risparmio energetico (`None`: mai, come
+    /// `ledm_port`: dove si leggono il risparmio energetico e i dettagli, e
+    /// partono i comandi di manutenzione (`None`: mai, come
     /// nelle prove che non lo usano e in quelle sulla stampante vera).
     fn new(client: reqwest::Client, ledm_port: Option<u16>) -> Self {
         AppState {
@@ -108,6 +113,7 @@ impl AppState {
             stalls: Arc::new(Stalls::new(stall::BACKOFF)),
             scanner_port: escl::ESCL.port,
             power_save: PowerSave::new(ledm_port, stall::BACKOFF),
+            maintenance: Maintenance::new(ledm_port, stall::BACKOFF),
             borderless: Mutex::new(HashMap::new()),
             borderless_timeout: borderless::TIMEOUT,
         }
@@ -303,6 +309,10 @@ impl AppState {
         if self.activity.scanning() {
             return Err(Conflict::Scanning.into());
         }
+        // Come per la scansione: durante la manutenzione la stampante non si interroga
+        if self.activity.maintaining() {
+            return Err(Conflict::Maintenance.into());
+        }
         let refused = |e: jobs::OptionsError| CommandError::new("invalid-request", e.to_string());
         let list = match self.borderless(target).await {
             Ok(list) => list,
@@ -320,11 +330,11 @@ impl AppState {
             .ok_or_else(|| refused(jobs::OptionsError::BorderlessNotDeclared))
     }
 
-    /// Quando LEDM non va chiesto: durante una scansione, o con la stampa
-    /// bloccata (vedi `ledm::PowerSave::current`).
+    /// Quando LEDM non va chiesto: durante una scansione o una manutenzione,
+    /// o con la stampa bloccata (vedi `ledm::PowerSave::current`).
     fn busy_for_ledm(&self, target: &Endpoint) -> impl Fn() -> bool + Send + Sync + 'static {
         let (activity, stalls, key) = (self.activity.clone(), self.stalls.clone(), target.stall_key());
-        move || activity.scanning() || stalls.waiting_for(&key)
+        move || activity.scanning() || activity.maintaining() || stalls.waiting_for(&key)
     }
 
     /// Una pagina come lavoro a sé; mai durante una scansione. Se la
@@ -472,6 +482,8 @@ pub fn run() {
             commands::printer::find_print_job,
             commands::printer::print_job_status,
             commands::printer::cancel_print_job,
+            commands::printer::printer_details,
+            commands::printer::run_maintenance,
             commands::scan::find_scanner,
             commands::scan::scanner_capabilities,
             commands::scan::scanner_status,

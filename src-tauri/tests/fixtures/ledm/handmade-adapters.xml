@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Costruita a mano sui nomi LEDM pubblicati in giro (HPLIP, pannelli web HP): da sostituire con la risposta vera della OfficeJet 3830. Indirizzi e numeri finti. -->
+<io:Adapters xmlns:io="http://www.hp.com/schemas/imaging/con/ledm/iomgmt/2008/11/30" xmlns:dd="http://www.hp.com/schemas/imaging/con/dictionaries/1.0/" xmlns:wifi="http://www.hp.com/schemas/imaging/con/wifi/2009/06/26">
+  <io:Adapter>
+    <io:HardwareConfig>
+      <dd:Name>Wifi1</dd:Name>
+      <dd:DeviceConnectivityPortType>wifiAccessory</dd:DeviceConnectivityPortType>
+      <dd:IsConnected>false</dd:IsConnected>
+    </io:HardwareConfig>
+  </io:Adapter>
+  <io:Adapter>
+    <io:HardwareConfig>
+      <dd:Name>Wifi0</dd:Name>
+      <dd:DeviceConnectivityPortType>wifiEmbedded</dd:DeviceConnectivityPortType>
+      <dd:IsConnected>true</dd:IsConnected>
+    </io:HardwareConfig>
+    <io:Profile>
+      <wifi:SSID>57692D46692064692063617361</wifi:SSID>
+    </io:Profile>
+  </io:Adapter>
+</io:Adapters>

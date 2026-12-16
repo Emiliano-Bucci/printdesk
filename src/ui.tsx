@@ -126,8 +126,8 @@ export const field = css({
 });
 
 export const iconTile = css({
-  w: "44px",
-  h: "44px",
+  w: "touch",
+  h: "touch",
   borderRadius: "field",
   display: "flex",
   alignItems: "center",

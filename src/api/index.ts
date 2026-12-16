@@ -3,3 +3,4 @@ export * from "./core";
 export * from "./printer";
 export * from "./scan";
 export * from "./archive";
+export * from "./maintenance";

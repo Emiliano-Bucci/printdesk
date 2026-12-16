@@ -1,17 +1,22 @@
 // Stampante (design/proposte-ux/b8-stampante.html): lo stato completo su una
-// scheda chiara, gli inchiostri con la cartuccia, il collegamento. I dettagli
-// tecnici sono chiusi di partenza. La manutenzione arriva più avanti.
+// scheda chiara, gli inchiostri con la cartuccia, la manutenzione e il
+// collegamento. I dettagli tecnici sono chiusi di partenza. Pagine stampate,
+// software, rete e cartucce arrivano da maintenance.rs (usePrinterDetails).
 import { ChevronDown, ExternalLink, Moon, RotateCw, Wrench } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { css } from "../../styled-system/css";
 import type { Endpoint, PrinterStatus } from "../api";
 import { AlertList } from "../components/Alerts";
 import { formatContact, type Ink } from "../lib/describe";
+import { cartridgeNumber, networkText, pagesText, readText } from "../lib/details";
 import type { SavedPrinter } from "../lib/storage";
+import type { PrinterDetailsState } from "../lib/usePrinterDetails";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { webPanelUrl } from "../lib/webPanel";
 import type { StatusView } from "../lib/statusView";
 import { buttonSoft, card, label, LevelBar, Pill, sectionMain, Spinner, textLink, titleRaw, TricolorDots } from "../ui";
+import { Maintenance } from "./printer/Maintenance";
+import { PowerSettings } from "./printer/PowerSettings";
 import { hasTrouble, lowInkAlerts, shownStatus, Trouble } from "./Trouble";
 
 interface Props {
@@ -24,11 +29,16 @@ interface Props {
   onSearch?: () => void;
   onManual: (target: Endpoint, status: PrinterStatus) => void;
   locked?: string;
+  details: PrinterDetailsState;
 }
 
-export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual, locked }: Props) {
+export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual, locked, details }: Props) {
   const shown = shownStatus(state);
   const lowInk = hasTrouble(state) ? [] : lowInkAlerts(state);
+  const d = details.details;
+  const pages = readText(d?.pages, pagesText);
+  const firmware = readText(d?.firmware, (f) => f.version);
+  const webPanel = webPanelUrl(printer.target.host);
 
   return (
     <main className={sectionMain}>
@@ -66,6 +76,11 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
               <dd data-selectable>{shown.model ?? printer.label}</dd>
               <dt>Carta</dt>
               <dd>{shown.defaultMedia ?? "—"}</dd>
+              {/* Righe fisse: i dettagli arrivano dopo lo stato, e niente si sposta */}
+              <dt>Pagine stampate</dt>
+              <dd>{pages ?? "—"}</dd>
+              <dt>Software</dt>
+              <dd data-selectable>{firmware ?? "—"}</dd>
             </dl>
           )}
           {view.inks.length > 0 && (
@@ -74,7 +89,7 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
               data-stale={view.stale || undefined}
             >
               {view.inks.map((ink) => (
-                <InkLine key={ink.label} ink={ink} />
+                <InkLine key={ink.label} ink={ink} cartridge={ink.kind === "other" ? null : (cartridgeNumber(d, ink.kind) ?? ink.cartridge)} />
               ))}
             </div>
           )}
@@ -94,7 +109,20 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
         <div className={css({ display: "flex", flexDirection: "column", gap: "16px", minW: 0 })}>
           <Trouble state={state} onScan={onScan} onSearch={onSearch} onManual={onManual} locked={locked} titled={false} />
           {lowInk.length > 0 && <AlertList alerts={lowInk} />}
-          <Connection printer={printer} state={state} shown={shown} />
+          <Maintenance details={details} locked={locked}>
+            <PowerSettings details={d} failed={details.failed} webPanel={webPanel} />
+          </Maintenance>
+          <Connection
+            printer={printer}
+            state={state}
+            shown={shown}
+            network={readText(d?.network, networkText)}
+            webPanel={webPanel}
+            onRefresh={() => {
+              state.refresh();
+              details.refresh();
+            }}
+          />
         </div>
       </div>
     </main>
@@ -114,15 +142,15 @@ const facts = css.raw({
   "& dd": { m: 0, fontWeight: "medium", overflowWrap: "anywhere" },
 });
 
-/** "Nero · cartuccia 302", la percentuale e una barra chiara */
-function InkLine({ ink }: { ink: Ink }) {
+/** "Nero · cartuccia 302", la percentuale e una barra chiara; il numero dalla stampante, se lo dice */
+function InkLine({ ink, cartridge }: { ink: Ink; cartridge: string | null }) {
   return (
     <div>
       <div className={css({ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px" })}>
         <span className={css({ fontSize: "14px", color: "muted", display: "flex", alignItems: "center", gap: "6px" })}>
           {ink.label}
           {ink.kind === "color" && <TricolorDots />}
-          {ink.cartridge && ` · cartuccia ${ink.cartridge}`}
+          {cartridge && ` · cartuccia ${cartridge}`}
         </span>
         <span className={css({ display: "flex", alignItems: "center", gap: "10px" })}>
           {ink.low && (
@@ -141,14 +169,29 @@ function InkLine({ ink }: { ink: Ink }) {
   );
 }
 
-/** Indirizzo e ultimo contatto; sotto, chiusi, i dati per confrontare l'app con il pannello web. */
-function Connection({ printer, state, shown }: { printer: SavedPrinter; state: PrinterStatusState; shown: PrinterStatus | null }) {
-  const webPanel = webPanelUrl(printer.target.host);
+/** Rete, indirizzo e ultimo contatto; sotto, chiusi, i dati per confrontare l'app con il pannello web. */
+function Connection({
+  printer,
+  state,
+  shown,
+  network,
+  webPanel,
+  onRefresh,
+}: {
+  printer: SavedPrinter;
+  state: PrinterStatusState;
+  shown: PrinterStatus | null;
+  network: string | null;
+  webPanel: string | null;
+  onRefresh: () => void;
+}) {
   const contact = state.status ? "adesso" : state.lastGood ? formatContact(state.lastGood.checkedAt) : "mai";
   return (
     <section className={card} aria-label="Collegamento">
       <h3 className={label}>Collegamento</h3>
       <dl className={css(facts)}>
+        <dt>Rete</dt>
+        <dd data-selectable>{network ?? "—"}</dd>
         <dt>Indirizzo</dt>
         <dd data-selectable>{printer.target.host}</dd>
         <dt>Ultimo contatto</dt>
@@ -178,7 +221,7 @@ function Connection({ printer, state, shown }: { printer: SavedPrinter; state: P
         </summary>
         {shown && <Technical status={shown} state={state} />}
         <div className={css({ display: "flex", gap: "10px", flexWrap: "wrap", mt: "14px" })}>
-          <button type="button" className={buttonSoft} onClick={state.refresh} disabled={state.refreshing}>
+          <button type="button" className={buttonSoft} onClick={onRefresh} disabled={state.refreshing}>
             <RotateCw size={16} strokeWidth={2} aria-hidden="true" />
             Aggiorna ora
           </button>

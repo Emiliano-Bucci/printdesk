@@ -88,7 +88,13 @@ export interface CommandError {
     // file salvato, elenco dell'archivio no: lo riprende la prossima lettura
     | "not-indexed"
     // pagine non salvate sul disco
-    | "storage";
+    | "storage"
+    // manutenzione (maintenance.rs): la stampante la sta facendo, non la
+    // dichiara, l'ha rifiutata, o non ha risposto (può essere partita)
+    | "maintenance"
+    | "unavailable"
+    | "refused"
+    | "unsure";
   message: string;
   /** La stampa non risponde: l'app non la interroga per questi millisecondi */
   retryInMs?: number;

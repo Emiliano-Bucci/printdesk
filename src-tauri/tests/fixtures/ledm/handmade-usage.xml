@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Costruita a mano sui nomi LEDM pubblicati in giro (HPLIP, pannelli web HP): da sostituire con la risposta vera della OfficeJet 3830. Indirizzi e numeri finti. -->
+<pudyn:ProductUsageDyn xmlns:pudyn="http://www.hp.com/schemas/imaging/con/ledm/productusagedyn/2007/12/11" xmlns:dd="http://www.hp.com/schemas/imaging/con/dictionaries/1.0/">
+  <pudyn:ScannerEngineSubunit>
+    <dd:TotalImpressions>311</dd:TotalImpressions>
+  </pudyn:ScannerEngineSubunit>
+  <pudyn:PrinterSubunit>
+    <dd:TotalImpressions>1284</dd:TotalImpressions>
+  </pudyn:PrinterSubunit>
+</pudyn:ProductUsageDyn>

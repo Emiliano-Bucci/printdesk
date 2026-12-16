@@ -260,7 +260,7 @@ test("Pannello web apre l'indirizzo della stampante nel browser", async ({ page 
   await goTo(page, "Stampante");
   await page.getByText("Dettagli tecnici").click();
   await page.evaluate(() => (window.__e2e.calls.length = 0));
-  await page.getByRole("button", { name: "Pannello web" }).click();
+  await page.getByRole("button", { name: "Pannello web", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "plugin:opener|open_url").map((c) => (c.args as { url: string }).url)))
     .toEqual(["http://192.168.1.20/"]);
@@ -269,7 +269,7 @@ test("Pannello web apre l'indirizzo della stampante nel browser", async ({ page 
 test("pagina Stampante: stato, cartucce, collegamento; dettagli tecnici chiusi", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta.");
-  await zone(page).getByRole("button", { name: "Dettagli" }).click();
+  await zone(page).getByRole("button", { name: "Dettagli e manutenzione" }).click();
   await expect(page.getByRole("navigation", { name: "Sezioni" }).getByRole("button", { name: "Stampante" })).toHaveAttribute(
     "aria-current",
     "page",

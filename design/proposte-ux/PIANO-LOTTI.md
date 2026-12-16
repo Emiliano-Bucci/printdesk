@@ -481,6 +481,16 @@ Il foglio di prova della tappa 3 resta dov'è adesso finché la manutenzione non
 - **Cambiare impostazioni** (delicato): stand-by e spegnimento automatico. Si fa solo dopo aver catturato le richieste che fa il pannello web della stampante, e con la stampante prenotata.
 - **"Apri pannello web"** per Wi-Fi e aggiornamento del software, che restano lì.
 
+> **Cambiato durante il lotto (2026-12-15).** La pagina di prova è quella interna della stampante (LEDM, `InternalPrintDyn`), offerta solo se `InternalPrintCap` la dichiara; altrimenti «non disponibile». Ha la stessa conferma e passa da `Activity` come gli altri comandi. Il foglio di prova del fronte e retro della tappa 3 resta nell'editor (lotto 2): serve a capire come girare i fogli di *quel* documento, mentre la pagina interna controlla ugelli e colori. Il report di qualità coincide con la pagina di prova.
+>
+> Altro cambiato rispetto a questo piano:
+> - `power_settings`, `set_power_settings` e `open_web_panel` non ci sono. Stand-by e spegnimento si leggono dentro `printer_details`; si cambiano dal pannello web, con il link «Cambia» (plugin-opener dal frontend), finché non si conoscono le richieste che fa lui.
+> - Le fixture LEDM (`src-tauri/tests/fixtures/ledm/handmade-*.xml`) sono fatte a mano. I nomi delle risorse e degli elementi (`ConsumableConfigDyn`, `ProductUsageDyn`, `ProductConfigDyn`, `Adapters`, `InternalPrintCap`) sono da verificare sulla OfficeJet vera, e le fixture da rifare con le risposte vere.
+> - Il POST su `InternalPrintDyn` (forma del corpo, risposte) è da verificare dal vivo, con la stampante accesa e qualcuno davanti. Finché non lo si è fatto, il comando vale solo se `InternalPrintCap` lo dichiara.
+> - Lo scenario `stampante-occupata` vuol dire che la stampante risponde 409 o 503 al comando, non una stampa in corso.
+> - File toccati oltre a quelli qui sotto: `activity.rs` (il turno di manutenzione, con il numero di turno, e `printing()`), `ledm.rs` (`get` e `document` in comune), `Shell.tsx` (`usePrinterDetails` vive lì), `StatusBlock.tsx` (il pulsante «Dettagli e manutenzione») e `scan.ts` (il testo per la scansione rifiutata durante la manutenzione). In `printRun.ts` del lotto 2 una sola riga: il rifiuto «manutenzione» si aspetta come «occupata».
+> - Da fare dopo: `maintenance::Known` (dettagli, freschezza, pausa dopo un intoppo) ripete in piccolo `ledm::Readings`. Uno `Schedule` comune ai due toglierebbe la copia.
+
 **File.**
 - Interfaccia:
   - `src/screens/PrinterScreen.tsx`;

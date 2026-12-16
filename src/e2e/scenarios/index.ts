@@ -1,12 +1,14 @@
 // Scenari del finto backend: come si presenta la stampante in ogni prova.
-// Divisi per area: stampante, stampa, scansione, archivio.
+// Divisi per area: stampante, stampa, scansione, archivio, manutenzione.
 import { ARCHIVE_SCENARIOS } from "./archive";
+import { MAINTENANCE_SCENARIOS } from "./maintenance";
 import { PRINT_SCENARIOS } from "./print";
 import { PRINTER_SCENARIOS } from "./printer";
 import { SCAN_SCENARIOS } from "./scan";
 import type { Scenario } from "./scenario";
 
 export { ARCHIVE, SCAN_NOW } from "./archive";
+export { DETAILS } from "./maintenance";
 export { CAPABILITIES, FOUND, HOST } from "./printer";
 export { SCANNER, SCANNER_CAPABILITIES } from "./scan";
 export type { Scenario } from "./scenario";
@@ -16,6 +18,7 @@ export const SCENARIOS = {
   ...PRINT_SCENARIOS,
   ...SCAN_SCENARIOS,
   ...ARCHIVE_SCENARIOS,
+  ...MAINTENANCE_SCENARIOS,
 } satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

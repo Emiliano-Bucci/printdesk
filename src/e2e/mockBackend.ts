@@ -9,6 +9,7 @@ import type {
   ArchiveEntry,
   CommandError,
   JobStatus,
+  MaintenanceCommand,
   PrinterStatus,
   PrintOptions,
   SaveFormat,
@@ -21,6 +22,7 @@ import { readImageSize } from "../lib/imageSize";
 import previewUrl from "./scan-preview.jpg";
 import {
   CAPABILITIES,
+  DETAILS,
   isScenario,
   SCANNER,
   SCANNER_CAPABILITIES,
@@ -109,6 +111,10 @@ export interface E2EControl {
   opened: string[];
   revealed: string[];
   deleted: string[];
+  /** I comandi di manutenzione partiti (run_maintenance) */
+  maintenance: MaintenanceCommand[];
+  /** Per quanto un comando partito tiene occupata la stampante (di solito 150 s, come la pulizia) */
+  maintenanceBusyMs: number;
 }
 
 declare global {
@@ -227,6 +233,15 @@ export function installMockBackend() {
     return null;
   }
   let nextScanSeq = 1;
+  /** Come activity.rs: fino a quando la stampante fa la manutenzione */
+  let maintainingUntil = 0;
+  /** I dettagli letti almeno una volta: maintenance.rs li ha da parte */
+  let detailsRead = false;
+  function maintenanceConflict(): CommandError | null {
+    return Date.now() < maintainingUntil
+      ? { kind: "maintenance", message: "la stampante sta facendo la manutenzione: può ripartire quando ha finito" }
+      : null;
+  }
 
   const control: E2EControl = {
     setScenario(name) {
@@ -256,6 +271,8 @@ export function installMockBackend() {
     opened: [],
     revealed: [],
     deleted: [],
+    maintenance: [],
+    maintenanceBusyMs: 150_000,
   };
   window.__e2e = control;
 
@@ -305,7 +322,7 @@ export function installMockBackend() {
     if (scan || scanner || scannerHeld) {
       throw { kind: "scanning", message: "c'è già una scansione in corso" } satisfies CommandError;
     }
-    const conflict = printingConflict();
+    const conflict = printingConflict() ?? maintenanceConflict();
     if (conflict) throw conflict;
     const current = { cancelled: false };
     scan = current;
@@ -396,6 +413,8 @@ export function installMockBackend() {
         if (scanner || scannerHeld) {
           throw { kind: "scanning", message: "c'è una scansione in corso: la stampa può partire quando è finita" } satisfies CommandError;
         }
+        const maintaining = maintenanceConflict();
+        if (maintaining) throw maintaining;
         const { options, jpeg } = readPage(payload);
         sending += 1;
         return toPrinter(LATENCY_MS.page, async () => {
@@ -512,6 +531,39 @@ export function installMockBackend() {
 
       case "scanner_status":
         return toPrinter(LATENCY_MS.status, () => ({ state: "Idle", adf: scenario.adf ?? "loaded" }));
+
+      // Dettagli e manutenzione (maintenance.rs), dalla stessa coda
+      case "printer_details": {
+        // Come AppState::printer_details: mentre la stampante lavora niente
+        // letture, si tiene quello che si sa
+        const working = scan || scanner || scannerHeld || maintenanceConflict() || printingConflict();
+        if (working && !detailsRead) throw { kind: "busy", message: "la stampante è occupata: riprova tra poco" } satisfies CommandError;
+        if (working) return scenario.details ?? DETAILS;
+        return toPrinter(LATENCY_MS.status, () => {
+          detailsRead = true;
+          return scenario.details ?? DETAILS;
+        });
+      }
+
+      case "run_maintenance": {
+        // Come Activity::begin_maintenance: prima la scansione, poi un'altra manutenzione, poi la stampa
+        const scanning: CommandError | null =
+          scan || scanner || scannerHeld ? { kind: "scanning", message: "c'è una scansione in corso: la stampa può partire quando è finita" } : null;
+        const conflict = scanning ?? maintenanceConflict() ?? printingConflict();
+        if (conflict) throw conflict;
+        return toPrinter(LATENCY_MS.status, () => {
+          const err = scenario.maintenanceError;
+          // Partito (o forse partito) il comando, i dettagli si dimenticano come
+          // fa Maintenance::forget: durante la manutenzione printer_details è busy
+          if (!err || err.kind === "unsure") detailsRead = false;
+          // Senza risposta il comando può essere partito: la stampante resta prenotata
+          if (err?.kind === "unsure") maintainingUntil = Date.now() + (err.retryInMs ?? 0);
+          if (err) throw err;
+          control.maintenance.push(a.command as MaintenanceCommand);
+          maintainingUntil = Date.now() + control.maintenanceBusyMs;
+          return control.maintenanceBusyMs;
+        });
+      }
 
       default:
         // Finestra ed eventi di Tauri: niente da fare in un browser

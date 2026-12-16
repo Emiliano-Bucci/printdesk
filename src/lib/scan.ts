@@ -170,6 +170,8 @@ export function scanErrorText(error: CommandError): string | null {
       return "La stampante sta stampando: la scansione può partire quando ha finito.";
     case "finishing":
       return "La stampante sta ancora finendo l'ultima pagina: riprova tra poco.";
+    case "maintenance":
+      return "La stampante sta facendo la manutenzione: la scansione può partire quando ha finito.";
     case "scanning":
       return "C'è già una scansione in corso: aspetta che finisca.";
     case "feeder-empty":

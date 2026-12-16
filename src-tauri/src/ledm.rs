@@ -24,7 +24,8 @@ pub(crate) const LEDM: Defaults = Defaults {
     path: "DevMgmt/ProductStatusDyn.xml",
 };
 
-/// Il documento vero è di circa 3,6 KB.
+/// Il tetto di un documento LEDM: quello dello stato è di circa 3,6 KB, gli
+/// altri (cartucce, rete, vedi `maintenance`) restano sotto qualche decina.
 const MAX_BYTES: usize = 64 * 1024;
 
 /// Quanto vale una lettura: si entra dopo 5 minuti ferma, un minuto di
@@ -48,7 +49,8 @@ pub(crate) fn beside(printer: &Endpoint) -> Endpoint {
     }
 }
 
-/// Perché il risparmio energetico non si è letto.
+/// Perché un documento LEDM (il risparmio energetico, i dettagli della
+/// manutenzione) non si è letto.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Unread {
     /// La stampante non ha LEDM: porta che rifiuta la connessione, pagina
@@ -65,10 +67,12 @@ pub(crate) enum Unread {
 /// appena svegliata ci mette qualche secondo, e una richiesta abbandonata le
 /// costa un posto (vedi `http::client_builder`).
 pub(crate) async fn fetch_power_save(client: &reqwest::Client, target: &Endpoint) -> Result<bool, Unread> {
-    match get_text(client, target.base_url("http", &LEDM), MAX_BYTES).await {
-        Ok(text) => parse_power_save(&text),
-        Err(e) => Err(unread(&e)),
-    }
+    parse_power_save(&get(client, target.base_url("http", &LEDM)).await?)
+}
+
+/// Un documento LEDM come testo; un errore dice se c'è o no (vedi [`Unread`]).
+pub(crate) async fn get(client: &reqwest::Client, url: String) -> Result<String, Unread> {
+    get_text(client, url, MAX_BYTES).await.map_err(|e| unread(&e))
 }
 
 fn unread(e: &GetError) -> Unread {
@@ -100,24 +104,28 @@ fn refused(e: &(dyn Error + 'static)) -> bool {
     false
 }
 
-/// `inPowerSave` fra gli stati correnti (`Status/StatusCategory`) di
-/// `ProductStatusDyn`. Lo storico degli avvisi (`AlertTable`) non conta.
-/// Un documento d'altro tipo, o una risposta senza elementi (vuota, solo
-/// testo), vuol dire niente LEDM. Un `ProductStatusDyn` che non si legge, o un
-/// documento che si ferma prima della radice (troncato: senza
-/// `Content-Length` sembra intero), è un intoppo.
-fn parse_power_save(text: &str) -> Result<bool, Unread> {
-    const ROOT: &str = "ProductStatusDyn";
+/// Un documento LEDM con la radice `root`. Un documento d'altro tipo, o una
+/// risposta senza elementi (vuota, solo testo), vuol dire che la risorsa non
+/// c'è. Il documento giusto che non si legge, o uno che si ferma prima della
+/// radice (troncato: senza `Content-Length` sembra intero), è un intoppo.
+pub(crate) fn document(text: &str, root: &str) -> Result<xml::Document, Unread> {
     let doc = xml::parse(text).map_err(|_| match xml::root_name(text) {
-        Some(name) if name != ROOT => Unread::Missing,
+        Some(name) if name != root => Unread::Missing,
         None if !text.contains('<') => Unread::Missing,
         _ => Unread::Failed,
     })?;
-    let root = doc.root();
-    if root.name() != ROOT {
+    if doc.root().name() != root {
         return Err(Unread::Missing);
     }
-    Ok(root
+    Ok(doc)
+}
+
+/// `inPowerSave` fra gli stati correnti (`Status/StatusCategory`) di
+/// `ProductStatusDyn`. Lo storico degli avvisi (`AlertTable`) non conta.
+fn parse_power_save(text: &str) -> Result<bool, Unread> {
+    let doc = document(text, "ProductStatusDyn")?;
+    Ok(doc
+        .root()
         .children()
         .filter(|n| n.name() == "Status")
         .any(|n| n.child_text("StatusCategory") == Some("inPowerSave")))

@@ -23,6 +23,11 @@
 //! per un errore, l'interfaccia è stata ricaricata) la stampante "sta ancora
 //! finendo", e lo dice un messaggio diverso.
 //!
+//! La manutenzione (pulizia delle testine, allineamento, pagine interne,
+//! vedi `maintenance`) esclude stampa e scansione, e loro escludono lei:
+//! occupa il posto dalla richiesta fino al tempo che la stampante ci mette,
+//! stimato per ogni comando, perché la stampante non dice quando ha finito.
+//!
 //! Una stampa in pausa non blocca la scansione: l'interfaccia annulla il
 //! lavoro aperto quando si ferma, e la stampante resta libera. Per riprendere
 //! serve un nuovo `print_page`, che una scansione in corso rifiuta.
@@ -67,6 +72,8 @@ pub(crate) enum Conflict {
     Printing,
     #[error("la stampante sta ancora finendo l'ultima pagina: la scansione può partire tra poco")]
     Finishing,
+    #[error("la stampante sta facendo la manutenzione: può ripartire quando ha finito")]
+    Maintenance,
 }
 
 impl Conflict {
@@ -75,6 +82,7 @@ impl Conflict {
             Conflict::Scanning => "scanning",
             Conflict::Printing => "printing",
             Conflict::Finishing => "finishing",
+            Conflict::Maintenance => "maintenance",
         }
     }
 }
@@ -92,6 +100,11 @@ struct State {
     /// Lavori mandati e non ancora finiti, e pagine senza risposta, con
     /// l'ultima volta che qualcuno li ha seguiti
     open: HashMap<Pending, Instant>,
+    /// La manutenzione occupa la stampante fino a qui; il numero dice di
+    /// quale turno è il posto (vedi [`MaintenanceTurn`])
+    maintenance: Option<(Instant, u64)>,
+    /// Il numero dell'ultimo turno di manutenzione dato
+    maintenance_turns: u64,
 }
 
 impl State {
@@ -106,6 +119,12 @@ impl State {
         } else {
             None
         }
+    }
+
+    /// La manutenzione è in corso? Dimentica quella finita.
+    fn maintaining(&mut self, now: Instant) -> bool {
+        self.maintenance = self.maintenance.filter(|(until, _)| now < *until);
+        self.maintenance.is_some()
     }
 
     /// Rinnova, ma solo se c'è ancora: quello che è finito nel frattempo resta finito.
@@ -128,6 +147,25 @@ impl Activity {
         self.lock().scan.is_some()
     }
 
+    /// C'è una manutenzione in corso (le letture di LEDM aspettano).
+    pub(crate) fn maintaining(&self) -> bool {
+        self.lock().maintaining(Instant::now())
+    }
+
+    /// C'è una stampa in corso, o la stampante sta finendo l'ultima pagina
+    /// (le letture dei dettagli aspettano).
+    pub(crate) fn printing(&self) -> bool {
+        self.lock().printing(Instant::now()).is_some()
+    }
+
+    /// Prende la stampante per un comando di manutenzione: mai durante una
+    /// stampa, una scansione o un'altra manutenzione. Il turno la tiene
+    /// finché vive; [`MaintenanceTurn::keep`] la tiene anche dopo.
+    pub(crate) fn enter_maintenance(&self) -> Result<MaintenanceTurn<'_>, Conflict> {
+        let turn = self.begin_maintenance(Instant::now())?;
+        Ok(MaintenanceTurn { activity: self, turn })
+    }
+
     /// Annulla la scansione in corso, se c'è.
     pub(crate) fn cancel_scan(&self) {
         if let Some(token) = self.lock().scan.as_ref() {
@@ -140,6 +178,9 @@ impl Activity {
         let mut state = self.lock();
         if state.scan.is_some() {
             return Err(Conflict::Scanning);
+        }
+        if state.maintaining(Instant::now()) {
+            return Err(Conflict::Maintenance);
         }
         state.sending += 1;
         Ok(PrintTurn { activity: self })
@@ -192,12 +233,32 @@ impl Activity {
         if state.scan.is_some() {
             return Err(Conflict::Scanning);
         }
+        if state.maintaining(now) {
+            return Err(Conflict::Maintenance);
+        }
         if let Some(conflict) = state.printing(now) {
             return Err(conflict);
         }
         let token = Arc::new(CancelToken::default());
         state.scan = Some(token.clone());
         Ok(token)
+    }
+
+    fn begin_maintenance(&self, now: Instant) -> Result<u64, Conflict> {
+        let mut state = self.lock();
+        if state.scan.is_some() {
+            return Err(Conflict::Scanning);
+        }
+        if state.maintaining(now) {
+            return Err(Conflict::Maintenance);
+        }
+        if let Some(conflict) = state.printing(now) {
+            return Err(conflict);
+        }
+        // Fino a `keep` o alla fine del turno: il tetto vale se il turno si perde
+        state.maintenance_turns += 1;
+        state.maintenance = Some((now + MAINTENANCE_TURN, state.maintenance_turns));
+        Ok(state.maintenance_turns)
     }
 
     /// Libera il posto, ma solo se è ancora di questa scansione.
@@ -221,10 +282,15 @@ impl Activity {
         self.lock().sending
     }
 
-    /// Come se tutto fosse stato seguito l'ultima volta `ago` fa.
+    /// Come se tutto fosse stato seguito l'ultima volta `ago` fa, e la
+    /// manutenzione fosse partita `ago` prima.
     pub(crate) fn age(&self, ago: Duration) {
-        for seen in self.lock().open.values_mut() {
+        let mut state = self.lock();
+        for seen in state.open.values_mut() {
             *seen -= ago;
+        }
+        if let Some((until, _)) = state.maintenance.as_mut() {
+            *until -= ago;
         }
     }
 }
@@ -246,6 +312,38 @@ impl Drop for ScanTurn<'_> {
         self.activity.end_scan(&self.token);
     }
 }
+
+/// Un comando di manutenzione: tiene la stampante finché vive. Tocca il
+/// posto solo se è ancora suo: passato il tetto, può averlo preso un altro.
+pub(crate) struct MaintenanceTurn<'a> {
+    activity: &'a Activity,
+    turn: u64,
+}
+
+impl MaintenanceTurn<'_> {
+    /// La stampante ha accettato (o forse sì): resta occupata per `busy`.
+    pub(crate) fn keep(self, busy: Duration) {
+        let mut state = self.activity.lock();
+        if let Some(place) = state.maintenance.as_mut().filter(|(_, turn)| *turn == self.turn) {
+            place.0 = Instant::now() + busy;
+        }
+        drop(state);
+        std::mem::forget(self);
+    }
+}
+
+impl Drop for MaintenanceTurn<'_> {
+    fn drop(&mut self) {
+        let mut state = self.activity.lock();
+        if state.maintenance.is_some_and(|(_, turn)| turn == self.turn) {
+            state.maintenance = None;
+        }
+    }
+}
+
+/// Il tetto di un turno di manutenzione che nessuno chiude: ben sopra il
+/// tempo massimo di una richiesta.
+const MAINTENANCE_TURN: Duration = Duration::from_secs(5 * 60);
 
 /// Una pagina in viaggio: quando la risposta arriva (o non arriva) smette di contare.
 pub(crate) struct PrintTurn<'a> {
@@ -418,5 +516,75 @@ mod tests {
         activity.job_done(job(7));
         activity.job_renew(job(7));
         assert!(activity.enter_scan().is_ok());
+    }
+
+    /// La manutenzione esclude stampa e scansione, e loro escludono lei.
+    #[test]
+    fn maintenance_excludes_printing_and_scanning() {
+        let activity = Activity::default();
+        let scan = activity.enter_scan().unwrap();
+        assert_eq!(activity.enter_maintenance().err(), Some(Conflict::Scanning));
+        drop(scan);
+        let page = activity.enter_print().unwrap();
+        assert_eq!(activity.enter_maintenance().err(), Some(Conflict::Printing));
+        drop(page);
+        activity.job_seen(job(3));
+        assert_eq!(activity.enter_maintenance().err(), Some(Conflict::Printing));
+        activity.job_done(job(3));
+
+        let turn = activity.enter_maintenance().unwrap();
+        assert!(activity.maintaining());
+        assert_eq!(activity.enter_maintenance().err(), Some(Conflict::Maintenance));
+        assert_eq!(activity.enter_scan().err(), Some(Conflict::Maintenance));
+        assert_eq!(activity.enter_print().err(), Some(Conflict::Maintenance));
+        drop(turn);
+        assert!(!activity.maintaining(), "rifiutata: la stampante è libera");
+        assert!(activity.enter_scan().is_ok());
+    }
+
+    /// Accettato il comando, la stampante resta occupata per il tempo stimato.
+    #[test]
+    fn an_accepted_maintenance_holds_the_printer_for_its_time() {
+        let activity = Activity::default();
+        activity.enter_maintenance().unwrap().keep(Duration::from_secs(60));
+        assert_eq!(activity.enter_print().err(), Some(Conflict::Maintenance));
+        activity.age(Duration::from_secs(59));
+        assert!(activity.maintaining());
+        activity.age(Duration::from_secs(1));
+        assert!(!activity.maintaining());
+        assert!(activity.enter_print().is_ok());
+    }
+
+    /// Un turno rimasto appeso oltre il tetto non tocca il posto di quello dopo.
+    #[test]
+    fn an_old_maintenance_turn_leaves_the_next_one_alone() {
+        let activity = Activity::default();
+        let old = activity.enter_maintenance().unwrap();
+        activity.age(MAINTENANCE_TURN);
+        let new = activity.enter_maintenance().unwrap();
+        drop(old);
+        assert!(activity.maintaining(), "il posto è del turno nuovo");
+        activity.age(MAINTENANCE_TURN);
+        let late = activity.enter_maintenance().unwrap();
+        new.keep(Duration::from_secs(60));
+        assert!(activity.maintaining());
+        drop(late);
+        assert!(!activity.maintaining(), "keep del turno vecchio non l'ha allungato");
+    }
+
+    /// La stampa in corso, e quella che sta finendo, contano per `printing`.
+    #[test]
+    fn printing_counts_sending_and_open_jobs() {
+        let activity = Activity::default();
+        assert!(!activity.printing());
+        let page = activity.enter_print().unwrap();
+        assert!(activity.printing());
+        drop(page);
+        activity.job_seen(job(4));
+        assert!(activity.printing());
+        activity.age(FOLLOWED);
+        assert!(activity.printing(), "sta finendo");
+        activity.age(LEASE);
+        assert!(!activity.printing(), "nessuno lo segue più");
     }
 }

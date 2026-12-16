@@ -1,5 +1,14 @@
 // Come si presenta la stampante in una prova: il tipo di ogni scenario.
-import type { AdfKind, ArchiveEntry, BorderlessMedia, Capabilities, CommandError, FoundPrinter, PrinterStatus } from "../../api";
+import type {
+  AdfKind,
+  ArchiveEntry,
+  BorderlessMedia,
+  Capabilities,
+  CommandError,
+  FoundPrinter,
+  PrinterDetails,
+  PrinterStatus,
+} from "../../api";
 
 export interface Scenario {
   /** Stato della stampante; null = non risponde */
@@ -30,4 +39,8 @@ export interface Scenario {
   capabilities?: Capabilities;
   /** Le carte senza bordi (printer_borderless); senza, nessuna */
   borderless?: BorderlessMedia[];
+  /** Dettagli e manutenzione (printer_details); senza, quelli di maintenance.ts */
+  details?: PrinterDetails;
+  /** run_maintenance risponde con questo errore; senza, il comando parte */
+  maintenanceError?: CommandError;
 }

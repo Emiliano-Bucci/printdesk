@@ -12,6 +12,7 @@ use crate::capabilities::Capabilities;
 use crate::discovery::{self, FoundPrinter};
 use crate::endpoint::{self, Endpoint};
 use crate::jobs::{self, JobStatus};
+use crate::maintenance::{Command, Details};
 use crate::printer::PrinterStatus;
 
 /// Cerca le stampanti in rete per qualche secondo.
@@ -121,4 +122,30 @@ pub(crate) async fn cancel_print_job(
         .cancel(&target, job_id, manual.unwrap_or(false))
         .await
         .map_err(CommandError::from)
+}
+
+/// Cartucce, pagine stampate, rete, firmware, risparmio e spegnimento, e i
+/// comandi di manutenzione che la stampante dichiara (LEDM, vedi `maintenance`).
+#[tauri::command]
+pub(crate) async fn printer_details(
+    state: State<'_, AppState>,
+    target: Endpoint,
+    manual: Option<bool>,
+) -> Result<Details, CommandError> {
+    state
+        .printer_details(&target, manual.unwrap_or(false))
+        .await
+        .map_err(CommandError::from)
+}
+
+/// Pulizia delle testine, allineamento o pagina di prova. Restituisce per
+/// quanti millisecondi la stampante resta occupata.
+#[tauri::command]
+pub(crate) async fn run_maintenance(
+    state: State<'_, AppState>,
+    target: Endpoint,
+    command: Command,
+) -> Result<u64, CommandError> {
+    state.run_maintenance(&target, command).await?;
+    Ok(command.busy().as_millis() as u64)
 }

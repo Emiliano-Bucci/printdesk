@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::activity::Conflict;
 use crate::endpoint::InvalidEndpoint;
+use crate::maintenance::MaintenanceError;
 use crate::printer::StatusError;
 use crate::{JobError, escl};
 
@@ -69,6 +70,21 @@ impl From<JobError> for CommandError {
             JobError::Unknown(e) => CommandError::new("invalid-request", e.to_string()),
             JobError::Conflict(e) => e.into(),
             JobError::Printer(e) => e.into(),
+        }
+    }
+}
+
+impl From<MaintenanceError> for CommandError {
+    fn from(e: MaintenanceError) -> Self {
+        let retry_in_ms = match &e {
+            MaintenanceError::Waiting { retry_in } => Some(retry_in.as_millis() as u64).filter(|ms| *ms > 0),
+            // Il comando può essere partito: la stampante è occupata per tanto
+            MaintenanceError::Unsure { busy } => Some(busy.as_millis() as u64),
+            _ => None,
+        };
+        CommandError {
+            retry_in_ms,
+            ..CommandError::new(e.kind(), e.to_string())
         }
     }
 }
