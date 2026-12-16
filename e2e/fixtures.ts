@@ -147,6 +147,14 @@ export async function goTo(page: Page, where: Place | "Stampa" | "Scansione") {
   await expect(navItem(page, where)).toHaveAttribute("aria-current", "page");
 }
 
+/** In Documenti, le schede della griglia (una per documento) */
+export const docCards = (page: Page) => page.getByRole("main").getByRole("listitem");
+/** In Documenti, la scheda di un documento: il pulsante che la sceglie */
+export const docCard = (page: Page, name: string) =>
+  docCards(page).filter({ has: page.getByText(name, { exact: true }) }).getByRole("button");
+/** In Documenti, il pannello a destra: la scansione scelta, o l'invito a sceglierne una */
+export const docPanel = (page: Page) => page.getByRole("region", { name: "Documento scelto" });
+
 /** Lo stato del finto backend: archivio, scansioni partite, file aperti… */
 export const backend = <K extends keyof E2EControl>(page: Page, key: K) =>
   page.evaluate((k) => window.__e2e[k as keyof E2EControl] as unknown, key as string) as Promise<E2EControl[K]>;

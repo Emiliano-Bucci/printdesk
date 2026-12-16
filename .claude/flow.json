@@ -1,0 +1,56 @@
+{
+  "autopilot": true,
+  "gates": {
+    "command": null,
+    "reports": null
+  },
+  "reviewers": [
+    "code-reviewer",
+    "security-reviewer"
+  ],
+  "planAuditor": null,
+  "tests": {
+    "lint": null,
+    "typecheck": "pnpm exec panda codegen && pnpm exec tsc --noEmit",
+    "unit": "pnpm test",
+    "rust": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" pnpm test:rust",
+    "e2e": "CI=1 pnpm test:e2e",
+    "build": null
+  },
+  "design": {
+    "export": "node scripts/design-snap.mjs test-results/design 1120 720 design/proposte-ux/<board>.html",
+    "diff": "CI=1 pnpm exec playwright test e2e/design --project=chromium",
+    "threshold": 0.1,
+    "tolerance": "0,5%",
+    "masks": []
+  },
+  "branches": {
+    "base": "main",
+    "protected": [
+      "main",
+      "master",
+      "release/*"
+    ],
+    "workPrefix": "claude/"
+  },
+  "commit": {
+    "language": "en",
+    "format": "type(scope): title"
+  },
+  "tracker": null,
+  "locks": {
+    "command": "sh ~/.claude/scripts/agent-lock.sh"
+  },
+  "maxRounds": {
+    "default": 3,
+    "ui": 2
+  },
+  "models": {
+    "implementer": null,
+    "escalation": "opus",
+    "cheap": "haiku"
+  },
+  "security": {
+    "command": null
+  }
+}

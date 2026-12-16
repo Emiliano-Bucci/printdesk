@@ -8,7 +8,7 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Il nome di una scansione, in byte: resta posto per " (NN)" e
 /// l'estensione ben sotto i 255 byte di un nome di file.
-const MAX_NAME_BYTES: usize = 150;
+pub(super) const MAX_NAME_BYTES: usize = 150;
 
 /// Nomi riservati di Windows, con o senza estensione: anche se l'app gira
 /// sul Mac, la cartella può finire su un disco o un backup condiviso.
@@ -59,6 +59,13 @@ pub(super) fn is_plain_name(name: &str) -> bool {
         && !name.ends_with(['.', ' '])
         && !name.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':'))
         && !is_reserved(name)
+}
+
+/// Il nome che l'utente dà a un documento (Rinomina), già senza spazi ai
+/// lati: semplice e al massimo `MAX_NAME_BYTES` byte, come quelli che crea
+/// `safe_name`.
+pub(super) fn is_document_name(name: &str) -> bool {
+    name.len() <= MAX_NAME_BYTES && is_plain_name(name)
 }
 
 /// Un file di scansione: nome semplice con estensione `.pdf` o `.jpg`.
@@ -175,6 +182,18 @@ mod tests {
             assert!(!is_plain_name(name), "{name:?}");
         }
         assert!(!is_plain_name(&format!("{}.pdf", "x".repeat(260))));
+    }
+
+    #[test]
+    fn document_names_follow_the_file_rules() {
+        assert!(is_document_name("Ricetta della nonna"));
+        assert!(is_document_name(&"x".repeat(MAX_NAME_BYTES)));
+        assert!(!is_document_name(&"x".repeat(MAX_NAME_BYTES + 1)));
+        // 38 emoji: 152 byte
+        assert!(!is_document_name(&"📄".repeat(38)));
+        for name in ["", "a/b", "a:b", "a\nb", ".x", "fine.", "fine ", "CON", "aux.txt"] {
+            assert!(!is_document_name(name), "{name:?}");
+        }
     }
 
     #[test]

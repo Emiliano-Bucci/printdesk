@@ -107,6 +107,9 @@ export const buttonPrimaryRaw = css.raw({
 });
 export const buttonPrimary = css(buttonPrimaryRaw);
 
+/** Il comando principale di un pannello, a tutta larghezza: "Apri" in Documenti */
+export const buttonPrimaryBig = css(buttonPrimaryRaw, { w: "100%", minH: "48px", fontSize: "16px" });
+
 export const buttonSoft = css({
   ...buttonBase,
   bg: "soft",

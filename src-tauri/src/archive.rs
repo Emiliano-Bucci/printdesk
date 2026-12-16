@@ -13,6 +13,8 @@ mod index;
 mod names;
 mod preview;
 mod recover;
+#[cfg(test)]
+mod rename_tests;
 mod spool;
 
 use std::fs;
@@ -85,6 +87,13 @@ pub(crate) enum ArchiveError {
     NotIndexed(String, io::Error),
     #[error("scansione non trovata nell'archivio")]
     NotFound,
+    /// Rinomina: un altro documento, o un file della cartella, ha già quel
+    /// nome (anche solo con maiuscole diverse)
+    #[error("Esiste già un documento con questo nome")]
+    NameTaken,
+    /// Rinomina: il nome non può diventare un nome di file dell'archivio
+    #[error("Nome non valido")]
+    InvalidName,
 }
 
 impl ArchiveError {
@@ -92,6 +101,8 @@ impl ArchiveError {
         match self {
             ArchiveError::NotFound => "not-found",
             ArchiveError::NotIndexed(..) => "not-indexed",
+            ArchiveError::NameTaken => "name-taken",
+            ArchiveError::InvalidName => "invalid-name",
             _ => "archive",
         }
     }
@@ -380,6 +391,19 @@ impl Archive {
         Ok(index::write(&self.dir, &entries)?)
     }
 
+    /// Dà un nome nuovo al documento: ai suoi file (con il numero della
+    /// pagina, per i JPEG di più pagine) e alla voce dell'elenco.
+    /// L'anteprima va con l'id e non cambia.
+    pub(crate) fn rename(&self, id: &str, name: &str) -> Result<ArchiveEntry, ArchiveError> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let entry = self
+            .entries()?
+            .into_iter()
+            .find(|e| e.id == id)
+            .ok_or(ArchiveError::NotFound)?;
+        rename_with(&self.dir, &entry, name, &mut DiskOps)
+    }
+
     fn preview_path(&self, id: &str) -> PathBuf {
         self.dir.join(PREVIEWS).join(format!("{id}.jpg"))
     }
@@ -398,6 +422,193 @@ impl Archive {
         if is_dir(&self.dir.join(PREVIEWS)) && is_regular(&path) {
             let _ = fs::remove_file(path);
         }
+    }
+}
+
+/// Le due operazioni sul disco di una rinomina. Le prove le sostituiscono
+/// per far fallire quella scelta.
+trait RenameOps {
+    fn rename(&mut self, from: &Path, to: &Path) -> io::Result<()>;
+    fn write_index(&mut self, dir: &Path, entries: &[ArchiveEntry]) -> io::Result<()>;
+}
+
+/// Quelle vere.
+struct DiskOps;
+
+impl RenameOps for DiskOps {
+    fn rename(&mut self, from: &Path, to: &Path) -> io::Result<()> {
+        fs::rename(from, to)
+    }
+
+    fn write_index(&mut self, dir: &Path, entries: &[ArchiveEntry]) -> io::Result<()> {
+        index::write(dir, entries)
+    }
+}
+
+/// La rinomina di `entry` nella cartella `dir`, con l'elenco già preso.
+/// Tutto o niente: se un file non si rinomina, o l'elenco non si scrive, i
+/// file già rinominati tornano al loro nome e l'elenco resta com'era. Un
+/// nome già usato è un errore, mai un suffisso aggiunto da qui.
+fn rename_with(
+    dir: &Path,
+    entry: &ArchiveEntry,
+    name: &str,
+    ops: &mut impl RenameOps,
+) -> Result<ArchiveEntry, ArchiveError> {
+    let name = name.trim();
+    if !names::is_document_name(name) {
+        return Err(ArchiveError::InvalidName);
+    }
+    let files = renamed_files(entry, name).ok_or(ArchiveError::InvalidName)?;
+    if name == entry.name && files == entry.files {
+        return Ok(entry.clone());
+    }
+    // L'elenco si legge prima di toccare i file: se non si legge, non c'è
+    // niente da rimettere a posto
+    let mut entries = index::load(dir)?.entries;
+    let pos = entries
+        .iter()
+        .position(|e| e.id == entry.id)
+        .ok_or(ArchiveError::NotFound)?;
+    if name_taken(dir, &entries, entry, name, &files)? {
+        return Err(ArchiveError::NameTaken);
+    }
+    let renamed = ArchiveEntry {
+        name: name.to_string(),
+        files,
+        ..entry.clone()
+    };
+    entries[pos] = renamed.clone();
+
+    let moves: Vec<(PathBuf, PathBuf)> = entry
+        .files
+        .iter()
+        .zip(&renamed.files)
+        .filter(|(from, to)| from != to)
+        .map(|(from, to)| (dir.join(from), dir.join(to)))
+        .collect();
+    for (done, (from, to)) in moves.iter().enumerate() {
+        if let Err(e) = move_file(from, to, ops) {
+            undo_moves(&moves[..done], ops);
+            return Err(e);
+        }
+    }
+    index::sync_dir(dir);
+    if let Err(e) = ops.write_index(dir, &entries) {
+        undo_moves(&moves, ops);
+        index::sync_dir(dir);
+        return Err(e.into());
+    }
+    Ok(renamed)
+}
+
+/// I nomi nuovi dei file, nello stesso ordine: "Nome.pdf", "Nome.jpg", o
+/// "Nome – 1.jpg", "Nome – 2.jpg"… per un JPEG di più pagine. `None` se
+/// uno non sarebbe un file di scansione accettato in lettura.
+fn renamed_files(entry: &ArchiveEntry, name: &str) -> Option<Vec<String>> {
+    let fallback = match entry.format {
+        SaveFormat::Pdf => "pdf",
+        SaveFormat::Jpeg => "jpg",
+    };
+    let several = entry.files.len() > 1;
+    entry
+        .files
+        .iter()
+        .enumerate()
+        .map(|(n, old)| {
+            let ext = names::scan_extension(old).unwrap_or(fallback);
+            let file = if several {
+                format!("{name} – {}.{ext}", n + 1)
+            } else {
+                format!("{name}.{ext}")
+            };
+            names::is_scan_file_name(&file).then_some(file)
+        })
+        .collect()
+}
+
+/// Il nome è già di un altro documento dell'elenco, o di un file della
+/// cartella che non è di questo documento: uno dei file nuovi, o lo stesso
+/// nome con un'altra estensione o un altro numero di pagina. Senza
+/// distinguere maiuscole e minuscole, come il disco del Mac.
+fn name_taken(
+    dir: &Path,
+    entries: &[ArchiveEntry],
+    entry: &ArchiveEntry,
+    name: &str,
+    files: &[String],
+) -> io::Result<bool> {
+    let wanted = name.to_lowercase();
+    if entries
+        .iter()
+        .any(|e| e.id != entry.id && e.name.to_lowercase() == wanted)
+    {
+        return Ok(true);
+    }
+    let targets: Vec<String> = files.iter().map(|f| f.to_lowercase()).collect();
+    for item in fs::read_dir(dir)?.flatten() {
+        let Ok(found) = item.file_name().into_string() else {
+            continue;
+        };
+        if entry.files.contains(&found) {
+            continue;
+        }
+        let found = found.to_lowercase();
+        if targets.contains(&found) || uses_name(&found, &wanted) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Un file di scansione che porta già quel nome: "nome.pdf", "nome.jpg"
+/// o "nome – 2.jpg". Tutto in minuscolo.
+fn uses_name(file: &str, name: &str) -> bool {
+    let Some(ext) = names::scan_extension(file) else {
+        return false;
+    };
+    let stem = &file[..file.len() - ext.len() - 1];
+    stem == name
+        || stem
+            .strip_prefix(name)
+            .and_then(|rest| rest.strip_prefix(" – "))
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Rinomina un file dell'archivio senza mai sovrascrivere: la destinazione
+/// non deve esistere, a meno che sia lo stesso file (sul disco del Mac
+/// "Nome.pdf" e "NOME.pdf" sono lo stesso: cambiano solo le maiuscole).
+fn move_file(from: &Path, to: &Path, ops: &mut impl RenameOps) -> Result<(), ArchiveError> {
+    if !is_regular(from) {
+        return Err(ArchiveError::NotFound);
+    }
+    if to.symlink_metadata().is_ok() && !same_file(from, to) {
+        return Err(ArchiveError::NameTaken);
+    }
+    Ok(ops.rename(from, to)?)
+}
+
+/// Due nomi per lo stesso file, senza seguire i collegamenti.
+fn same_file(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (a.symlink_metadata(), b.symlink_metadata()) {
+            (Ok(x), Ok(y)) => x.dev() == y.dev() && x.ino() == y.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (a, b);
+        false
+    }
+}
+
+/// Rimette il nome di prima ai file già rinominati, dall'ultimo.
+fn undo_moves(moves: &[(PathBuf, PathBuf)], ops: &mut impl RenameOps) {
+    for (from, to) in moves.iter().rev() {
+        let _ = ops.rename(to, from);
     }
 }
 

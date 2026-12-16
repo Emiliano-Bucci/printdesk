@@ -7,6 +7,9 @@ const PORT = 1430;
 const CSP_PORT = 1431;
 const CSP_DIST = "node_modules/.cache/e2e-csp";
 const CSP_SPEC = /csp\.spec\.ts$/;
+// Il confronto con il design (e2e/design) solo su Chromium, il motore con cui
+// si esportano gli artboard (design.export e design.diff di .claude/flow.json)
+const DESIGN_SPECS = /e2e[\\/]design[\\/]/;
 const engines = {
   webkit: { ...devices["Desktop Safari"], viewport: { width: 1120, height: 720 }, deviceScaleFactor: 1 },
   chromium: { ...devices["Desktop Chrome"], viewport: { width: 1120, height: 720 }, deviceScaleFactor: 1 },
@@ -36,7 +39,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "webkit", testIgnore: CSP_SPEC, use: engines.webkit },
+    { name: "webkit", testIgnore: [CSP_SPEC, DESIGN_SPECS], use: engines.webkit },
     { name: "chromium", testIgnore: CSP_SPEC, use: engines.chromium },
     { name: "csp-webkit", testMatch: CSP_SPEC, use: { ...engines.webkit, baseURL: `http://localhost:${CSP_PORT}` } },
     { name: "csp-chromium", testMatch: CSP_SPEC, use: { ...engines.chromium, baseURL: `http://localhost:${CSP_PORT}` } },

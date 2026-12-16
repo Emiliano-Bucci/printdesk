@@ -63,3 +63,14 @@ pub(crate) async fn reveal_scan(
 pub(crate) async fn delete_scan(archive: State<'_, Arc<Archive>>, id: String) -> Result<(), CommandError> {
     on_archive(&archive, move |a| a.delete(&id)).await
 }
+
+/// Dà un nome nuovo alla scansione: ai suoi file e alla voce dell'elenco.
+/// Restituisce la voce aggiornata.
+#[tauri::command]
+pub(crate) async fn rename_document(
+    archive: State<'_, Arc<Archive>>,
+    id: String,
+    name: String,
+) -> Result<ArchiveEntry, CommandError> {
+    on_archive(&archive, move |a| a.rename(&id, &name)).await
+}

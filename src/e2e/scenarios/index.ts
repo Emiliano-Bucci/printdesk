@@ -8,7 +8,7 @@ import { PRINTER_SCENARIOS } from "./printer";
 import { SCAN_SCENARIOS } from "./scan";
 import type { Scenario } from "./scenario";
 
-export { ARCHIVE, SCAN_NOW } from "./archive";
+export { ARCHIVE, ARCHIVE_24, SCAN_NOW } from "./archive";
 export { DETAILS } from "./maintenance";
 export { CAPABILITIES, FOUND, HOST } from "./printer";
 export { SCANNER, SCANNER_CAPABILITIES } from "./scan";

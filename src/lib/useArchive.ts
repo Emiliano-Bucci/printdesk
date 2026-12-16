@@ -1,7 +1,7 @@
 // Le scansioni salvate su questo Mac. Vive sopra le schermate: Scansione
 // mostra l'ultima, Archivio le elenca tutte.
 import { useCallback, useEffect, useState } from "react";
-import { asCommandError, deleteScan, listScans, openScan, revealScan, type ArchiveEntry } from "../api";
+import { asCommandError, deleteScan, listScans, openScan, renameDocument, revealScan, type ArchiveEntry } from "../api";
 import { withCause } from "./scan";
 
 export interface ArchiveState {
@@ -16,6 +16,9 @@ export interface ArchiveState {
   add: (entry: ArchiveEntry) => void;
   /** false se non è riuscito: il motivo va nella riga dell'Archivio */
   remove: (id: string) => Promise<boolean>;
+  /** Dà un nome nuovo al documento. Si risolve con il testo dell'errore, da
+   *  mostrare sotto il campo, o null se è andata bene (la lista è aggiornata) */
+  rename: (id: string, name: string) => Promise<string | null>;
 }
 
 const failure = (what: string, e: unknown) => withCause(what, asCommandError(e).message);
@@ -71,5 +74,19 @@ export function useArchive(): ArchiveState {
     }
   }, []);
 
-  return { entries, message, report: setMessage, refresh, add, remove };
+  const rename = useCallback(async (id: string, name: string) => {
+    try {
+      const entry = await renameDocument(id, name);
+      setEntries((prev) => prev?.map((x) => (x.id === id ? entry : x)) ?? prev);
+      return null;
+    } catch (e) {
+      const error = asCommandError(e);
+      // Nome già usato o non valido: il messaggio di Rust è già quello da mostrare
+      return error.kind === "name-taken" || error.kind === "invalid-name"
+        ? error.message
+        : failure("Non riesco a rinominare il documento", e);
+    }
+  }, []);
+
+  return { entries, message, report: setMessage, refresh, add, remove, rename };
 }

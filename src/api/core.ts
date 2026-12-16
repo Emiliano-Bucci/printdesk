@@ -87,6 +87,9 @@ export interface CommandError {
     | "archive"
     // file salvato, elenco dell'archivio no: lo riprende la prossima lettura
     | "not-indexed"
+    // Rinomina: nome già di un altro documento, o non valido come nome di file
+    | "name-taken"
+    | "invalid-name"
     // pagine non salvate sul disco
     | "storage"
     // manutenzione (maintenance.rs): la stampante la sta facendo, non la
