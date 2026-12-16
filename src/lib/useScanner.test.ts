@@ -17,6 +17,8 @@ vi.mock("../api", async (importOriginal) => {
     cancelScan: vi.fn(),
     deleteScan: vi.fn(),
     findScanner: vi.fn(),
+    // L'archivio legge scansioni e stampe insieme (list_documents, T3)
+    listDocuments: vi.fn(),
     listScans: vi.fn(),
     openScan: vi.fn(),
     revealScan: vi.fn(),
@@ -240,13 +242,13 @@ suite("messaggi", () => {
   });
 
   it("gli errori dell'archivio restano nell'archivio", async () => {
-    mocked.listScans.mockRejectedValueOnce({ kind: "archive", message: "cartella illeggibile" });
+    mocked.listDocuments.mockRejectedValueOnce({ kind: "archive", message: "cartella illeggibile" });
     const archive = renderHook(() => useArchive());
     await waitFor(() => expect(archive.result.current.message).toBe("Non riesco a leggere l'archivio: cartella illeggibile."));
     expect(archive.result.current.entries).toEqual([]);
 
     // Riaprendo l'Archivio si rilegge e l'errore sparisce
-    mocked.listScans.mockResolvedValueOnce([entry]);
+    mocked.listDocuments.mockResolvedValueOnce([entry]);
     await act(() => archive.result.current.refresh());
     expect(archive.result.current.message).toBeNull();
     expect(archive.result.current.entries).toEqual([entry]);
