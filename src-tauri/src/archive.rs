@@ -13,6 +13,8 @@ mod index;
 mod names;
 mod preview;
 mod recover;
+#[cfg(test)]
+mod rename_tests;
 mod spool;
 
 use std::fs;
