@@ -1,6 +1,7 @@
 // Opzioni di stampa offerte solo se la stampante le dichiara
 // (document-format-supported, media-supported, media-type-supported…).
 import type { BorderlessMedia, Capabilities, MediaSize, PrintOptions, Quality } from "../api";
+import { formatRange } from "./pageRange";
 import { plural } from "./words";
 
 export const MAX_COPIES = 99;
@@ -72,7 +73,7 @@ const MEDIA_TYPE_LABELS: Record<string, string> = {
 const QUALITY_LABELS: Record<Quality, string> = {
   draft: "Bozza",
   normal: "Normale",
-  high: "Migliore",
+  high: "Alta",
 };
 
 const cm = (hmm: number) => (hmm / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 });
@@ -228,14 +229,43 @@ export function toPrintOptions(s: PrintSettings, c: PrintChoices, jobName: strin
 /** "3 pagine · fronte/retro · a colori · A4 · carta comune" */
 export function summary(s: PrintSettings, c: PrintChoices, pages: number): string {
   const type = c.mediaTypes.find((t) => t.value === s.mediaType);
+  const media = findMedia(c, s.media);
   const parts = [
     plural(pages, "pagina", "pagine"),
     s.copies > 1 ? `${s.copies} copie` : null,
     s.duplex && pages > 1 ? "fronte/retro" : null,
     s.color ? "a colori" : "bianco e nero",
-    findMedia(c, s.media)?.label.split(" · ")[0],
+    media && mediaShort(media),
     borderlessFor(s, c) ? "senza bordi" : null,
     type?.label.toLowerCase(),
   ];
   return parts.filter(Boolean).join(" · ");
+}
+
+/** "A4", "Foto 10 × 15 cm": il formato senza la misura */
+export const mediaShort = (m: MediaChoice) => m.label.split(" · ")[0];
+
+/**
+ * Il riepilogo sopra il pulsante: quanti fogli escono, e come.
+ * "2 copie di 2 pagine, fronte e retro: 2 fogli A4." e, con le copie,
+ * "Le copie escono già in ordine (1-2, 1-2)."
+ */
+export function sheetSummary(s: PrintSettings, c: PrintChoices, order: readonly number[]): { head: string; copies: string | null } {
+  const n = order.length;
+  const twoSided = s.duplex && n > 1;
+  const perCopy = twoSided ? Math.ceil(n / 2) : n;
+  const media = findMedia(c, s.media);
+  const pages = plural(n, "pagina", "pagine");
+  const what = s.copies > 1 ? `${s.copies} copie di ${pages}` : pages;
+  const how = [twoSided ? "fronte e retro" : "solo fronte", s.color ? "a colori" : "in bianco e nero"].join(", ");
+  const paper = [plural(perCopy * s.copies, "foglio", "fogli"), media && mediaShort(media), borderlessFor(s, c) ? "senza bordi" : null]
+    .filter(Boolean)
+    .join(" ");
+  let copies: string | null = null;
+  if (s.copies > 1 && n > 1) {
+    // Le copie sono giri ripetuti di tutte le pagine (printRun.planSheets)
+    const one = formatRange(order, 0);
+    copies = one.length <= 12 ? `Le copie escono già in ordine (${one}, ${one}).` : "Le copie escono già in ordine.";
+  }
+  return { head: `${what}, ${how}: ${paper}.`, copies };
 }

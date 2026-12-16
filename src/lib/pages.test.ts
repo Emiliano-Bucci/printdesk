@@ -1,5 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
-import { fileProblem, MAX_FILE_BYTES, MAX_PAGES, openImage, pagePixels, pagesProblem, placement, shouldRotate } from "./pages";
+import {
+  actualScale,
+  borrowCopy,
+  fileProblem,
+  joinDocuments,
+  MAX_FILE_BYTES,
+  MAX_FILES,
+  MAX_PAGES,
+  openDocuments,
+  openImage,
+  pagePixels,
+  pagesProblem,
+  placement,
+  shouldRotate,
+  type Fit,
+  type PageDocument,
+} from "./pages";
 
 describe("pagePixels", () => {
   it("A4 a 300 dpi", () => {
@@ -40,7 +56,112 @@ describe("placement", () => {
   });
 
   it("riempiendo il foglio taglia quello che avanza, sempre centrata", () => {
-    expect(rect([100, 100], [100, 200], { fill: true })).toEqual({ rotation: 0, x: -50, y: 0, width: 200, height: 200 });
+    expect(rect([100, 100], [100, 200], { fit: "fill" })).toEqual({ rotation: 0, x: -50, y: 0, width: 200, height: 200 });
+  });
+});
+
+describe("Adatta, Reale e Riempi", () => {
+  // Una pagina PDF A4 verticale, in punti (595 × 842), e i fogli a 300 dpi
+  const A4_PT: [number, number] = [595.28, 841.89];
+  const SHEETS = {
+    A4: { hmm: [21000, 29700] },
+    "10×15": { hmm: [10000, 15000] },
+    Legal: { hmm: [21590, 35560] },
+  } as const;
+  const on = (sheet: keyof typeof SHEETS, fit: Fit, src: [number, number] = A4_PT) => {
+    const [wHmm, hHmm] = SHEETS[sheet].hmm;
+    const { width, height } = pagePixels(wHmm, hHmm);
+    const p = placement(src[0], src[1], width, height, { fit }, actualScale(width, wHmm, 72));
+    // Al pixel: "+ 0" e "- 0" sono lo stesso bordo
+    const r = (n: number) => Math.round(n) + 0;
+    return { sheet: [width, height], rotation: p.rotation, rect: [r(p.rect.x), r(p.rect.y), r(p.rect.width), r(p.rect.height)] };
+  };
+
+  it("su A4 una pagina A4 è uguale nei tre modi: riempie il foglio (al pixel)", () => {
+    for (const fit of ["fit", "actual", "fill"] as const) {
+      const [x, y, w, h] = on("A4", fit).rect;
+      expect([x, y, w], fit).toEqual([0, 0, 2480]);
+      expect(Math.abs(h - 3508), fit).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("su 10×15 Adatta lascia bianco sopra e sotto, Reale ne mostra il centro, Riempi taglia i lati", () => {
+    expect(on("10×15", "fit").rect).toEqual([0, 51, 1181, 1670]);
+    // La pagina resta grande quanto un A4: sul foglio ne entra solo il centro
+    expect(on("10×15", "actual").rect).toEqual([-650, -868, 2480, 3508]);
+    expect(on("10×15", "fill").rect).toEqual([-36, 0, 1253, 1772]);
+  });
+
+  it("su Legal Adatta la allarga fino ai lati, Reale la lascia A4 al centro, Riempi taglia i lati", () => {
+    expect(on("Legal", "fit").rect).toEqual([0, 297, 2550, 3606]);
+    expect(on("Legal", "actual").rect).toEqual([35, 346, 2480, 3508]);
+    expect(on("Legal", "fill").rect).toEqual([-210, 0, 2970, 4200]);
+  });
+
+  it("una pagina orizzontale si gira da sola anche alla misura vera", () => {
+    const turned = on("A4", "actual", [A4_PT[1], A4_PT[0]]);
+    expect(turned.rotation).toBe(90);
+    expect(turned.rect.slice(0, 3)).toEqual([0, 0, 2480]);
+  });
+});
+
+describe("rotazione scelta", () => {
+  it("parte da quella automatica: un quarto a sinistra rimette dritta una foto girata da sola", () => {
+    expect(placement(200, 100, 100, 200, { turns: -1 }).rotation).toBe(0);
+    expect(placement(200, 100, 100, 200, { turns: 1 }).rotation).toBe(180);
+  });
+
+  it("una pagina dritta girata di un quarto entra nel foglio girata, intera", () => {
+    const p = placement(100, 200, 100, 200, { turns: 1 });
+    expect(p.rotation).toBe(90);
+    expect(p.rect).toEqual({ x: 0, y: 75, width: 100, height: 50 });
+  });
+
+  it("capovolta per il retro, sopra la rotazione scelta", () => {
+    expect(placement(100, 200, 100, 200, { turns: 3, upsideDown: true }).rotation).toBe(90);
+  });
+});
+
+describe("joinDocuments", () => {
+  const doc = (name: string, pages: number, released: string[]): PageDocument => ({
+    pages,
+    render: async (n) => new Blob([`${name}${n}`]),
+    measure: async (n) => ({ widthHmm: n * 100, heightHmm: pages }),
+    release: () => released.push(name),
+  });
+
+  it("le pagine del secondo file seguono quelle del primo, e si chiudono insieme", async () => {
+    const released: string[] = [];
+    const joined = joinDocuments([doc("a", 2, released), doc("b", 3, released)]);
+    expect(joined.pages).toBe(5);
+    const sheet = { widthHmm: 21000, heightHmm: 29700 };
+    expect(await (await joined.render(2, sheet)).text()).toBe("a2");
+    expect(await (await joined.render(3, sheet)).text()).toBe("b1");
+    expect(await (await joined.render(5, sheet)).text()).toBe("b3");
+    await expect(joined.render(6, sheet)).rejects.toThrow(RangeError);
+    joined.release();
+    expect(released).toEqual(["a", "b"]);
+  });
+});
+
+describe("openDocuments: i limiti prima di aprire", () => {
+  const big = (name: string, bytes: number) => {
+    const f = new File(["x"], name, { type: "application/pdf" });
+    Object.defineProperty(f, "size", { value: bytes });
+    return f;
+  };
+  it("troppi file insieme, contando quelli già aperti", async () => {
+    const files = Array.from({ length: MAX_FILES + 1 }, (_, i) => big(`f${i}.pdf`, 10));
+    await expect(openDocuments(files)).rejects.toThrow(`al massimo ${MAX_FILES} insieme`);
+    await expect(openDocuments([big("a.pdf", 10)], { files: MAX_FILES, bytes: 0, pages: 1 })).rejects.toThrow(/al massimo/);
+  });
+  it("troppo peso in tutto, anche se ognuno entra nel limite", async () => {
+    const half = MAX_FILE_BYTES / 2 + 1;
+    await expect(openDocuments([big("a.pdf", half), big("b.pdf", half)])).rejects.toThrow(/insieme pesano troppo/);
+    await expect(openDocuments([big("b.pdf", half)], { files: 1, bytes: half, pages: 1 })).rejects.toThrow(/insieme pesano troppo/);
+  });
+  it("un file solo troppo grande dice il suo motivo", async () => {
+    await expect(openDocuments([big("a.pdf", MAX_FILE_BYTES + 1)])).rejects.toThrow(/Il file pesa troppo/);
   });
 });
 
@@ -101,5 +222,47 @@ describe("openImage", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("borrowCopy: le copie per l'anteprima, al massimo due", () => {
+  const fake = () => {
+    const b = { close: vi.fn() } as unknown as ImageBitmap & { close: ReturnType<typeof vi.fn> };
+    return b;
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it("la terza foto chiude la copia usata meno di recente, non quella in uso", async () => {
+    const [a, b, c] = [fake(), fake(), fake()];
+    const [ka, kb, kc] = [{}, {}, {}];
+    borrowCopy(ka, async () => a).done();
+    const inUse = borrowCopy(kb, async () => b);
+    borrowCopy(kc, async () => c).done();
+    await settle();
+    expect(a.close).toHaveBeenCalledTimes(1);
+    expect(b.close).not.toHaveBeenCalled();
+    // Riusata: non si rifà
+    const make = vi.fn(async () => fake());
+    borrowCopy(kc, make).done();
+    expect(make).not.toHaveBeenCalled();
+    // Scartata mentre la si disegna: si chiude solo a fine disegno
+    borrowCopy({}, async () => fake()).done();
+    borrowCopy({}, async () => fake()).done();
+    await settle();
+    expect(b.close).not.toHaveBeenCalled();
+    inUse.done();
+    await settle();
+    expect(b.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("una copia non riuscita non resta in cache", async () => {
+    const key = {};
+    const failed = borrowCopy(key, async () => Promise.reject(new Error("rotta")));
+    await expect(failed.bitmap).rejects.toThrow("rotta");
+    failed.done();
+    const ok = fake();
+    const again = borrowCopy(key, async () => ok);
+    expect(await again.bitmap).toBe(ok);
+    again.done();
   });
 });

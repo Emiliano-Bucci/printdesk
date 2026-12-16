@@ -5,7 +5,7 @@ import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
 import type { RunState, Sheet } from "../../lib/printRun";
 import { plural } from "../../lib/words";
-import { accent, buttonPrimary, buttonSoft, cardRaw, iconTile, sectionTitle } from "../../ui";
+import { accent, buttonPrimary, buttonSoft, cardRaw, iconTile, panelTitle } from "../../ui";
 import { FileLine, sideWords } from "./parts";
 
 /**
@@ -88,7 +88,7 @@ export function RunResult({
 
   return (
     <>
-      <h2 className={sectionTitle}>
+      <h2 className={panelTitle}>
         {first} <span className={accent}>{highlighted}</span>
       </h2>
       <section

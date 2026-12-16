@@ -159,3 +159,93 @@ export async function readImageSize(file: Blob): Promise<Size | null> {
   if (header.length >= 12 && ascii(header, 4, 4) === "ftyp") return heicFileSize(file);
   return pngSize(header) ?? webpSize(header);
 }
+
+const MIN_DPI = 50;
+const MAX_DPI = 2400;
+
+/**
+ * I punti per pollice scritti nel file, se dicono qualcosa: il blocco pHYs del
+ * PNG, la densità JFIF o la risoluzione EXIF del JPEG. 72 è il valore che le
+ * fotocamere scrivono sempre (nessuna scelta), e sotto i 50 dpi il valore non
+ * ha senso: in quei casi null, e chi chiama usa il suo. Oltre i 2400 dpi si
+ * tiene 2400.
+ */
+export async function readImageDpi(file: Blob): Promise<number | null> {
+  const b = await bytesOf(file, 0, HEADER_BYTES);
+  const raw = pngSize(b) ? pngDpi(b) : b[0] === 0xff && b[1] === 0xd8 ? jpegDpi(b) : null;
+  if (raw === null) return null;
+  // Arrotondati: 2835 pixel per metro sono 72,009 dpi
+  const dpi = Math.round(raw);
+  return dpi !== 72 && dpi >= MIN_DPI ? Math.min(dpi, MAX_DPI) : null;
+}
+
+const INCH_PER_METRE = 39.3701;
+
+/** PNG: il blocco pHYs (pixel per metro), fra IHDR e il primo IDAT */
+export function pngDpi(b: Uint8Array): number | null {
+  for (let i = 8, step = 0; i + 12 <= b.length && step < MAX_SCAN_STEPS; step++) {
+    const length = u32(b, i);
+    const type = ascii(b, i + 4, 4);
+    if (type === "IDAT" || type === "IEND") return null;
+    if (type === "pHYs" && length >= 9 && i + 17 <= b.length) {
+      const x = u32(b, i + 8);
+      // Unità 1: metri. 0: solo le proporzioni, niente misura
+      return b[i + 16] === 1 && x > 0 ? x / INCH_PER_METRE : null;
+    }
+    i += 12 + length;
+  }
+  return null;
+}
+
+/** JPEG: la risoluzione EXIF (APP1) se c'è, altrimenti la densità JFIF (APP0) */
+export function jpegDpi(b: Uint8Array): number | null {
+  let jfif: number | null = null;
+  for (let i = 2, step = 0; i + 4 <= b.length && step < MAX_SCAN_STEPS; step++) {
+    if (b[i] !== 0xff) return jfif;
+    const marker = b[i + 1];
+    if (marker === 0xda || marker === 0xd9 || (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)) return jfif;
+    const length = u16(b, i + 2);
+    if (length < 2) return jfif;
+    const body = i + 4;
+    if (marker === 0xe0 && ascii(b, body, 5) === "JFIF\0" && body + 12 <= b.length) {
+      const unit = b[body + 7];
+      const x = u16(b, body + 8);
+      if (x > 0 && unit === 1) jfif = x;
+      else if (x > 0 && unit === 2) jfif = x * 2.54;
+    }
+    if (marker === 0xe1 && ascii(b, body, 6) === "Exif\0\0") {
+      const dpi = exifDpi(b.subarray(body + 6, Math.min(b.length, i + 2 + length)));
+      if (dpi !== null) return dpi;
+    }
+    i += 2 + length;
+  }
+  return jfif;
+}
+
+/** EXIF: XResolution (0x011A) e ResolutionUnit (0x0128) della prima IFD */
+function exifDpi(t: Uint8Array): number | null {
+  if (t.length < 8) return null;
+  const le = t[0] === 0x49 && t[1] === 0x49;
+  if (!le && !(t[0] === 0x4d && t[1] === 0x4d)) return null;
+  const r16 = (i: number) => (le ? u16le(t, i) : u16(t, i));
+  const r32 = (i: number) => (le ? (u16le(t, i) + u16le(t, i + 2) * 65536) : u32(t, i));
+  const ifd = r32(4);
+  if (ifd + 2 > t.length) return null;
+  const count = r16(ifd);
+  let x: number | null = null;
+  let unit = 2;
+  for (let k = 0; k < count; k++) {
+    const e = ifd + 2 + k * 12;
+    if (e + 12 > t.length) break;
+    const tag = r16(e);
+    if (tag === 0x0128) unit = r16(e + 8);
+    if (tag === 0x011a) {
+      const at = r32(e + 8);
+      if (at + 8 > t.length) continue;
+      const den = r32(at + 4);
+      if (den > 0) x = r32(at) / den;
+    }
+  }
+  if (x === null || x <= 0) return null;
+  return unit === 3 ? x * 2.54 : unit === 2 ? x : null;
+}

@@ -2,6 +2,7 @@
 // Divisi per area: stampante, stampa, scansione, archivio, manutenzione.
 import { ARCHIVE_SCENARIOS } from "./archive";
 import { MAINTENANCE_SCENARIOS } from "./maintenance";
+import { EDITOR_SCENARIOS } from "./editor";
 import { PRINT_SCENARIOS } from "./print";
 import { PRINTER_SCENARIOS } from "./printer";
 import { SCAN_SCENARIOS } from "./scan";
@@ -19,6 +20,7 @@ export const SCENARIOS = {
   ...SCAN_SCENARIOS,
   ...ARCHIVE_SCENARIOS,
   ...MAINTENANCE_SCENARIOS,
+  ...EDITOR_SCENARIOS,
 } satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

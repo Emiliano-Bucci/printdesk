@@ -102,7 +102,7 @@ export function SearchScreen({ onChoose, onManual, onCancel }: Props) {
                 py: "16px",
                 // Il colore dentro la scorciatoia: un borderColor a parte perdeva
                 // contro il currentColor, e la riga veniva scura
-                borderTop: "1px solid token(colors.divider)",
+                borderTop: "1px solid {colors.divider}",
               })}
             >
               <i

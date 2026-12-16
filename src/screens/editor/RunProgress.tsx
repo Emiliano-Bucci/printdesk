@@ -1,7 +1,7 @@
 // La stampa in corso (design/Mac-StampaInCorso.dc.html).
 import { css } from "../../../styled-system/css";
 import type { RunState } from "../../lib/printRun";
-import { accent, cardRaw, sectionTitle } from "../../ui";
+import { accent, cardRaw, panelTitle } from "../../ui";
 import { CancelButton, FileLine, KEEP_OPEN, Steps } from "./parts";
 
 export function RunProgress({
@@ -19,7 +19,7 @@ export function RunProgress({
 }) {
   return (
     <>
-      <h2 className={sectionTitle}>
+      <h2 className={panelTitle}>
         Stampa <span className={accent}>in corso</span>
       </h2>
       <section className={css(cardRaw, { maxW: "620px", gap: "20px" })} aria-label="Avanzamento">

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DuplexCheck, OVER_FRONT } from "./DuplexCheck";
-import { LOAD_STEP, turnSteps } from "./RunTurn";
+import { LOAD_STEP, turnSteps } from "./TurnSheets";
 
 const tried = { reverse: false, upsideDown: false };
 

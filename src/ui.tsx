@@ -35,6 +35,8 @@ export const sectionMainTight = css(sectionMainRaw, { pb: "30px" });
 
 /** Il titolo della pagina: "Stampa", "Scansione", "Documenti"… */
 export const sectionTitle = css(h2Raw, { fontSize: "34px" });
+/** Lo stesso titolo nel pannello stretto dell'editor: l'avanzamento, l'avviso, com'è andata */
+export const panelTitle = css(h2Raw, { fontSize: "26px" });
 
 export const label = css({
   fontSize: "13px",
@@ -97,12 +99,13 @@ export const textLink = cva({
   defaultVariants: { surface: "card" },
 });
 
-export const buttonPrimary = css({
+export const buttonPrimaryRaw = css.raw({
   ...buttonBase,
   bg: "primary",
   color: "onPrimary",
   _hover: { _enabled: { bg: "primaryHover" } },
 });
+export const buttonPrimary = css(buttonPrimaryRaw);
 
 export const buttonSoft = css({
   ...buttonBase,

@@ -184,6 +184,8 @@ function RailStatus({ caption, view }: { caption: string; view: StatusView }) {
       <h1
         aria-live="polite"
         className={css({
+          // Tutta la larghezza della colonna: una parola più corta non sposta la scatola
+          alignSelf: "stretch",
           m: 0,
           fontSize: "13px",
           fontWeight: "semibold",
@@ -192,7 +194,8 @@ function RailStatus({ caption, view }: { caption: string; view: StatusView }) {
           color: view.alert ? "onPrussian.alert" : "onPrussian",
         })}
       >
-        {view.word}
+        {/* Un nodo nuovo per ogni parola: la parola centrata che cambia non conta come uno spostamento */}
+        <span key={view.word}>{view.word}</span>
       </h1>
       <div className={cx(stale, css({ mt: "auto", display: "flex", flexDirection: "column", gap: "8px", w: "56px" }))} data-stale={view.stale || undefined}>
         {view.inks.map((ink) => (

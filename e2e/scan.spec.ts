@@ -4,6 +4,8 @@
 import type { Page } from "@playwright/test";
 import {
   backend,
+  chooseFiles,
+  editorTitle,
   expect,
   expectBackendHealthy,
   expectNoLayoutShift,
@@ -15,6 +17,7 @@ import {
   printButton,
   restartLayoutWatch,
   scanButton,
+  sheetsBox,
   statusLine,
   test,
   zoneWord,
@@ -209,11 +212,12 @@ test("durante una scansione non si stampa: Stampa spento, con il motivo", async 
   await scanButton(page).click();
   await expect(zoneWord(page)).toHaveText("In scansione.");
 
-  // Il file si sceglie anche durante una scansione: si arriva in Stampa, con la stampa spenta
+  // Il file si sceglie anche durante una scansione: si arriva nell'editor, con la stampa spenta
   await goTo(page, "Scrivania");
-  await page.locator('input[type="file"]').setInputFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
-  await expect(page.getByRole("heading", { name: "Stampa", exact: true, level: 2 })).toBeVisible();
-  await expect(page.getByText("relazione.pdf")).toBeVisible();
+  await chooseFiles(page, { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
+  // Il file contato: il pulsante dice quante pagine prima che si misurino gli spostamenti
+  await expect(printButton(page)).toHaveText("Stampa 3 pagine", { timeout: 10_000 });
   await expect(printButton(page)).toBeDisabled();
   await expect(printButton(page)).toHaveAttribute("title", "Non durante una scansione");
   await expect(page.getByRole("main").getByText("Non durante una scansione", { exact: true })).toBeVisible();
@@ -222,7 +226,7 @@ test("durante una scansione non si stampa: Stampa spento, con il motivo", async 
   await restartLayoutWatch(page);
   await holdJobs(page, false);
   await expect(printButton(page)).toBeEnabled({ timeout: 10_000 });
-  await expect(page.getByRole("main").getByText(/^3 pagine · a colori/)).toBeVisible();
+  await expect(sheetsBox(page)).toHaveText("3 pagine, solo fronte, a colori: 3 fogli A4.");
   await expect(printButton(page)).not.toHaveAttribute("title");
   await expectNoLayoutShift(page);
   expect(await backend(page, "pages")).toEqual([]);

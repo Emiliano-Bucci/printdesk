@@ -5,7 +5,7 @@ import { css } from "../../../styled-system/css";
 import { Segmented } from "../../components/Segmented";
 import { checkedDuplex, type Duplex } from "../../lib/printRun";
 import { accent, buttonPrimary, buttonSoft, cardRaw, sectionTitle } from "../../ui";
-import { LOAD_STEP, turnSteps } from "./RunTurn";
+import { LOAD_STEP, turnSteps } from "./TurnSheets";
 
 /** Cosa c'è dietro all'1: il 2, il 4, o niente perché il retro è finito sopra il fronte */
 type Behind = "2" | "4" | "over" | "";

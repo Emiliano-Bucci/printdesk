@@ -1,0 +1,280 @@
+// L'editor (design/proposte-ux/b2-editor-stampa.html): ogni file si apre qui.
+// In alto il documento, a sinistra le pagine, al centro l'anteprima, a destra
+// il pannello. La stampa in corso e i suoi avvisi restano nell'editor: il
+// pannello mostra come va, la colonna quali pagine sono uscite.
+import { useEffect, useState, type ReactNode } from "react";
+import { css } from "../../../styled-system/css";
+import { MovedCard } from "../../components/MovedCard";
+import { haltFor } from "../../lib/halt";
+import { chosenPages } from "../../lib/pageRange";
+import { effectiveFit, type PageDocument } from "../../lib/pages";
+import { isRunning, pageMarks } from "../../lib/printRun";
+import { pausedAt, sheetText } from "../../lib/runText";
+import { mediaShort } from "../../lib/printOptions";
+import type { SavedPrinter } from "../../lib/storage";
+import type { BorderlessState } from "../../lib/useBorderless";
+import type { CapabilitiesState } from "../../lib/useCapabilities";
+import { useDuplexSetup } from "../../lib/useDuplexSetup";
+import type { PrintDraft } from "../../lib/usePrintDraft";
+import type { PrinterStatusState } from "../../lib/usePrinterStatus";
+import { documentName, type PrintRun } from "../../lib/usePrintRun";
+import { usePrintSettings } from "../../lib/usePrintSettings";
+import { plural } from "../../lib/words";
+import { DocHead, firstIsPdf } from "./DocHead";
+import { DuplexCheck } from "./DuplexCheck";
+import { PageStrip } from "./PageStrip";
+import { PrintPanel } from "./panels/PrintPanel";
+import { Preview } from "./Preview";
+import { RunPaused } from "./RunPaused";
+import { RunProgress } from "./RunProgress";
+import { RunResult } from "./RunResult";
+import { TurnSheets } from "./TurnSheets";
+
+interface Props {
+  printer: SavedPrinter;
+  state: PrinterStatusState;
+  caps: CapabilitiesState;
+  borderless: BorderlessState;
+  run: PrintRun;
+  draft: PrintDraft;
+  /** Apre la scelta dei file da aggiungere in fondo */
+  onAdd: () => void;
+  /** Torna alla Scrivania: la stampa in corso continua */
+  onClose: () => void;
+  /** Perché ora non si stampa: una scansione in corso (stampa e scansione
+   *  usano la stessa coda della stampante, e la scansione la tiene a lungo) */
+  blocked?: string;
+}
+
+export function Editor({ printer, state, caps, borderless, run, draft, onAdd, onClose, blocked }: Props) {
+  const { ensure } = caps;
+  // Durante una scansione la coda della stampante è occupata: le capacità si chiedono dopo
+  useEffect(() => {
+    if (!blocked) ensure();
+  }, [ensure, blocked]);
+  const { status, error } = state;
+  const rs = run.state;
+  const running = isRunning(rs);
+  const print = usePrintSettings(caps, borderless, !running && !blocked);
+  const [duplex, confirmDuplex] = useDuplexSetup(printer);
+  const info = run.info;
+  const fileName = info?.fileName ?? "";
+  const summaryText = info?.summary ?? "";
+  // Solo un avviso che ferma la stampa sospende la vista "In stampa".
+  // Mentre si girano i fogli il vassoio è vuoto apposta: niente avvisi della carta
+  const halt = running && rs && rs.phase !== "turn" ? haltFor(rs, status, error) : undefined;
+  const tried = info?.testSheet;
+  const testDone = !!rs && !!tried && rs.phase === "done";
+
+  // Come sta la pagina davvero: senza bordi Adatta diventa Riempi, per l'anteprima e per le miniature
+  const fit = effectiveFit(draft.fit, print.borderless);
+  const order = draft.list ? chosenPages(draft.list) : [];
+  // La pagina scelta vale per il documento in cui è stata scelta: un file nuovo riparte dalla prima
+  const [picked, setPicked] = useState<{ doc: PageDocument | null; page: number } | null>(null);
+  const selected = picked && picked.doc === draft.doc ? picked.page : null;
+  const setSelected = (p: number) => setPicked({ doc: draft.doc, page: p });
+  // Durante la stampa l'anteprima segue il foglio in lavorazione
+  const printingPage = running && !tried ? (rs?.current?.page ?? null) : null;
+  const page =
+    printingPage ?? (selected !== null && draft.list?.order.includes(selected) ? selected : (order[0] ?? null));
+
+  // La colonna durante la stampa: le pagine della stampa e com'è andata ognuna
+  const marks =
+    rs && info
+      ? tried
+        ? []
+        : pageMarks(info.sheets, info.order, rs, !!halt || rs.phase === "failed")
+      : null;
+
+  const name = rs && info ? fileName : documentName(draft.files);
+  // Ferma per un avviso o in attesa della stampante: in alto si vede dove è arrivata
+  const stopped =
+    rs && halt ? pausedAt(rs) : rs && running && rs.busy && rs.current ? `in attesa alla ${sheetText(rs.current, rs)}` : null;
+  const detail = rs && info
+    ? [summaryText, stopped].filter(Boolean).join(" · ")
+    : draft.error
+      ? "Non si può stampare"
+      : draft.counting && !draft.pages
+        ? "Apro il file…"
+        : [draft.pages && plural(draft.pages, "pagina", "pagine"), print.media && mediaShort(print.media), "dal Mac"]
+            .filter(Boolean)
+            .join(" · ");
+
+  let center: ReactNode;
+  if (testDone && tried && rs) {
+    center = (
+      <div className={runCenter}>
+        <DuplexCheck
+          tried={tried.duplex}
+          onSave={(setup) => {
+            confirmDuplex(setup);
+            run.dismiss();
+          }}
+          onRetry={(setup) => {
+            if (setup) confirmDuplex(setup);
+            run.dismiss();
+            // La stessa carta e lo stesso colore della prova appena fatta:
+            // non dipende dalle capacità, che potrebbero essere da rileggere
+            run.startTestSheet({ ...tried, duplex: setup ?? tried.duplex });
+          }}
+          onClose={run.dismiss}
+          blocked={blocked}
+        />
+      </div>
+    );
+  } else if (rs && running && rs.phase === "turn") {
+    center = (
+      <div className={runCenter}>
+        <TurnSheets
+          run={rs}
+          fileName={fileName}
+          summaryText={summaryText}
+          canceling={run.canceling}
+          onTurned={run.turned}
+          onCancel={run.cancel}
+        />
+      </div>
+    );
+  } else {
+    center = (
+      <Preview
+        doc={draft.doc}
+        order={order}
+        page={page}
+        onPage={setSelected}
+        media={print.media}
+        borderless={print.borderless}
+        fit={fit}
+        onFit={draft.setFit}
+        turns={draft.turns}
+        onRotate={draft.rotate}
+        locked={!!rs}
+        following={running && !tried}
+      />
+    );
+  }
+
+  let side: ReactNode;
+  if (rs && !testDone && !running) {
+    side = (
+      <RunResult
+        run={rs}
+        resumeSheet={run.resumeSheet}
+        fileName={fileName}
+        summaryText={summaryText}
+        onAnother={() => {
+          run.dismiss();
+          draft.clear();
+          onClose();
+        }}
+        onBack={run.dismiss}
+        onResume={run.resume}
+        blocked={blocked}
+      />
+    );
+  } else if (rs && halt) {
+    side = (
+      <RunPaused
+        run={rs}
+        alert={halt}
+        fileName={fileName}
+        summaryText={summaryText}
+        state={state}
+        canceling={run.canceling}
+        onCancel={run.cancel}
+      />
+    );
+  } else if (rs && running) {
+    side = (
+      <RunProgress run={rs} fileName={fileName} summaryText={summaryText} canceling={run.canceling} onCancel={run.cancel} />
+    );
+  }
+
+  return (
+    <main
+      className={css({
+        display: "grid",
+        gridTemplateColumns: "148px minmax(0, 1fr) 340px",
+        gridTemplateRows: "auto minmax(0, 1fr)",
+        h: "100vh",
+        minW: 0,
+        overflow: "hidden",
+      })}
+    >
+      <DocHead name={name} pdf={firstIsPdf(draft.files)} detail={detail} printing={running} onClose={onClose} />
+      <PageStrip
+        doc={draft.doc}
+        list={draft.list}
+        sheet={print.media}
+        fit={fit}
+        turns={draft.turns}
+        current={page}
+        onSelect={setSelected}
+        onToggle={draft.toggle}
+        onMove={draft.move}
+        marks={marks}
+        onAdd={onAdd}
+        adding={draft.counting && !!draft.pages}
+        addError={draft.addError}
+      />
+      {center}
+      {side ? (
+        <aside aria-label="Pannello" className={css(panelRaw)}>
+          {side}
+        </aside>
+      ) : (
+        <PrintPanel
+          caps={caps}
+          print={print}
+          borderlessLoading={borderless.loading}
+          draft={draft}
+          printerDown={!status && !!error}
+          printerBusy={status?.state === "processing"}
+          notice={<MovedCard state={state} />}
+          blocked={blocked ?? (testDone ? "Prima rispondi alle domande sul foglio di prova." : undefined)}
+          duplex={duplex}
+          onPrint={(settings, choices, chosen) => {
+            if (draft.files.length && draft.pages) {
+              run.start({
+                files: draft.files,
+                pages: draft.pages,
+                order: chosen,
+                settings,
+                choices,
+                duplex,
+                fit: draft.fit,
+                turns: draft.turns,
+              });
+            }
+          }}
+          onTestSheet={(choices, color) => run.startTestSheet({ choices, color, duplex })}
+        />
+      )}
+    </main>
+  );
+}
+
+// Le viste della stampa nel pannello: schede piene, una sotto l'altra
+const panelRaw = css.raw({
+  display: "flex",
+  flexDirection: "column",
+  gap: "16px",
+  minH: 0,
+  overflowY: "auto",
+  p: "20px",
+  bg: "card",
+  borderLeft: "1px solid {colors.divider}",
+  "& section": { maxW: "none", boxShadow: "none", bg: "zone" },
+});
+
+const runCenter = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "18px",
+  minW: 0,
+  minH: 0,
+  overflowY: "auto",
+  bg: "zone",
+  p: "32px",
+  "& > section": { bg: "card" },
+});

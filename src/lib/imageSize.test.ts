@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_HEIC_META_BYTES, MAX_JPEG_SCAN_BYTES, MAX_SCAN_STEPS, pngSize, readImageSize, webpSize } from "./imageSize";
+import { MAX_HEIC_META_BYTES, MAX_JPEG_SCAN_BYTES, MAX_SCAN_STEPS, pngSize, readImageDpi, readImageSize, webpSize } from "./imageSize";
 
 const bytes = (...parts: (number[] | string)[]): Uint8Array<ArrayBuffer> =>
   new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)));
@@ -138,5 +138,66 @@ describe("dimensioni dall'intestazione", () => {
   it("legge solo l'inizio del file", async () => {
     const big = new Blob([png(30000, 30000), new Uint8Array(2 * 1024 * 1024)]);
     expect(await readImageSize(big)).toEqual({ width: 30000, height: 30000 });
+  });
+});
+
+describe("dpi scritti nel file", () => {
+  const dpi = (...parts: Uint8Array<ArrayBuffer>[]) => readImageDpi(new Blob(parts));
+  /** png() senza il CRC dell'IHDR: qui serve, i blocchi dopo si trovano contando */
+  const pngFull = () => bytes([...png(10, 10)], be32(0));
+  const chunk = (type: string, body: number[]) => bytes(be32(body.length), type, body, be32(0));
+  /** pHYs: pixel per metro in x e y, poi l'unità */
+  const phys = (ppm: number, unit = 1) => chunk("pHYs", [...be32(ppm), ...be32(ppm), unit]);
+  const jfif = (unit: number, x: number) =>
+    bytes([0xff, 0xd8, 0xff, 0xe0], be16(16), "JFIF", [0, 1, 1, unit], be16(x), be16(x), [0, 0], [0xff, 0xc0], be16(11), [8], be16(10), be16(10), [1, 1, 0x11, 0]);
+  /**
+   * EXIF: XResolution (razionale) e ResolutionUnit, little endian o big endian.
+   * `ifd`, `count` e `at` (dove sta il razionale) si possono rompere apposta.
+   */
+  const exif = (num: number, den: number, unit: number, { big = false, ifd = 8, count = 2, at = 38 } = {}) => {
+    const w16 = (n: number) => (big ? [...be16(n)] : [...le16(n)]);
+    const w32 = (n: number) => {
+      const le = [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+      return big ? le.reverse() : le;
+    };
+    // TIFF: intestazione (8), IFD con 2 voci (2 + 24 + 4), poi il razionale a 38
+    const tiff = [...(big ? "MM" : "II").split("").map((c) => c.charCodeAt(0)), ...w16(42), ...w32(ifd), ...w16(count),
+      ...w16(0x011a), ...w16(5), ...w32(1), ...w32(at),
+      ...w16(0x0128), ...w16(3), ...w32(1), ...w16(unit), 0, 0,
+      ...w32(0), ...w32(num), ...w32(den)];
+    return bytes([0xff, 0xd8, 0xff, 0xe1], be16(2 + 6 + tiff.length), "Exif", [0, 0], tiff, [0xff, 0xc0], be16(11), [8], be16(10), be16(10), [1, 1, 0x11, 0]);
+  };
+
+  it("PNG: il blocco pHYs in metri; 72 e senza unità non contano", async () => {
+    expect(await dpi(pngFull(), phys(5906))).toBe(150);
+    expect(await dpi(pngFull(), phys(2835))).toBeNull();
+    expect(await dpi(pngFull(), phys(5906, 0))).toBeNull();
+    expect(await dpi(pngFull())).toBeNull();
+  });
+  it("JPEG: JFIF in pollici o centimetri, EXIF prima di JFIF", async () => {
+    expect(await dpi(jfif(1, 200))).toBe(200);
+    expect(await dpi(jfif(2, 118))).toBe(300);
+    expect(await dpi(jfif(1, 72))).toBeNull();
+    expect(await dpi(exif(600, 2, 2))).toBe(300);
+    expect(await dpi(exif(1000, 10, 3))).toBe(254);
+    expect(await dpi(exif(72, 1, 2))).toBeNull();
+  });
+  it("EXIF big endian (Motorola)", async () => {
+    expect(await dpi(exif(600, 2, 2, { big: true }))).toBe(300);
+  });
+  it("troppo pochi o troppi: sotto i 50 null, sopra i 2400 si tiene 2400", async () => {
+    expect(await dpi(jfif(1, 5))).toBeNull();
+    expect(await dpi(jfif(1, 9000))).toBe(2400);
+  });
+  it("EXIF rotto: IFD o razionale fuori dal blocco, voci che non ci sono, denominatore 0", async () => {
+    expect(await dpi(exif(600, 2, 2, { ifd: 5000 }))).toBeNull();
+    expect(await dpi(exif(600, 2, 2, { at: 5000 }))).toBeNull();
+    // Il conteggio dice 65535 voci: si leggono solo quelle che ci sono
+    expect(await dpi(exif(600, 2, 2, { count: 0xffff }))).toBe(300);
+    expect(await dpi(exif(600, 0, 2))).toBeNull();
+  });
+  it("pHYs troncato: null", async () => {
+    const cut = phys(5906).slice(0, 12);
+    expect(await dpi(pngFull(), cut)).toBeNull();
   });
 });

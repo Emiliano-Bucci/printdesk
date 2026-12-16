@@ -248,7 +248,7 @@ function RunLine({ run, onClose }: { run: MaintenanceRun; onClose: () => void })
 
 const chevron = css({ flexShrink: 0, transition: "transform .15s", "[aria-expanded=true] > &": { transform: "rotate(90deg)" } });
 
-const list = css({ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", "& > li + li": { borderTop: "1px solid token(colors.divider)" } });
+const list = css({ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", "& > li + li": { borderTop: "1px solid {colors.divider}" } });
 
 export const row = css({
   w: "100%",

@@ -145,6 +145,8 @@ export default defineConfig({
         paperEdge: { value: "0 0 0 1px {colors.paper.edge}" },
         // Una scheda della schermata Stato sollevata al passaggio
         tileHover: { value: "0 16px 30px -18px rgba(18,48,92,.55)" },
+        // La manopola dell'interruttore sopra la sua guida
+        knob: { value: "0 1px 3px rgba(18,48,92,.35)" },
         // L'alone della riga di luce durante la scansione
         scanLight: { value: "0 0 14px 4px rgba(31,79,150,.35)" },
       },

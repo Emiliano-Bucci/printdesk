@@ -1,8 +1,10 @@
-// Stampa: file veri resi da pdf.js nel browser, pagine inviate una alla volta,
-// avanzamento, annulla ed errori.
+// Stampa dall'editor: file veri resi da pdf.js nel browser, pagine inviate
+// una alla volta, avanzamento, annulla ed errori.
 import type { Page } from "@playwright/test";
 import {
   A4_300DPI,
+  chooseFiles,
+  editorTitle,
   expect,
   expectBackendHealthy,
   expectNoLayoutShift,
@@ -10,12 +12,14 @@ import {
   holdJobs,
   makePdf,
   makePng,
+  openMoreOptions,
   openPrint,
   printButton,
   restartLayoutWatch,
   scanButton,
   sentPages,
   setScenario,
+  sheetsBox,
   statusLine,
   test,
   waitForCalls,
@@ -26,11 +30,7 @@ import {
 const MAX_JPEG_BYTES = 12_288 * 1024;
 
 
-/** Il riepilogo sopra il pulsante, quando il file è pronto */
-const summaryText = (page: Page, text: string) => page.getByRole("main").getByText(text, { exact: true });
-
-const choose = (page: Page, name: string, mimeType: string, buffer: Buffer) =>
-  page.locator('input[type="file"]').setInputFiles({ name, mimeType, buffer });
+const choose = (page: Page, name: string, mimeType: string, buffer: Buffer) => chooseFiles(page, { name, mimeType, buffer });
 
 /** Il riferimento della stampa in fondo al nome del lavoro: " · #3fa2" */
 const TAG = / · #[0-9a-f]{4}$/;
@@ -41,9 +41,12 @@ const firstPageWaiting = (page: Page) => page.getByText(/^0 di 3 fogli stampati 
 
 test("PDF di 3 pagine in 2 copie: 6 JPEG A4 a 300 dpi, uno alla volta, nell'ordine 1-2-3, 1-2-3", async ({ page }) => {
   await openPrint(page);
-  await expect(page.getByText("relazione.pdf")).toBeVisible();
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
   await page.getByRole("button", { name: "Una copia in più" }).click();
-  await expect(summaryText(page, "3 pagine · 2 copie · a colori · A4 · carta comune")).toBeVisible();
+  await expect(sheetsBox(page)).toHaveText(
+    "2 copie di 3 pagine, solo fronte, a colori: 6 fogli A4. Le copie escono già in ordine (1-3, 1-3).",
+  );
+  await expect(printButton(page)).toHaveText("Stampa 3 pagine × 2");
   await expect(printButton(page)).toBeEnabled();
   await printButton(page).click();
 
@@ -92,11 +95,13 @@ test("una pagina parte solo quando la precedente è uscita", async ({ page }) =>
   await expectBackendHealthy(page);
 });
 
-test("foto orizzontale in bianco e nero, qualità migliore: girata su A4", async ({ page }) => {
+test("foto orizzontale in bianco e nero, qualità alta: girata su A4", async ({ page }) => {
   await openPrint(page);
   await choose(page, "mare.png", "image/png", makePng(1200, 800));
+  await expect(editorTitle(page, "mare.png")).toBeVisible();
   await page.getByRole("group", { name: "Colore" }).getByRole("button", { name: "Bianco e nero" }).click();
-  await page.getByRole("group", { name: "Qualità" }).getByRole("button", { name: "Migliore" }).click();
+  await openMoreOptions(page);
+  await page.getByRole("group", { name: "Qualità" }).getByRole("button", { name: "Alta" }).click();
   await printButton(page).click();
 
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
@@ -177,7 +182,7 @@ test("un file che non è un PDF valido: lo dice prima di usare la carta", async 
   expect(await sentPages(page)).toHaveLength(0);
 });
 
-test("schermata Stampa: niente si sposta dalla scelta del file alla fine", async ({ page }) => {
+test("editor: niente si sposta dalla scelta del file alla fine", async ({ page }) => {
   await openPrint(page);
   await expect(printButton(page)).toBeEnabled();
   await expectNoLayoutShift(page);
@@ -337,13 +342,13 @@ test("una scansione in corso ferma la stampa a parole, poi si riprova", async ({
   await expectBackendHealthy(page);
 });
 
-test("Torna alle opzioni riporta al modulo con lo stesso file", async ({ page }) => {
+test("Torna alle opzioni riporta al pannello Stampa con lo stesso file", async ({ page }) => {
   await openPrint(page, { scenario: "stampa-rifiutata" });
   await printButton(page).click();
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 10_000 });
   await resultButton(page, "Torna alle opzioni").click();
-  await expect(page.getByRole("heading", { name: "Stampa", exact: true })).toBeVisible();
-  await expect(page.getByText("relazione.pdf")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Stampa", selected: true })).toBeVisible();
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
   await expect(printButton(page)).toBeEnabled();
 });
 
@@ -364,15 +369,14 @@ test("carta finita segnalata come avviso leggero durante una pagina: pausa subit
 
 test("scegliere un file mentre il precedente si apre: vince l'ultimo", async ({ page }) => {
   await openPrint(page);
-  const input = page.locator('input[type="file"]');
-  await input.setInputFiles({ name: "lungo.pdf", mimeType: "application/pdf", buffer: makePdf(40) });
-  await input.setInputFiles({ name: "breve.pdf", mimeType: "application/pdf", buffer: makePdf(2) });
-  await expect(summaryText(page, "2 pagine · a colori · A4 · carta comune")).toBeVisible({ timeout: 10_000 });
+  await chooseFiles(page, { name: "lungo.pdf", mimeType: "application/pdf", buffer: makePdf(40) });
+  await chooseFiles(page, { name: "breve.pdf", mimeType: "application/pdf", buffer: makePdf(2) });
+  await expect(sheetsBox(page)).toHaveText("2 pagine, solo fronte, a colori: 2 fogli A4.", { timeout: 10_000 });
   await expect(page.getByText("lungo.pdf")).toHaveCount(0);
   // Il primo, finito dopo, non prende il posto del secondo
   await page.waitForTimeout(1_500);
-  await expect(page.getByText("breve.pdf")).toBeVisible();
-  await expect(summaryText(page, "2 pagine · a colori · A4 · carta comune")).toBeVisible();
+  await expect(editorTitle(page, "breve.pdf")).toBeVisible();
+  await expect(sheetsBox(page)).toHaveText("2 pagine, solo fronte, a colori: 2 fogli A4.");
 });
 
 test("durante una stampa non si scansiona: Scansiona spento, con il motivo", async ({ page }) => {
@@ -413,7 +417,7 @@ test("durante una stampa l'IP a mano resta al suo posto, spento, con il motivo",
   expect(await page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "parse_printer_address").length)).toBe(0);
 
   await setScenario(page, "pronta");
-  // Durante la stampa il riquadro porta all'avanzamento, non alla scelta del file
+  // Durante la stampa il riquadro riporta all'editor con l'avanzamento, non alla scelta del file
   await goTo(page, "Stampa");
   await holdJobs(page, false);
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });

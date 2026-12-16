@@ -50,3 +50,82 @@ export function parseRange(text: string, total: number): RangeResult {
   if (out.length === 0) return { ok: false, error: "Scrivi almeno una pagina, per esempio 1-3, 5." };
   return { ok: true, pages: out };
 }
+
+/**
+ * Le pagine come si scrivono: [1, 2, 3, 5] è "1-3, 5", [2, 1] è "2, 1". Tutte,
+ * nel loro ordine, sono il testo vuoto (cioè "Tutte").
+ */
+export function formatRange(pages: readonly number[], total: number): string {
+  if (pages.length === total && pages.every((p, i) => p === i + 1)) return "";
+  const parts: string[] = [];
+  for (let i = 0; i < pages.length; ) {
+    let j = i;
+    while (j + 1 < pages.length && pages[j + 1] === pages[j] + 1) j++;
+    parts.push(j > i ? `${pages[i]}-${pages[j]}` : String(pages[i]));
+    i = j + 1;
+  }
+  return parts.join(", ");
+}
+
+/**
+ * Le pagine nella colonna dell'editor: tutte, nell'ordine in cui si vedono
+ * (riordinate trascinando), con quelle tolte dalla stampa. Il campo "Pagine" e
+ * le caselle sono la stessa cosa: togliere la 3 scrive "1-2", scrivere "1, 3"
+ * toglie la 2.
+ */
+export interface PageList {
+  readonly order: readonly number[];
+  readonly off: ReadonlySet<number>;
+}
+
+export const allPages = (total: number): PageList => ({ order: all(total), off: new Set() });
+
+/** Le pagine da stampare, in ordine */
+export const chosenPages = (list: PageList): number[] => list.order.filter((p) => !list.off.has(p));
+
+/** Il testo del campo "Pagine" per questa colonna */
+export const rangeOf = (list: PageList): string => formatRange(chosenPages(list), list.order.length);
+
+/**
+ * La colonna dopo un intervallo scritto: le pagine scritte nel loro ordine, e
+ * ogni pagina tolta subito dopo quella che la precede di numero (o in cima).
+ * Il posto che aveva prima nella colonna non conta: l'ordine lo decide il
+ * campo. Con un intervallo in ordine, come "1-3, 5", la colonna resta
+ * 1, 2, 3, 4, 5; con "3, 1" su 4 pagine diventa 3, 4, 1, 2.
+ */
+export function listFromRange(list: PageList, pages: readonly number[]): PageList {
+  const on = new Set(pages);
+  const rest = list.order.filter((p) => !on.has(p));
+  const order = [...pages];
+  for (const p of [...rest].sort((a, b) => a - b)) {
+    const before = Math.max(0, ...order.filter((q) => q < p));
+    order.splice(before ? order.indexOf(before) + 1 : 0, 0, p);
+  }
+  return { order, off: new Set(rest) };
+}
+
+/** Toglie o rimette una pagina; l'ultima rimasta non si toglie */
+export function togglePage(list: PageList, page: number): PageList {
+  const off = new Set(list.off);
+  if (off.has(page)) off.delete(page);
+  else if (chosenPages(list).length > 1) off.add(page);
+  else return list;
+  return { order: list.order, off };
+}
+
+/** Sposta una pagina al posto `to` (da 0), entro la colonna */
+export function movePage(list: PageList, page: number, to: number): PageList {
+  const from = list.order.indexOf(page);
+  const dest = Math.max(0, Math.min(list.order.length - 1, to));
+  if (from < 0 || from === dest) return list;
+  const order = [...list.order];
+  order.splice(from, 1);
+  order.splice(dest, 0, page);
+  return { order, off: list.off };
+}
+
+/** La colonna con altre pagine in fondo (un file aggiunto), da stampare */
+export const extendList = (list: PageList, total: number): PageList => ({
+  order: [...list.order, ...all(total).slice(list.order.length)],
+  off: list.off,
+});

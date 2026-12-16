@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { FOUND, SCENARIOS } from "../src/e2e/scenarios";
-import { makePdf, makePng, printButton, zoneWord } from "./fixtures";
+import { chooseFiles, makePdf, makePng, printButton, sheetsBox, zoneWord } from "./fixtures";
 
 const load = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`./replay/officejet/${name}.json`, import.meta.url), "utf8"));
@@ -94,8 +94,8 @@ test("PDF: pdf.js conta e rende le pagine con il suo worker, sotto la CSP", asyn
   const workers: string[] = [];
   page.on("worker", (w) => workers.push(w.url()));
   const violations = await openBuiltApp(page);
-  await page.locator('input[type="file"]').setInputFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
-  await expect(page.getByRole("main").getByText("3 pagine · a colori · A4 · carta comune", { exact: true })).toBeVisible();
+  await chooseFiles(page, { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
+  await expect(sheetsBox(page)).toHaveText("3 pagine, solo fronte, a colori: 3 fogli A4.");
   await printAndCheck(page, violations, 3);
   // Il worker vero di pdf.js, non quello finto che gira nella pagina
   expect(workers.some((u) => /pdf\.worker/.test(u))).toBe(true);
@@ -103,8 +103,8 @@ test("PDF: pdf.js conta e rende le pagine con il suo worker, sotto la CSP", asyn
 
 test("foto PNG: misura dall'intestazione, decodifica e JPEG, sotto la CSP", async ({ page }) => {
   const violations = await openBuiltApp(page);
-  await page.locator('input[type="file"]').setInputFiles({ name: "mare.png", mimeType: "image/png", buffer: makePng(1600, 1200) });
-  await expect(page.getByRole("main").getByText(/^1 pagina · a colori/)).toBeVisible();
+  await chooseFiles(page, { name: "mare.png", mimeType: "image/png", buffer: makePng(1600, 1200) });
+  await expect(sheetsBox(page)).toHaveText(/^1 pagina, solo fronte, a colori: 1 foglio /);
   await printAndCheck(page, violations, 1);
 });
 

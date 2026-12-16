@@ -16,12 +16,14 @@ interface Props<T extends string | number> {
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;
+  /** L'etichetta solo per chi usa il lettore di schermo (una barra degli strumenti) */
+  hideLabel?: boolean;
 }
 
-export function Segmented<T extends string | number>({ label, options, value, onChange, disabled }: Props<T>) {
+export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel }: Props<T>) {
   return (
     <div className={css({ display: "flex", flexDirection: "column", gap: "6px" })}>
-      <span className={labelStyle}>{label}</span>
+      {!hideLabel && <span className={labelStyle}>{label}</span>}
       <div role="group" aria-label={label} className={group}>
         {options.map((o) => {
           const on = o.value === value;
