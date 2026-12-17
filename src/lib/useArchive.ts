@@ -11,8 +11,10 @@ import {
   printSettings,
   renameDocument,
   revealScan,
+  savePages,
   type ArchiveEntry,
 } from "../api";
+import { MAX_NAME_BYTES } from "./documents";
 import { parsePrintRecord, toPrintRecord, type PrintRecord } from "./printRecord";
 import { withCause } from "./scan";
 import { documentName, type PrintRequest } from "./usePrintRun";
@@ -32,6 +34,11 @@ export interface ArchiveState {
    * non è riuscito: lo dice il risultato della stampa, non la riga dell'Archivio.
    */
   addPrint: (request: PrintRequest, thumbnail: Blob) => Promise<void>;
+  /**
+   * Salva pagine JPEG come documento nuovo, che va in cima. Si risolve con la
+   * voce salvata, o con il testo dell'errore da mostrare dove è partito.
+   */
+  savePages: (name: string, dpi: number, pages: readonly Blob[]) => Promise<ArchiveEntry | string>;
   /** false se non è riuscito: il motivo va nella riga dell'Archivio */
   remove: (id: string) => Promise<boolean>;
   /** Dà un nome nuovo al documento. Si risolve con il testo dell'errore, da
@@ -81,6 +88,36 @@ export async function reopenPrint(id: string): Promise<ReopenedPrint | string> {
 /** Il nome di una stampa in archivio: quello del file, senza estensione */
 export const printName = (file: File) => documentName([file]).replace(/\.[^.]+$/, "");
 
+/** Il testo dell'errore di un salvataggio in Documenti non riuscito */
+export const saveFailure = (e: unknown) => failure("Non ho salvato in Documenti", e);
+
+const CROPPED = " ritagliato";
+/** Caratteri del nome da cui si parte: con CROPPED resta sotto gli 80 caratteri di safe_name (archive/names.rs) */
+const CROPPED_BASE_CHARS = 60;
+const utf8 = new TextEncoder();
+
+/**
+ * Il nome del documento ritagliato da salvare: "<nome del documento>
+ * ritagliato", senza l'estensione del file, senza i caratteri che un nome di
+ * file non può avere e entro MAX_NAME_BYTES.
+ */
+export function croppedName(files: readonly File[]): string {
+  const cleaned = documentName(files)
+    .replace(/\.[^.\s]+$/, "")
+    .replace(/[/\\:*?"<>|\u0000-\u001f\u007f-\u009f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  let base = "";
+  let bytes = utf8.encode(CROPPED).length;
+  for (const c of Array.from(cleaned).slice(0, CROPPED_BASE_CHARS)) {
+    bytes += utf8.encode(c).length;
+    if (bytes > MAX_NAME_BYTES) break;
+    base += c;
+  }
+  base = base.replace(/^[.\s]+|[.\s]+$/g, "");
+  return `${base || "Documento"}${CROPPED}`;
+}
+
 export function useArchive(): ArchiveState {
   const [entries, setEntries] = useState<ArchiveEntry[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -114,6 +151,19 @@ export function useArchive(): ArchiveState {
     [add],
   );
 
+  const save = useCallback(
+    async (name: string, dpi: number, pages: readonly Blob[]) => {
+      try {
+        const entry = await savePages(name, dpi, pages);
+        add(entry);
+        return entry;
+      } catch (e) {
+        return saveFailure(e);
+      }
+    },
+    [add],
+  );
+
   const remove = useCallback(async (id: string) => {
     setMessage(null);
     try {
@@ -140,5 +190,5 @@ export function useArchive(): ArchiveState {
     }
   }, []);
 
-  return { entries, message, report: setMessage, refresh, add, addPrint, remove, rename };
+  return { entries, message, report: setMessage, refresh, add, addPrint, savePages: save, remove, rename };
 }

@@ -217,6 +217,7 @@ export function Shell(props: {
           blocked={scanning ? "Non durante una scansione" : undefined}
           autoPrint={autoPrint}
           onAutoPrint={autoPrinted}
+          onSavePages={archive.savePages}
         />
       );
       break;

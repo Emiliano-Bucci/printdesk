@@ -2,17 +2,19 @@
 // In alto il documento, a sinistra le pagine, al centro l'anteprima, a destra
 // il pannello. La stampa in corso e i suoi avvisi restano nell'editor: il
 // pannello mostra come va, la colonna quali pagine sono uscite.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MAX_SAVED_PAGES, type ArchiveEntry } from "../../api";
 import { css } from "../../../styled-system/css";
 import { MovedCard } from "../../components/MovedCard";
 import { haltFor } from "../../lib/halt";
 import { chosenPages } from "../../lib/pageRange";
-import { effectiveFit, type PageDocument } from "../../lib/pages";
+import { CROP_DPI, effectiveFit, type PageDocument } from "../../lib/pages";
 import { isRunning, pageMarks } from "../../lib/printRun";
 import { pausedAt, sheetText } from "../../lib/runText";
 import { mediaShort } from "../../lib/printOptions";
 import type { SavedPrinter } from "../../lib/storage";
 import type { BorderlessState } from "../../lib/useBorderless";
+import { croppedName, saveFailure } from "../../lib/useArchive";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
 import { useDuplexSetup } from "../../lib/useDuplexSetup";
 import type { EditorDraft } from "../../lib/usePrintDraft";
@@ -21,7 +23,7 @@ import { documentName, type PrintRun } from "../../lib/usePrintRun";
 import { usePrintSettings } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
 import { CropStage } from "./CropStage";
-import { DocHead, firstIsPdf } from "./DocHead";
+import { DocHead, firstIsPdf, type DocSave } from "./DocHead";
 import { DuplexCheck } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
 import { PrintPanel } from "./panels/PrintPanel";
@@ -49,12 +51,14 @@ interface Props {
   autoPrint?: boolean;
   /** Ristampa così ha deciso, partita o no */
   onAutoPrint?: () => void;
+  /** Salva pagine JPEG come documento nuovo in Documenti: la voce salvata o il testo dell'errore */
+  onSavePages: (name: string, dpi: number, pages: readonly Blob[]) => Promise<ArchiveEntry | string>;
 }
 
 /** Il file riaperto o le sue impostazioni non sono più quelli della stampa */
 const STALE_REPRINT = "Alcune impostazioni non sono più disponibili: controlla prima di stampare";
 
-export function Editor({ printer, state, caps, borderless, run, draft, onAdd, onClose, blocked, autoPrint, onAutoPrint }: Props) {
+export function Editor({ printer, state, caps, borderless, run, draft, onAdd, onClose, blocked, autoPrint, onAutoPrint, onSavePages }: Props) {
   const { ensure } = caps;
   // Durante una scansione la coda della stampante è occupata: le capacità si chiedono dopo
   useEffect(() => {
@@ -93,6 +97,8 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
   // Il ritaglio aperto su una pagina, finché il documento è quello e non si stampa
   const [cropping, setCropping] = useState<{ doc: PageDocument | null; page: number } | null>(null);
   const cropPage = cropping && cropping.doc === draft.docKey && !rs && draft.doc ? cropping.page : null;
+
+  const save = useSaveCopy(draft, onSavePages, running);
 
   // La colonna durante la stampa: le pagine della stampa e com'è andata ognuna
   const marks =
@@ -218,7 +224,7 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
         overflow: "hidden",
       })}
     >
-      <DocHead name={name} pdf={firstIsPdf(draft.files)} detail={detail} printing={running} onClose={onClose} />
+      <DocHead name={name} pdf={firstIsPdf(draft.files)} detail={detail} printing={running} save={save} onClose={onClose} />
       {cropPage !== null && (
         <CropStage
           doc={draft.doc}
@@ -297,6 +303,59 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
       </div>
     </main>
   );
+}
+
+/**
+ * "Salva in Documenti" con una pagina ritagliata: tutte le pagine del
+ * documento, nell'ordine, diventano un documento nuovo "<nome> ritagliato".
+ * Il documento aperto non cambia. Il risultato vale per il documento da cui è
+ * partito: un altro documento non lo mostra.
+ */
+function useSaveCopy(
+  draft: EditorDraft,
+  onSavePages: Props["onSavePages"],
+  printing: boolean,
+): DocSave | undefined {
+  const [saving, setSaving] = useState<PageDocument | null>(null);
+  const [result, setResult] = useState<{ doc: PageDocument | null; text: string; error: boolean } | null>(null);
+  // Un clic solo: il secondo, prima che React ridisegni il pulsante, non riparte
+  const busy = useRef(false);
+  const key = draft.docKey;
+  if (Object.keys(draft.crops).length === 0 || !draft.doc) return undefined;
+  const { files, pages, pageJpegs } = draft;
+  const onSave = () => {
+    if (busy.current) return;
+    if (pages !== null && pages > MAX_SAVED_PAGES) {
+      setResult({ doc: key, text: `Si salvano al massimo ${MAX_SAVED_PAGES} pagine alla volta.`, error: true });
+      return;
+    }
+    busy.current = true;
+    setSaving(key);
+    setResult(null);
+    const name = croppedName(files);
+    void pageJpegs()
+      .then(
+        (jpegs) => onSavePages(name, CROP_DPI, jpegs),
+        (e: unknown) => saveFailure(e),
+      )
+      .then((saved) => {
+        setResult(
+          typeof saved === "string"
+            ? { doc: key, text: saved, error: true }
+            : { doc: key, text: `Salvato in Documenti: ${saved.name}`, error: false },
+        );
+      })
+      .finally(() => {
+        busy.current = false;
+        setSaving(null);
+      });
+  };
+  return {
+    saving: saving !== null && saving === key,
+    result: result && result.doc === key ? result : null,
+    disabled: printing,
+    onSave,
+  };
 }
 
 // Le viste della stampa nel pannello: schede piene, una sotto l'altra

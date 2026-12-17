@@ -2,7 +2,7 @@
 // sulla finestra o aggiunti), le loro pagine e come stamparle.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { allPages, extendList, listFromRange, movePage, parseRange, rangeOf, togglePage, type PageList } from "./pageRange";
-import { joinDocuments, openDocument, openDocuments, withCrops, type Fit, type Opened, type PageDocument } from "./pages";
+import { joinDocuments, openDocument, openDocuments, pageImage, withCrops, type Fit, type Opened, type PageDocument } from "./pages";
 import type { PrintSettings } from "./printOptions";
 import type { PrintRecord } from "./printRecord";
 
@@ -74,6 +74,12 @@ export interface EditorDraft extends PrintDraft {
    * frattempo si è aperto un altro documento.
    */
   setCrop: (page: number, jpeg: File) => Promise<void>;
+  /**
+   * Tutte le pagine del documento, nell'ordine del documento, come JPEG alla
+   * loro misura vera (pageImage, a CROP_DPI): quelle ritagliate con il loro
+   * JPEG. Rifiuta se nel frattempo si è aperto un altro documento.
+   */
+  pageJpegs: () => Promise<Blob[]>;
 }
 
 interface Cropped {
@@ -176,6 +182,8 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   }, [base, cropped]);
   const crops = useMemo(() => Object.fromEntries(Object.entries(cropped).map(([page, c]) => [page, c.file])), [cropped]);
   const pages = doc?.pages ?? null;
+  const docRef = useRef(doc);
+  docRef.current = doc;
 
   const listRef = useRef(list);
   listRef.current = list;
@@ -313,6 +321,21 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     });
   }, []);
 
+  const pageJpegs = useCallback(async () => {
+    const mine = generation.current;
+    const current = docRef.current;
+    if (!current) throw new Error("Il documento non è ancora aperto");
+    const changed = () => generation.current !== mine || !docRef.current;
+    const out: Blob[] = [];
+    // Una pagina alla volta: a 300 dpi ognuna occupa decine di MB mentre si disegna
+    for (let n = 1; n <= current.pages; n++) {
+      const crop = croppedRef.current[n];
+      out.push(crop ? crop.file : (await pageImage(current, n)).jpeg);
+      if (changed()) throw new Error("Il documento è cambiato: non l'ho salvato");
+    }
+    return out;
+  }, []);
+
   const setRange = useCallback(
     (text: string) => {
       setRangeText(text);
@@ -416,5 +439,6 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     docKey: base,
     crops,
     setCrop,
+    pageJpegs,
   };
 }

@@ -68,6 +68,27 @@ export async function archivePrint(print: { name: string; file: File; settings: 
   return invoke<ArchiveEntry>("archive_print", body.buffer);
 }
 
+/** Le pagine che save_pages accetta in un documento (MAX_PAGES di archive/pages.rs) */
+export const MAX_SAVED_PAGES = 40;
+
+/**
+ * Salva pagine JPEG come documento nuovo (un PDF, in elenco come scansione):
+ * la busta binaria di archive/pages.rs, cioè 4 byte con la lunghezza
+ * dell'intestazione (u32 little endian), l'intestazione JSON `{ name, dpi,
+ * pages: [lunghezza di ogni pagina] }`, poi i byte delle pagine nell'ordine.
+ * Restituisce la voce salvata.
+ */
+export async function savePages(name: string, dpi: number, pages: readonly Blob[]): Promise<ArchiveEntry> {
+  const header = new TextEncoder().encode(JSON.stringify({ name, dpi, pages: pages.map((p) => p.size) }));
+  const body = new Uint8Array(4 + header.length + pages.reduce((n, p) => n + p.size, 0));
+  new DataView(body.buffer).setUint32(0, header.length, true);
+  body.set(header, 4);
+  let at = 4 + header.length;
+  for (const page of pages) at = await copyInto(page, body, at);
+  if (at !== body.length) throw new Error("una pagina è cambiata durante la copia");
+  return invoke<ArchiveEntry>("save_pages", body.buffer);
+}
+
 /** Il testo di impostazioni.json di una stampa, così come salvato (errore `not-print` per una scansione) */
 export const printSettings = (id: string) => invoke<string>("print_settings", { id });
 
