@@ -4,6 +4,7 @@
 // esiste solo nel server di sviluppo: qui la parte Rust è una piccola
 // risposta fissa iniettata prima che la pagina parta (fuori dalla CSP).
 import { readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { FOUND, SCENARIOS } from "../src/e2e/scenarios";
 import { chooseFiles, makePdf, makePng, printButton, sheetsBox, zoneWord } from "./fixtures";
@@ -138,4 +139,28 @@ test("la favicon c'è nel build, in SVG e in ICO", async ({ page, request }) => 
     else expect([...body.subarray(0, 4)]).toEqual([0, 0, 1, 0]);
   }
   expect(violations).toEqual([]);
+});
+
+// T2/INV1: i file aperti dal Mac arrivano dalla parte Rust, senza permessi
+// nuovi per il webview. Le due CSP e i permessi sono quelli di oggi, scritti
+// qui così come sono: nessun permesso `dialog:` o `fs:`, nessuna origine nuova.
+const CSP =
+  "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'";
+const DEV_CSP =
+  "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost ws://localhost:1420; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'";
+const PERMISSIONS = ["core:default", "core:window:allow-start-dragging", "opener:default"];
+
+test("csp-e-permessi-invariati", () => {
+  const readJson = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+  const conf = readJson("../src-tauri/tauri.conf.json");
+  expect(conf.app.security).toEqual({ csp: CSP, devCsp: DEV_CSP });
+
+  // Una sola capability, quella della finestra, con i tre permessi di oggi
+  const capabilities = readdirSync(new URL("../src-tauri/capabilities/", import.meta.url));
+  expect(capabilities).toEqual(["default.json"]);
+  const capability = readJson("../src-tauri/capabilities/default.json");
+  expect(capability.windows).toEqual(["main"]);
+  expect(capability.permissions).toEqual(PERMISSIONS);
+  const all = JSON.stringify(capability.permissions);
+  expect(all).not.toMatch(/"(dialog|fs):/);
 });

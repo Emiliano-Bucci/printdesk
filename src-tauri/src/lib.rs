@@ -7,6 +7,8 @@ mod discovery;
 mod endpoint;
 mod escl;
 mod http;
+#[cfg(test)]
+mod incoming_tests;
 mod ipp;
 mod jobs;
 mod ledm;
