@@ -1,0 +1,219 @@
+# Lotto 4 · Fotocopia e più pagine dal vetro
+
+Questo piano copre il lotto 4 di `design/proposte-ux/PIANO-LOTTI.md` (righe 290-357). Arrivano la fotocopia in due passaggi (`06-fotocopia`) e la scansione di più pagine dentro l'editor, che diventa un solo PDF in Documenti (`07-scansione-piu-pagine`). La schermata Scansione di oggi sparisce.
+
+**Cosa c'è già in `main` (e0537bc):**
+- l'editor dei lotti 2 e 3: si apre da uno o più `File`, da un documento dell'archivio (`read_document`, `openArchived`) e ha il ritaglio (`CropStage`);
+- `save_pages` (lotto 3, T1), che salva pagine JPEG in un PDF nuovo in Documenti, e "Salva in Documenti" dopo un ritaglio;
+- la stampa con `usePrintRun` e `printRun.ts`, con gli avvisi (RunPaused, "Fatto, controlla") e le riprese;
+- la scansione con `useScanner` e `start_scan`, che salva sempre nell'archivio. A fine scansione la Shell apre l'editor con il documento salvato (lotto 3, T6).
+
+**Com'è oggi:**
+- il riquadro Fotocopia della Scrivania porta alla Scansione ("Per ora: scansiona dal vetro, poi stampa");
+- il riquadro Scansiona porta alla schermata Scansione (`ScanScreen.tsx`), con Da dove, Colore, Qualità in dpi e Formato PDF o JPG;
+- `start_scan` scrive sempre nell'archivio: una copia ci finirebbe dentro.
+
+**Decisioni di questo piano:**
+- **Scansione temporanea.** `start_scan` riceve `keep: "archive" | "temp"`, con `archive` se manca. Con `temp` le pagine vanno come JPEG in `.temp/<id>/` dentro la cartella dell'archivio, fuori dall'indice. Il risultato ha una voce con id `temp-<id>` che `read_document` sa leggere. Nessun comando nuovo.
+- **Pulizia.** Una scansione temporanea si legge una volta sola: `read_document` riuscito toglie la sua cartella, perché l'interfaccia ha già le pagine in memoria. Le cartelle mai lette (scansione annullata, app chiusa a metà) si tolgono all'apertura dell'archivio e a ogni scansione temporanea, se ferme da più di un'ora (`STALE`), come i depositi di `.spool/`. Così una seconda istanza dell'app aperta sulla stessa cartella non toglie le pagine appena scansionate dalla prima.
+- **La fotocopia** è un foglio sopra la Scrivania (dialog "Fotocopia"). "Fai N copie" fa una scansione temporanea a 300 dpi, legge le pagine con `read_document` e le stampa con lo stesso `usePrintRun` della Shell, una cosa dopo l'altra. La stampa ha `archive: false` e non finisce in Documenti. Durante la stampa il foglio mostra gli avvisi e l'avanzamento di oggi (RunProgress, RunPaused).
+- **Più pagine.** Il riquadro Scansiona apre l'editor in modalità scansione: titolo "Nuova scansione", pannello "Scansiona più pagine" al posto del pannello Stampa. Ogni scansione è temporanea, e le pagine lette entrano in fondo alla colonna. "Fatto: N pagine in un PDF" salva le pagine della colonna, nel loro ordine, con `save_pages`. Il formato JPG della scansione sparisce: l'artboard non lo ha.
+- **Qualità.** Nel pannello della scansione le tre qualità si chiamano Bozza, Documento e Foto (200, 300 e 600 dpi, o quelle che lo scanner ha), come nell'artboard. `qualityOptions` aggiunge il nome e tiene le etichette in dpi, che la schermata Scansione usa fino a T6.
+- **Avanzamento della pagina in corso.** eSCL non dice a che punto è una pagina. Si stima dalla durata delle pagine già arrivate in questa modalità scansione, misurata con `Date.now()` dall'evento `scanning` della pagina al suo `pageReceived`:
+  - `percentuale = min(95, floor(100 × trascorso / media))`;
+  - `secondi = max(1, ceil((media - trascorso) / 1000))`;
+  - sulla prima pagina non c'è stima;
+  - il pannello ricalcola la stima ogni 100 ms.
+- **Stato dell'artboard 07, sempre uguale.** Nei test la stima è deterministica:
+  - lo scenario nuovo `scansione-pagine-lente` dà a ogni pagina 19 000 ms al posto di `SCAN_MS.page` (350 ms) del finto backend, con il campo `scanPageMs` dello scenario;
+  - il test chiama `page.clock.install({ time: SCAN_NOW })` prima di aprire l'app, fa le pagine 1 e 2 avanzando l'orologio con `page.clock.runFor`, preme "Un'altra pagina", aspetta la riga "3 · in corso" e poi chiama `page.clock.runFor(11_100)`;
+  - con media 19 000 e trascorso 11 100 il pannello mostra "Pagina 3" e "58%", la pastiglia "Pagina 3" con 8 secondi.
+- **Spec di design con il nome dell'artboard.** `e2e/design/T3.spec.ts` e `e2e/design/T4.spec.ts` esistono già (lotti 3 e 5). Gli spec di questo lotto si chiamano `e2e/design/06-fotocopia.spec.ts` e `e2e/design/07-scansione-piu-pagine.spec.ts`, con i riferimenti `e2e/design/06-fotocopia.png` e `e2e/design/07-scansione-piu-pagine.png`.
+- **Colori solo dai token semantici che ci sono.** Il lotto 6 rifà `panda.config.ts` per il modo scuro: qui non si aggiungono token né colori.
+
+**Restano fuori:**
+- le prove con lo scanner e la stampante veri, che sono un passo manuale dopo la run:
+  - 2 copie in bianco e nero di un foglio dal vetro;
+  - 3 fogli dall'alimentatore copiati;
+  - 3 pagine dal vetro in un PDF, poi aperto in Anteprima;
+  - una fotocopia con "Fammela vedere prima" e il ritaglio;
+- le schede Salva e Condividi e il modo scuro (lotto 6).
+
+**File e schermate del lotto 4, da confrontare con il lotto 6 (che gira in parallelo):**
+- File comuni di PIANO-LOTTI ("File comuni e come non pestarsi i piedi"):
+  - `src/screens/Shell.tsx` (T3-T7): apertura del foglio Fotocopia e della modalità scansione dell'editor; via la pagina `scansione` (T6);
+  - `src/screens/editor/Editor.tsx` (T5, T7): la modalità scansione, cioè il pannello `ScanPanel` al posto di `PrintPanel`;
+  - `src/e2e/mockBackend.ts` (T4-T7): `start_scan` con `keep: "temp"`, `read_document` sugli id `temp-`, la durata della pagina dallo scenario, il registro dell'ordine dei comandi;
+  - `src/e2e/scenarios/scan.ts` e `scenario.ts` (T5, T7): gli scenari `scansione-pagine-lente` e `alimentatore-40-fogli`. Entrano in `SCENARIOS` con `...SCAN_SCENARIOS`, quindi `scenarios/index.ts` non cambia;
+  - `src-tauri/src/archive.rs` (T1): l'aggancio di `archive/temp.rs` e la pulizia in `Archive::open`;
+  - non tocca `src-tauri/src/lib.rs`, `src/api/index.ts` né `src/e2e/scenarios/index.ts`.
+- Altri file che anche il lotto 6 potrebbe toccare:
+  - `e2e/screens.spec.ts` e `e2e/__screenshots__/**` (stati e screenshot nuovi `fotocopia` e `scansione-piu-pagine`; via quelli della schermata Scansione);
+  - `e2e/fixtures.ts` (`goTo`, `openSection` e `scanButton` della Scansione);
+  - `src/lib/storage.ts` (la preferenza "Fammela vedere prima");
+  - `src/screens/DeskScreen.tsx` (i testi dei riquadri Fotocopia e Scansiona);
+  - `src/components/StatusBlock.tsx` (la parola della barra stretta durante una scansione).
+- File solo di questo lotto: `src/screens/CopySheet.tsx`, `src/lib/useCopy.ts`, `src/screens/editor/panels/ScanPanel.tsx`, `src/screens/editor/PageStrip.tsx`, `src/screens/ScanScreen.tsx` (tolto), `src/lib/useScanner.ts`, `src/lib/usePrintRun.ts`, `src/lib/scan.ts`, `src/lib/statusView.ts`, `src/api/scan.ts`, `src-tauri/src/commands/scan.rs`, `src-tauri/src/archive/temp.rs`, `src-tauri/src/archive/spool.rs`, `src-tauri/src/archive/pages.rs`.
+- Schermate: la Scrivania (riquadri, foglio Fotocopia sopra), l'editor in modalità scansione (intestazione, colonna, centro, pannello), la barra stretta durante una scansione. La schermata Scansione sparisce, e con lei gli screenshot `scansione-*` e `alimentatore-vuoto`.
+- Il lotto 6 aggiunge schede al pannello dell'editor: in modalità scansione il pannello è `ScanPanel` e le schede non ci sono. Chi entra per secondo in `main` ribasa e tiene le righe di tutti e due in `Shell.tsx`, `Editor.tsx`, `mockBackend.ts`, `screens.spec.ts` e `fixtures.ts`, poi rifà gli screenshot.
+
+## Task
+- [ ] T1 — Scansione temporanea: `start_scan` con `keep: "temp"` (Rust) | tipo: form | file: src-tauri/src/commands/scan.rs, src-tauri/src/archive.rs, src-tauri/src/archive/temp.rs, src-tauri/src/archive/spool.rs, src-tauri/src/archive/pages.rs, src-tauri/src/test_support/mod.rs, src-tauri/src/test_support/temp_scan_tests.rs | dipende da: -
+  - AC1: QUANDO `start_scan` riceve `keep: "temp"` IL SISTEMA DEVE scrivere le pagine come JPEG in `.temp/<id>/` dentro la cartella dell'archivio, restituire una voce con id che comincia con `temp-`, `format` `jpeg` e il numero di pagine arrivate, e non aggiungerla all'indice: `list_scans` e `list_documents` restano come prima → verifica: test `scansione_temp_fuori_dall_elenco`
+  - AC2: QUANDO `read_document` riceve l'id di una scansione temporanea di 3 pagine IL SISTEMA DEVE restituire la busta di oggi con nome "Scansione" e i 3 JPEG nell'ordine di arrivo, ognuno con `mime` `image/jpeg`, poi togliere la cartella della scansione, così che una seconda lettura dia `not-found` → verifica: test `read_document_scansione_temp`
+  - AC3: QUANDO due scansioni temporanee di una pagina vengono lette con `read_document` e le due pagine vanno a `save_pages` IL SISTEMA DEVE scrivere in archivio un PDF di 2 pagine, elencato come scansione → verifica: test `due_pagine_temp_e_save_pages_danno_un_pdf`
+  - AC4: QUANDO l'archivio si apre o parte una scansione temporanea IL SISTEMA DEVE togliere le cartelle di `.temp/` ferme da più di un'ora e lasciare quelle più recenti → verifica: test `scansione_temp_sparisce_alla_pulizia`
+  - AC5: SE l'id dopo `temp-` contiene caratteri diversi da cifre e `-`, oppure la sua cartella non c'è, oppure `.temp` o la cartella sono collegamenti simbolici IL SISTEMA DEVE restituire `not-found` senza leggere file fuori da `.temp/` → verifica: test `read_document_temp_id_non_valido`
+  - AC6: MENTRE una scansione temporanea è in corso IL SISTEMA DEVE rifiutare la stampa con il conflitto `scanning`, e QUANDO `start_scan` ha restituito IL SISTEMA DEVE accettare subito una stampa → verifica: test `scansione_temp_poi_stampa`
+  - AC7: SE una scansione temporanea viene annullata o fallisce IL SISTEMA DEVE non lasciare niente né in `.spool/` né in `.temp/` → verifica: test `scansione_temp_annullata_non_lascia_niente`
+  - INV1: una richiesta senza `keep`, o con `keep: "archive"`, salva nell'archivio e restituisce la voce come oggi → verifica: test `scansione_senza_keep_va_in_archivio`
+  - `ScanRequest` riceve `keep` con `#[serde(default)]` (enum `Keep { Archive, Temp }`, in minuscolo). Con `temp` nome e formato della richiesta non contano: le pagine restano JPEG.
+  - Le pagine passano dal deposito (`Spool`) alla cartella temporanea con una rinomina: `spool.rs` riceve un metodo che sposta la cartella e disarma il `Drop`. Il lavoro sul disco resta in `on_archive`.
+  - `archive/temp.rs` ha la scrittura, la lettura e la pulizia; `archive.rs` lo aggancia (`mod temp;`) e chiama la pulizia in `Archive::open`. La pulizia prende l'età massima come parametro (`remove_stale(root, max_age)`, come in `spool.rs`), così il test di AC4 la prova con `Duration::ZERO` e con un'ora. La cartella si toglie dopo aver composto la busta, quando la lettura è riuscita. La busta di `read_document` si compone con lo stesso codice di `pages.rs`, raccolto in una funzione, con lo stesso limite `MAX_READ`.
+  - Il finto eSCL e la finta stampante sono quelli di `test_support`: i test stanno nel file nuovo `test_support/temp_scan_tests.rs`, agganciato in `test_support/mod.rs`. Per AC6 serve `officejet_with_scanner` di `printer_tests.rs`, che diventa `pub(super)`.
+  - `escl/job.rs`, che PIANO-LOTTI elenca, non serve: il deposito delle pagine è già fuori dal protocollo.
+  - `printer_tests.rs` costruisce `ScanRequest` con tutti i campi (`scan_request()`): va aggiunto `keep`.
+  - test modificabili: src-tauri/src/test_support/printer_tests.rs
+  - screenshot toccati: nessuno
+- [ ] T2 — Copia: scansione temporanea, poi stampa senza archivio | tipo: form | file: src/api/scan.ts, src/lib/useScanner.ts, src/lib/useScanner.test.ts, src/lib/useCopy.ts, src/lib/useCopy.test.ts, src/lib/usePrintRun.ts, src/lib/usePrintRun.test.ts | dipende da: T1
+  - AC1: QUANDO `runCopy` riceve 2 copie in bianco e nero dal vetro IL SISTEMA DEVE chiamare la scansione una volta con sorgente `platen`, colore `gray` e 300 dpi (con le capacità dello scanner di prova, che hanno 300 dpi), leggere l'id ricevuto e poi chiamare la stampa una volta con i file letti, 2 copie e colore spento → verifica: unit `copia passa copie e colore alla stampa`
+  - AC2: QUANDO la scansione dall'alimentatore restituisce 3 pagine IL SISTEMA DEVE mandare alla stampa i 3 file nell'ordine di arrivo → verifica: unit `copia alimentatore tre pagine`
+  - AC3: SE la scansione fallisce IL SISTEMA DEVE non leggere e non stampare niente, e restituire l'esito `error` con il testo di `scanErrorText` → verifica: unit `copia errore di scansione non stampa`
+  - AC4: SE la scansione arriva incompleta (alimentatore inceppato) IL SISTEMA DEVE non stampare niente e restituire l'esito `error` con un testo che comincia con "Scansione incompleta: " → verifica: unit `copia scansione incompleta non stampa`
+  - AC5: QUANDO la richiesta ha "Fammela vedere prima" IL SISTEMA DEVE chiamare `open` con l'id della scansione e la sorgente, senza leggere né stampare → verifica: unit `copia fammela vedere prima non stampa`
+  - AC6: SE la scansione viene annullata IL SISTEMA DEVE non stampare niente e restituire l'esito `cancelled`, senza testo d'errore → verifica: unit `copia annullata non stampa`
+  - AC7: QUANDO si chiama `scanTemp` di `useScanner` IL SISTEMA DEVE chiamare `startScan` con `keep: "temp"`, tenere `phase` diverso da null durante la scansione e null alla fine, restituire l'esito e non chiamare né `onSaved` né `onScanned` → verifica: unit `scansione temporanea non va in archivio`
+  - AC8: QUANDO `usePrintRun.start` riceve una richiesta con `archive: false` di un solo JPEG IL SISTEMA DEVE stampare come sempre senza chiamare chi archivia (`onDone`) → verifica: unit `stampa con archive false non va in Documenti`
+  - AC9: SE lo scanner non ha 300 dpi per la sorgente scelta IL SISTEMA DEVE scansionare alla sua risoluzione più vicina a 300, e a pari distanza alla più alta: con 250 e 600 a 250, con 200 e 400 a 400 → verifica: unit `copia risoluzione vicina a 300 dpi`
+  - `runCopy(request, deps)` è una funzione senza React in `useCopy.ts`, provata con dipendenze finte come `runPrint` in `printRun.test.ts`:
+    - `request`: `{ source, copies, color, preview }`;
+    - `deps`: `scan(settings)` (restituisce `ScanOutcome`, rifiuta con il `CommandError`), `read(id)` (come `readEntry`: `{ files, name }` o il testo dell'errore), `print({ files, copies, color })`, `open(id, source)`;
+    - esito: `{ kind: "printed" } | { kind: "opened" } | { kind: "cancelled" } | { kind: "error"; text }`.
+  - La risoluzione della copia è 300 dpi. Con uno scanner senza 300 dpi per quella sorgente si usa la sua risoluzione più vicina a 300, e a pari distanza la più alta.
+  - `useCopy` mette insieme `runCopy`, `scanner.scanTemp`, `readEntry` e `run.start`. La richiesta di stampa: nome "Fotocopia", pagine `1..n`, impostazioni `defaultSettings(choices)` con copie e colore del foglio, Adatta, senza fronte/retro, `archive: false`. Un secondo avvio con una copia in corso non fa niente.
+  - `src/api/scan.ts`: `startScan` passa `keep` nella richiesta, `"archive"` se manca.
+  - `PrintRequest.archive`: `false` vuol dire niente Documenti e niente miniatura, come per il foglio di prova.
+  - test modificabili: src/lib/useScanner.test.ts
+  - screenshot toccati: nessuno
+- [ ] T3 — Il foglio Fotocopia sopra la Scrivania | tipo: ui | file: src/screens/CopySheet.tsx, src/screens/DeskScreen.tsx, src/screens/Shell.tsx, src/lib/storage.ts, e2e/copy.spec.ts, e2e/design/06-fotocopia.spec.ts | design: design/proposte-ux/b4-fotocopia.html / 06-fotocopia / .win 1120×720 | dipende da: T2
+  - AC1: QUANDO l'utente preme il riquadro Fotocopia della Scrivania IL SISTEMA DEVE aprire sopra la Scrivania il dialog "Fotocopia" con "Dal vetro" scelto, Copie 1, "Bianco e nero" scelto, l'interruttore "Fammela vedere prima" spento e il pulsante "Fai 1 copia" → verifica: e2e `fotocopia-foglio-si-apre`
+  - AC2: QUANDO l'utente preme "Una copia in più" IL SISTEMA DEVE portare le copie a 2 e il pulsante a "Fai 2 copie", e con 1 copia IL SISTEMA DEVE tenere spento "Una copia in meno" → verifica: e2e `fotocopia-copie-e-pulsante`
+  - AC3: QUANDO l'utente preme Chiudi o Esc IL SISTEMA DEVE chiudere il foglio e riportare il focus sul riquadro Fotocopia → verifica: e2e `fotocopia-chiudi-ed-esc`
+  - AC4: QUANDO l'utente accende "Fammela vedere prima", chiude il foglio e ricarica l'app IL SISTEMA DEVE riaprire il foglio con l'interruttore acceso → verifica: e2e `fotocopia-ricorda-fammela-vedere-prima`
+  - AC5: QUANDO l'utente sceglie "Dall'alimentatore" IL SISTEMA DEVE mostrare sotto il disegno la riga dello stato dell'alimentatore di oggi (`feederHint`): "Fogli pronti nell'alimentatore." con i fogli, "L'alimentatore è vuoto: metti i fogli a faccia in su." con lo scenario `alimentatore-vuoto` → verifica: e2e `fotocopia-alimentatore-stato`
+  - AC6: QUANDO il foglio è aperto con "Dal vetro", 2 copie, "Bianco e nero" e l'interruttore spento IL SISTEMA DEVE corrispondere all'artboard 06-fotocopia nel foglio, dalla X di Chiudi al pulsante "Fai 2 copie" → verifica: design `06-fotocopia` tolleranza 0,5%
+  - L'artboard è l'unica `.win` di `b4-fotocopia.html`, chiamata 06-fotocopia in `design/proposte-ux/index.html`. Il riferimento lo esporta il test-author con `design.export` (board `b4-fotocopia`) e lo salva come `e2e/design/06-fotocopia.png`, come in lotto 3 T3. Lo spec è `e2e/design/06-fotocopia.spec.ts`, ritagliato come `e2e/design/T3.spec.ts`: si confronta solo il foglio (`.sheet`, largo 640 px e centrato nella finestra), fuori restano la barra laterale e la Scrivania sotto il velo.
+  - Nomi accessibili e testi esatti:
+    - dialog "Fotocopia" (`role="dialog"`, `aria-modal`), con il titolo h2 "Fotocopia";
+    - pulsante "Chiudi" (la X);
+    - gruppo "Da dove" con "Dal vetro" e "Dall'alimentatore", gruppo "Colore" con "A colori" e "Bianco e nero" (il componente `Segmented`, con `aria-pressed`);
+    - "Una copia in meno" e "Una copia in più", da 1 a `MAX_COPIES`;
+    - interruttore `role="switch"` "Fammela vedere prima", con la riga "Se la accendi, la copia si apre nell'editor: ritagli e poi stampi.";
+    - pulsante "Fai 1 copia" o "Fai N copie";
+    - sotto il disegno, con il vetro: "Foglio sul vetro, a faccia in giù, nell'angolo con la freccia. Più fogli? Mettili nell'alimentatore."
+  - Il foglio tiene il focus dentro di sé finché è aperto e chiama `scanner.ensureLoaded()` all'apertura, come faceva la schermata Scansione.
+  - "Fammela vedere prima" si ricorda in `storage.ts` (spento se non c'è niente di salvato). Copie, sorgente e colore ripartono ogni volta dai valori di AC1.
+  - Testi nuovi dei riquadri della Scrivania: Fotocopia "Copie dal vetro o dall'alimentatore", Scansiona "In PDF, anche più pagine". `goTo` di `e2e/fixtures.ts` cerca `/^Scansiona In PDF/` e continua a trovarlo.
+  - In T3 "Fai N copie" non fa ancora niente: la copia vera è di T4.
+  - `e2e/shell.spec.ts` ("la Fotocopia porta alla Scansione, per ora") cambia: il riquadro apre il foglio. Lo stato nuovo `fotocopia` di `e2e/screens.spec.ts` fotografa il foglio aperto con i valori di AC1.
+  - Gli screenshot di `e2e/screens.spec.ts` con la Scrivania, che mostrano i testi nuovi dei riquadri: `scrivania-pronta`, `scrivania-carta-finita`, `scrivania-non-risponde`, `scrivania-stampa-bloccata` e `barra-stretta-serve-carta` (verso la riga 170, la Scrivania con `?barra-stretta`). `barra-risparmio-energetico` fotografa solo la barra laterale: verificato con grep, invariato.
+  - test modificabili: e2e/shell.spec.ts, e2e/screens.spec.ts, e2e/__screenshots__/**/scrivania-*.png, e2e/__screenshots__/**/barra-stretta-*.png, e2e/__screenshots__/**/fotocopia.png
+- [ ] T4 — La fotocopia scansiona e stampa | tipo: form | file: src/screens/CopySheet.tsx, src/screens/Shell.tsx, src/lib/useCopy.ts, e2e/copy.spec.ts | dipende da: T2, T3
+  - AC1: QUANDO l'utente sceglie 2 copie, "Bianco e nero" e "Dal vetro" e preme "Fai 2 copie" IL SISTEMA DEVE chiamare `start_scan` una volta con `source` `platen`, `color` `gray` e `keep` `temp`, poi `read_document` con l'id `temp-`, poi `print_page` due volte con `color: false`, il primo `print_page` dopo la fine di `start_scan`, e lasciare Documenti com'era → verifica: e2e `fotocopia-vetro`
+  - AC2: QUANDO l'utente sceglie "Dall'alimentatore" con 3 fogli e 1 copia e preme "Fai 1 copia" IL SISTEMA DEVE chiamare `print_page` tre volte, pagina 1, 2 e 3 in quest'ordine, e lasciare Documenti com'era → verifica: e2e `fotocopia-alimentatore-tre-fogli`
+  - AC3: QUANDO "Fammela vedere prima" è acceso e l'utente preme "Fai 1 copia" IL SISTEMA DEVE chiudere il foglio e aprire l'editor con il titolo "Fotocopia" e il ritaglio aperto sulla prima pagina, con il titolo "Ritaglia e raddrizza" visibile e la riga dei bordi che comincia con "Bordi del foglio trovati" o con "Bordi non trovati"; dopo Applica e Stampa IL SISTEMA DEVE mandare la pagina a `print_page` e lasciare Documenti com'era → verifica: e2e `fotocopia-vedere-prima`
+  - AC4: SE con lo scenario `alimentatore-vuoto` l'utente preme "Fai 1 copia" dall'alimentatore IL SISTEMA DEVE mostrare nel foglio "Non ci sono fogli nell'alimentatore. Mettili a faccia in su e riprova." e non chiamare `print_page` → verifica: e2e `fotocopia-alimentatore-vuoto`
+  - AC5: SE con lo scenario `alimentatore-inceppato` la scansione si ferma dopo 2 fogli IL SISTEMA DEVE mostrare nel foglio una riga che comincia con "Scansione incompleta: un foglio si è inceppato nell'alimentatore", non chiamare `print_page` e lasciare Documenti com'era → verifica: e2e `fotocopia-alimentatore-inceppato`
+  - AC6: QUANDO durante la stampa di una copia la stampante passa allo scenario `carta-finita-in-stampa` IL SISTEMA DEVE mostrare nel foglio il titolo "Carica la carta" e il pulsante "Fatto, controlla", e dopo lo scenario `pronta` e "Fatto, controlla" IL SISTEMA DEVE finire la copia con tutti i `print_page` → verifica: e2e `fotocopia-carta-finita-in-stampa`
+  - AC7: QUANDO l'utente preme due volte di fila "Fai 2 copie" IL SISTEMA DEVE chiamare `start_scan` una volta sola → verifica: e2e `fotocopia-doppio-clic`
+  - Stati del foglio durante la copia:
+    - in scansione: la riga con l'avanzamento di oggi (`progressText`), "Fai N copie" spento e il pulsante "Annulla" (`cancel_scan`);
+    - in stampa: le viste di oggi dell'editor, `RunProgress` e `RunPaused` (con `haltFor`), senza cambiarle;
+    - finita: "Copia finita: N fogli stampati." (o "1 foglio stampato."), con i pulsanti "Un'altra copia", che torna alle scelte, e "Chiudi";
+    - errore: il testo dell'esito nella riga sotto le scelte, che restano.
+  - Durante la scansione e la stampa Chiudi ed Esc sono spenti: la copia si ferma con Annulla.
+  - Con "Fammela vedere prima" la Shell apre la scansione con `readInto` (con il ritaglio solo dal vetro) e il nome "Fotocopia". Finché quel documento è aperto, la Shell passa all'editor un `run` che stampa con `archive: false`, senza cambiare `Editor.tsx`. Copie e colore del foglio non passano all'editor: lì valgono quelle del pannello Stampa.
+  - Gli scenari ci sono già (`pronta`, `alimentatore-vuoto`, `alimentatore-inceppato`, `carta-finita-in-stampa`). Il test-author estende il finto backend: `start_scan` con `keep: "temp"` non aggiunge niente a `control.archive` e restituisce una voce con id `temp-`, e `read_document` legge le pagine di quell'id (l'anteprima JPEG per ogni pagina). Per l'ordine `start_scan`, `read_document`, `print_page` di AC1 il test-author aggiunge al finto backend un registro con l'ordine dei comandi e il momento in cui ognuno finisce (per esempio `control.calls`).
+  - screenshot toccati: nessuno tra quelli già in git; il foglio in riposo resta quello di T3.
+  - test modificabili: src/e2e/mockBackend.ts, e2e/screens.spec.ts, e2e/__screenshots__/**/fotocopia.png
+- [ ] T5 — Il pannello "Scansiona più pagine" nell'editor, accanto alla schermata Scansione | tipo: ui | file: src/screens/editor/panels/ScanPanel.tsx, src/screens/editor/Editor.tsx, src/screens/editor/PageStrip.tsx, src/screens/Shell.tsx, src/lib/scan.ts, src/lib/scan.test.ts, e2e/scan-multi.spec.ts, e2e/design/07-scansione-piu-pagine.spec.ts | design: design/proposte-ux/b5-scansione-multipagina.html / 07-scansione-piu-pagine / .win 1120×720 | dipende da: T2, T4
+  - AC1: QUANDO l'app si apre con `?modalita-scansione` IL SISTEMA DEVE mostrare l'editor in modalità scansione, con il titolo "Nuova scansione", la colonna Pagine vuota e il pannello "Scansiona più pagine" con i gruppi "Da dove" (Vetro, Alimentatore), "Colore" (A colori, Grigi), "Qualità" (Bozza, Documento, Foto) e il pulsante "Scansiona" → verifica: e2e `scansione-nell-editor`
+  - AC2: QUANDO l'utente preme "Scansiona" dal vetro IL SISTEMA DEVE chiamare `start_scan` con `keep: "temp"`, mostrare nella colonna la riga "1 · in corso" finché la pagina non arriva, poi la pagina 1 nella colonna, sotto il titolo "Dal vetro · 1 pagina pronta" e il pulsante "Un'altra pagina" acceso → verifica: e2e `scansione-prima-pagina`
+  - AC3: QUANDO l'utente preme "Un'altra pagina" IL SISTEMA DEVE fare una nuova scansione temporanea e aggiungere la pagina in fondo alla colonna, senza togliere quelle di prima → verifica: e2e `scansione-un-altra-pagina`
+  - AC4: MENTRE la terza pagina dal vetro è in corso IL SISTEMA DEVE mostrare nella colonna "1", "2" e "3 · in corso", sotto il titolo "Dal vetro · 2 pagine pronte, la 3ª in corso", nel pannello la riga "Pagina 3", i pulsanti "Un'altra pagina" e "Fatto: 3 pagine in un PDF" spenti e il pulsante "Ferma la scansione" → verifica: e2e `scansione-terza-in-corso`
+  - AC5: MENTRE con lo scenario `scansione-pagine-lente` la terza pagina è in corso da 11 100 ms dopo due pagine da 19 000 ms IL SISTEMA DEVE mostrare nel pannello "58%" e nella pastiglia sopra il foglio 8 secondi, e corrispondere all'artboard 07-scansione-piu-pagine nel pannello a destra, dal titolo "Scansiona più pagine" a "Ferma la scansione" → verifica: design `07-scansione-piu-pagine` tolleranza 0,5%
+  - AC6: QUANDO l'utente sceglie "Alimentatore" e preme "Scansiona" con 3 fogli IL SISTEMA DEVE aggiungere alla colonna 3 pagine con una sola `start_scan` → verifica: e2e `scansione-alimentatore-tre-pagine`
+  - AC7: SE con lo scenario `alimentatore-vuoto` l'utente sceglie "Alimentatore" IL SISTEMA DEVE mostrare nel pannello "L'alimentatore è vuoto: metti i fogli a faccia in su.", e dopo "Scansiona" "Non ci sono fogli nell'alimentatore. Mettili a faccia in su e riprova." con la colonna vuota → verifica: e2e `scansione-alimentatore-vuoto`
+  - AC8: SE con lo scenario `alimentatore-inceppato` l'alimentatore si ferma dopo 2 fogli IL SISTEMA DEVE mettere le 2 pagine arrivate nella colonna e mostrare nel pannello una riga che comincia con "Scansione incompleta: un foglio si è inceppato nell'alimentatore" → verifica: e2e `scansione-alimentatore-inceppato`
+  - AC9: QUANDO l'utente preme "Ferma la scansione" mentre la terza pagina è in corso IL SISTEMA DEVE chiamare `cancel_scan`, togliere la riga "3 · in corso" e lasciare nella colonna le pagine 1 e 2 → verifica: e2e `scansione-ferma-a-meta`
+  - AC10: QUANDO si chiede la stima della pagina in corso con le durate delle pagine di prima e il tempo trascorso IL SISTEMA DEVE restituire `min(95, floor(100 × trascorso / media))` e `max(1, ceil((media - trascorso) / 1000))` secondi (con media 19 000 e trascorso 11 100: 58 e 8), e senza pagine di prima nessuna stima → verifica: unit `stima della pagina in corso`
+  - AC11: QUANDO `qualityOptions` riceve le risoluzioni dello scanner IL SISTEMA DEVE dare a ogni qualità anche il nome "Bozza", "Documento" o "Foto", nell'ordine, lasciando come oggi risoluzioni ed etichette in dpi → verifica: unit `qualità bozza documento foto`
+  - In T5 la schermata Scansione resta com'è, e il riquadro Scansiona porta ancora lì. La modalità scansione si apre solo con il parametro di prova `?modalita-scansione`, letto come `?barra-stretta` (`import.meta.env.MODE === "e2e"`), che apre l'editor in modalità scansione all'avvio. T6 toglie il parametro e collega i percorsi veri.
+  - L'artboard è l'unica `.win` di `b5-scansione-multipagina.html`. Il riferimento lo esporta il test-author con `design.export` (board `b5-scansione-multipagina`) e lo salva come `e2e/design/07-scansione-piu-pagine.png`, come in lotto 3 T3. Lo spec `e2e/design/07-scansione-piu-pagine.spec.ts` ritaglia come `e2e/design/T3.spec.ts`: il pannello largo 340 px al bordo destro, dal titolo a "Ferma la scansione". Con il documento aperto la barra laterale è quella stretta da 84 px, come nell'artboard.
+  - Lo stato dell'artboard si prepara come dice il contesto ("Stato dell'artboard 07, sempre uguale"): lo scenario `scansione-pagine-lente` (`scanPageMs: 19_000`), `page.clock.install` prima di aprire l'app, `page.clock.runFor(11_100)` sulla terza pagina. Lo scenario lo aggiunge il test-author in `src/e2e/scenarios/scan.ts`, con il campo `scanPageMs` in `scenario.ts` e nel finto backend. `scenarios/index.ts` lo prende già con `...SCAN_SCENARIOS`.
+  - Il pannello, dall'alto:
+    - il titolo "Scansiona più pagine";
+    - i tre gruppi di AC1 (`Segmented`), spenti durante una scansione;
+    - con una scansione in corso, la riga "Pagina N" con la percentuale e la barra (sulla prima pagina senza percentuale);
+    - il riquadro dei consigli (`role="status"`): senza pagine e con il vetro "Metti il foglio sul vetro a faccia in giù, contro l'angolo segnato."; con l'alimentatore `feederHint`; con almeno una pagina o una scansione in corso "Quando finisce, gira o cambia il foglio sul vetro e premi Un'altra pagina. Le pagine si possono riordinare trascinandole."; un errore o la scansione incompleta prendono il suo posto, in rosso;
+    - senza pagine "Scansiona", poi "Un'altra pagina"; sotto, con almeno una pagina o una in corso, "Fatto: N pagine in un PDF" (o "Fatto: 1 pagina in un PDF"), che conta anche quella in corso; durante una scansione "Ferma la scansione".
+  - In T5 "Fatto" è sempre spento: il salvataggio, che lo accende, è di T7.
+  - Il titolo è "Nuova scansione" e la riga sotto dice la sorgente scelta, poi le pagine: "Dal vetro", "Dal vetro · 1 pagina pronta", "Dal vetro · 2 pagine pronte, la 3ª in corso", "Dal vetro · la 1ª in corso"; con l'alimentatore "Dall'alimentatore". Passano da `name` e `detail` di `DocHead`, che non cambia: l'icona dell'intestazione resta quella di oggi.
+  - La colonna aggiunge, dopo le pagine, la riga "N · in corso" con il foglio vuoto e la riga di luce. Al centro, durante una scansione, il foglio disegnato con la riga di luce (lo stesso disegno di `PagePlaceholder` in `ScanScreen.tsx`, rifatto in `ScanPanel.tsx`; T6 toglie l'originale) e sopra la pastiglia "Pagina N" con i secondi della stima; senza pagine il foglio fermo; altrimenti l'anteprima della pagina scelta.
+  - La prima pagina apre il documento con `openArchived(files, "Nuova scansione")`, le altre si aggiungono con `add`. In modalità scansione il ritaglio non si apre da solo: Ritaglia resta nella barra dell'anteprima.
+  - Durante una stampa il pannello ha il motivo "Non durante una stampa" e "Scansiona" spento.
+  - Il test-author estende il finto backend come in T4, se non c'è già, e dà a ogni pagina temporanea una misura diversa, così T7 vede l'ordine nelle misure che `save_pages` riceve.
+  - Spec che leggono le etichette in dpi (`e2e/scan.spec.ts`, verso la riga 87, "200 dpi"; `archive.spec.ts` e `documents.spec.ts` con i dpi delle schede): restano uguali, perché le etichette in dpi non cambiano. Verificato con grep: invariati.
+  - test modificabili: src/lib/scan.test.ts, src/e2e/mockBackend.ts, src/e2e/scenarios/scan.ts, src/e2e/scenarios/scenario.ts, e2e/__screenshots__/**/editor-*.png
+- [ ] T6 — Via la schermata Scansione: Scansiona apre l'editor da ogni parte | tipo: form | file: src/screens/Shell.tsx, src/screens/ScanScreen.tsx, src/lib/useScanner.ts, e2e/scan-multi.spec.ts | dipende da: T5
+  - AC1: QUANDO l'utente preme il riquadro Scansiona della Scrivania IL SISTEMA DEVE aprire l'editor in modalità scansione con il pannello "Scansiona più pagine", senza il titolo "Scansione" della schermata di prima, con la voce Scrivania della barra ancora accesa (`aria-current="true"`) → verifica: e2e `scansione-dal-riquadro`
+  - AC2: QUANDO in Documenti vuoti l'utente preme "Vai a Scansione" IL SISTEMA DEVE aprire l'editor in modalità scansione → verifica: e2e `scansione-da-documenti-vuoti`
+  - AC3: QUANDO con lo scenario `stampa-bloccata` l'utente preme "Scansiona" nella scheda "La stampante non stampa" della pagina Stampante IL SISTEMA DEVE aprire l'editor in modalità scansione → verifica: e2e `scansione-dalla-pagina-stampante`
+  - AC4: SE una stampa è in corso QUANDO l'utente preme il riquadro Scansiona IL SISTEMA DEVE aprire l'editor con la stampa in corso, senza la modalità scansione → verifica: e2e `scansione-durante-una-stampa`
+  - AC5: QUANDO l'app si apre con `?modalita-scansione` IL SISTEMA DEVE mostrare la Scrivania come senza il parametro → verifica: e2e `scansione-parametro-di-prova-tolto`
+  - `ScanScreen.tsx` si toglie, e con lei la pagina `scansione` della Shell e il parametro `?modalita-scansione` di T5. Il riquadro Scansiona, "Vai a Scansione" di Documenti e "Scansiona" della scheda `Trouble` (pagina Stampante e Scrivania) arrivano tutti allo stesso `toScan` della Shell: `run.dismiss()`, `draft.clear()`, poi l'editor in modalità scansione. Con una stampa in corso portano all'editor con la stampa, come "Stampa un file". `DeskScreen.tsx`, `DocumentsScreen.tsx` e `Trouble.tsx` non cambiano: chiamano già `onScan`.
+  - Da `useScanner` si tolgono `start`, `onSaved`, `onScanned`, `message` e il formato PDF o JPG, che senza la schermata nessuno usa; dalla Shell il collegamento `scanned` che apriva la scansione salvata. `readInto` resta per Documenti, la Scrivania e la fotocopia. Le etichette in dpi di `qualityOptions` restano per le schede di Documenti.
+  - Gli spec di T5 passano dal parametro al riquadro: `e2e/scan-multi.spec.ts` cambia solo nel modo di aprire la modalità scansione.
+  - Spec e screenshot che cambiano, perché vanno nella schermata Scansione o ne leggono i testi (cercati con grep):
+    - `e2e/scan.spec.ts`: la schermata non c'è più; i casi passano all'editor in modalità scansione o si tolgono se `e2e/scan-multi.spec.ts` li copre;
+    - `e2e/editor-scan.spec.ts` (lotto 3, T6): la scansione non apre più l'editor da sola con il ritaglio;
+    - `e2e/archive.spec.ts` (righe 122, 140-157) e `e2e/documents.spec.ts` (righe 79-92, 145): "Vai a Scansione" e `goTo(page, "Scansione")` aspettano il titolo "Scansione";
+    - `e2e/printer.spec.ts` (righe 86-90, 199-230) e `e2e/print.spec.ts` (righe 303-345, 383-403): la scansione che aspetta la stampante, la stampa ferma da una scansione, Scansiona spento durante una stampa;
+    - `e2e/shell.spec.ts` (riga 59, `goTo(page, "Scansione")`);
+    - `e2e/fixtures.ts`: `goTo(page, "Scansione")`, `openSection(page, "Scansione")`, `scanButton`, `lastScan`, `statusLine`;
+    - `e2e/screens.spec.ts`: gli stati `scansione-pronta`, `scansione-in-corso`, `scansione-salvata`, `scansione-incompleta` e `alimentatore-vuoto` diventano quelli dell'editor in modalità scansione, più lo stato nuovo `scansione-piu-pagine`;
+    - `src/lib/useScanner.test.ts`: i casi di `start` e "prima della schermata Scansione non cerca niente".
+  - Verificato con grep, invariati: `e2e/status.spec.ts` (righe 146-152: controlla solo che il pulsante "Scansiona" ci sia nella scheda, e il nome resta), `e2e/design/T3.spec.ts`, `e2e/documents-open.spec.ts`, `e2e/documents-prints.spec.ts`, `e2e/editor-save.spec.ts`, `e2e/editor-print.spec.ts`, `e2e/reprint.spec.ts`, `e2e/print-archive.spec.ts`, `e2e/documents-rename.spec.ts`, `e2e/editor-crop.spec.ts`, `e2e/print-pages.spec.ts`, `e2e/replay.spec.ts`, `e2e/csp.spec.ts`, `e2e/design/T1.spec.ts`, `e2e/design/T4.spec.ts`. Nessuno passa dalla schermata Scansione né legge i suoi testi.
+  - test modificabili: e2e/scan-multi.spec.ts, e2e/scan.spec.ts, e2e/editor-scan.spec.ts, e2e/archive.spec.ts, e2e/documents.spec.ts, e2e/printer.spec.ts, e2e/print.spec.ts, e2e/shell.spec.ts, e2e/screens.spec.ts, e2e/fixtures.ts, src/lib/useScanner.test.ts, src/e2e/mockBackend.ts, e2e/__screenshots__/**/scansione-*.png, e2e/__screenshots__/**/alimentatore-*.png, e2e/__screenshots__/**/editor-*.png
+- [ ] T7 — "Fatto" salva un solo PDF in Documenti | tipo: form | file: src/screens/editor/panels/ScanPanel.tsx, src/screens/editor/Editor.tsx, src/screens/Shell.tsx, src/lib/statusView.ts, src/components/StatusBlock.tsx, e2e/scan-multi.spec.ts | dipende da: T6
+  - AC1: QUANDO ci sono 3 pagine nella colonna, l'utente sposta la pagina 3 in cima con la maniglia "Sposta la pagina 3" e preme "Fatto: 3 pagine in un PDF" IL SISTEMA DEVE chiamare `save_pages` una volta con un nome che comincia con "Scansione " e le 3 pagine nell'ordine 3, 1, 2, mettere il PDF nuovo in cima a Documenti e passare l'editor al pannello Stampa con il nome del documento salvato come titolo → verifica: e2e `scansione-fatto-un-pdf`
+  - AC2: SE `save_pages` fallisce IL SISTEMA DEVE mostrare il motivo nel riquadro del pannello e restare in modalità scansione con le pagine nella colonna → verifica: e2e `scansione-fatto-errore`
+  - AC3: QUANDO l'utente preme due volte di fila "Fatto" IL SISTEMA DEVE chiamare `save_pages` una volta sola → verifica: e2e `scansione-fatto-doppio-clic`
+  - AC4: SE la colonna ha 40 pagine IL SISTEMA DEVE spegnere "Un'altra pagina" con il motivo "Si salvano al massimo 40 pagine alla volta." e lasciare acceso "Fatto" → verifica: e2e `scansione-al-massimo-40-pagine`
+  - AC5: MENTRE una scansione è in corso nell'editor IL SISTEMA DEVE mostrare nella barra stretta la parola "Scansione in corso" al posto di "In scansione." → verifica: e2e `scansione-stato-nella-barra`
+  - "Fatto" è acceso con almeno una pagina e senza scansione in corso. Salva tutte le pagine della colonna nell'ordine della colonna (`draft.list.order`), come JPEG (`pageJpegs`, con i ritagli già applicati, rimesso nell'ordine della colonna), con il nome `scanName(new Date())` e la risoluzione delle pagine mandate (`CROP_DPI` come "Salva in Documenti"). Passa da `archive.savePages`, che aggiunge la voce in cima a Documenti.
+  - Dopo il salvataggio l'editor lascia la modalità scansione: le pagine restano quelle della colonna, con il nome del documento salvato.
+  - Il limite è `MAX_SAVED_PAGES` (40). Lo scenario `alimentatore-40-fogli` (`feederSheets: 40`) lo aggiunge il test-author in `src/e2e/scenarios/scan.ts`: entra in `SCENARIOS` con `...SCAN_SCENARIOS`, quindi `src/e2e/scenarios/index.ts` non cambia. La maniglia "Sposta la pagina N" si sposta con la tastiera, come in `e2e/editor-print.spec.ts`.
+  - "Scansione in corso" vale solo per la barra stretta (`RailStatus` di `StatusBlock.tsx`): `statusView.ts` aggiunge alla vista un campo per la barra stretta e lascia la parola com'è. La barra larga, anche durante una fotocopia sulla Scrivania, resta "In scansione.".
+  - Spec che controllano "In scansione." con la barra stretta, cercati con grep: dopo T6 le scansioni si fanno nell'editor, quindi `e2e/printer.spec.ts` (riga 222, "durante una scansione i comandi sono spenti") e quello che resta di `e2e/scan.spec.ts` (righe 53, 187, 193, 214) cambiano. `e2e/print.spec.ts`, che dopo T6 fa scansioni nell'editor, e `e2e/scan-multi.spec.ts` vanno tra i modificabili per la stessa parola. `src/lib/statusView.test.ts` (riga 92) controlla la parola, che resta "In scansione.": verificato con grep, invariato. `e2e/fixtures.ts` ha "In scansione." solo in un commento.
+  - test modificabili: e2e/printer.spec.ts, e2e/print.spec.ts, e2e/scan.spec.ts, e2e/scan-multi.spec.ts, e2e/fixtures.ts, e2e/screens.spec.ts, src/e2e/mockBackend.ts, src/e2e/scenarios/scan.ts, e2e/__screenshots__/**/scansione-*.png, e2e/__screenshots__/**/editor-*.png, e2e/__screenshots__/**/barra-*.png
+
+## Autorizzazioni
+- commit su branch: sì
+- push branch claude/lotto4-fotocopia: sì
+- PR / merge / release: chiedi a fine piano
+
+## Domande aperte
+- T5/T6: dopo una scansione dal vetro l'editor del lotto 3 apriva da solo il ritaglio. In modalità scansione, con più pagine di fila, il piano non lo apre: Ritaglia resta a mano su ogni pagina, e il ritaglio pronto resta nella fotocopia con "Fammela vedere prima". I casi di `e2e/editor-scan.spec.ts` cambiano in T6.
+- T1: PIANO-LOTTI dice "pulita alla chiusura". Pulire all'uscita vorrebbe `RunEvent::Exit` in `src-tauri/src/lib.rs`, nello stesso blocco dove il lotto 6 mette `RunEvent::Opened`. Il piano toglie la cartella appena letta, e le cartelle mai lette ferme da più di un'ora all'avvio e a ogni scansione temporanea.
+- T1: due istanze dell'app sulla stessa cartella. La pulizia tocca solo le cartelle ferme da più di un'ora e la lettura toglie solo la propria, quindi una seconda istanza non cancella le pagine appena scansionate dalla prima. Resta il caso di una cartella dell'altra istanza non letta da più di un'ora, che in pratica non capita: la lettura segue subito la scansione. Gli id hanno il pid del processo (`unique()`), quindi non si scontrano.
+- T4: con l'alimentatore inceppato la copia non stampa i fogli arrivati e mostra l'avviso. In alternativa si potrebbero stampare quelli arrivati.
+- T4: con "Fammela vedere prima" copie e colore del foglio non passano al pannello Stampa dell'editor.
+- T3: i valori di partenza del foglio (vetro, 1 copia, bianco e nero) seguono l'artboard sul colore; si ricorda solo "Fammela vedere prima", come dice PIANO-LOTTI.
+- T5: nell'artboard la pastiglia sopra il foglio dice "Pagina 3 · circa 8 secondi". Nel piano il testo esatto della pastiglia resta all'implementer: AC5 controlla il numero 8, il confronto di design riguarda solo il pannello.
+- T5: il parametro di prova `?modalita-scansione` vive solo tra T5 e T6, per provare il pannello prima di togliere la schermata Scansione.
+- T6: il formato JPG della scansione sparisce, come nell'artboard: "Fatto" fa sempre un PDF. Salvare in JPEG arriva con la scheda Salva del lotto 6.
+- T5/T7: chiudere l'editor in modalità scansione senza "Fatto" perde le pagine senza chiedere conferma.
+- T5: l'icona dell'intestazione in modalità scansione resta quella di oggi; quella dell'artboard vorrebbe cambiare `DocHead.tsx`, che il lotto 6 potrebbe toccare per la scheda Salva.
+- Piano: gli spec di design si chiamano con l'artboard (`06-fotocopia.spec.ts`, `07-scansione-piu-pagine.spec.ts`) e non con il task, perché `e2e/design/T3.spec.ts` e `T4.spec.ts` esistono già. Il lotto 6 deve scegliere nomi diversi da questi.
+- Piano: il branch di lavoro `claude/lotto4-fotocopia` si crea da `main` al momento della run.
