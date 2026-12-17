@@ -43,6 +43,14 @@ export interface SentPage {
   bytes: number;
 }
 
+/** Una busta di save_pages letta: nome, risoluzione e le pagine JPEG nell'ordine */
+export interface SavedPages {
+  name: string;
+  dpi: number;
+  /** Misure lette dal marcatore SOF di ogni JPEG, e la sua lunghezza */
+  pages: { width: number; height: number; bytes: number }[];
+}
+
 export interface Call {
   cmd: string;
   at: number;
@@ -108,6 +116,10 @@ export interface E2EControl {
   prints: Record<string, { settings: string; fileName: string; mime: string; file: Uint8Array }>;
   /** Con un errore, archive_print fallisce così (lo spazio finito sul disco) */
   archivePrintError: CommandError | null;
+  /** I documenti salvati con save_pages, nell'ordine: la busta letta, con le misure di ogni pagina */
+  savedPages: SavedPages[];
+  /** Con un errore, save_pages fallisce così (lo spazio finito sul disco) */
+  savePagesError: CommandError | null;
   /** Le scansioni partite, con le impostazioni ricevute */
   scans: { settings: ScanSettings; format: SaveFormat; name: string }[];
   /** Gli avanzamenti mandati sul Channel di start_scan, nell'ordine */
@@ -304,6 +316,48 @@ function scenarioPrints(scenario: Scenario): E2EControl["prints"] {
   return prints;
 }
 
+const invalidPages = (why: string) => ({ kind: "invalid-pages", message: `pagine non valide: ${why}` });
+
+/**
+ * Il corpo di save_pages, come parse() di archive/pages.rs: 4 byte con la
+ * lunghezza dell'intestazione (u32 little endian), l'intestazione JSON
+ * `{ name, dpi, pages: [lunghezza di ogni pagina] }`, poi i byte delle pagine
+ * JPEG, senza byte in più o in meno. Da 1 a 40 pagine, dpi tra 72 e 1200.
+ */
+async function readSavedPages(body: ArrayBuffer): Promise<SavedPages> {
+  const bytes = new Uint8Array(body);
+  if (bytes.length < 4) throw invalidPages("busta troppo corta");
+  const headerLength = new DataView(body).getUint32(0, true);
+  if (4 + headerLength > bytes.length) throw invalidPages("intestazione troppo lunga");
+  let header: { name?: unknown; dpi?: unknown; pages?: unknown };
+  try {
+    header = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + headerLength)));
+  } catch {
+    throw invalidPages("intestazione non valida");
+  }
+  const { name, dpi, pages } = header;
+  if (typeof name !== "string" || !Number.isInteger(dpi) || !Array.isArray(pages)) throw invalidPages("intestazione non valida");
+  if (Number(dpi) < 72 || Number(dpi) > 1200) throw invalidPages("risoluzione fuori misura");
+  if (pages.length < 1 || pages.length > 40) throw invalidPages("da 1 a 40 pagine");
+  if (!pages.every((n) => Number.isInteger(n) && n > 0)) throw invalidPages("lunghezze non valide");
+  const lengths = pages as number[];
+  let at = 4 + headerLength;
+  if (at + lengths.reduce((sum, n) => sum + n, 0) !== bytes.length) throw invalidPages("lunghezze che non tornano");
+  const read: SavedPages["pages"] = [];
+  for (const length of lengths) {
+    const jpeg = bytes.subarray(at, at + length);
+    at += length;
+    const size = jpeg[0] === 0xff && jpeg[1] === 0xd8 ? await readImageSize(new Blob([jpeg])) : null;
+    if (!size) throw invalidPages("una pagina non è un JPEG");
+    read.push({ ...size, bytes: length });
+  }
+  const trimmed = name.trim();
+  if (!trimmed || /[/\\]|\.\./.test(trimmed) || !isValidDocumentName(trimmed)) {
+    throw { kind: "invalid-name", message: "Nome non valido" } satisfies CommandError;
+  }
+  return { name: trimmed, dpi: Number(dpi), pages: read };
+}
+
 /** Il corpo di print_page: lunghezza, intestazione JSON, JPEG (api/printer.ts, FramedPage). */
 function readPage(body: ArrayBuffer) {
   const view = new DataView(body);
@@ -387,6 +441,8 @@ export function installMockBackend() {
     archive: [...(scenario.archive ?? [])],
     prints: scenarioPrints(scenario),
     archivePrintError: null,
+    savedPages: [],
+    savePagesError: null,
     scans: [],
     scanEvents: [],
     opened: [],
@@ -649,6 +705,29 @@ export function installMockBackend() {
           mime: print.format === "pdf" ? "application/pdf" : "image/jpeg",
           file: print.file.slice(),
         };
+        return entry;
+      }
+
+      // Come save_pages di archive/pages.rs: un PDF nuovo, in elenco come scansione
+      case "save_pages": {
+        if (!(payload instanceof ArrayBuffer)) throw invalidPages("mancano le pagine da salvare");
+        const saved = await readSavedPages(payload);
+        if (control.savePagesError) throw control.savePagesError;
+        control.savedPages.push(saved);
+        const createdAt = Date.now();
+        const entry: ArchiveEntry = {
+          id: `${createdAt}-${nextScanSeq++}`,
+          name: saved.name,
+          files: scanFiles(control.archive, saved.name, "pdf", saved.pages.length),
+          format: "pdf",
+          pages: saved.pages.length,
+          resolution: saved.dpi,
+          color: "color",
+          createdAt,
+          bytes: saved.pages.reduce((sum, p) => sum + p.bytes, 0),
+          kind: "scan",
+        };
+        control.archive.unshift(entry);
         return entry;
       }
 
