@@ -69,7 +69,9 @@ pub(crate) async fn print_settings(archive: State<'_, Arc<Archive>>, id: String)
 /// scansione l'errore `not-print`.
 #[tauri::command]
 pub(crate) async fn document_file(archive: State<'_, Arc<Archive>>, id: String) -> Result<Response, CommandError> {
-    Ok(Response::new(on_archive(&archive, move |a| a.document_file(&id)).await?))
+    Ok(Response::new(
+        on_archive(&archive, move |a| a.document_file(&id)).await?,
+    ))
 }
 
 /// Apre i file della scansione con l'app predefinita (Anteprima).
