@@ -27,6 +27,7 @@ const SCAN_PREFS_KEY = "printdesk.scanPrefs";
 const CAPABILITIES_KEY = "printdesk.capabilities";
 const SETTINGS_KEY = "printdesk.printSettings";
 const DUPLEX_KEY = "printdesk.duplex";
+const COPY_PREVIEW_KEY = "printdesk.copyPreview";
 
 function read<T>(key: string): T | null {
   try {
@@ -140,3 +141,7 @@ export interface ScanPrefs {
 }
 export const loadScanPrefs = () => read<ScanPrefs>(SCAN_PREFS_KEY);
 export const saveScanPrefs = (p: ScanPrefs) => localStorage.setItem(SCAN_PREFS_KEY, JSON.stringify(p));
+
+/** "Fammela vedere prima" del foglio Fotocopia: spento se non c'è niente di salvato */
+export const loadCopyPreview = () => read<unknown>(COPY_PREVIEW_KEY) === true;
+export const saveCopyPreview = (on: boolean) => localStorage.setItem(COPY_PREVIEW_KEY, JSON.stringify(on));

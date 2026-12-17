@@ -30,6 +30,8 @@ interface Props {
   /** Un file passa sopra la finestra: la striscia in fondo si accende */
   dragging: boolean;
   onPrint: () => void;
+  /** Apre il foglio Fotocopia sopra la Scrivania */
+  onCopy: () => void;
   onScan: () => void;
   onDocuments: () => void;
   /** Modifica di un recente: lo apre nell'editor; se non si legge, il motivo va sotto i recenti */
@@ -45,8 +47,10 @@ interface Props {
 /** I data-opener dei pulsanti che aprono l'editor: chiudendolo, Shell ci rimette il focus */
 export const PRINT_TILE = "stampa-file";
 export const RESUME_BUTTON = "riprendi";
+/** Il data-opener del riquadro Fotocopia: chiudendo il foglio, Shell ci rimette il focus */
+export const COPY_TILE = "fotocopia";
 
-export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, onDocuments, onEdit, onTrouble, resumable, onResume }: Props) {
+export function DeskScreen({ state, view, archive, dragging, onPrint, onCopy, onScan, onDocuments, onEdit, onTrouble, resumable, onResume }: Props) {
   // La scheda corta segue il blocco (view.silent); la scheda degli avvisi lo stato mostrato
   const alerting = !view.silent && hasAlerts(state);
   const trouble = !!view.silent || alerting;
@@ -70,9 +74,8 @@ export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, on
       )}
       <div className={css({ display: "grid", gridTemplateColumns: "1.25fr 1fr 1fr", gap: "14px", mt: "4px" })}>
         <Tile icon={Printer} title="Stampa un file" text="PDF o foto, anche trascinati qui" shortcut="⌘O" primary opener={PRINT_TILE} onClick={onPrint} />
-        {/* La fotocopia vera (scansione e stampa in un passo) arriva in un lotto successivo */}
-        <Tile icon={Copy} title="Fotocopia" text="Per ora: scansiona dal vetro, poi stampa" onClick={onScan} />
-        <Tile icon={ScanLine} title="Scansiona" text="In PDF o JPG, anche più pagine" onClick={onScan} />
+        <Tile icon={Copy} title="Fotocopia" text="Copie dal vetro o dall'alimentatore" opener={COPY_TILE} onClick={onCopy} />
+        <Tile icon={ScanLine} title="Scansiona" text="In PDF, anche più pagine" onClick={onScan} />
       </div>
       {resumable && onResume && <ResumeCard {...resumable} onResume={onResume} />}
       {lowInk.length > 0 && <AlertList alerts={lowInk} />}

@@ -1,7 +1,7 @@
 // La finestra della stampante scelta: la barra laterale (Scrivania,
 // Documenti, Stampante e lo stato) e la pagina a destra. L'editor (un file
-// aperto) e la Scansione si aprono dai riquadri della Scrivania. Stato, stampa
-// e scansione restano vivi cambiando pagina.
+// aperto) e la Scansione si aprono dai riquadri della Scrivania, il foglio
+// Fotocopia sopra di lei. Stato, stampa e scansione restano vivi cambiando pagina.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
@@ -19,7 +19,8 @@ import { usePrinterDetails } from "../lib/usePrinterDetails";
 import { usePrinterStatus } from "../lib/usePrinterStatus";
 import { usePrintRun } from "../lib/usePrintRun";
 import { useScanner } from "../lib/useScanner";
-import { DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
+import { CopySheet } from "./CopySheet";
+import { COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
 import { DocumentsScreen, type OnOpenDocument, type OnReprint } from "./DocumentsScreen";
 import { PrinterScreen } from "./PrinterScreen";
 import { ScanScreen } from "./ScanScreen";
@@ -65,6 +66,16 @@ export function Shell(props: {
   const caps = useCapabilities(props.printer);
   const borderless = useBorderless(props.printer.target);
   const [page, setPage] = useState<Page>("scrivania");
+  // Il foglio Fotocopia, sopra la Scrivania: lasciandola si chiude
+  const [copyOpen, setCopyOpen] = useState(false);
+  useEffect(() => {
+    if (page !== "scrivania") setCopyOpen(false);
+  }, [page]);
+  // Chiuso il foglio, il focus torna sul riquadro che l'ha aperto
+  const closeCopy = useCallback(() => {
+    document.querySelector<HTMLElement>(`main [data-opener="${COPY_TILE}"]`)?.focus({ preventScroll: true });
+    setCopyOpen(false);
+  }, []);
   // Qui e non nella pagina: un comando partito resta in vista tornandoci
   const details = usePrinterDetails(props.printer, page === "stampante");
   // Un pulsante dentro la pagina (un riquadro, "Cosa fare", "Dettagli") la
@@ -320,6 +331,7 @@ export function Shell(props: {
           archive={archive}
           dragging={draft.dragging}
           onPrint={openPrint}
+          onCopy={() => setCopyOpen(true)}
           onScan={toScan}
           onDocuments={() => goInside("documenti")}
           onEdit={openDocument}
@@ -377,6 +389,7 @@ export function Shell(props: {
         />
       </Sidebar>
       {content}
+      {copyOpen && page === "scrivania" && <CopySheet scanner={scanner} onClose={closeCopy} />}
     </div>
   );
 }

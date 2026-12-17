@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
-import { DUPLEX_GUESS, loadDuplex, loadPrinter, printerKey, saveDuplex, type SavedPrinter } from "./storage";
+import { DUPLEX_GUESS, loadCopyPreview, loadDuplex, loadPrinter, printerKey, saveCopyPreview, saveDuplex, type SavedPrinter } from "./storage";
 
 const save = (host: string, uuid: string | null = null) =>
   localStorage.setItem("printdesk.printer", JSON.stringify({ target: { host }, label: "OfficeJet 3830", uuid }));
@@ -67,5 +67,22 @@ describe("fronte/retro salvato", () => {
     localStorage.setItem("printdesk.duplex", "{}");
     expect(loadDuplex(printer("constructor"))).toEqual(DUPLEX_GUESS);
     expect(loadDuplex(printer("192.168.1.20", "__proto__"))).toEqual(DUPLEX_GUESS);
+  });
+});
+
+describe("loadCopyPreview", () => {
+  it("spento se non c'è niente di salvato o se il valore non è un sì", () => {
+    expect(loadCopyPreview()).toBe(false);
+    for (const raw of ["1", '"true"', "{non è json"]) {
+      localStorage.setItem("printdesk.copyPreview", raw);
+      expect(loadCopyPreview(), raw).toBe(false);
+    }
+  });
+
+  it("acceso e spento si ricordano", () => {
+    saveCopyPreview(true);
+    expect(loadCopyPreview()).toBe(true);
+    saveCopyPreview(false);
+    expect(loadCopyPreview()).toBe(false);
   });
 });

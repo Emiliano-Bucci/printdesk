@@ -18,9 +18,11 @@ interface Props<T extends string | number> {
   disabled?: boolean;
   /** L'etichetta solo per chi usa il lettore di schermo (una barra degli strumenti) */
   hideLabel?: boolean;
+  /** Opzioni da 38 px invece di 44: il foglio Fotocopia (design/proposte-ux/b4-fotocopia.html) */
+  dense?: boolean;
 }
 
-export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel }: Props<T>) {
+export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel, dense }: Props<T>) {
   return (
     <div className={css({ display: "flex", flexDirection: "column", gap: "6px" })}>
       {!hideLabel && <span className={labelStyle}>{label}</span>}
@@ -35,7 +37,7 @@ export function Segmented<T extends string | number>({ label, options, value, on
               disabled={disabled || o.disabled}
               title={o.title}
               onClick={() => onChange(o.value)}
-              className={on ? optionOn : option}
+              className={dense ? (on ? optionOnDense : optionDense) : on ? optionOn : option}
             >
               {o.label}
             </button>
@@ -65,7 +67,7 @@ const optionRaw = css.raw({
   _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "1px" },
 });
 const option = css(optionRaw);
-const optionOn = css(optionRaw, {
+const optionOnRaw = css.raw(optionRaw, {
   bg: "primary",
   color: "onPrimary",
   fontWeight: "semibold",
@@ -73,3 +75,7 @@ const optionOn = css(optionRaw, {
   // Scelta fatta ma bloccata durante la scansione: resta leggibile
   _disabled: { opacity: 0.75, cursor: "default" },
 });
+const optionOn = css(optionOnRaw);
+const denseRaw = css.raw({ minH: "38px" });
+const optionDense = css(optionRaw, denseRaw);
+const optionOnDense = css(optionOnRaw, denseRaw);

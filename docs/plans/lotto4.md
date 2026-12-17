@@ -95,7 +95,7 @@ Questo piano copre il lotto 4 di `design/proposte-ux/PIANO-LOTTI.md` (righe 290-
   - `PrintRequest.archive`: `false` vuol dire niente Documenti e niente miniatura, come per il foglio di prova.
   - test modificabili: src/lib/useScanner.test.ts
   - screenshot toccati: nessuno
-- [ ] T3 — Il foglio Fotocopia sopra la Scrivania | tipo: ui | file: src/screens/CopySheet.tsx, src/screens/DeskScreen.tsx, src/screens/Shell.tsx, src/lib/storage.ts, e2e/copy.spec.ts, e2e/design/06-fotocopia.spec.ts | design: design/proposte-ux/b4-fotocopia.html / 06-fotocopia / .win 1120×720 | dipende da: T2
+- [x] T3 — Il foglio Fotocopia sopra la Scrivania | tipo: ui | file: src/screens/CopySheet.tsx, src/screens/DeskScreen.tsx, src/screens/Shell.tsx, src/lib/storage.ts, e2e/copy.spec.ts, e2e/design/06-fotocopia.spec.ts | design: design/proposte-ux/b4-fotocopia.html / 06-fotocopia / .win 1120×720 | dipende da: T2
   - AC1: QUANDO l'utente preme il riquadro Fotocopia della Scrivania IL SISTEMA DEVE aprire sopra la Scrivania il dialog "Fotocopia" con "Dal vetro" scelto, Copie 1, "Bianco e nero" scelto, l'interruttore "Fammela vedere prima" spento e il pulsante "Fai 1 copia" → verifica: e2e `fotocopia-foglio-si-apre`
   - AC2: QUANDO l'utente preme "Una copia in più" IL SISTEMA DEVE portare le copie a 2 e il pulsante a "Fai 2 copie", e con 1 copia IL SISTEMA DEVE tenere spento "Una copia in meno" → verifica: e2e `fotocopia-copie-e-pulsante`
   - AC3: QUANDO l'utente preme Chiudi o Esc IL SISTEMA DEVE chiudere il foglio e riportare il focus sul riquadro Fotocopia → verifica: e2e `fotocopia-chiudi-ed-esc`
