@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
-import type { Endpoint, PrinterStatus, ScanSource } from "../api";
+import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
 import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusBlock } from "../components/StatusBlock";
 import { IMAGE_ACCEPT } from "../lib/imageSize";
@@ -27,12 +27,17 @@ import { COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
 import { DocumentsScreen, type OnOpenDocument, type OnReprint } from "./DocumentsScreen";
 import { PrinterScreen } from "./PrinterScreen";
 import { Editor } from "./editor/Editor";
+import type { DocSource } from "./editor/panels/SavePanel";
 import { outcomeText } from "./editor/RunResult";
 import { statusView } from "../lib/statusView";
 
 type Page = Place | "editor";
 
 const FILE_ACCEPT = `application/pdf,.pdf,${IMAGE_ACCEPT}`;
+
+/** Il documento di Documenti aperto nell'editor, legato al primo dei suoi file */
+const sourceOf = (entry: ArchiveEntry | undefined, file: File | undefined): (DocSource & { file: File }) | null =>
+  entry && file ? { id: entry.id, kind: entry.kind ?? "scan", format: entry.format, file } : null;
 
 /**
  * La barra a icone arriva con il documento aperto; da e2e (?barra-stretta) si
@@ -187,6 +192,14 @@ export function Shell(props: {
   // La scansione della fotocopia ("Fammela vedere prima"), finché resta aperta
   // nell'editor: il suo primo file. Stampata da lì, non va in Documenti
   const [copyFile, setCopyFile] = useState<File | null>(null);
+  // Il documento di Documenti aperto nell'editor (Apri, Modifica, una scansione
+  // salvata con "Fatto"), finché i file dell'editor sono i suoi: il suo primo
+  // file, con id, tipo e formato della voce. La scheda Salva può sostituirlo
+  const [archived, setArchived] = useState<(DocSource & { file: File }) | null>(null);
+  const entriesRef = useRef(archive.entries);
+  entriesRef.current = archive.entries;
+  const draftFiles = useRef(draft.files);
+  draftFiles.current = draft.files;
   const readInto = useCallback(
     async (id: string, openedBy: string | null, tell: (error: string) => void, crop = false, copy = false) => {
       if (reading.current) return;
@@ -202,6 +215,8 @@ export function Shell(props: {
       openArchived(doc.files, copy ? COPY_NAME : doc.name);
       setCropFile(crop ? (doc.files[0] ?? null) : null);
       setCopyFile(copy ? (doc.files[0] ?? null) : null);
+      // La scansione della fotocopia non è in Documenti: non si sostituisce
+      setArchived(copy ? null : sourceOf(entriesRef.current?.find((e) => e.id === id), doc.files[0]));
       goInside("editor", openedBy);
     },
     [openArchived, goInside],
@@ -289,7 +304,10 @@ export function Shell(props: {
   }, [scanMode, printing, resumable, run, draft, goInside]);
   // Salvate le pagine con "Fatto", la modalità scansione finisce e l'editor
   // resta aperto con il documento salvato
-  const leaveScanMode = useCallback(() => setScanMode(false), []);
+  const leaveScanMode = useCallback((entry: ArchiveEntry) => {
+    setScanMode(false);
+    setArchived(sourceOf(entry, draftFiles.current[0]));
+  }, []);
   // Lasciato l'editor, la modalità scansione finisce: la scansione in corso si
   // ferma e le pagine non salvate se ne vanno
   const { cancel: cancelScan } = scanner;
@@ -350,6 +368,8 @@ export function Shell(props: {
           autoPrint={autoPrint}
           onAutoPrint={autoPrinted}
           onSavePages={archive.savePages}
+          onReplacePages={archive.replacePages}
+          source={archived && draft.files[0] === archived.file ? archived : undefined}
           cropFirst={cropFirst}
           onCropFirst={croppedFirst}
           scan={scanMode ? { scanner, blocked: printing ? "Non durante una stampa" : undefined, onSaved: leaveScanMode } : undefined}

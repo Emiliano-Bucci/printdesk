@@ -72,21 +72,37 @@ export async function archivePrint(print: { name: string; file: File; settings: 
 export const MAX_SAVED_PAGES = 40;
 
 /**
- * Salva pagine JPEG come documento nuovo (un PDF, in elenco come scansione):
- * la busta binaria di archive/pages.rs, cioè 4 byte con la lunghezza
- * dell'intestazione (u32 little endian), l'intestazione JSON `{ name, dpi,
- * pages: [lunghezza di ogni pagina] }`, poi i byte delle pagine nell'ordine.
- * Restituisce la voce salvata.
+ * La busta binaria di archive/pages.rs: 4 byte con la lunghezza
+ * dell'intestazione (u32 little endian), l'intestazione JSON (con `pages`, la
+ * lunghezza di ogni pagina), poi i byte delle pagine nell'ordine.
  */
-export async function savePages(name: string, dpi: number, pages: readonly Blob[]): Promise<ArchiveEntry> {
-  const header = new TextEncoder().encode(JSON.stringify({ name, dpi, pages: pages.map((p) => p.size) }));
-  const body = new Uint8Array(4 + header.length + pages.reduce((n, p) => n + p.size, 0));
-  new DataView(body.buffer).setUint32(0, header.length, true);
-  body.set(header, 4);
-  let at = 4 + header.length;
+async function pagesEnvelope(header: object, pages: readonly Blob[]): Promise<ArrayBuffer> {
+  const head = new TextEncoder().encode(JSON.stringify({ ...header, pages: pages.map((p) => p.size) }));
+  const body = new Uint8Array(4 + head.length + pages.reduce((n, p) => n + p.size, 0));
+  new DataView(body.buffer).setUint32(0, head.length, true);
+  body.set(head, 4);
+  let at = 4 + head.length;
   for (const page of pages) at = await copyInto(page, body, at);
   if (at !== body.length) throw new Error("una pagina è cambiata durante la copia");
-  return invoke<ArchiveEntry>("save_pages", body.buffer);
+  return body.buffer;
+}
+
+/**
+ * Salva pagine JPEG come documento nuovo, in elenco come scansione: un PDF, o
+ * con `format` "jpeg" un JPEG per pagina. La busta di pagesEnvelope con
+ * l'intestazione `{ name, dpi, format, pages }`. Restituisce la voce salvata.
+ */
+export async function savePages(name: string, dpi: number, pages: readonly Blob[], format: SaveFormat = "pdf"): Promise<ArchiveEntry> {
+  return invoke<ArchiveEntry>("save_pages", await pagesEnvelope({ name, dpi, format }, pages));
+}
+
+/**
+ * Sostituisce le pagine di una scansione dell'archivio con queste pagine
+ * JPEG: la voce tiene id, nome, data e formato. La busta di pagesEnvelope con
+ * l'intestazione `{ id, dpi, pages }`. Restituisce la voce aggiornata.
+ */
+export async function replacePages(id: string, dpi: number, pages: readonly Blob[]): Promise<ArchiveEntry> {
+  return invoke<ArchiveEntry>("replace_pages", await pagesEnvelope({ id, dpi }, pages));
 }
 
 /** Il testo di impostazioni.json di una stampa, così come salvato (errore `not-print` per una scansione) */

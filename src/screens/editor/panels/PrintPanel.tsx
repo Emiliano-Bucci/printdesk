@@ -1,6 +1,7 @@
 // Il pannello Stampa dell'editor (design/proposte-ux/b2-editor-stampa.html):
 // copie, colore e carta; «Altre opzioni» chiuse; il riepilogo dei fogli e un
-// pulsante che dice cosa fa. Salva e Condividi arrivano con i lotti dopo.
+// pulsante che dice cosa fa. Sopra, nel pannello dell'editor, la riga delle
+// schede (PanelTabs): Stampa, Salva (SavePanel) e Condividi, che arriva più avanti.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Minus, Plus, Printer } from "lucide-react";
 import { css } from "../../../../styled-system/css";
@@ -29,7 +30,15 @@ export function printLabel(pages: number | null, twoSided: boolean, copies = 1):
   return `Stampa ${plural(pages, "pagina", "pagine")}${copies > 1 ? ` × ${copies}` : ""}`;
 }
 
-const TABS = ["Stampa", "Salva", "Condividi"] as const;
+/** Le schede del pannello dell'editor: cosa fare col documento */
+export const TABS = ["Stampa", "Salva", "Condividi"] as const;
+export type EditorTab = (typeof TABS)[number];
+/** Le schede che si possono già scegliere: Condividi arriva più avanti */
+const READY_TABS: readonly EditorTab[] = ["Stampa", "Salva"];
+
+/** Gli id di una scheda e del suo contenuto, per legarli (aria-controls, aria-labelledby) */
+export const tabId = (name: EditorTab) => `scheda-${name.toLowerCase()}`;
+export const tabPanelId = (name: EditorTab) => `pannello-${name.toLowerCase()}`;
 
 /** Le frecce passano da una scheda all'altra (anche a quelle che arrivano più avanti, per sentirle) */
 function onTabKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -40,6 +49,41 @@ function onTabKey(e: KeyboardEvent<HTMLDivElement>) {
   if (to === null || at < 0) return;
   e.preventDefault();
   tabs[(to + tabs.length) % tabs.length].focus();
+}
+
+/** La riga delle schede, una sola in cima al pannello: con la scheda scelta cambia solo il suo contenuto */
+export function PanelTabs({ current, onChange }: { current: EditorTab; onChange: (tab: EditorTab) => void }) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Cosa fare col documento"
+      onKeyDown={onTabKey}
+      className={css({ display: "flex", gap: "4px", px: "16px", pt: "12px", borderBottom: "1px solid {colors.divider}" })}
+    >
+      {TABS.map((name) =>
+        READY_TABS.includes(name) ? (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            id={tabId(name)}
+            aria-selected={name === current}
+            aria-controls={tabPanelId(name)}
+            tabIndex={name === current ? 0 : -1}
+            className={name === current ? tabOn : tab}
+            onClick={() => onChange(name)}
+          >
+            {name}
+          </button>
+        ) : (
+          // aria-disabled, non disabled: la scheda resta raggiungibile con le frecce e dice che arriva più avanti
+          <button key={name} type="button" role="tab" aria-selected={false} aria-disabled tabIndex={-1} title="Arriva più avanti" className={tab}>
+            {name}
+          </button>
+        ),
+      )}
+    </div>
+  );
 }
 
 export function PrintPanel({
@@ -55,6 +99,7 @@ export function PrintPanel({
   onPrint,
   onTestSheet,
   auto,
+  hidden = false,
 }: {
   caps: CapabilitiesState;
   print: PrintSettingsState;
@@ -74,6 +119,8 @@ export function PrintPanel({
   /** Ristampa così: la stampa parte da sola appena si sa se si può (`ok`:
    *  la stampa riaperta torna tutta). `done` la toglie, partita o no */
   auto?: { ok: boolean; done: () => void };
+  /** Un'altra scheda è scelta: il pannello resta montato, nascosto, e tiene il suo stato */
+  hidden?: boolean;
 }) {
   const { settings, choices, change, problem } = print;
   const [more, setMore] = useState(false);
@@ -177,31 +224,11 @@ export function PrintPanel({
     : "";
 
   return (
-    <aside aria-label="Pannello" className={panel}>
-      <div
-        role="tablist"
-        aria-label="Cosa fare col documento"
-        onKeyDown={onTabKey}
-        className={css({ display: "flex", gap: "4px", px: "16px", pt: "12px", borderBottom: "1px solid {colors.divider}" })}
-      >
-        {TABS.map((name) =>
-          name === "Stampa" ? (
-            <button key={name} type="button" role="tab" id="scheda-stampa" aria-selected aria-controls="pannello-stampa" tabIndex={0} className={tabOn}>
-              {name}
-            </button>
-          ) : (
-            // aria-disabled, non disabled: la scheda resta raggiungibile con le frecce e dice che arriva più avanti
-            <button key={name} type="button" role="tab" aria-selected={false} aria-disabled tabIndex={-1} title="Arriva più avanti" className={tab}>
-              {name}
-            </button>
-          ),
-        )}
-      </div>
-
+    <div hidden={hidden} className={body}>
       <div
         role="tabpanel"
-        id="pannello-stampa"
-        aria-labelledby="scheda-stampa"
+        id={tabPanelId("Stampa")}
+        aria-labelledby={tabId("Stampa")}
         className={css({ flex: 1, minH: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "18px", p: "20px" })}
       >
         {notice}
@@ -359,20 +386,24 @@ export function PrintPanel({
           {printLabel(order?.length ?? null, twoSided, settings?.copies)}
         </button>
       </div>
-    </aside>
+    </div>
   );
 }
 
 // Più alto degli altri pulsanti: è quello che si cerca con gli occhi
 const printButton = css(buttonPrimaryRaw, { minH: "48px" });
 
-const panel = css({
+/** Il pannello dell'editor: la riga delle schede e il contenuto della scheda scelta */
+export const panel = css({
   display: "flex",
   flexDirection: "column",
   minH: 0,
   bg: "card",
   borderLeft: "1px solid {colors.divider}",
 });
+
+// Il contenuto della scheda Stampa e il pulsante; nascosto con un'altra scheda
+const body = css({ flex: 1, minH: 0, display: "flex", flexDirection: "column", "&[hidden]": { display: "none" } });
 
 const tabRaw = css.raw({
   border: 0,

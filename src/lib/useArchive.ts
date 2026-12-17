@@ -11,10 +11,12 @@ import {
   printSettings,
   readDocument,
   renameDocument,
+  replacePages,
   revealScan,
   savePages,
   type ArchiveEntry,
   type DocumentFiles,
+  type SaveFormat,
 } from "../api";
 import { MAX_NAME_BYTES } from "./documents";
 import { parsePrintRecord, toPrintRecord, type PrintRecord } from "./printRecord";
@@ -37,10 +39,16 @@ export interface ArchiveState {
    */
   addPrint: (request: PrintRequest, thumbnail: Blob) => Promise<void>;
   /**
-   * Salva pagine JPEG come documento nuovo, che va in cima. Si risolve con la
-   * voce salvata, o con il testo dell'errore da mostrare dove è partito.
+   * Salva pagine JPEG come documento nuovo (un PDF, o un JPEG per pagina con
+   * `format` "jpeg"), che va in cima. Si risolve con la voce salvata, o con il
+   * testo dell'errore da mostrare dove è partito.
    */
-  savePages: (name: string, dpi: number, pages: readonly Blob[]) => Promise<ArchiveEntry | string>;
+  savePages: (name: string, dpi: number, pages: readonly Blob[], format?: SaveFormat) => Promise<ArchiveEntry | string>;
+  /**
+   * Sostituisce le pagine di una scansione con queste: la voce resta al suo
+   * posto nell'elenco. Si risolve come savePages.
+   */
+  replacePages: (id: string, dpi: number, pages: readonly Blob[]) => Promise<ArchiveEntry | string>;
   /** false se non è riuscito: il motivo va nella riga dell'Archivio */
   remove: (id: string) => Promise<boolean>;
   /** Dà un nome nuovo al documento. Si risolve con il testo dell'errore, da
@@ -111,27 +119,30 @@ const CROPPED_BASE_CHARS = 60;
 const utf8 = new TextEncoder();
 
 /**
- * Il nome del documento ritagliato da salvare: "<nome del documento>
- * ritagliato" (il nome del documento dell'archivio, `name`, o quello dei
- * file), senza l'estensione del file, senza i caratteri che un nome di file
- * non può avere e entro MAX_NAME_BYTES.
+ * Il nome con cui salvare il documento aperto in Documenti: il nome del
+ * documento dell'archivio, `name`, o quello dei file senza l'estensione, più
+ * `suffix`; senza i caratteri che un nome di file non può avere e entro
+ * MAX_NAME_BYTES.
  */
-export function croppedName(files: readonly File[], name?: string | null): string {
+export function saveName(files: readonly File[], name?: string | null, suffix = ""): string {
   // Il nome dell'archivio non ha estensione: "Scansione 2026-12-15 09.40" resta intero
   const cleaned = (name ?? documentName(files).replace(/\.[^.\s]+$/, ""))
     .replace(/[/\\:*?"<>|\u0000-\u001f\u007f-\u009f]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   let base = "";
-  let bytes = utf8.encode(CROPPED).length;
+  let bytes = utf8.encode(suffix).length;
   for (const c of Array.from(cleaned).slice(0, CROPPED_BASE_CHARS)) {
     bytes += utf8.encode(c).length;
     if (bytes > MAX_NAME_BYTES) break;
     base += c;
   }
   base = base.replace(/^[.\s]+|[.\s]+$/g, "");
-  return `${base || "Documento"}${CROPPED}`;
+  return `${base || "Documento"}${suffix}`;
 }
+
+/** Il nome del documento ritagliato da salvare come nuovo: "<nome del documento> ritagliato" (vedi saveName) */
+export const croppedName = (files: readonly File[], name?: string | null) => saveName(files, name, CROPPED);
 
 export function useArchive(): ArchiveState {
   const [entries, setEntries] = useState<ArchiveEntry[] | null>(null);
@@ -167,9 +178,9 @@ export function useArchive(): ArchiveState {
   );
 
   const save = useCallback(
-    async (name: string, dpi: number, pages: readonly Blob[]) => {
+    async (name: string, dpi: number, pages: readonly Blob[], format?: SaveFormat) => {
       try {
-        const entry = await savePages(name, dpi, pages);
+        const entry = await savePages(name, dpi, pages, format);
         add(entry);
         return entry;
       } catch (e) {
@@ -178,6 +189,16 @@ export function useArchive(): ArchiveState {
     },
     [add],
   );
+
+  const replace = useCallback(async (id: string, dpi: number, pages: readonly Blob[]) => {
+    try {
+      const entry = await replacePages(id, dpi, pages);
+      setEntries((prev) => prev?.map((x) => (x.id === entry.id ? entry : x)) ?? prev);
+      return entry;
+    } catch (e) {
+      return saveFailure(e);
+    }
+  }, []);
 
   const remove = useCallback(async (id: string) => {
     setMessage(null);
@@ -205,5 +226,5 @@ export function useArchive(): ArchiveState {
     }
   }, []);
 
-  return { entries, message, report: setMessage, refresh, add, addPrint, savePages: save, remove, rename };
+  return { entries, message, report: setMessage, refresh, add, addPrint, savePages: save, replacePages: replace, remove, rename };
 }

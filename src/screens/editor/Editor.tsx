@@ -5,19 +5,20 @@
 // scansione (lotto 4) il pannello è "Scansiona più pagine": le pagine arrivano
 // dallo scanner, una dopo l'altra, in fondo alla colonna. Con "Fatto" vanno in
 // un PDF in Documenti, e l'editor torna al pannello Stampa con quel documento.
+// Il pannello ha le schede Stampa, Salva e Condividi: con la scheda scelta
+// cambia solo il suo contenuto, e un altro documento riparte da Stampa.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { MAX_SAVED_PAGES, type ArchiveEntry } from "../../api";
+import type { ArchiveEntry } from "../../api";
 import { css } from "../../../styled-system/css";
 import { MovedCard } from "../../components/MovedCard";
 import { haltFor } from "../../lib/halt";
 import { chosenPages } from "../../lib/pageRange";
-import { CROP_DPI, effectiveFit, type PageDocument } from "../../lib/pages";
+import { effectiveFit, type PageDocument } from "../../lib/pages";
 import { isRunning, pageMarks } from "../../lib/printRun";
 import { pausedAt, sheetText } from "../../lib/runText";
 import { mediaShort } from "../../lib/printOptions";
 import type { SavedPrinter } from "../../lib/storage";
 import type { BorderlessState } from "../../lib/useBorderless";
-import { croppedName, saveFailure } from "../../lib/useArchive";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
 import { useDuplexSetup } from "../../lib/useDuplexSetup";
 import type { EditorDraft } from "../../lib/usePrintDraft";
@@ -27,11 +28,12 @@ import { documentName, type PrintRun } from "../../lib/usePrintRun";
 import { usePrintSettings } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
 import { CropStage } from "./CropStage";
-import { DocHead, firstIsPdf, type DocSave } from "./DocHead";
+import { DocHead, firstIsPdf } from "./DocHead";
 import { DuplexCheck } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
-import { PrintPanel } from "./panels/PrintPanel";
-import { SCAN_TITLE, ScanPanel, ScanStage, useScanSession, type SavePages } from "./panels/ScanPanel";
+import { panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
+import { SavePanel, useDocSave, type DocSource, type ReplacePages, type SavePages } from "./panels/SavePanel";
+import { SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
 import { Preview } from "./Preview";
 import { RunPaused } from "./RunPaused";
 import { RunProgress } from "./RunProgress";
@@ -58,6 +60,10 @@ interface Props {
   onAutoPrint?: () => void;
   /** Salva pagine JPEG come documento nuovo in Documenti: la voce salvata o il testo dell'errore */
   onSavePages: SavePages;
+  /** Sostituisce le pagine di una scansione di Documenti: la voce aggiornata o il testo dell'errore */
+  onReplacePages: ReplacePages;
+  /** Il documento di Documenti aperto, finché i file dell'editor sono i suoi: si può sostituire */
+  source?: DocSource;
   /** Una scansione dal vetro appena salvata: aperto il documento, il ritaglio parte sulla prima pagina */
   cropFirst?: boolean;
   /** Il ritaglio della scansione è aperto (o non serve più) */
@@ -86,6 +92,8 @@ export function Editor({
   autoPrint,
   onAutoPrint,
   onSavePages,
+  onReplacePages,
+  source,
   cropFirst,
   onCropFirst,
   scan,
@@ -161,7 +169,10 @@ export function Editor({
     onCropFirst?.();
   }, [cropFirst, docKey, firstPage, rs, onCropFirst]);
 
-  const save = useSaveCopy(draft, onSavePages, running);
+  const save = useDocSave(draft, source, onSavePages, onReplacePages);
+  // La scheda scelta vale per il documento in cui è stata scelta: un altro riparte da Stampa
+  const [tabPick, setTabPick] = useState<{ doc: PageDocument | null; tab: EditorTab } | null>(null);
+  const tab = tabPick && tabPick.doc === docKey ? tabPick.tab : "Stampa";
 
   // La colonna durante la stampa: le pagine della stampa e com'è andata ognuna
   const marks =
@@ -298,8 +309,6 @@ export function Editor({
         pdf={firstIsPdf(draft.files)}
         detail={detail}
         printing={running}
-        // In modalità scansione le pagine si salvano con "Fatto"
-        save={session ? undefined : save}
         onClose={onClose}
       />
       {cropPage !== null && (
@@ -342,101 +351,54 @@ export function Editor({
             {side}
           </aside>
         ) : (
-          <PrintPanel
-            caps={caps}
-            print={print}
-            borderlessLoading={borderless.loading}
-            draft={draft}
-            printerDown={!status && !!error}
-            printerBusy={status?.state === "processing"}
-            notice={
-              <>
-                <MovedCard state={state} />
-                {stale && (
-                  <p role="status" className={staleNote}>
-                    {STALE_REPRINT}
-                  </p>
-                )}
-              </>
-            }
-            blocked={blocked ?? (testDone ? "Prima rispondi alle domande sul foglio di prova." : undefined)}
-            duplex={duplex}
-            onPrint={(settings, choices, chosen) => {
-              if (draft.files.length && draft.pages) {
-                run.start({
-                  files: draft.files,
-                  name: draft.name ?? undefined,
-                  pages: draft.pages,
-                  order: chosen,
-                  settings,
-                  choices,
-                  duplex,
-                  fit: draft.fit,
-                  turns: draft.turns,
-                  crops: draft.crops,
-                });
+          <aside aria-label="Pannello" className={panelStyle}>
+            <PanelTabs current={tab} onChange={(t) => setTabPick({ doc: docKey, tab: t })} />
+            {tab === "Salva" && <SavePanel save={save} />}
+            {/* Con un'altra scheda il pannello Stampa resta montato, nascosto: tiene il suo stato */}
+            <PrintPanel
+              hidden={tab !== "Stampa"}
+              caps={caps}
+              print={print}
+              borderlessLoading={borderless.loading}
+              draft={draft}
+              printerDown={!status && !!error}
+              printerBusy={status?.state === "processing"}
+              notice={
+                <>
+                  <MovedCard state={state} />
+                  {stale && (
+                    <p role="status" className={staleNote}>
+                      {STALE_REPRINT}
+                    </p>
+                  )}
+                </>
               }
-            }}
-            onTestSheet={(choices, color) => run.startTestSheet({ choices, color, duplex })}
-            auto={autoPrint && onAutoPrint ? { ok: !!reopened && reopened.same === true && !print.stale, done: onAutoPrint } : undefined}
-          />
+              blocked={blocked ?? (testDone ? "Prima rispondi alle domande sul foglio di prova." : undefined)}
+              duplex={duplex}
+              onPrint={(settings, choices, chosen) => {
+                if (draft.files.length && draft.pages) {
+                  run.start({
+                    files: draft.files,
+                    name: draft.name ?? undefined,
+                    pages: draft.pages,
+                    order: chosen,
+                    settings,
+                    choices,
+                    duplex,
+                    fit: draft.fit,
+                    turns: draft.turns,
+                    crops: draft.crops,
+                  });
+                }
+              }}
+              onTestSheet={(choices, color) => run.startTestSheet({ choices, color, duplex })}
+              auto={autoPrint && onAutoPrint ? { ok: !!reopened && reopened.same === true && !print.stale, done: onAutoPrint } : undefined}
+            />
+          </aside>
         )}
       </div>
     </main>
   );
-}
-
-/**
- * "Salva in Documenti" con una pagina ritagliata: tutte le pagine del
- * documento, nell'ordine, diventano un documento nuovo "<nome> ritagliato".
- * Il documento aperto non cambia. Il risultato vale per il documento da cui è
- * partito: un altro documento non lo mostra.
- */
-function useSaveCopy(
-  draft: EditorDraft,
-  onSavePages: Props["onSavePages"],
-  printing: boolean,
-): DocSave | undefined {
-  const [saving, setSaving] = useState<PageDocument | null>(null);
-  const [result, setResult] = useState<{ doc: PageDocument | null; text: string; error: boolean } | null>(null);
-  // Un clic solo: il secondo, prima che React ridisegni il pulsante, non riparte
-  const busy = useRef(false);
-  const key = draft.docKey;
-  if (Object.keys(draft.crops).length === 0 || !draft.doc) return undefined;
-  const { files, name: docName, pages, pageJpegs } = draft;
-  const onSave = () => {
-    if (busy.current) return;
-    if (pages !== null && pages > MAX_SAVED_PAGES) {
-      setResult({ doc: key, text: `Si salvano al massimo ${MAX_SAVED_PAGES} pagine alla volta.`, error: true });
-      return;
-    }
-    busy.current = true;
-    setSaving(key);
-    setResult(null);
-    const name = croppedName(files, docName);
-    void pageJpegs()
-      .then(
-        (jpegs) => onSavePages(name, CROP_DPI, jpegs),
-        (e: unknown) => saveFailure(e),
-      )
-      .then((saved) => {
-        setResult(
-          typeof saved === "string"
-            ? { doc: key, text: saved, error: true }
-            : { doc: key, text: `Salvato in Documenti: ${saved.name}`, error: false },
-        );
-      })
-      .finally(() => {
-        busy.current = false;
-        setSaving(null);
-      });
-  };
-  return {
-    saving: saving !== null && saving === key,
-    result: result && result.doc === key ? result : null,
-    disabled: printing,
-    onSave,
-  };
 }
 
 // Le viste della stampa nel pannello: schede piene, una sotto l'altra
