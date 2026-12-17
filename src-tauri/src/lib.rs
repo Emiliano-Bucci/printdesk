@@ -15,8 +15,12 @@ mod jobs;
 mod ledm;
 mod maintenance;
 mod pdf;
+#[cfg(test)]
+mod pdf_service_tests;
 mod printer;
 mod queue;
+#[cfg(test)]
+mod share_tests;
 mod stall;
 #[cfg(test)]
 mod test_support;
