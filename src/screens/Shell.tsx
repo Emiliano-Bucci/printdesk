@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
-import type { Endpoint, PrinterStatus } from "../api";
+import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
 import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusBlock } from "../components/StatusBlock";
 import { IMAGE_ACCEPT } from "../lib/imageSize";
@@ -53,7 +53,10 @@ export function Shell(props: {
   // Ogni stampa riuscita di un solo PDF o JPEG finisce in Documenti
   const run = usePrintRun(props.printer, archive.addPrint);
   const printing = isRunning(run.state);
-  const scanner = useScanner(props.printer, archive.add);
+  // Salvata, la scansione si apre nell'editor (openScanned, più sotto)
+  const scanned = useRef<(entry: ArchiveEntry, source: ScanSource) => void>(() => {});
+  const onScanned = useCallback((entry: ArchiveEntry, source: ScanSource) => scanned.current(entry, source), []);
+  const scanner = useScanner(props.printer, archive.add, onScanned);
   const scanning = scanner.phase !== null;
   // Durante una stampa o una scansione la stampante non si cambia, né a mano
   // né con il nuovo indirizzo ritrovato in rete: il lavoro si ferma, non si sposta
@@ -153,32 +156,57 @@ export function Shell(props: {
   useEffect(() => {
     if (page !== "editor") setAutoFile(null);
   }, [page]);
-  // Apri in Documenti e Modifica sulla Scrivania: i file del documento
-  // (read_document) nell'editor, con il suo nome. Se non si leggono, il motivo
-  // va nella riga dei messaggi e la pagina resta com'è. Una lettura alla volta
+  // Apri in Documenti, Modifica sulla Scrivania e la scansione appena
+  // salvata: i file del documento (read_document) nell'editor, con il suo
+  // nome. Se non si leggono, il motivo va nella riga dei messaggi di chi ha
+  // chiesto (`report`) e la pagina resta com'è. Una lettura alla volta
   const { openArchived } = draft;
   const { report } = archive;
+  const { report: reportScan } = scanner;
   const reading = useRef(false);
+  // La scansione dal vetro da aprire nel ritaglio: il suo primo file, finché
+  // l'editor non apre il ritaglio o non si va altrove
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const readInto = useCallback(
+    async (id: string, openedBy: string | null, tell: (error: string) => void, crop = false) => {
+      if (reading.current) return;
+      reading.current = true;
+      const from = pageRef.current;
+      const doc = await readEntry(id).finally(() => {
+        reading.current = false;
+      });
+      if (typeof doc === "string") return tell(doc);
+      // Nel frattempo si è passati ad altro, o è partita una stampa: non si apre
+      if (pageRef.current !== from || !canChooseRef.current) return;
+      runRef.current.dismiss();
+      openArchived(doc.files, doc.name);
+      setCropFile(crop ? (doc.files[0] ?? null) : null);
+      goInside("editor", openedBy);
+    },
+    [openArchived, goInside],
+  );
   const openDocument = useCallback<OnOpenDocument>(
     async (id, openedBy) => {
       // Durante una stampa il documento non cambia: l'editor mostra la stampa
       if (!canChooseRef.current) return goInside("editor", openedBy);
       if (reading.current) return;
-      reading.current = true;
-      const from = pageRef.current;
       report(null);
-      const doc = await readEntry(id).finally(() => {
-        reading.current = false;
-      });
-      if (typeof doc === "string") return report(doc);
-      // Nel frattempo si è passati ad altro, o è partita una stampa: non si apre
-      if (pageRef.current !== from || !canChooseRef.current) return;
-      runRef.current.dismiss();
-      openArchived(doc.files, doc.name);
-      goInside("editor", openedBy);
+      await readInto(id, openedBy, report);
     },
-    [openArchived, report, goInside],
+    [readInto, report, goInside],
   );
+  // La scansione salvata si apre nell'editor se si è ancora in Scansione (chi
+  // è andato altrove la trova in Documenti); dal vetro con il ritaglio aperto
+  // sulla prima pagina. Un errore di lettura va nella riga di Scansione
+  scanned.current = (entry, source) => {
+    if (pageRef.current !== "scansione" || !canChooseRef.current) return;
+    void readInto(entry.id, null, reportScan, source === "platen");
+  };
+  useEffect(() => {
+    if (page !== "editor") setCropFile(null);
+  }, [page]);
+  const cropFirst = cropFile !== null && draft.files[0] === cropFile;
+  const croppedFirst = useCallback(() => setCropFile(null), []);
   const autoPrint = autoFile !== null && draft.files.length === 1 && draft.files[0] === autoFile;
   const autoPrinted = useCallback(() => setAutoFile(null), []);
   const pick = useCallback(() => {
@@ -244,6 +272,8 @@ export function Shell(props: {
           autoPrint={autoPrint}
           onAutoPrint={autoPrinted}
           onSavePages={archive.savePages}
+          cropFirst={cropFirst}
+          onCropFirst={croppedFirst}
         />
       );
       break;
@@ -252,7 +282,6 @@ export function Shell(props: {
         <ScanScreen
           printerState={state}
           scanner={scanner}
-          entries={archive.entries}
           blocked={printing ? "Non durante una stampa" : undefined}
         />
       );

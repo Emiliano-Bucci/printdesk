@@ -1,31 +1,29 @@
 // Schermata Scansione: vista "Scansione" della variante Rail di
 // design/Main.dc.html, con le scelte di design/Mobile-Scansione.dc.html.
 // Tutto ha un posto fisso: all'avvio e durante la scansione niente si sposta.
+// La scansione salvata si apre nell'editor (lotto 3, T6): qui non resta una
+// scheda del risultato, e le scansioni di prima stanno in Documenti.
 import { useEffect } from "react";
-import { CircleAlert, ExternalLink, FolderOpen, Info, ScanLine, X } from "lucide-react";
+import { CircleAlert, Info, ScanLine, X } from "lucide-react";
 import { css } from "../../styled-system/css";
-import type { AdfKind, ArchiveEntry } from "../api";
+import type { AdfKind } from "../api";
 import { MovedCard } from "../components/MovedCard";
 import { Segmented } from "../components/Segmented";
-import { entryMeta, feederHint, fileLabel, formatWhen, inputFor, progressText, qualityOptions, supportsColor, withCause } from "../lib/scan";
-import { openEntry, revealEntry } from "../lib/useArchive";
+import { feederHint, inputFor, progressText, qualityOptions, supportsColor, withCause } from "../lib/scan";
 import { useFeederStatus } from "../lib/useFeederStatus";
-import { usePreview } from "../lib/usePreview";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import type { ScannerState } from "../lib/useScanner";
-import { buttonPrimary, buttonSoft, cardRaw, label, sectionMainTight, sectionTitle, Spinner } from "../ui";
+import { buttonPrimary, buttonSoft, cardRaw, sectionMainTight, sectionTitle, Spinner } from "../ui";
 
 interface Props {
   printerState: PrinterStatusState;
   scanner: ScannerState;
-  /** Archivio, dalla più recente; null finché non è letto */
-  entries: ArchiveEntry[] | null;
   /** Perché ora non si scansiona: una stampa in corso (stampa e scansione
    *  usano la stessa coda della stampante) */
   blocked?: string;
 }
 
-export function ScanScreen({ printerState, scanner, entries, blocked }: Props) {
+export function ScanScreen({ printerState, scanner, blocked }: Props) {
   const { caps, settings, phase } = scanner;
   const scanning = phase !== null;
 
@@ -51,12 +49,12 @@ export function ScanScreen({ printerState, scanner, entries, blocked }: Props) {
           gap: "18px",
         })}
       >
-        <LastScan
-          entry={entries?.[0] ?? null}
-          loaded={entries !== null}
-          scanning={scanning}
-          report={scanner.report}
-        />
+        {/* Il foglio disegnato: la luce lo percorre mentre lo scanner lavora */}
+        <div aria-hidden="true" className={css(cardRaw)}>
+          <div className={css({ position: "relative", flex: 1, minH: "200px", bg: "soft", borderRadius: "16px", overflow: "hidden" })}>
+            <PagePlaceholder sweeping={scanning} />
+          </div>
+        </div>
 
         {/* gap più stretto delle altre schede: con le opzioni da 44 px la colonna sta nella finestra */}
         <section className={css(cardRaw, { gap: "10px" })} aria-label="Impostazioni">
@@ -206,102 +204,9 @@ function ScanButton({ scanner, blocked }: { scanner: ScannerState; blocked?: str
   );
 }
 
-/** L'ultima scansione dell'archivio; gli errori di Apri e Finder vanno nella riga di stato. */
-function LastScan(props: {
-  entry: ArchiveEntry | null;
-  /** false finché l'archivio non è letto */
-  loaded: boolean;
-  scanning: boolean;
-  report: (error: string | null) => void;
-}) {
-  const { entry, loaded, scanning, report } = props;
-  const preview = usePreview(entry?.id ?? null);
-  const idle = !scanning && !!entry;
-  return (
-    <section className={css(cardRaw)} aria-label="Ultima scansione">
-      <div className={css({ display: "flex", justifyContent: "space-between", alignItems: "center" })}>
-        <h3 className={label}>Ultima scansione</h3>
-        {/* Riga piena e alta una riga anche vuota: la data compare senza spostare la casella */}
-        <span className={css({ flex: 1, textAlign: "right", fontSize: "13px", color: "muted" })}>
-          {entry ? formatWhen(entry.createdAt) : " "}
-        </span>
-      </div>
-
-      <div
-        className={css({
-          position: "relative",
-          flex: 1,
-          minH: "200px",
-          bg: "soft",
-          borderRadius: "16px",
-          overflow: "hidden",
-        })}
-      >
-        {scanning ? (
-          <PagePlaceholder sweeping />
-        ) : preview ? (
-          <img
-            src={preview}
-            alt={`Anteprima di ${entry ? fileLabel(entry) : "scansione"}`}
-            className={css({
-              position: "absolute",
-              inset: "18px",
-              w: "calc(100% - 36px)",
-              h: "calc(100% - 36px)",
-              objectFit: "contain",
-              filter: "auto",
-              dropShadow: "preview",
-            })}
-          />
-        ) : (
-          <PagePlaceholder faded={loaded && !entry} />
-        )}
-        {loaded && !entry && !scanning && (
-          <span
-            className={css({
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: "14px",
-              textAlign: "center",
-              fontSize: "13px",
-              color: "muted",
-            })}
-          >
-            Qui compare l'ultima scansione.
-          </span>
-        )}
-      </div>
-
-      {/* Nome e dettagli: due righe fisse, anche vuote */}
-      <div className={css({ minH: "40px", display: "flex", flexDirection: "column", gap: "2px", minW: 0 })}>
-        <strong
-          data-selectable
-          className={css({ fontSize: "15px", fontWeight: "semibold", truncate: true })}
-          title={entry ? fileLabel(entry) : undefined}
-        >
-          {entry ? fileLabel(entry) : " "}
-        </strong>
-        <span className={css({ fontSize: "13px", color: "muted", truncate: true })}>{entry ? entryMeta(entry) : " "}</span>
-      </div>
-
-      <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" })}>
-        <button type="button" className={buttonSoft} disabled={!idle} onClick={() => entry && void openEntry(entry.id).then(report)}>
-          <ExternalLink size={16} strokeWidth={2} aria-hidden="true" />
-          Apri
-        </button>
-        <button type="button" className={buttonSoft} disabled={!idle} onClick={() => entry && void revealEntry(entry.id).then(report)}>
-          <FolderOpen size={16} strokeWidth={2} aria-hidden="true" />
-          Mostra nel Finder
-        </button>
-      </div>
-    </section>
-  );
-}
-
 /** La pagina disegnata del design, al centro del riquadro; con `sweeping`
  *  una riga di luce la percorre mentre lo scanner lavora. */
-function PagePlaceholder({ sweeping, faded }: { sweeping?: boolean; faded?: boolean }) {
+function PagePlaceholder({ sweeping }: { sweeping?: boolean }) {
   const line = (w: string) => <div className={paperLine} style={{ width: w }} />;
   return (
     <div
@@ -322,9 +227,7 @@ function PagePlaceholder({ sweeping, faded }: { sweeping?: boolean; faded?: bool
           flexDirection: "column",
           gap: "7px",
           overflow: "hidden",
-          transition: "opacity .3s",
         })}
-        style={{ opacity: faded ? 0.55 : 1 }}
       >
         <div className={css({ h: "10px", w: "55%", bg: "paper.heading", borderRadius: "2px" })} />
         {line("100%")}

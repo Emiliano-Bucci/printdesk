@@ -53,12 +53,31 @@ interface Props {
   onAutoPrint?: () => void;
   /** Salva pagine JPEG come documento nuovo in Documenti: la voce salvata o il testo dell'errore */
   onSavePages: (name: string, dpi: number, pages: readonly Blob[]) => Promise<ArchiveEntry | string>;
+  /** Una scansione dal vetro appena salvata: aperto il documento, il ritaglio parte sulla prima pagina */
+  cropFirst?: boolean;
+  /** Il ritaglio della scansione è aperto (o non serve più) */
+  onCropFirst?: () => void;
 }
 
 /** Il file riaperto o le sue impostazioni non sono più quelli della stampa */
 const STALE_REPRINT = "Alcune impostazioni non sono più disponibili: controlla prima di stampare";
 
-export function Editor({ printer, state, caps, borderless, run, draft, onAdd, onClose, blocked, autoPrint, onAutoPrint, onSavePages }: Props) {
+export function Editor({
+  printer,
+  state,
+  caps,
+  borderless,
+  run,
+  draft,
+  onAdd,
+  onClose,
+  blocked,
+  autoPrint,
+  onAutoPrint,
+  onSavePages,
+  cropFirst,
+  onCropFirst,
+}: Props) {
   const { ensure } = caps;
   // Durante una scansione la coda della stampante è occupata: le capacità si chiedono dopo
   useEffect(() => {
@@ -97,6 +116,14 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
   // Il ritaglio aperto su una pagina, finché il documento è quello e non si stampa
   const [cropping, setCropping] = useState<{ doc: PageDocument | null; page: number } | null>(null);
   const cropPage = cropping && cropping.doc === draft.docKey && !rs && draft.doc ? cropping.page : null;
+  // La scansione dal vetro: appena il documento è aperto, il ritaglio sulla sua prima pagina
+  const firstPage = order[0] ?? null;
+  const { docKey } = draft;
+  useEffect(() => {
+    if (!cropFirst || !docKey || firstPage === null || rs) return;
+    setCropping({ doc: docKey, page: firstPage });
+    onCropFirst?.();
+  }, [cropFirst, docKey, firstPage, rs, onCropFirst]);
 
   const save = useSaveCopy(draft, onSavePages, running);
 

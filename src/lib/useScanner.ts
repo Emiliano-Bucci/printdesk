@@ -15,6 +15,7 @@ import {
   type SaveFormat,
   type ScannerCapabilities,
   type ScanSettings,
+  type ScanSource,
 } from "../api";
 import { DEFAULT_SETTINGS, fitSettings, incompleteText, scanErrorText, scanName, type ScanPhase } from "./scan";
 import { loadScanner, loadScanPrefs, saveScanner, saveScanPrefs, type SavedPrinter, type ScanPrefs } from "./storage";
@@ -53,8 +54,16 @@ export interface ScannerState {
   cancel: () => void;
 }
 
-/** `onSaved` riceve ogni scansione salvata, per metterla nell'archivio. */
-export function useScanner(printer: SavedPrinter, onSaved: (entry: ArchiveEntry) => void): ScannerState {
+/**
+ * `onSaved` riceve ogni scansione salvata, per metterla nell'archivio.
+ * `onScanned`, dopo, la stessa voce con da dove è stata letta: chi la apre
+ * nell'editor (lotto 3, T6). Una scansione non salvata non arriva a nessuno.
+ */
+export function useScanner(
+  printer: SavedPrinter,
+  onSaved: (entry: ArchiveEntry) => void,
+  onScanned?: (entry: ArchiveEntry, source: ScanSource) => void,
+): ScannerState {
   const host = printer.target.host;
   const cached = useMemo(() => loadScanner(host), [host]);
   const [target, setTarget] = useState<Endpoint | null>(cached?.target ?? null);
@@ -76,6 +85,8 @@ export function useScanner(printer: SavedPrinter, onSaved: (entry: ArchiveEntry)
   printerRef.current = printer;
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
+  const onScannedRef = useRef(onScanned);
+  onScannedRef.current = onScanned;
 
   const reload = useCallback(async () => {
     loadStarted.current = true;
@@ -161,6 +172,8 @@ export function useScanner(printer: SavedPrinter, onSaved: (entry: ArchiveEntry)
     setCancelling(false);
     setPhase({ step: "starting" });
     const format = prefs.format;
+    const { source } = settings;
+    let saved: ArchiveEntry | null = null;
     try {
       const { entry, incomplete } = await startScan(scanner, { settings, format, name: scanName(new Date()) }, (e) => {
         if (e.event === "started") setPhase({ step: "starting" });
@@ -169,6 +182,7 @@ export function useScanner(printer: SavedPrinter, onSaved: (entry: ArchiveEntry)
         else setPhase({ step: "saving", format });
       });
       onSavedRef.current(entry);
+      saved = entry;
       if (incomplete) {
         setMessage({ tone: "error", text: incompleteText(incomplete.pages, incomplete.reason) });
       } else {
@@ -183,6 +197,8 @@ export function useScanner(printer: SavedPrinter, onSaved: (entry: ArchiveEntry)
       setPhase(null);
       setCancelling(false);
     }
+    // A scansione chiusa (pulsante di nuovo libero): chi la apre trova la stampante libera
+    if (saved) onScannedRef.current?.(saved, source);
   }, [prefs.format, settings]);
 
   const cancel = useCallback(() => {
