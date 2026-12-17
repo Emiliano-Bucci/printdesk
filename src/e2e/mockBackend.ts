@@ -132,6 +132,19 @@ export interface E2EControl {
    * una volta sola e poi le toglie
    */
   tempScans: Record<string, ArchiveEntry>;
+  /**
+   * Con true, read_document dà ogni scansione temporanea come un PDF solo di
+   * `pages` pagine, non un JPEG per pagina: la colonna dell'editor arriva a
+   * MAX_SAVED_PAGES (40) senza il limite di 20 file di openDocuments (lotto 4, T7)
+   */
+  tempScanPdf: boolean;
+  /**
+   * Le ricerche dello scanner ancora senza risposta (find_scanner e
+   * scanner_capabilities): `settle` di e2e/fixtures.ts le aspetta, perché
+   * finita la ricerca l'interfaccia cambia (il foglio Fotocopia accende
+   * "Fai N copie", la modalità scansione "Scansiona")
+   */
+  scannerSearches: number;
   /** Gli avanzamenti mandati sul Channel di start_scan, nell'ordine */
   scanEvents: ScanEvent[];
   /**
@@ -526,6 +539,8 @@ export function installMockBackend() {
     scanEvents: [],
     scanEventsAt: [],
     tempScans: {},
+    tempScanPdf: false,
+    scannerSearches: 0,
     opened: [],
     revealed: [],
     deleted: [],
@@ -553,6 +568,15 @@ export function installMockBackend() {
     });
     queue = next.catch(() => {});
     return next;
+  }
+  /** Una richiesta della ricerca dello scanner, contata in `scannerSearches` finché non risponde */
+  async function searchingScanner<T>(work: () => Promise<T>): Promise<T> {
+    control.scannerSearches++;
+    try {
+      return await work();
+    } finally {
+      control.scannerSearches--;
+    }
   }
   /** Come `toPrinter`, per lo scanner (eSCL): risponde anche con la stampa bloccata */
   function toScanner<T>(latency: number, work: () => T | Promise<T>): Promise<T> {
@@ -920,6 +944,9 @@ export function installMockBackend() {
         const temp = control.tempScans[String(a.id)];
         if (temp) {
           delete control.tempScans[temp.id];
+          if (control.tempScanPdf) {
+            return documentEnvelope(temp.name, [{ fileName: `${temp.name}.pdf`, mime: "application/pdf", data: scanPdf(temp.pages) }]);
+          }
           // Ogni pagina temporanea con una misura sua, nell'ordine in cui
           // arriva: così save_pages (savedPages) dice in che ordine le riceve
           const tempPages: Parameters<typeof documentEnvelope>[1] = [];
@@ -978,12 +1005,14 @@ export function installMockBackend() {
 
       // Ricerca mDNS, fuori dalla coda come in lib.rs
       case "find_scanner":
-        await sleep(LATENCY_MS.discover);
-        scannerReachable();
-        return { target: SCANNER };
+        return searchingScanner(async () => {
+          await sleep(LATENCY_MS.discover);
+          scannerReachable();
+          return { target: SCANNER };
+        });
 
       case "scanner_capabilities":
-        return toScanner(LATENCY_MS.status, () => SCANNER_CAPABILITIES);
+        return searchingScanner(() => toScanner(LATENCY_MS.status, () => SCANNER_CAPABILITIES));
 
       case "scanner_status":
         return toScanner(LATENCY_MS.status, () => ({ state: "Idle", adf: scenario.adf ?? "loaded" }));

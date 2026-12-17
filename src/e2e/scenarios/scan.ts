@@ -24,4 +24,10 @@ export const SCAN_SCENARIOS = {
    * pagina in corso è sempre la stessa (artboard 07-scansione-piu-pagine)
    */
   "scansione-pagine-lente": { ...ready, scanPageMs: 19_000 },
+  /**
+   * Quaranta fogli nell'alimentatore: una scansione riempie la colonna fino
+   * a MAX_SAVED_PAGES, il massimo che save_pages salva (lotto 4, T7). Lo
+   * spec accende `tempScanPdf`: le 40 pagine arrivano in un PDF solo
+   */
+  "alimentatore-40-fogli": { ...ready, feederSheets: 40 },
 } satisfies Record<string, Scenario>;

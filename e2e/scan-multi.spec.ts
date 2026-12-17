@@ -10,14 +10,23 @@
 // temporanea (start_scan con keep "temp", fuori dall'archivio), e le pagine
 // lette con read_document entrano in fondo alla colonna. Durante una scansione
 // la colonna ha la riga "N · in corso" e il pannello la riga "Pagina N" e
-// "Ferma la scansione". In T5 "Fatto: N pagine in un PDF" è sempre spento: il
-// salvataggio è di T7.
+// "Ferma la scansione". "Fatto: N pagine in un PDF" si accende con almeno una
+// pagina nella colonna e nessuna scansione in corso (T7).
 //
 // Gli spec di T5 cambiano solo in `openScanMode`: la modalità scansione
 // arriva dal riquadro Scansiona della Scrivania.
+//
+// Da T7 "Fatto" salva le pagine della colonna, nell'ordine della colonna, in
+// un PDF solo con save_pages ("Scansione …", in cima a Documenti), e l'editor
+// passa al pannello Stampa con quel documento. Il finto backend dà a ogni
+// pagina temporanea una larghezza un po' più grande della precedente
+// (tempPageJpeg), così le misure che save_pages riceve dicono l'ordine.
 import type { Page } from "@playwright/test";
+import type { ArchiveEntry, CommandError } from "../src/api";
+import type { SavedPages } from "../src/e2e/mockBackend";
 import {
   backend,
+  docCards,
   editorTitle,
   expect,
   goTo,
@@ -166,8 +175,8 @@ test("scansione-prima-pagina: Scansiona dal vetro fa una scansione temporanea, 1
   await expect(anotherButton(page)).toBeEnabled();
   await expect(scanButton(page)).toHaveCount(0);
   await expect(stopButton(page)).toHaveCount(0);
-  // In T5 Fatto è sempre spento: il salvataggio è di T7
-  await expect(doneButton(page, 1)).toBeDisabled();
+  // Con una pagina pronta e niente in corso Fatto è acceso (T7)
+  await expect(doneButton(page, 1)).toBeEnabled();
 
   // Una sola start_scan, temporanea, dal vetro; letta con read_document e fuori da Documenti
   const scans = await scanRequests(page);
@@ -191,7 +200,7 @@ test("scansione-un-altra-pagina: Un'altra pagina fa un'altra scansione temporane
   await expect(column(page).getByRole("button", { name: "Mostra la pagina 1" })).toBeVisible();
   await expect(column(page).getByRole("button", { name: "Mostra la pagina 2" })).toBeVisible();
   await expect(detail(page, "Dal vetro · 2 pagine pronte")).toBeVisible();
-  await expect(doneButton(page, 2)).toBeDisabled();
+  await expect(doneButton(page, 2)).toBeEnabled();
 
   // Ancora una: la terza in fondo, le prime due restano
   await scanGlassPage(page, 3);
@@ -233,7 +242,7 @@ test("scansione-alimentatore-tre-pagine: dall'alimentatore con 3 fogli, 3 pagine
   await expect(pageLabels(page)).toHaveText(["1", "2", "3"], { timeout: 10_000 });
   await expect(anotherButton(page)).toBeEnabled({ timeout: 10_000 });
   await expect(detail(page, /^Dall'alimentatore/)).toBeVisible();
-  await expect(doneButton(page, 3)).toBeDisabled();
+  await expect(doneButton(page, 3)).toBeEnabled();
 
   const scans = await scanRequests(page);
   expect(scans).toHaveLength(1);
@@ -394,4 +403,194 @@ test("scansione-parametro-di-prova-tolto: con ?modalita-scansione l'app si apre 
   await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
   await expect(panelTitle(page)).toHaveCount(0);
   expect(await callsOf(page, "start_scan")).toBe(0);
+});
+
+// ——— T7: "Fatto" salva un solo PDF in Documenti ———
+
+/** Il nome che "Fatto" dà al PDF: scanName(new Date()), "Scansione 2026-12-15 10.12" */
+const SCAN_NAME = /^Scansione \d{4}-\d{2}-\d{2} \d{2}\.\d{2}$/;
+/** L'errore di save_pages in AC2: il motivo che il pannello deve mostrare */
+const DISK_FULL: CommandError = { kind: "archive", message: "non c'è più spazio sul disco" };
+/** Il motivo di "Un'altra pagina" spento con la colonna piena (MAX_SAVED_PAGES) */
+const MAX_PAGES_REASON = "Si salvano al massimo 40 pagine alla volta.";
+
+const savedPages = (page: Page) => backend(page, "savedPages") as Promise<SavedPages[]>;
+const archiveOf = (page: Page) => backend(page, "archive") as Promise<ArchiveEntry[]>;
+/** Il riquadro dei consigli del pannello: il consiglio, un errore o il motivo */
+const tipBox = (page: Page) => panel(page).getByRole("status");
+
+/** Sposta la pagina `n` di `steps` posti in su con la tastiera, dalla sua maniglia */
+async function movePageUp(page: Page, n: number, steps: number) {
+  const handle = column(page).getByRole("button", { name: `Sposta la pagina ${n}` });
+  await handle.focus();
+  for (let i = 0; i < steps; i++) await page.keyboard.press("ArrowUp");
+  await expect(handle).toBeFocused();
+}
+
+/** Tre pagine dal vetro nella colonna, la terza spostata in cima: 3, 1, 2 */
+async function threePagesThirdFirst(page: Page) {
+  await openScanMode(page);
+  await scanGlassPage(page, 1);
+  await scanGlassPage(page, 2);
+  await scanGlassPage(page, 3);
+  await movePageUp(page, 3, 2);
+  await expect(pageLabels(page)).toHaveText(["3", "1", "2"]);
+}
+
+// T7/AC1
+test("scansione-fatto-un-pdf: Fatto salva le 3 pagine nell'ordine della colonna in un PDF solo, in cima a Documenti, e l'editor passa alla stampa", async ({
+  page,
+}) => {
+  await threePagesThirdFirst(page);
+  const before = await archiveOf(page);
+  expect(await callsOf(page, "save_pages")).toBe(0);
+
+  await expect(doneButton(page, 3)).toBeEnabled();
+  await doneButton(page, 3).click();
+
+  // Una sola save_pages, con il nome "Scansione …" a 300 dpi e le 3 pagine
+  await expect.poll(async () => (await savedPages(page)).length, { timeout: 20_000 }).toBe(1);
+  const saved = (await savedPages(page))[0];
+  expect(saved.name, "il nome del PDF").toMatch(/^Scansione /);
+  expect(saved.name).toMatch(SCAN_NAME);
+  expect(saved.dpi, "la risoluzione delle pagine mandate (CROP_DPI)").toBe(300);
+  expect(saved.pages, "tutte le pagine della colonna").toHaveLength(3);
+  // Ogni pagina temporanea è un po' più larga della precedente: la 3 è la più
+  // larga, la 1 la più stretta. Nell'ordine della colonna (3, 1, 2) le
+  // larghezze sono quindi grande, piccola, media.
+  const [first, second, third] = saved.pages.map((p) => p.width);
+  expect(first, `larghezze ricevute ${saved.pages.map((p) => p.width).join(", ")}: la pagina 3 prima`).toBeGreaterThan(third);
+  expect(third, `larghezze ricevute ${saved.pages.map((p) => p.width).join(", ")}: la pagina 1 al secondo posto`).toBeGreaterThan(second);
+
+  // Il PDF nuovo in cima a Documenti, gli altri com'erano
+  const after = await archiveOf(page);
+  expect(after).toHaveLength(before.length + 1);
+  expect(after[0].name).toBe(saved.name);
+  expect(after[0].format).toBe("pdf");
+  expect(after[0].pages).toBe(3);
+  expect(after.slice(1)).toEqual(before);
+
+  // L'editor lascia la modalità scansione: il pannello Stampa, con il nome del documento salvato
+  await expect(editorTitle(page, saved.name)).toBeVisible({ timeout: 10_000 });
+  await expect(panelTitle(page)).toHaveCount(0);
+  await expect(editorTitle(page, "Nuova scansione")).toHaveCount(0);
+  await expect(printButton(page)).toHaveText("Stampa 3 pagine", { timeout: 10_000 });
+
+  // Una volta sola, anche dopo un attimo
+  await page.waitForTimeout(1_000);
+  expect(await callsOf(page, "save_pages"), "save_pages chiamato più di una volta").toBe(1);
+
+  await goTo(page, "Documenti");
+  await expect(docCards(page)).toHaveCount(before.length + 1);
+  await expect(docCards(page).first()).toContainText(saved.name);
+});
+
+// T7/AC2
+test("scansione-fatto-errore: se save_pages fallisce il pannello dice il motivo e l'editor resta in modalità scansione con le pagine", async ({
+  page,
+}) => {
+  await openScanMode(page);
+  await scanGlassPage(page, 1);
+  await scanGlassPage(page, 2);
+  const before = await archiveOf(page);
+  await page.evaluate((error) => {
+    window.__e2e.savePagesError = error;
+  }, DISK_FULL);
+
+  await expect(doneButton(page, 2)).toBeEnabled();
+  await doneButton(page, 2).click();
+
+  // Il motivo nel riquadro del pannello
+  await expect(tipBox(page)).toContainText(DISK_FULL.message, { timeout: 20_000 });
+  expect(await callsOf(page, "save_pages"), "save_pages chiamato").toBeGreaterThanOrEqual(1);
+  expect(await archiveOf(page), "l'archivio non cambia").toEqual(before);
+
+  // Ancora in modalità scansione, con le due pagine nella colonna
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
+  await expect(panelTitle(page)).toBeVisible();
+  await expect(pageLabels(page)).toHaveText(["1", "2"]);
+  await expect(column(page).getByRole("button", { name: /^Mostra la pagina \d+$/ })).toHaveCount(2);
+  await expect(printButton(page)).toHaveCount(0);
+  await expect(doneButton(page, 2)).toBeVisible();
+  await expect(anotherButton(page)).toBeVisible();
+});
+
+// T7/AC3
+test("scansione-fatto-doppio-clic: due clic di fila su Fatto chiamano save_pages una volta sola", async ({ page }) => {
+  await openScanMode(page);
+  await scanGlassPage(page, 1);
+  await scanGlassPage(page, 2);
+  const before = await archiveOf(page);
+
+  await expect(doneButton(page, 2)).toBeEnabled();
+  // Due clic nello stesso momento, prima che React ridisegni il pulsante
+  await doneButton(page, 2).evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
+
+  await expect.poll(async () => (await savedPages(page)).length, { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
+  const saved = (await savedPages(page))[0];
+  await expect(editorTitle(page, saved.name)).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(1_000);
+  expect(await callsOf(page, "save_pages"), "save_pages chiamato più di una volta").toBe(1);
+  expect(await savedPages(page)).toHaveLength(1);
+  expect(await archiveOf(page)).toHaveLength(before.length + 1);
+});
+
+// T7/AC4
+test("scansione-al-massimo-40-pagine: con 40 pagine nella colonna Un'altra pagina è spento con il motivo, Fatto resta acceso", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openScanMode(page, "alimentatore-40-fogli");
+  // Le 40 pagine arrivano come un PDF solo (tempScanPdf), non come 40 JPEG:
+  // così la colonna non incontra il limite di 20 file di openDocuments, che
+  // non è di T7, e quello che si prova è il limite di MAX_SAVED_PAGES
+  await page.evaluate(() => {
+    window.__e2e.tempScanPdf = true;
+  });
+  await option(page, "Da dove", "Alimentatore").click();
+  await expect(option(page, "Da dove", "Alimentatore")).toHaveAttribute("aria-pressed", "true");
+
+  await scanButton(page).click();
+  await expect(pageLabels(page)).toHaveCount(40, { timeout: 60_000 });
+  await expect(inProgressRow(page)).toHaveCount(0, { timeout: 30_000 });
+  await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+  expect(await callsOf(page, "start_scan")).toBe(1);
+
+  // Un'altra pagina spento, con il motivo nel pannello
+  await expect(anotherButton(page)).toBeDisabled();
+  await expect(panel(page).getByText(MAX_PAGES_REASON, { exact: true })).toBeVisible();
+  // Fatto acceso: le 40 pagine si salvano
+  await expect(doneButton(page, 40)).toBeEnabled();
+  expect(await callsOf(page, "save_pages")).toBe(0);
+});
+
+// T7/AC5
+test("scansione-stato-nella-barra: durante una scansione nell'editor la barra stretta dice Scansione in corso, non In scansione.", async ({
+  page,
+}) => {
+  await openScanMode(page);
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+
+  await holdJobs(page, true);
+  await scanButton(page).click();
+  await expect(inProgressRow(page)).toHaveText("1 · in corso");
+  await expect(zoneWord(page)).toHaveText("Scansione in corso");
+  await expect(zone(page).getByText("In scansione.")).toHaveCount(0);
+
+  // Arrivata la pagina, la barra torna come prima
+  await holdJobs(page, false);
+  await expect(pageLabels(page)).toHaveText(["1"], { timeout: 10_000 });
+  await expect(zoneWord(page)).toHaveText("Pronta.", { timeout: 10_000 });
+
+  // Anche con Un'altra pagina
+  await expect(anotherButton(page)).toBeEnabled({ timeout: 10_000 });
+  await holdJobs(page, true);
+  await anotherButton(page).click();
+  await expect(pageLabels(page)).toHaveText(["1", "2 · in corso"]);
+  await expect(zoneWord(page)).toHaveText("Scansione in corso");
+  await holdJobs(page, false);
+  await expect(pageLabels(page)).toHaveText(["1", "2"], { timeout: 10_000 });
 });

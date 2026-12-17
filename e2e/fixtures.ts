@@ -223,10 +223,21 @@ export async function restartLayoutWatch(page: Page) {
 }
 
 /**
- * Aspetta che animazioni e transizioni finite siano concluse (gli spinner,
- * che girano per sempre, non contano), poi due fotogrammi.
+ * Al massimo tanto `settle` aspetta la fine della ricerca dello scanner: una
+ * che non finisce (ferma dietro una stampa trattenuta con holdJobs) non la blocca
+ */
+const SCANNER_SEARCH_WAIT_MS = 3_000;
+
+/**
+ * Aspetta che la ricerca dello scanner del finto backend sia finita (finita
+ * lei, "Fai N copie" del foglio Fotocopia si accende), poi che animazioni e
+ * transizioni finite siano concluse (gli spinner, che girano per sempre, non
+ * contano), poi due fotogrammi.
  */
 export async function settle(page: Page) {
+  await page
+    .waitForFunction(() => (window.__e2e?.scannerSearches ?? 0) === 0, undefined, { timeout: SCANNER_SEARCH_WAIT_MS })
+    .catch(() => {});
   await expect
     .poll(() =>
       page.evaluate(

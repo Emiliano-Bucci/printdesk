@@ -222,7 +222,7 @@ test("una scansione lasciata a metà nell'editor si ferma: tornati sulla pagina 
   await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
   await holdJobs(page, true);
   await scanButton(page).click();
-  await expect(zoneWord(page)).toHaveText("In scansione.");
+  await expect(zoneWord(page)).toHaveText("Scansione in corso");
   await goTo(page, "Stampante");
   await expect.poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "cancel_scan").length)).toBe(1);
   await holdJobs(page, false);

@@ -51,7 +51,7 @@ test("dal vetro: Scansiona, avanzamento, la pagina nella colonna, niente in Docu
 
   await holdJobs(page, true);
   await scanButton(page).click();
-  await expect(zoneWord(page)).toHaveText("In scansione.");
+  await expect(zoneWord(page)).toHaveText("Scansione in corso");
   await expect(pageLabels(page)).toHaveText(["1 · in corso"]);
   // Durante la scansione le scelte restano visibili ma ferme
   await expect(option(page, "Da dove", "Vetro")).toBeDisabled();
@@ -143,7 +143,7 @@ test("lasciare l'editor durante una scansione la ferma, e la stampante torna lib
   await openScan(page);
   await holdJobs(page, true);
   await scanButton(page).click();
-  await expect(zoneWord(page)).toHaveText("In scansione.");
+  await expect(zoneWord(page)).toHaveText("Scansione in corso");
 
   // In Documenti la modalità scansione finisce: la scansione si ferma
   await goTo(page, "Documenti");
