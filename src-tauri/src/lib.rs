@@ -466,6 +466,7 @@ impl AppState {
 pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(AppState::new(http::client()?, Some(ledm::LEDM.port)));
             let dir = app.path().app_data_dir()?.join("scans");
@@ -502,6 +503,8 @@ pub fn run() {
             commands::archive::merge_documents,
             commands::archive::read_document,
             commands::archive::save_pages,
+            commands::archive::replace_pages,
+            commands::archive::export_document,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

@@ -20,6 +20,9 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+# La finestra Salva di sistema (export_document): la apre Rust, il webview
+# non riceve permessi `dialog:`
+tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 mdns-sd = "0.23.0"

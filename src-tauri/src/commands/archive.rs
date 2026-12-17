@@ -2,12 +2,14 @@
 
 use std::sync::Arc;
 
+use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use super::{CommandError, internal};
-use crate::archive::{self, Archive, ArchiveEntry};
+use crate::archive::{self, Archive, ArchiveEntry, SaveFormat};
 
 /// Il lavoro sull'archivio (disco, PDF) fuori dai thread dell'interfaccia
 /// e da quelli asincroni.
@@ -100,6 +102,79 @@ pub(crate) async fn save_pages(
     let body = body.clone();
     let now = crate::printer::now_ms();
     on_archive(&archive, move |a| a.save_pages(&body, now)).await
+}
+
+/// Sostituisce le pagine di una scansione dell'archivio con quelle
+/// dell'editor, allo stesso nome di file: id, nome, data e formato restano.
+/// Il corpo è binario, come quello di `save_pages`, con l'intestazione
+/// `{ id, dpi, pages }` (vedi `archive::pages`). Restituisce la voce
+/// aggiornata.
+#[tauri::command]
+pub(crate) async fn replace_pages(
+    archive: State<'_, Arc<Archive>>,
+    request: Request<'_>,
+) -> Result<ArchiveEntry, CommandError> {
+    let InvokeBody::Raw(body) = request.body() else {
+        return Err(CommandError::new("invalid-pages", "mancano le pagine da salvare"));
+    };
+    let body = body.clone();
+    on_archive(&archive, move |a| a.replace_pages(&body)).await
+}
+
+/// Il documento esportato: i percorsi scritti e il nome della cartella,
+/// per il messaggio dell'interfaccia.
+#[derive(Debug, Serialize)]
+pub(crate) struct Exported {
+    files: Vec<String>,
+    folder: String,
+}
+
+/// Salva il documento fuori dall'archivio, dove l'utente sceglie nella
+/// finestra Salva di sistema: la apre Rust, e il percorso non passa mai
+/// dall'interfaccia. Il corpo è binario, con l'intestazione `{ name,
+/// format, dpi, pages }` (vedi `archive::pages`). Finestra chiusa senza
+/// scegliere: `null`.
+#[tauri::command]
+pub(crate) async fn export_document(app: AppHandle, request: Request<'_>) -> Result<Option<Exported>, CommandError> {
+    let InvokeBody::Raw(body) = request.body() else {
+        return Err(CommandError::new("invalid-pages", "manca il documento da salvare"));
+    };
+    let body = body.clone();
+    // Niente finestra per un documento che non si potrebbe scrivere
+    let (file_name, format) = Archive::export_target(&body)?;
+    let (label, extension) = match format {
+        SaveFormat::Pdf => ("PDF", "pdf"),
+        SaveFormat::Jpeg => ("JPEG", "jpg"),
+    };
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_file_name(file_name)
+        .add_filter(label, &[extension]);
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    let (chosen_tx, chosen) = tokio::sync::oneshot::channel();
+    dialog.save_file(move |path| {
+        let _ = chosen_tx.send(path);
+    });
+    let Some(path) = chosen.await.map_err(internal)? else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(internal)?;
+    let files = tauri::async_runtime::spawn_blocking(move || Archive::export_pages(&path, &body))
+        .await
+        .map_err(internal)??;
+    let folder = files
+        .first()
+        .and_then(|f| f.parent())
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(Some(Exported {
+        files: files.iter().map(|f| f.to_string_lossy().into_owned()).collect(),
+        folder,
+    }))
 }
 
 /// Apre i file della scansione con l'app predefinita (Anteprima).
