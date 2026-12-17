@@ -11,7 +11,7 @@ import { StatusBlock } from "../components/StatusBlock";
 import { IMAGE_ACCEPT } from "../lib/imageSize";
 import { isRunning } from "../lib/printRun";
 import type { SavedPrinter } from "../lib/storage";
-import { useArchive } from "../lib/useArchive";
+import { readEntry, useArchive } from "../lib/useArchive";
 import { useBorderless } from "../lib/useBorderless";
 import { useCapabilities } from "../lib/useCapabilities";
 import { usePrintDraft } from "../lib/usePrintDraft";
@@ -20,7 +20,7 @@ import { usePrinterStatus } from "../lib/usePrinterStatus";
 import { usePrintRun } from "../lib/usePrintRun";
 import { useScanner } from "../lib/useScanner";
 import { DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
-import { DocumentsScreen, type OnReprint } from "./DocumentsScreen";
+import { DocumentsScreen, type OnOpenDocument, type OnReprint } from "./DocumentsScreen";
 import { PrinterScreen } from "./PrinterScreen";
 import { ScanScreen } from "./ScanScreen";
 import { Editor } from "./editor/Editor";
@@ -153,6 +153,32 @@ export function Shell(props: {
   useEffect(() => {
     if (page !== "editor") setAutoFile(null);
   }, [page]);
+  // Apri in Documenti e Modifica sulla Scrivania: i file del documento
+  // (read_document) nell'editor, con il suo nome. Se non si leggono, il motivo
+  // va nella riga dei messaggi e la pagina resta com'è. Una lettura alla volta
+  const { openArchived } = draft;
+  const { report } = archive;
+  const reading = useRef(false);
+  const openDocument = useCallback<OnOpenDocument>(
+    async (id, openedBy) => {
+      // Durante una stampa il documento non cambia: l'editor mostra la stampa
+      if (!canChooseRef.current) return goInside("editor", openedBy);
+      if (reading.current) return;
+      reading.current = true;
+      const from = pageRef.current;
+      report(null);
+      const doc = await readEntry(id).finally(() => {
+        reading.current = false;
+      });
+      if (typeof doc === "string") return report(doc);
+      // Nel frattempo si è passati ad altro, o è partita una stampa: non si apre
+      if (pageRef.current !== from || !canChooseRef.current) return;
+      runRef.current.dismiss();
+      openArchived(doc.files, doc.name);
+      goInside("editor", openedBy);
+    },
+    [openArchived, report, goInside],
+  );
   const autoPrint = autoFile !== null && draft.files.length === 1 && draft.files[0] === autoFile;
   const autoPrinted = useCallback(() => setAutoFile(null), []);
   const pick = useCallback(() => {
@@ -237,6 +263,7 @@ export function Shell(props: {
           archive={archive}
           onScan={toScan}
           onReprint={reprint}
+          onOpen={openDocument}
           // La stampante ne fa una alla volta: la porta di stampa non regge due lavori
           reprintOff={printing ? "Non durante una stampa" : undefined}
         />
@@ -266,6 +293,7 @@ export function Shell(props: {
           onPrint={openPrint}
           onScan={toScan}
           onDocuments={() => goInside("documenti")}
+          onEdit={openDocument}
           // Con una stampa in corso il suo avviso è nell'editor
           onTrouble={() => goInside(printing ? "editor" : "stampante")}
           resumable={resumable && run.state ? { name: run.info?.fileName ?? "", outcome: outcomeText(run.state) } : null}

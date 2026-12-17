@@ -12,7 +12,7 @@ import { formatContact } from "../lib/describe";
 import { isScan } from "../lib/documents";
 import { STALLED, UNREACHABLE } from "../lib/halt";
 import { fileLabel, formatWhen } from "../lib/scan";
-import { openEntry, type ArchiveState } from "../lib/useArchive";
+import type { ArchiveState } from "../lib/useArchive";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { usePreview } from "../lib/usePreview";
 import type { StatusView } from "../lib/statusView";
@@ -32,6 +32,8 @@ interface Props {
   onPrint: () => void;
   onScan: () => void;
   onDocuments: () => void;
+  /** Modifica di un recente: lo apre nell'editor; se non si legge, il motivo va sotto i recenti */
+  onEdit: (id: string, openedBy: string) => Promise<void>;
   /** «Cosa fare» della scheda corta: porta dove c'è (Stampante, o Stampa con una stampa in corso) */
   onTrouble: () => void;
   /** Una stampa non riuscita che si può riprendere: il file e quanto è uscito */
@@ -44,7 +46,7 @@ interface Props {
 export const PRINT_TILE = "stampa-file";
 export const RESUME_BUTTON = "riprendi";
 
-export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, onDocuments, onTrouble, resumable, onResume }: Props) {
+export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, onDocuments, onEdit, onTrouble, resumable, onResume }: Props) {
   // La scheda corta segue il blocco (view.silent); la scheda degli avvisi lo stato mostrato
   const alerting = !view.silent && hasAlerts(state);
   const trouble = !!view.silent || alerting;
@@ -88,7 +90,7 @@ export function DeskScreen({ state, view, archive, dragging, onPrint, onScan, on
           </div>
           <ul className={css({ m: 0, p: 0, listStyle: "none", display: "grid", gridTemplateColumns: `repeat(${RECENT}, minmax(0, 1fr))`, gap: "14px" })}>
             {recent.map((e) => (
-              <Recent key={e.id} entry={e} onOpen={() => void openEntry(e.id).then(archive.report)} />
+              <Recent key={e.id} entry={e} onEdit={onEdit} />
             ))}
           </ul>
           {archive.message && <MessageLine error={archive.message} />}
@@ -204,17 +206,22 @@ function Tile({
   );
 }
 
-/** Un documento recente: anteprima, nome e quando. Un clic lo apre. */
-function Recent({ entry, onOpen }: { entry: ArchiveEntry; onOpen: () => void }) {
+/** Il data-opener di un recente: chiudendo l'editor il focus torna lì */
+const recentOpener = (id: string) => `recente-${id}`;
+
+/** Un documento recente: anteprima, nome e quando. Un clic lo apre nell'editor. */
+function Recent({ entry, onEdit }: { entry: ArchiveEntry; onEdit: Props["onEdit"] }) {
   const preview = usePreview(entry.id);
+  const opener = recentOpener(entry.id);
   const name = fileLabel(entry);
   const pages = entry.pages === 1 ? "1 pagina" : `${entry.pages} pagine`;
   return (
     <li>
       <button
         type="button"
-        onClick={onOpen}
-        aria-label={`Apri ${name}`}
+        data-opener={opener}
+        onClick={() => void onEdit(entry.id, opener)}
+        aria-label={`Modifica ${name}`}
         className={css({
           w: "100%",
           border: 0,

@@ -72,7 +72,7 @@ Questo piano copre il lotto 3 di `design/proposte-ux/PIANO-LOTTI.md` (righe 230-
   - AC4: SE `save_pages` fallisce IL SISTEMA DEVE mostrare il motivo nell'editor e lasciare il documento aperto com'è → verifica: e2e `salva-in-documenti-errore`
   - `src/api/archive.ts` riceve `savePages(name, dpi, pages)`, che compone la busta di T1. Il comando finto nel backend di prova lo aggiunge il test-author, e legge la stessa busta.
   - screenshot toccati: nessuno
-- [ ] T5 — Documenti e Scrivania aprono l'editor | tipo: form | file: src/screens/DocumentsScreen.tsx, src/screens/DeskScreen.tsx, src/screens/Shell.tsx, src/lib/useArchive.ts, src/api/archive.ts, e2e/documents-open.spec.ts | dipende da: T1, T4
+- [x] T5 — Documenti e Scrivania aprono l'editor | tipo: form | file: src/screens/DocumentsScreen.tsx, src/screens/DeskScreen.tsx, src/screens/Shell.tsx, src/lib/useArchive.ts, src/api/archive.ts, e2e/documents-open.spec.ts | dipende da: T1, T4
   - AC1: QUANDO l'utente sceglie una scansione in Documenti e preme Apri IL SISTEMA DEVE chiamare `read_document` con il suo id e aprire l'editor con le sue pagine e il suo nome → verifica: e2e `documenti-apri-nell-editor`
   - AC2: QUANDO l'utente preme Stampa nell'editor aperto da Documenti IL SISTEMA DEVE mandare a `print_page` le pagine del documento → verifica: e2e `documenti-apri-e-stampa`
   - AC3: QUANDO l'utente preme "Modifica <nome>" su una scansione recente della Scrivania IL SISTEMA DEVE chiamare `read_document` con il suo id e aprire l'editor con quel documento → verifica: e2e `scrivania-modifica-nell-editor`

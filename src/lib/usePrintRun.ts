@@ -53,6 +53,8 @@ export interface TestSheet {
 export interface PrintRequest {
   /** I file aperti nell'editor: le loro pagine una dopo l'altra */
   files: readonly File[];
+  /** Il nome della stampa, se non è quello dei file (un documento dell'archivio) */
+  name?: string;
   /** Pagine del documento */
   pages: number;
   /** Le pagine da stampare, nell'ordine dell'intervallo scritto */
@@ -310,9 +312,9 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
   }, [archiveDone]);
 
   const start = useCallback(
-    ({ files, pages, order, fit, turns, crops, settings, choices, duplex }: PrintRequest) => {
+    ({ files, name: named, pages, order, fit, turns, crops, settings, choices, duplex }: PrintRequest) => {
       if (controller.current || order.length === 0 || files.length === 0) return;
-      const name = documentName(files);
+      const name = named ?? documentName(files);
       // Prima delle opzioni: se non sono valide non resta un giro appeso
       const options = toPrintOptions(settings, choices, name);
       const plan = planSheets(order, settings.copies, settings.duplex ? duplex : null);

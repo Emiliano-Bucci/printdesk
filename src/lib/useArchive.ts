@@ -9,10 +9,12 @@ import {
   listDocuments,
   openScan,
   printSettings,
+  readDocument,
   renameDocument,
   revealScan,
   savePages,
   type ArchiveEntry,
+  type DocumentFiles,
 } from "../api";
 import { MAX_NAME_BYTES } from "./documents";
 import { parsePrintRecord, toPrintRecord, type PrintRecord } from "./printRecord";
@@ -63,6 +65,18 @@ export const revealEntry = (id: string) =>
     (e: unknown) => failure("Non riesco ad aprire il Finder", e),
   );
 
+/**
+ * Rilegge i file di un documento per aprirlo nell'editor (read_document). Si
+ * risolve con i file e il nome del documento, o con il testo dell'errore da
+ * mostrare nella riga dei messaggi da cui è partito.
+ */
+export const readEntry = (id: string): Promise<DocumentFiles | string> =>
+  readDocument(id).catch((e: unknown) =>
+    asCommandError(e).kind === "not-found"
+      ? "Il file non c'è più: forse è stato spostato o cancellato dal Finder."
+      : failure("Non riesco ad aprire il file", e),
+  );
+
 /** Una stampa archiviata da riaprire nell'editor: la copia del file e il suo record */
 export interface ReopenedPrint {
   file: File;
@@ -98,12 +112,13 @@ const utf8 = new TextEncoder();
 
 /**
  * Il nome del documento ritagliato da salvare: "<nome del documento>
- * ritagliato", senza l'estensione del file, senza i caratteri che un nome di
- * file non può avere e entro MAX_NAME_BYTES.
+ * ritagliato" (il nome del documento dell'archivio, `name`, o quello dei
+ * file), senza l'estensione del file, senza i caratteri che un nome di file
+ * non può avere e entro MAX_NAME_BYTES.
  */
-export function croppedName(files: readonly File[]): string {
-  const cleaned = documentName(files)
-    .replace(/\.[^.\s]+$/, "")
+export function croppedName(files: readonly File[], name?: string | null): string {
+  // Il nome dell'archivio non ha estensione: "Scansione 2026-12-15 09.40" resta intero
+  const cleaned = (name ?? documentName(files).replace(/\.[^.\s]+$/, ""))
     .replace(/[/\\:*?"<>|\u0000-\u001f\u007f-\u009f]/g, " ")
     .replace(/\s+/g, " ")
     .trim();

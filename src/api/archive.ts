@@ -115,6 +115,44 @@ export function unframeDocumentFile(body: ArrayBuffer): File {
 /** La copia salvata di una stampa, come File con il suo nome e tipo (errore `not-print` per una scansione) */
 export const documentFile = async (id: string) => unframeDocumentFile(await invoke<ArrayBuffer>("document_file", { id }));
 
+/** I file di un documento dell'archivio, con il suo nome (read_document) */
+export interface DocumentFiles {
+  name: string;
+  files: File[];
+}
+
+/**
+ * Apre la busta di `read_document` (archive/pages.rs): 4 byte con la
+ * lunghezza dell'intestazione (u32 little endian), l'intestazione JSON
+ * `{ name, files: [{ fileName, mime, bytes }] }`, poi i byte di ogni file
+ * nell'ordine. Lancia un errore se non torna.
+ */
+export function unframeDocument(body: ArrayBuffer): DocumentFiles {
+  const incomplete = () => new Error("i file del documento sono incompleti");
+  if (body.byteLength < 4) throw incomplete();
+  const length = new DataView(body).getUint32(0, true);
+  if (length > body.byteLength - 4) throw incomplete();
+  const header: unknown = JSON.parse(new TextDecoder().decode(new Uint8Array(body, 4, length)));
+  const { name, files } = (typeof header === "object" && header !== null ? header : {}) as Record<string, unknown>;
+  if (typeof name !== "string" || !Array.isArray(files) || files.length === 0) throw new Error("i file del documento non dicono cosa sono");
+  let at = 4 + length;
+  const out = files.map((f: unknown) => {
+    const { fileName, mime, bytes } = (typeof f === "object" && f !== null ? f : {}) as Record<string, unknown>;
+    if (typeof fileName !== "string" || !fileName || typeof mime !== "string" || !ARCHIVED_TYPES.includes(mime)) {
+      throw new Error("i file del documento non dicono cosa sono");
+    }
+    if (typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 0 || bytes > body.byteLength - at) throw incomplete();
+    const file = new File([body.slice(at, at + bytes)], fileName, { type: mime });
+    at += bytes;
+    return file;
+  });
+  if (at !== body.byteLength) throw incomplete();
+  return { name, files: out };
+}
+
+/** I file di un documento dell'archivio, da aprire nell'editor (errore `not-found` se non ci sono più) */
+export const readDocument = async (id: string) => unframeDocument(await invoke<ArrayBuffer>("read_document", { id }));
+
 /** Prima pagina in JPEG */
 export const scanPreview = (id: string) => invoke<ArrayBuffer>("scan_preview", { id });
 

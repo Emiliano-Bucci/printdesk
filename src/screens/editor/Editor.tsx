@@ -108,7 +108,8 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
         : pageMarks(info.sheets, info.order, rs, !!halt || rs.phase === "failed")
       : null;
 
-  const name = rs && info ? fileName : documentName(draft.files);
+  // Un documento dell'archivio ha il suo nome, i file scelti dal Mac il loro
+  const name = rs && info ? fileName : (draft.name ?? documentName(draft.files));
   // Ferma per un avviso o in attesa della stampante: in alto si vede dove è arrivata
   const stopped =
     rs && halt ? pausedAt(rs) : rs && running && rs.busy && rs.current ? `in attesa alla ${sheetText(rs.current, rs)}` : null;
@@ -285,6 +286,7 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
               if (draft.files.length && draft.pages) {
                 run.start({
                   files: draft.files,
+                  name: draft.name ?? undefined,
                   pages: draft.pages,
                   order: chosen,
                   settings,
@@ -322,7 +324,7 @@ function useSaveCopy(
   const busy = useRef(false);
   const key = draft.docKey;
   if (Object.keys(draft.crops).length === 0 || !draft.doc) return undefined;
-  const { files, pages, pageJpegs } = draft;
+  const { files, name: docName, pages, pageJpegs } = draft;
   const onSave = () => {
     if (busy.current) return;
     if (pages !== null && pages > MAX_SAVED_PAGES) {
@@ -332,7 +334,7 @@ function useSaveCopy(
     busy.current = true;
     setSaving(key);
     setResult(null);
-    const name = croppedName(files);
+    const name = croppedName(files, docName);
     void pageJpegs()
       .then(
         (jpegs) => onSavePages(name, CROP_DPI, jpegs),

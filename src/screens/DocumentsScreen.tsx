@@ -1,7 +1,7 @@
 // Documenti (08-documenti): scansioni e stampe dell'archivio in miniatura,
 // divise per giorno, con la ricerca per nome e i filtri. Scelta una
-// scansione, il pannello a destra la mostra con Apri, Mostra nel Finder,
-// Rinomina ed Elimina; scelta una stampa, con la copia salvata, le
+// scansione, il pannello a destra la mostra con Apri (nell'editor), Mostra nel
+// Finder, Rinomina ed Elimina; scelta una stampa, con la copia salvata, le
 // impostazioni usate (print_settings) e i comandi per ristamparla: Ristampa
 // così e Cambia e stampa la riaprono nell'editor.
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -38,7 +38,7 @@ import {
 } from "../lib/documents";
 import { parsePrintRecord } from "../lib/printRecord";
 import { fileLabel, formatBytes, formatWhen } from "../lib/scan";
-import { openEntry, reopenPrint, revealEntry, type ArchiveState, type ReopenedPrint } from "../lib/useArchive";
+import { reopenPrint, revealEntry, type ArchiveState, type ReopenedPrint } from "../lib/useArchive";
 import { createPreviewCache, useCachedPreview } from "../lib/usePreview";
 import { plural } from "../lib/words";
 import { buttonPrimary, buttonPrimaryBig, buttonSoft, field, iconTile, Spinner, titleRaw } from "../ui";
@@ -46,14 +46,26 @@ import { buttonPrimary, buttonPrimaryBig, buttonSoft, field, iconTile, Spinner, 
 /** Apre nell'editor una stampa riaperta; `auto`: parte da sola (Ristampa così). false se ora non si può */
 export type OnReprint = (print: ReopenedPrint, auto: boolean) => boolean;
 
+/**
+ * Apre nell'editor il documento `id` (read_document). `openedBy`: il
+ * data-opener del pulsante, dove torna il focus chiudendo l'editor. Se i file
+ * non si leggono, il motivo va nella riga dei messaggi e la pagina resta com'è.
+ */
+export type OnOpenDocument = (id: string, openedBy: string) => Promise<void>;
+
 interface Props {
   archive: ArchiveState;
   /** Porta alla Scansione, quando non c'è ancora niente */
   onScan: () => void;
   onReprint: OnReprint;
-  /** Perché ora non si ristampa: una stampa in corso */
+  /** Apri di una scansione: la porta nell'editor */
+  onOpen: OnOpenDocument;
+  /** Perché ora non si ristampa né si apre un documento: una stampa in corso */
   reprintOff?: string;
 }
+
+/** Il data-opener di Apri, che porta la scansione nell'editor */
+const OPEN_BUTTON = "apri-documento";
 
 /**
  * Le miniature delle schede e del pannello: una richiesta per scansione, poche
@@ -67,7 +79,7 @@ const FILTER_ICONS: Partial<Record<DocumentFilter, LucideIcon>> = {
   settimana: CalendarDays,
 };
 
-export function DocumentsScreen({ archive, onScan, onReprint, reprintOff }: Props) {
+export function DocumentsScreen({ archive, onScan, onReprint, onOpen, reprintOff }: Props) {
   const { entries, refresh } = archive;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<DocumentFilter>("tutti");
@@ -183,7 +195,7 @@ export function DocumentsScreen({ archive, onScan, onReprint, reprintOff }: Prop
         isPrint(selected) ? (
           <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} onReprint={onReprint} reprintOff={reprintOff} />
         ) : (
-          <Details key={selected.id} entry={selected} archive={archive} />
+          <Details key={selected.id} entry={selected} archive={archive} onOpen={onOpen} openOff={reprintOff} />
         )
       ) : (
         <Invite />
@@ -311,9 +323,16 @@ function DeleteButton({ confirming, deleting, onDelete }: ReturnType<typeof useD
 }
 
 /** Il pannello a destra con la scansione scelta */
-function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveState }) {
+function Details({ entry, archive, onOpen, openOff }: { entry: ArchiveEntry; archive: ArchiveState; onOpen: OnOpenDocument; openOff?: string }) {
   const remove = useDelete(entry, archive);
   const { confirming, deleting } = remove;
+  // Mentre si leggono i file: un clic solo, e la rotella al posto dell'icona
+  const [opening, setOpening] = useState(false);
+  const open = () => {
+    if (opening) return;
+    setOpening(true);
+    void onOpen(entry.id, OPEN_BUTTON).finally(() => setOpening(false));
+  };
   const [renaming, setRenaming] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
 
@@ -352,8 +371,15 @@ function Details({ entry, archive }: { entry: ArchiveEntry; archive: ArchiveStat
       <div className={sectionLabel}>Dettagli</div>
       <DetailRows rows={rows} />
       <div className={css({ mt: "auto", display: "flex", flexDirection: "column", gap: "8px" })}>
-        <button type="button" className={buttonPrimaryBig} onClick={() => void openEntry(entry.id).then(archive.report)}>
-          <ExternalLink size={18} strokeWidth={2} aria-hidden="true" />
+        <button
+          type="button"
+          className={buttonPrimaryBig}
+          data-opener={OPEN_BUTTON}
+          disabled={!!openOff || deleting}
+          title={openOff}
+          onClick={open}
+        >
+          {opening ? <Spinner size={18} /> : <ExternalLink size={18} strokeWidth={2} aria-hidden="true" />}
           Apri
         </button>
         <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" })}>

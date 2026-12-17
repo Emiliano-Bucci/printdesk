@@ -59,6 +59,13 @@ export interface PrintDraft {
 export interface EditorDraft extends PrintDraft {
   /** Riapre la copia di una stampa archiviata, con pagine, ordine, adattamento e rotazioni del suo record */
   open: (file: File, record: Partial<PrintRecord>) => void;
+  /** Apre i file di un documento dell'archivio (Apri in Documenti, Modifica sulla Scrivania) con il suo nome */
+  openArchived: (files: readonly File[], name: string) => void;
+  /**
+   * Il nome del documento dell'archivio aperto con `openArchived`, al posto
+   * di quello dei file; null per i file scelti dal Mac, o dopo averne aggiunti
+   */
+  name: string | null;
   /** La stampa riaperta con `open`, finché non si sceglie altro o se ne cambiano le impostazioni */
   reopened: Reopened | null;
   /** Un'impostazione cambiata: da qui valgono quelle globali */
@@ -149,6 +156,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const [fit, setFit] = useState<Fit>("fit");
   const [turns, setTurns] = useState<Readonly<Record<number, number>>>({});
   const [reopened, setReopened] = useState<Reopened | null>(null);
+  const [name, setName] = useState<string | null>(null);
   const [cropped, setCropped] = useState<Readonly<Record<number, Cropped>>>({});
   // Solo l'ultima scelta conta: un'apertura lenta non sovrascrive quella nuova
   const token = useRef(0);
@@ -193,12 +201,13 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     setRangeError(null);
   };
 
-  const choose = useCallback((chosen: File | readonly File[]) => {
+  const choose = useCallback((chosen: File | readonly File[], named: string | null = null) => {
     const next = Array.isArray(chosen) ? (chosen as readonly File[]) : [chosen as File];
     const mine = ++token.current;
     keep([]);
     dropCrops();
     setFiles(next);
+    setName(named);
     setList(null);
     setRangeText("");
     setRangeError(null);
@@ -246,6 +255,8 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
       const total = before.pages + opened.pages;
       keep(next);
       setFiles((f) => [...f, ...more]);
+      // Con altri file non è più il documento dell'archivio
+      setName(null);
       const l = listRef.current;
       setPages(l ? extendList(l, total) : allPages(total));
     });
@@ -256,6 +267,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     keep([]);
     dropCrops();
     setFiles([]);
+    setName(null);
     setList(null);
     setRangeText("");
     setRangeError(null);
@@ -272,6 +284,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     keep([]);
     dropCrops();
     setFiles([file]);
+    setName(null);
     setList(null);
     setRangeText("");
     setRangeError(null);
@@ -300,6 +313,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   }, []);
 
   const dropReopened = useCallback(() => setReopened(null), []);
+  const openArchived = useCallback((chosen: readonly File[], named: string) => choose(chosen, named), [choose]);
 
   const setCrop = useCallback(async (page: number, jpeg: File) => {
     const mine = generation.current;
@@ -433,6 +447,8 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     choose,
     add,
     open: reopen,
+    openArchived,
+    name,
     reopened,
     dropReopened,
     clear,
