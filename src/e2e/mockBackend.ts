@@ -134,6 +134,8 @@ export interface E2EControl {
   brokenPrintSettings: string[];
   /** id delle stampe la cui copia del file non si legge (document_file risponde con un errore) */
   brokenDocumentFiles: string[];
+  /** id dei documenti i cui file non ci sono più, cancellati dal Finder: read_document risponde `not-found` */
+  missingFiles: string[];
   /** I comandi di manutenzione partiti (run_maintenance) */
   maintenance: MaintenanceCommand[];
   /** Per quanto un comando partito tiene occupata la stampante (di solito 150 s, come la pulizia) */
@@ -358,6 +360,64 @@ async function readSavedPages(body: ArrayBuffer): Promise<SavedPages> {
   return { name: trimmed, dpi: Number(dpi), pages: read };
 }
 
+/**
+ * Un PDF A4 di `pages` pagine, ognuna con un riquadro e il suo numero (come
+ * makePdf di e2e/fixtures.ts): il contenuto finto di una scansione in PDF.
+ */
+function scanPdf(pages: number): Uint8Array {
+  const objects: string[] = [];
+  const add = (body: string) => objects.push(body) && objects.length;
+  const catalog = add("<< /Type /Catalog /Pages 2 0 R >>");
+  add(""); // Pages, scritto dopo
+  const font = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  const kids: number[] = [];
+  for (let n = 1; n <= pages; n++) {
+    const stream = `0.85 0.9 1 rg 60 60 475 722 re f 0 0 0 rg BT /F1 64 Tf 150 420 Td (Pagina ${n}) Tj ET`;
+    const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    kids.push(
+      add(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${content} 0 R ` +
+          `/Resources << /Font << /F1 ${font} 0 R >> >> >>`,
+      ),
+    );
+  }
+  objects[1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${pages} >>`;
+  let out = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((body, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  out += offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
+  out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Uint8Array.from(out, (c) => c.charCodeAt(0));
+}
+
+/** Il nome di un file senza la cartella, come `file_name()` di Rust */
+const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/**
+ * La busta di read_document, come archive/pages.rs: 4 byte con la lunghezza
+ * dell'intestazione (u32 little endian), l'intestazione JSON `{ name, files:
+ * [{ fileName, mime, bytes }] }`, poi i byte di ogni file nell'ordine.
+ */
+function documentEnvelope(name: string, files: { fileName: string; mime: string; data: Uint8Array }[]): ArrayBuffer {
+  const header = new TextEncoder().encode(
+    JSON.stringify({ name, files: files.map((f) => ({ fileName: f.fileName, mime: f.mime, bytes: f.data.length })) }),
+  );
+  const body = new Uint8Array(4 + header.length + files.reduce((n, f) => n + f.data.length, 0));
+  new DataView(body.buffer).setUint32(0, header.length, true);
+  body.set(header, 4);
+  let at = 4 + header.length;
+  for (const f of files) {
+    body.set(f.data, at);
+    at += f.data.length;
+  }
+  return body.buffer;
+}
+
 /** Il corpo di print_page: lunghezza, intestazione JSON, JPEG (api/printer.ts, FramedPage). */
 function readPage(body: ArrayBuffer) {
   const view = new DataView(body);
@@ -451,6 +511,7 @@ export function installMockBackend() {
     brokenPreviews: [],
     brokenPrintSettings: [],
     brokenDocumentFiles: [],
+    missingFiles: [],
     maintenance: [],
     maintenanceBusyMs: 150_000,
   };
@@ -751,6 +812,27 @@ export function installMockBackend() {
         body.set(header, 4);
         body.set(print.file, 4 + header.length);
         return body.buffer;
+      }
+
+      // Come read_document di archive/pages.rs: i file del documento nella
+      // busta. Una scansione PDF è un PDF A4 di `pages` pagine, ogni JPG
+      // l'anteprima JPEG, una stampa la sua copia salvata. Una voce che non
+      // c'è, o i cui file non ci sono più, è `not-found`.
+      case "read_document": {
+        const entry = entryOf(a.id);
+        if (control.missingFiles.includes(entry.id)) throw notFound();
+        const print = control.prints[entry.id];
+        if (entry.kind === "print" && print) {
+          return documentEnvelope(entry.name, [{ fileName: print.fileName, mime: print.mime, data: print.file }]);
+        }
+        if (entry.format === "pdf") {
+          return documentEnvelope(entry.name, [{ fileName: baseName(entry.files[0] ?? `${entry.name}.pdf`), mime: "application/pdf", data: scanPdf(entry.pages) }]);
+        }
+        const jpeg = new Uint8Array(await (await fetch(previewUrl)).arrayBuffer());
+        return documentEnvelope(
+          entry.name,
+          entry.files.map((f) => ({ fileName: baseName(f), mime: "image/jpeg", data: jpeg })),
+        );
       }
 
       case "scan_preview": {

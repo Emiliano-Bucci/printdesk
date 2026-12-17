@@ -9,6 +9,7 @@ import {
   docCard,
   docCards,
   docPanel,
+  editorTitle,
   expect,
   expectBackendHealthy,
   expectNoLayoutShift,
@@ -24,6 +25,9 @@ import {
 const [bolletta, ricetta, contratto] = ARCHIVE;
 
 const messageLine = (page: Page) => page.getByRole("main").getByRole("status");
+/** Gli id passati a read_document, nell'ordine: Apri e Modifica aprono l'editor (T5) */
+const readIds = (page: Page) =>
+  page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "read_document").map((c) => (c.args as { id?: unknown }).id));
 
 test("schede dalla più recente, con il nome e cosa sono, senza spostamenti", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "archivio" });
@@ -59,27 +63,33 @@ test("il pannello della scelta: file, dettagli e data", async ({ page }) => {
 
 test("Apri e Mostra nel Finder passano l'id giusto", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "archivio" });
-  await docCard(page, "Ricetta nonna").click();
-  await docPanel(page).getByRole("button", { name: "Apri" }).click();
   await docCard(page, "Contratto affitto").click();
   await docPanel(page).getByRole("button", { name: "Mostra nel Finder" }).click();
-  await expect.poll(() => backend(page, "opened")).toEqual([ricetta.id]);
   await expect.poll(() => backend(page, "revealed")).toEqual([contratto.id]);
   await expect(messageLine(page)).toHaveText("Le scansioni restano solo su questo Mac, nella cartella di PrintDesk.");
+  // Apri porta la scansione nell'editor, non nell'app predefinita
+  await docCard(page, "Ricetta nonna").click();
+  await docPanel(page).getByRole("button", { name: "Apri" }).click();
+  await expect.poll(() => readIds(page)).toEqual([ricetta.id]);
+  await expect(editorTitle(page, /^Ricetta nonna(\.jpg)?$/)).toBeVisible();
+  expect(await backend(page, "opened")).toEqual([]);
 });
 
-test("Scrivania: un documento recente si apre con il suo id, Tutti i documenti porta all'elenco", async ({ page }) => {
+test("Scrivania: Modifica apre un documento recente nell'editor con il suo id, Tutti i documenti porta all'elenco", async ({ page }) => {
   await openApp(page, { scenario: "archivio" });
   const recent = page.getByRole("region", { name: "Recenti" });
   await expect(recent.locator("img")).toHaveCount(3);
-  await recent.getByRole("button", { name: /^Apri Bolletta luce/ }).click();
-  await expect.poll(() => backend(page, "opened")).toEqual([bolletta.id]);
-
   await page.getByRole("button", { name: "Tutti i documenti" }).click();
   await expect(page.getByRole("heading", { name: "Documenti", level: 2 })).toBeVisible();
+
+  await goTo(page, "Scrivania");
+  await recent.getByRole("button", { name: /^Modifica Bolletta luce/ }).click();
+  await expect.poll(() => readIds(page)).toEqual([bolletta.id]);
+  await expect(editorTitle(page, /^Bolletta luce(\.pdf)?$/)).toBeVisible();
+  expect(await backend(page, "opened")).toEqual([]);
 });
 
-test("un file sparito dall'archivio: Apri lo dice nella riga dei messaggi", async ({ page }) => {
+test("un file sparito dall'archivio: Apri lo dice nella riga dei messaggi e resta in Documenti", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "archivio" });
   // Cancellato dal Finder dopo l'ultima lettura dell'elenco
   await page.evaluate((id) => {
@@ -88,7 +98,10 @@ test("un file sparito dall'archivio: Apri lo dice nella riga dei messaggi", asyn
   }, contratto.id);
   await docCard(page, "Contratto affitto").click();
   await docPanel(page).getByRole("button", { name: "Apri" }).click();
-  await expect(messageLine(page)).toHaveText("Non riesco ad aprire il file: scansione non trovata nell'archivio.");
+  await expect.poll(() => readIds(page)).toEqual([contratto.id]);
+  await expect(messageLine(page)).toHaveText(/non c'è più/);
+  await expect(page.getByRole("heading", { name: "Documenti", level: 2 })).toBeVisible();
+  await expect(docPanel(page).getByRole("heading", { name: "Contratto affitto" })).toBeVisible();
   await expectNoLayoutShift(page);
 });
 

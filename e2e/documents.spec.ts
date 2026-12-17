@@ -9,6 +9,7 @@ import {
   docCard,
   docCards,
   docPanel,
+  editorTitle,
   expect,
   expectNoLayoutShift,
   goTo,
@@ -247,9 +248,7 @@ test("documenti-selezione: il pannello mostra la scansione scelta con Apri, Find
   await expect(panel.getByRole("button", { name: /Ristampa/ })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: /Cambia e stampa/ })).toHaveCount(0);
 
-  await panel.getByRole("button", { name: "Apri" }).click();
   await panel.getByRole("button", { name: "Mostra nel Finder" }).click();
-  await expect.poll(() => backend(page, "opened")).toEqual([ricetta.id]);
   await expect.poll(() => backend(page, "revealed")).toEqual([ricetta.id]);
 
   // Elimina: il primo clic chiede conferma, il secondo elimina
@@ -262,6 +261,14 @@ test("documenti-selezione: il pannello mostra la scansione scelta con Apri, Find
   await expect(panel).toContainText("Scegli un documento");
   await expect(chip(page, "Tutti")).toHaveText("Tutti 23");
   await expect(chip(page, "Questa settimana")).toHaveText("Questa settimana 13");
+
+  // Apri porta la scansione nell'editor (T5), non nell'app predefinita
+  await docCard(page, "Bolletta luce").click();
+  await panel.getByRole("button", { name: "Apri" }).click();
+  await expect(editorTitle(page, /^Bolletta luce(\.pdf)?$/)).toBeVisible();
+  const read = await page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "read_document").map((c) => (c.args as { id?: unknown }).id));
+  expect(read).toEqual([byName("Bolletta luce").id]);
+  expect(await backend(page, "opened")).toEqual([]);
 });
 
 test("documenti-selezione: Elimina senza il secondo clic torna com'era dopo qualche secondo", async ({ page }) => {
