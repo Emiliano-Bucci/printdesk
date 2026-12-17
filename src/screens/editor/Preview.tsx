@@ -1,6 +1,6 @@
 // L'anteprima dell'editor (design/proposte-ux/b2-editor-stampa.html): la
 // pagina sul foglio scelto, disegnata come uscirà, con il margine che la
-// stampante non raggiunge. Sopra: Ritaglia (più avanti), la rotazione e come
+// stampante non raggiunge. Sopra: Ritaglia, la rotazione e come
 // sta la pagina sul foglio; sotto: quale pagina si vede e lo zoom.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Crop, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
@@ -38,6 +38,8 @@ interface Props {
   locked: boolean;
   /** La stampa va avanti e l'anteprima segue il foglio in lavorazione: niente frecce */
   following: boolean;
+  /** Apre il ritaglio della pagina */
+  onCrop?: (page: number) => void;
 }
 
 /** Alla misura vera la pagina esce dal foglio (mezzo millimetro di tolleranza) */
@@ -46,7 +48,7 @@ function overflows(size: PageSize, media: MediaChoice, turns: number | undefined
   return rect.width > media.widthHmm + 50 || rect.height > media.heightHmm + 50;
 }
 
-export function Preview({ doc, order, page, onPage, media, borderless, fit, onFit, turns, onRotate, locked, following }: Props) {
+export function Preview({ doc, order, page, onPage, media, borderless, fit, onFit, turns, onRotate, locked, following, onCrop }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -105,7 +107,12 @@ export function Preview({ doc, order, page, onPage, media, borderless, fit, onFi
   return (
     <section aria-label="Anteprima" className={css({ position: "relative", display: "flex", flexDirection: "column", minW: 0, minH: 0, bg: "zone" })}>
       <div role="toolbar" aria-label="Pagina sul foglio" className={toolbar}>
-        <button type="button" className={toolButton} disabled title="Arriva più avanti">
+        <button
+          type="button"
+          className={toolButton}
+          disabled={locked || page === null || !doc || !onCrop}
+          onClick={() => page !== null && onCrop?.(page)}
+        >
           <Crop size={17} strokeWidth={2} aria-hidden="true" />
           Ritaglia
         </button>

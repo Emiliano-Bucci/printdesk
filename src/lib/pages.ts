@@ -685,3 +685,149 @@ async function loadPdf(file: File): Promise<Loaded> {
     destroy: () => void task.destroy(),
   };
 }
+
+// ——— Il ritaglio ———
+
+/** La risoluzione a cui si ritaglia una pagina: quella delle scansioni e delle stampe */
+export const CROP_DPI = 300;
+/** La qualità del JPEG di una pagina ritagliata */
+const CROP_QUALITY = 0.92;
+
+/** Una pagina disegnata alla sua misura vera, per il ritaglio */
+export interface PageImage {
+  jpeg: Blob;
+  /** Pixel dell'immagine */
+  width: number;
+  height: number;
+  /** Pixel per pollice: CROP_DPI, o meno se la pagina è enorme (MAX_SHEET_PIXELS) */
+  dpi: number;
+}
+
+/**
+ * La pagina n intera alla sua misura vera, a CROP_DPI: una pagina PDF resa a
+ * 300 dpi, una foto con i suoi pixel se è a 300 dpi. La disegna lo stesso
+ * codice della stampa, su un foglio grande quanto la pagina.
+ */
+export async function pageImage(doc: PageDocument, n: number, signal?: AbortSignal): Promise<PageImage> {
+  const size = await doc.measure(n);
+  throwIfAborted(signal);
+  const sheet = { widthHmm: size.widthHmm, heightHmm: size.heightHmm, dpi: CROP_DPI, quality: 0.95 };
+  const { width, height } = sheetPixels(sheet.widthHmm, sheet.heightHmm, CROP_DPI);
+  const jpeg = await doc.render(n, sheet, { fit: "fit" }, signal);
+  return { jpeg, width, height, dpi: width / (size.widthHmm / 100 / MM_PER_INCH) };
+}
+
+/** Come si ritaglia: in pixel della pagina già girata di `turns` quarti */
+export interface CropSpec {
+  /** Quarti di giro in senso orario, prima di tutto il resto */
+  turns: number;
+  /** Il raddrizzamento in gradi, in senso orario, attorno al centro del rettangolo */
+  angle: number;
+  /** Il rettangolo da tenere, nella pagina girata e raddrizzata */
+  rect: { x: number; y: number; width: number; height: number };
+}
+
+/**
+ * La densità JFIF del JPEG portata a `dpi` punti per pollice (readImageDpi la
+ * legge): la pagina ritagliata conserva la sua misura in millimetri. Senza
+ * l'intestazione JFIF se ne aggiunge una.
+ */
+export async function withJpegDpi(jpeg: Blob, dpi: number): Promise<Blob> {
+  const b = new Uint8Array(await jpeg.arrayBuffer());
+  const d = Math.max(1, Math.min(65535, Math.round(dpi)));
+  if (b[0] !== 0xff || b[1] !== 0xd8) throw new Error("non è un JPEG");
+  const jfif = b[2] === 0xff && b[3] === 0xe0 && String.fromCharCode(...b.subarray(6, 11)) === "JFIF\0";
+  if (jfif) {
+    const out = b.slice();
+    out[13] = 1;
+    out[14] = d >> 8;
+    out[15] = d & 0xff;
+    out[16] = d >> 8;
+    out[17] = d & 0xff;
+    return new Blob([out], { type: "image/jpeg" });
+  }
+  const app0 = new Uint8Array([0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01, d >> 8, d & 0xff, d >> 8, d & 0xff, 0x00, 0x00]);
+  return new Blob([b.subarray(0, 2), app0, b.subarray(2)], { type: "image/jpeg" });
+}
+
+/**
+ * Il JPEG della pagina ritagliata: l'immagine della pagina (pageImage) girata,
+ * raddrizzata attorno al centro del rettangolo e tagliata al rettangolo, grande
+ * quanto il rettangolo, con la densità della pagina.
+ */
+export async function cropImage(source: ImageBitmap, spec: CropSpec, dpi: number): Promise<Blob> {
+  const quarters = ((Math.round(spec.turns) % 4) + 4) % 4;
+  const pageW = quarters % 2 ? source.height : source.width;
+  const pageH = quarters % 2 ? source.width : source.height;
+  const { rect } = spec;
+  const width = Math.max(1, Math.round(rect.width));
+  const height = Math.max(1, Math.round(rect.height));
+  if (width * height > MAX_SHEET_PIXELS) throw new RangeError("il ritaglio è troppo grande");
+  const { canvas, ctx } = blankSheet(width, height);
+  try {
+    ctx.imageSmoothingQuality = "high";
+    // Il centro del rettangolo al centro del ritaglio, raddrizzato; poi la pagina girata
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate((spec.angle * Math.PI) / 180);
+    ctx.translate(pageW / 2 - (rect.x + rect.width / 2), pageH / 2 - (rect.y + rect.height / 2));
+    ctx.rotate((quarters * Math.PI) / 2);
+    ctx.drawImage(source, -source.width / 2, -source.height / 2);
+    return await withJpegDpi(await toJpeg(canvas, CROP_QUALITY, PRINTER_MAX_JPEG_BYTES), dpi);
+  } finally {
+    release(canvas);
+  }
+}
+
+/**
+ * Il documento con alcune pagine sostituite da quelle ritagliate (documenti di
+ * una pagina sola, aperti da un JPEG). Chiuderlo chiude anche quelle.
+ */
+export function withCrops(doc: PageDocument, crops: Readonly<Record<number, PageDocument>>): PageDocument {
+  const at = (n: number): PageDocument | null => crops[n] ?? null;
+  return {
+    pages: doc.pages,
+    render: (n, sheet, look, signal) => at(n)?.render(1, sheet, look, signal) ?? doc.render(n, sheet, look, signal),
+    measure: (n) => at(n)?.measure(1) ?? doc.measure(n),
+    release() {
+      doc.release();
+      for (const c of Object.values(crops)) c.release();
+    },
+  };
+}
+
+/** Il documento di una stampa: i file, con le pagine ritagliate al loro posto */
+export async function openWithCrops(files: readonly File[], crops: Readonly<Record<number, File>>): Promise<PageDocument> {
+  const doc = await openDocuments(files);
+  const opened: Record<number, PageDocument> = {};
+  try {
+    for (const [page, file] of Object.entries(crops)) opened[Number(page)] = await openDocument(file);
+  } catch (e) {
+    doc.release();
+    for (const c of Object.values(opened)) c.release();
+    throw e;
+  }
+  return withCrops(doc, opened);
+}
+
+/**
+ * Una pagina ritagliata come va alla stampante con Adatta: il suo JPEG alla
+ * sua misura (la stampante lo adatta al foglio, print-scaling "fit"), girato
+ * come lo girerebbe l'anteprima (rotazione automatica, quarti dell'utente, retro capovolto).
+ */
+export async function croppedForPrint(file: File, sheet: SheetOptions, look: PageLook = {}): Promise<Blob> {
+  const size = await readImageSize(file);
+  if (!size) throw new Error("la pagina ritagliata non si legge");
+  const { rotation } = placement(size.width, size.height, sheet.widthHmm, sheet.heightHmm, { ...look, fit: "fit" });
+  if (rotation === 0) return file;
+  const bitmap = await openImage(file);
+  const [width, height] = rotation % 180 ? [bitmap.height, bitmap.width] : [bitmap.width, bitmap.height];
+  const { canvas, ctx } = blankSheet(width, height);
+  try {
+    drawPlaced(ctx, bitmap, { rotation, scale: 1, rect: { x: 0, y: 0, width, height } }, width, height);
+    const { quality, maxBytes } = sheetSettings(sheet);
+    return await toJpeg(canvas, quality, maxBytes);
+  } finally {
+    bitmap.close();
+    release(canvas);
+  }
+}

@@ -20,6 +20,7 @@ import type { PrinterStatusState } from "../../lib/usePrinterStatus";
 import { documentName, type PrintRun } from "../../lib/usePrintRun";
 import { usePrintSettings } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
+import { CropStage } from "./CropStage";
 import { DocHead, firstIsPdf } from "./DocHead";
 import { DuplexCheck } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
@@ -79,14 +80,19 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
   // Come sta la pagina davvero: senza bordi Adatta diventa Riempi, per l'anteprima e per le miniature
   const fit = effectiveFit(draft.fit, print.borderless);
   const order = draft.list ? chosenPages(draft.list) : [];
-  // La pagina scelta vale per il documento in cui è stata scelta: un file nuovo riparte dalla prima
+  // La pagina scelta vale per il documento in cui è stata scelta: un file nuovo
+  // riparte dalla prima (un ritaglio non cambia documento)
   const [picked, setPicked] = useState<{ doc: PageDocument | null; page: number } | null>(null);
-  const selected = picked && picked.doc === draft.doc ? picked.page : null;
-  const setSelected = (p: number) => setPicked({ doc: draft.doc, page: p });
+  const selected = picked && picked.doc === draft.docKey ? picked.page : null;
+  const setSelected = (p: number) => setPicked({ doc: draft.docKey, page: p });
   // Durante la stampa l'anteprima segue il foglio in lavorazione
   const printingPage = running && !tried ? (rs?.current?.page ?? null) : null;
   const page =
     printingPage ?? (selected !== null && draft.list?.order.includes(selected) ? selected : (order[0] ?? null));
+
+  // Il ritaglio aperto su una pagina, finché il documento è quello e non si stampa
+  const [cropping, setCropping] = useState<{ doc: PageDocument | null; page: number } | null>(null);
+  const cropPage = cropping && cropping.doc === draft.docKey && !rs && draft.doc ? cropping.page : null;
 
   // La colonna durante la stampa: le pagine della stampa e com'è andata ognuna
   const marks =
@@ -160,6 +166,7 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
         onRotate={draft.rotate}
         locked={!!rs}
         following={running && !tried}
+        onCrop={(p) => setCropping({ doc: draft.docKey, page: p })}
       />
     );
   }
@@ -212,64 +219,82 @@ export function Editor({ printer, state, caps, borderless, run, draft, onAdd, on
       })}
     >
       <DocHead name={name} pdf={firstIsPdf(draft.files)} detail={detail} printing={running} onClose={onClose} />
-      <PageStrip
-        doc={draft.doc}
-        list={draft.list}
-        sheet={print.media}
-        fit={fit}
-        turns={draft.turns}
-        current={page}
-        onSelect={setSelected}
-        onToggle={draft.toggle}
-        onMove={draft.move}
-        marks={marks}
-        onAdd={onAdd}
-        adding={draft.counting && !!draft.pages}
-        addError={draft.addError}
-      />
-      {center}
-      {side ? (
-        <aside aria-label="Pannello" className={css(panelRaw)}>
-          {side}
-        </aside>
-      ) : (
-        <PrintPanel
-          caps={caps}
-          print={print}
-          borderlessLoading={borderless.loading}
-          draft={draft}
-          printerDown={!status && !!error}
-          printerBusy={status?.state === "processing"}
-          notice={
-            <>
-              <MovedCard state={state} />
-              {stale && (
-                <p role="status" className={staleNote}>
-                  {STALE_REPRINT}
-                </p>
-              )}
-            </>
-          }
-          blocked={blocked ?? (testDone ? "Prima rispondi alle domande sul foglio di prova." : undefined)}
-          duplex={duplex}
-          onPrint={(settings, choices, chosen) => {
-            if (draft.files.length && draft.pages) {
-              run.start({
-                files: draft.files,
-                pages: draft.pages,
-                order: chosen,
-                settings,
-                choices,
-                duplex,
-                fit: draft.fit,
-                turns: draft.turns,
-              });
-            }
+      {cropPage !== null && (
+        <CropStage
+          doc={draft.doc}
+          page={cropPage}
+          position={order.includes(cropPage) ? `Pagina ${order.indexOf(cropPage) + 1} di ${order.length}` : `Pagina ${cropPage}`}
+          turns={draft.turns[cropPage] ?? 0}
+          onApply={async (jpeg) => {
+            await draft.setCrop(cropPage, jpeg);
+            setSelected(cropPage);
+            setCropping(null);
           }}
-          onTestSheet={(choices, color) => run.startTestSheet({ choices, color, duplex })}
-          auto={autoPrint && onAutoPrint ? { ok: !!reopened && reopened.same === true && !print.stale, done: onAutoPrint } : undefined}
+          onCancel={() => setCropping(null)}
         />
       )}
+      {/* Durante il ritaglio la colonna, l'anteprima e il pannello restano, nascosti: tengono il loro stato */}
+      <div className={css({ display: cropPage === null ? "contents" : "none" })}>
+        <PageStrip
+          doc={draft.doc}
+          list={draft.list}
+          sheet={print.media}
+          fit={fit}
+          turns={draft.turns}
+          current={page}
+          onSelect={setSelected}
+          onToggle={draft.toggle}
+          onMove={draft.move}
+          marks={marks}
+          onAdd={onAdd}
+          adding={draft.counting && !!draft.pages}
+          addError={draft.addError}
+        />
+        {center}
+        {side ? (
+          <aside aria-label="Pannello" className={css(panelRaw)}>
+            {side}
+          </aside>
+        ) : (
+          <PrintPanel
+            caps={caps}
+            print={print}
+            borderlessLoading={borderless.loading}
+            draft={draft}
+            printerDown={!status && !!error}
+            printerBusy={status?.state === "processing"}
+            notice={
+              <>
+                <MovedCard state={state} />
+                {stale && (
+                  <p role="status" className={staleNote}>
+                    {STALE_REPRINT}
+                  </p>
+                )}
+              </>
+            }
+            blocked={blocked ?? (testDone ? "Prima rispondi alle domande sul foglio di prova." : undefined)}
+            duplex={duplex}
+            onPrint={(settings, choices, chosen) => {
+              if (draft.files.length && draft.pages) {
+                run.start({
+                  files: draft.files,
+                  pages: draft.pages,
+                  order: chosen,
+                  settings,
+                  choices,
+                  duplex,
+                  fit: draft.fit,
+                  turns: draft.turns,
+                  crops: draft.crops,
+                });
+              }
+            }}
+            onTestSheet={(choices, color) => run.startTestSheet({ choices, color, duplex })}
+            auto={autoPrint && onAutoPrint ? { ok: !!reopened && reopened.same === true && !print.stale, done: onAutoPrint } : undefined}
+          />
+        )}
+      </div>
     </main>
   );
 }

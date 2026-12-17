@@ -1,7 +1,19 @@
 // Tiene il giro di stampa vivo anche cambiando schermata.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelPrintJob, findPrintJob, FramedPage, printerStatus, printJobStatus, printPage, type PrintOptions } from "../api";
-import { blankPage, effectiveFit, isPdf, openDocuments, TEST_SHEET_PAGES, testSheetDocument, type Fit, type PageDocument, type PageLook } from "./pages";
+import {
+  blankPage,
+  croppedForPrint,
+  effectiveFit,
+  isPdf,
+  openDocuments,
+  openWithCrops,
+  TEST_SHEET_PAGES,
+  testSheetDocument,
+  type Fit,
+  type PageDocument,
+  type PageLook,
+} from "./pages";
 import { defaultSettings, summary, toPrintOptions, type PrintChoices, type PrintSettings } from "./printOptions";
 import {
   newTag,
@@ -49,6 +61,8 @@ export interface PrintRequest {
   fit?: Fit;
   /** Quarti di giro scelti per pagina, come nell'anteprima */
   turns?: Readonly<Record<number, number>>;
+  /** Le pagine ritagliate nell'editor: il JPEG che sostituisce ognuna */
+  crops?: Readonly<Record<number, File>>;
   settings: PrintSettings;
   choices: PrintChoices;
   /** Fronte/retro guidato: come rimettere i fogli; null senza */
@@ -110,6 +124,8 @@ interface Job {
   pages: number;
   fit: Fit;
   turns: Readonly<Record<number, number>>;
+  /** Le pagine ritagliate: con Adatta vanno alla stampante alla loro misura */
+  crops: Readonly<Record<number, File>>;
   copies: number;
   plan: SheetPlan;
   options: PrintOptions;
@@ -206,7 +222,7 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
     // stampante sparisce la stampa si ferma, non passa a un altro indirizzo
     const { printer: { target: to }, options } = j;
     const sheet = { widthHmm: options.widthHmm, heightHmm: options.heightHmm };
-    const { fit, turns } = j;
+    const { fit, turns, crops } = j;
     let framed: { jpeg: Blob; page: FramedPage } | null = null;
     const { signal } = ctrl;
     void (async () => {
@@ -229,8 +245,14 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
         const final = await runPrint(
           { fileName: j.name, pages: j.pages, copies: j.copies, tag: j.tag, start, skipped: j.skipped, ...j.plan },
           {
-            render: ({ page, upsideDown }, signal) =>
-              page === null ? blankPage(sheet) : d.render(page, sheet, { fit, turns: turns[page], upsideDown }, signal),
+            render: ({ page, upsideDown }, signal) => {
+              if (page === null) return blankPage(sheet);
+              const look = { fit, turns: turns[page], upsideDown };
+              // Una pagina ritagliata con Adatta: il suo JPEG intero, la stampante lo adatta al foglio
+              const crop = crops[page];
+              if (crop && fit === "fit") return croppedForPrint(crop, sheet, look);
+              return d.render(page, sheet, look, signal);
+            },
             // Il JPEG entra nella busta di print_page una volta per pagina
             // pronta: si riusa solo per i tentativi con la stampante occupata
             // e per le copie di una stampa di una pagina sola, dove la stessa
@@ -288,23 +310,28 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
   }, [archiveDone]);
 
   const start = useCallback(
-    ({ files, pages, order, fit, turns, settings, choices, duplex }: PrintRequest) => {
+    ({ files, pages, order, fit, turns, crops, settings, choices, duplex }: PrintRequest) => {
       if (controller.current || order.length === 0 || files.length === 0) return;
       const name = documentName(files);
       // Prima delle opzioni: se non sono valide non resta un giro appeso
       const options = toPrintOptions(settings, choices, name);
       const plan = planSheets(order, settings.copies, settings.duplex ? duplex : null);
-      const open = () => openDocuments(files);
+      const cropped = crops && Object.keys(crops).length ? crops : null;
+      const open = () => (cropped ? openWithCrops(files, cropped) : openDocuments(files));
       // Il senza bordi che parte davvero (permesso da carta e formato), non la preferenza salvata
       const look = { fit: effectiveFit(fit ?? "fit", options.borderless), turns: turns ?? {} };
       const request: PrintRequest = { files, pages, order, fit, turns, settings, choices, duplex };
-      // Senza chi archivia non si prepara nemmeno la miniatura
-      const archive = !onDoneRef.current ? null : isArchivable(files) ? { request, thumbnail: null, archived: false } : "not-archivable";
+      // Senza chi archivia non si prepara nemmeno la miniatura. Una stampa con
+      // pagine ritagliate non va in archivio come il file di partenza: le
+      // pagine ritagliate si salvano a parte (Salva in Documenti)
+      const archive =
+        !onDoneRef.current || cropped ? null : isArchivable(files) ? { request, thumbnail: null, archived: false } : "not-archivable";
       const j: Job = {
         name,
         open,
         pages,
         ...look,
+        crops: cropped ?? {},
         copies: settings.copies,
         plan,
         options,
@@ -337,6 +364,7 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
         pages: TEST_SHEET_PAGES,
         fit: "fit",
         turns: {},
+        crops: {},
         copies: 1,
         plan,
         options,

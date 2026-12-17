@@ -2,7 +2,7 @@
 // sulla finestra o aggiunti), le loro pagine e come stamparle.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { allPages, extendList, listFromRange, movePage, parseRange, rangeOf, togglePage, type PageList } from "./pageRange";
-import { joinDocuments, openDocuments, type Fit, type Opened, type PageDocument } from "./pages";
+import { joinDocuments, openDocument, openDocuments, withCrops, type Fit, type Opened, type PageDocument } from "./pages";
 import type { PrintSettings } from "./printOptions";
 import type { PrintRecord } from "./printRecord";
 
@@ -63,6 +63,22 @@ export interface EditorDraft extends PrintDraft {
   reopened: Reopened | null;
   /** Un'impostazione cambiata: da qui valgono quelle globali */
   dropReopened: () => void;
+  /** Il documento aperto senza i ritagli: cambia solo quando cambiano i file */
+  docKey: PageDocument | null;
+  /** Le pagine ritagliate, per numero di pagina: il JPEG che sostituisce ognuna */
+  crops: Readonly<Record<number, File>>;
+  /**
+   * Sostituisce la pagina con quella ritagliata (un JPEG con la sua densità):
+   * finisce quando `doc` la mostra. I quarti di giro della pagina sono già nel
+   * ritaglio e ripartono da zero. Rifiuta se il JPEG non si apre o se nel
+   * frattempo si è aperto un altro documento.
+   */
+  setCrop: (page: number, jpeg: File) => Promise<void>;
+}
+
+interface Cropped {
+  file: File;
+  doc: PageDocument;
 }
 
 const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
@@ -127,6 +143,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const [fit, setFit] = useState<Fit>("fit");
   const [turns, setTurns] = useState<Readonly<Record<number, number>>>({});
   const [reopened, setReopened] = useState<Reopened | null>(null);
+  const [cropped, setCropped] = useState<Readonly<Record<number, Cropped>>>({});
   // Solo l'ultima scelta conta: un'apertura lenta non sovrascrive quella nuova
   const token = useRef(0);
   // I documenti restano aperti finché il file è scelto: la stampa usa gli
@@ -138,7 +155,26 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     setDocs(next);
   };
 
-  const doc = useMemo(() => (docs.length ? joinDocuments(docs) : null), [docs]);
+  // Le pagine ritagliate restano aperte finché servono: si chiudono con un
+  // altro ritaglio della stessa pagina o con un altro documento
+  const croppedRef = useRef(cropped);
+  // Cambia con un altro documento (non quando se ne aggiungono file): un
+  // ritaglio di prima non va nel documento nuovo
+  const generation = useRef(0);
+  const dropCrops = () => {
+    generation.current++;
+    for (const c of Object.values(croppedRef.current)) c.doc.release();
+    croppedRef.current = {};
+    setCropped({});
+  };
+
+  const base = useMemo(() => (docs.length ? joinDocuments(docs) : null), [docs]);
+  const doc = useMemo(() => {
+    const entries = Object.entries(cropped);
+    if (!base || entries.length === 0) return base;
+    return withCrops(base, Object.fromEntries(entries.map(([page, c]) => [page, c.doc])));
+  }, [base, cropped]);
+  const crops = useMemo(() => Object.fromEntries(Object.entries(cropped).map(([page, c]) => [page, c.file])), [cropped]);
   const pages = doc?.pages ?? null;
 
   const listRef = useRef(list);
@@ -153,6 +189,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     const next = Array.isArray(chosen) ? (chosen as readonly File[]) : [chosen as File];
     const mine = ++token.current;
     keep([]);
+    dropCrops();
     setFiles(next);
     setList(null);
     setRangeText("");
@@ -209,6 +246,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const clear = useCallback(() => {
     token.current++;
     keep([]);
+    dropCrops();
     setFiles([]);
     setList(null);
     setRangeText("");
@@ -224,6 +262,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const reopen = useCallback((file: File, record: Partial<PrintRecord>) => {
     const mine = ++token.current;
     keep([]);
+    dropCrops();
     setFiles([file]);
     setList(null);
     setRangeText("");
@@ -254,6 +293,26 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
 
   const dropReopened = useCallback(() => setReopened(null), []);
 
+  const setCrop = useCallback(async (page: number, jpeg: File) => {
+    const mine = generation.current;
+    const opened = await openDocument(jpeg);
+    if (generation.current !== mine || page < 1 || page > open.current.reduce((n, d) => n + d.pages, 0)) {
+      opened.release();
+      throw new Error("Il documento è cambiato: il ritaglio non vale più");
+    }
+    const old = croppedRef.current[page];
+    const next = { ...croppedRef.current, [page]: { file: jpeg, doc: opened } };
+    croppedRef.current = next;
+    setCropped(next);
+    old?.doc.release();
+    setTurns((t) => {
+      if (!t[page]) return t;
+      const rest = { ...t };
+      delete rest[page];
+      return rest;
+    });
+  }, []);
+
   const setRange = useCallback(
     (text: string) => {
       setRangeText(text);
@@ -277,6 +336,9 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
       token.current++;
       for (const d of open.current) d.release();
       open.current = [];
+      generation.current++;
+      for (const c of Object.values(croppedRef.current)) c.doc.release();
+      croppedRef.current = {};
     },
     [],
   );
@@ -351,5 +413,8 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     reopened,
     dropReopened,
     clear,
+    docKey: base,
+    crops,
+    setCrop,
   };
 }
