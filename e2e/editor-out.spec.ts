@@ -691,3 +691,335 @@ test("intestazione-senza-salva: con una pagina ritagliata l'intestazione dell'ed
   await expect(page.getByRole("button", { name: SAVE, exact: true })).toHaveCount(1);
   await expect(saveButton(page)).toBeVisible();
 });
+
+// ——— T5: Salva in una cartella e Condividi ———
+//
+// Nella scheda Salva il gruppo "Dove" ha "In Documenti" (premuto: la scheda
+// di T4) e "In una cartella", con il pulsante "Scegli dove salvare" che
+// chiama export_document. La scheda Condividi ha il gruppo "Formato", la riga
+// sul pannello del Mac e "Condividi", che chiama share_document con il
+// rettangolo del pulsante (`anchor`). In Documenti, Condividi di una stampa
+// chiama share_archived. Cosa si manda: il file di partenza se il documento è
+// un solo PDF senza ritagli e il formato è PDF, altrimenti tutte le pagine
+// JPEG a 300 dpi.
+//
+// Il finto backend: `__e2e.saveDialog` è la finestra Salva di sistema finta
+// (il percorso scelto, o null se si chiude senza scegliere) e `exported` le
+// buste ricevute da export_document; `shared` le condivisioni chieste.
+// `exportError` e `shareError` fanno fallire i comandi. Nessuna condivisione
+// vera.
+
+type OutTab = "Stampa" | "Salva" | "Condividi";
+const outTab = (page: Page, name: OutTab) => tablist(page).getByRole("tab", { name, exact: true });
+const outPanel = (page: Page, name: OutTab) => panel(page).getByRole("tabpanel", { name, exact: true });
+
+/** Sceglie una scheda, anche Condividi: si accende e mostra il suo contenuto */
+async function chooseOutTab(page: Page, name: OutTab) {
+  const t = outTab(page, name);
+  await expect(t).toBeVisible();
+  // Oggi Condividi è aria-disabled ("Arriva più avanti"): la scheda deve potersi scegliere
+  await expect(t, `la scheda ${name} si può scegliere`).not.toHaveAttribute("aria-disabled", "true");
+  await t.click();
+  await expect(t).toHaveAttribute("aria-selected", "true");
+  await expect(outPanel(page, name)).toBeVisible();
+}
+
+const FOLDER = "Scegli dove salvare";
+const SHARE = "Condividi";
+const SHARE_LINE = "Si apre il pannello di condivisione del Mac: AirDrop, Mail, Messaggi e le altre app.";
+const FOLDER_ERROR = /^Non ho salvato/;
+const SHARE_ERROR = /^Non ho condiviso/;
+/** Le righe che dicono com'è andato un salvataggio */
+const SAVE_MESSAGES = /^(Salvato|Salvati|Non ho salvato)/;
+
+const where = (page: Page) => saveTab(page).getByRole("group", { name: "Dove", exact: true });
+const whereOption = (page: Page, name: "In Documenti" | "In una cartella") => where(page).getByRole("button", { name, exact: true });
+const folderButton = (page: Page) => saveTab(page).getByRole("button", { name: FOLDER, exact: true });
+const shareTab = (page: Page) => outPanel(page, "Condividi");
+const shareButton = (page: Page) => shareTab(page).getByRole("button", { name: SHARE, exact: true });
+const shareFormat = (page: Page, name: "PDF" | "JPEG") =>
+  shareTab(page).getByRole("group", { name: "Formato", exact: true }).getByRole("button", { name, exact: true });
+/** Un avviso dell'editor che comincia così */
+const mainAlert = (page: Page, start: RegExp) => page.getByRole("main").getByRole("alert").filter({ hasText: start });
+
+const exported = (page: Page) => backend(page, "exported");
+const shared = (page: Page) => backend(page, "shared");
+
+/** La finestra Salva di sistema finta: il percorso che sceglie, o null se si chiude */
+async function saveDialogChooses(page: Page, path: string | null) {
+  await page.evaluate((p) => {
+    window.__e2e.saveDialog = p;
+  }, path);
+}
+
+/** Nella scheda Salva sceglie "In una cartella": compare "Scegli dove salvare" */
+async function chooseFolder(page: Page) {
+  await chooseOutTab(page, "Salva");
+  await expect(where(page)).toBeVisible();
+  await expect(whereOption(page, "In Documenti")).toHaveAttribute("aria-pressed", "true");
+  await expect(whereOption(page, "In una cartella")).toHaveAttribute("aria-pressed", "false");
+  await whereOption(page, "In una cartella").click();
+  await expect(whereOption(page, "In una cartella")).toHaveAttribute("aria-pressed", "true");
+  await expect(whereOption(page, "In Documenti")).toHaveAttribute("aria-pressed", "false");
+  await expect(folderButton(page)).toBeEnabled();
+  await expect(saveButton(page)).toHaveCount(0);
+}
+
+/** Aspetta la prima busta di export_document */
+async function firstExported(page: Page) {
+  await expect.poll(async () => (await exported(page)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+  return (await exported(page))[0];
+}
+
+/** Aspetta la prima condivisione chiesta */
+async function firstShared(page: Page) {
+  await expect.poll(async () => (await shared(page)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+  return (await shared(page))[0];
+}
+
+/** Aspetta che la prima chiamata a un comando abbia finito (risposto o fallito) */
+async function firstCallDone(page: Page, cmd: string) {
+  await expect
+    .poll(() => page.evaluate((c) => window.__e2e.calls.some((x) => x.cmd === c && x.doneAt !== undefined), cmd), { timeout: 30_000 })
+    .toBe(true);
+}
+
+/** Il rettangolo di un elemento nella finestra, in pixel CSS */
+const rectOf = (locator: ReturnType<Page["getByRole"]>) =>
+  locator.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+
+/** L'`anchor` mandato è il rettangolo del pulsante (1 px di tolleranza per gli arrotondamenti) */
+function expectAnchor(got: { x: number; y: number; width: number; height: number }, want: { x: number; y: number; width: number; height: number }) {
+  for (const k of ["x", "y", "width", "height"] as const) {
+    expect(Math.abs(got[k] - want[k]), `anchor.${k}: ${got[k]}, il pulsante ${want[k]}`).toBeLessThanOrEqual(1);
+  }
+}
+
+/** Le parti sono tutte pagine JPEG */
+function expectJpegPages(pages: { kind: string }[], count: number) {
+  expect(pages, "tutte le pagine del documento").toHaveLength(count);
+  for (const [i, p] of pages.entries()) expect(p.kind, `la parte ${i + 1} è una pagina JPEG`).toBe("jpeg");
+}
+
+/** L'errore di share_document fuori dal Mac (share::ShareError::Unsupported) */
+const SHARE_UNSUPPORTED: CommandError = { kind: "unsupported", message: "la condivisione non è disponibile qui" };
+
+/** I byte di relazione.pdf, il file scelto dal Mac */
+const RELAZIONE_BYTES = makePdf(3).toString("base64");
+
+// ——— T5/AC1 ———
+
+// T5/AC1
+test("cartella-salva-pdf-dalle-pagine: In una cartella chiama export_document con nome, PDF, 300 dpi e tutte le pagine JPEG in ordine, e dice «Salvato: <file>» senza voci nuove in Documenti", async ({
+  page,
+}) => {
+  await openFromDocuments(page, bolletta);
+  const before = await archive(page);
+  // La pagina 2: così si vede anche l'ordine
+  await showPage(page, 2, 2);
+  const size = await cropSquare(page);
+
+  await chooseOutTab(page, "Salva");
+  // In Documenti una scansione ritagliata ha Con il ritaglio; in una cartella no
+  await expect(group(page, "Con il ritaglio")).toBeVisible();
+  await chooseFolder(page);
+  await expect(group(page, "Con il ritaglio")).toHaveCount(0);
+  await expect(option(page, "Formato", "PDF")).toHaveAttribute("aria-pressed", "true");
+
+  await saveDialogChooses(page, "/Users/prova/Scrivania/Ricevuta è pronta.pdf");
+  await folderButton(page).click();
+
+  const sent = await firstExported(page);
+  expect(sent.name, "il nome del documento").toBe("Bolletta luce");
+  expect(sent.format, "il formato scelto").toBe("pdf");
+  expect(sent.dpi, "la risoluzione delle pagine").toBe(300);
+  expectJpegPages(sent.pages, 2);
+  expectA4({ width: sent.pages[0].width ?? 0, height: sent.pages[0].height ?? 0 }, "pagina 1");
+  expectCropped({ width: sent.pages[1].width ?? 0, height: sent.pages[1].height ?? 0 }, size, "pagina 2");
+
+  await expect(savedLine(page, "Salvato: Ricevuta è pronta.pdf")).toBeVisible({ timeout: 10_000 });
+  expect(await callsOf(page, "export_document")).toBe(1);
+  expect(await callsOf(page, "save_pages"), "niente documento nuovo in Documenti").toBe(0);
+  expect(await callsOf(page, "replace_pages"), "l'originale non si tocca").toBe(0);
+  expect(await archive(page), "Documenti non cambia").toEqual(before);
+  await expect(group(page, "Con il ritaglio")).toHaveCount(0);
+});
+
+// ——— T5/AC2 ———
+
+// T5/AC2
+test("cartella-pdf-originale: un solo PDF senza ritagli, in PDF, va a export_document come una sola parte con i byte del file di partenza", async ({
+  page,
+}) => {
+  await openRelazione(page);
+  await chooseFolder(page);
+  await expect(option(page, "Formato", "PDF")).toHaveAttribute("aria-pressed", "true");
+  await saveDialogChooses(page, "/Users/prova/Scrivania/relazione.pdf");
+  await folderButton(page).click();
+
+  const sent = await firstExported(page);
+  expect(sent.format).toBe("pdf");
+  expect(sent.pages, "una sola parte").toHaveLength(1);
+  expect(sent.pages[0].kind, "la parte è il PDF").toBe("pdf");
+  expect(sent.pages[0].data, "i byte del PDF di partenza").toBe(RELAZIONE_BYTES);
+  await expect(savedLine(page, "Salvato: relazione.pdf")).toBeVisible({ timeout: 10_000 });
+});
+
+// ——— T5/AC3 ———
+
+// T5/AC3
+test("cartella-jpeg-piu-pagine: in JPEG un documento di 3 pagine diventa 3 file nella cartella scelta, e il pannello dice «Salvati 3 file in Scrivania»", async ({
+  page,
+}) => {
+  await openRelazione(page);
+  await chooseFolder(page);
+  await option(page, "Formato", "JPEG").click();
+  await expect(option(page, "Formato", "JPEG")).toHaveAttribute("aria-pressed", "true");
+  await saveDialogChooses(page, "/Users/prova/Scrivania/relazione.jpg");
+  await folderButton(page).click();
+
+  const sent = await firstExported(page);
+  expect(sent.format, "il formato scelto").toBe("jpeg");
+  expect(sent.dpi).toBe(300);
+  expectJpegPages(sent.pages, 3);
+  for (const [i, p] of sent.pages.entries()) expectA4({ width: p.width ?? 0, height: p.height ?? 0 }, `pagina ${i + 1}`);
+
+  await expect(savedLine(page, "Salvati 3 file in Scrivania")).toBeVisible({ timeout: 10_000 });
+});
+
+// ——— T5/AC4 ———
+
+// T5/AC4
+test("cartella-annullata: chiusa la finestra senza scegliere (export_document risponde null) non c'è nessun messaggio e il pulsante resta acceso", async ({
+  page,
+}) => {
+  await openRelazione(page, "archivio");
+  const before = await archive(page);
+  await chooseFolder(page);
+  await saveDialogChooses(page, null);
+  await folderButton(page).click();
+
+  await firstExported(page);
+  await firstCallDone(page, "export_document");
+  // Il tempo di mostrare un messaggio, se ce ne fosse uno
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("main").getByText(SAVE_MESSAGES)).toHaveCount(0);
+  await expect(mainAlert(page, /^Non ho/)).toHaveCount(0);
+  await expect(folderButton(page)).toBeEnabled();
+  expect(await archive(page)).toEqual(before);
+});
+
+// ——— T5/AC5 ———
+
+// T5/AC5
+test("cartella-errore: se export_document fallisce c'è un avviso che comincia con «Non ho salvato»", async ({ page }) => {
+  await openRelazione(page);
+  await page.evaluate((error) => {
+    window.__e2e.exportError = error;
+  }, DISK_FULL);
+  await chooseFolder(page);
+  await saveDialogChooses(page, "/Users/prova/Scrivania/relazione.pdf");
+  await folderButton(page).click();
+
+  await expect(mainAlert(page, FOLDER_ERROR)).toBeVisible({ timeout: 30_000 });
+  await expect(mainAlert(page, FOLDER_ERROR)).toHaveText(FOLDER_ERROR);
+  expect(await callsOf(page, "export_document"), "export_document chiamato").toBeGreaterThanOrEqual(1);
+  await expect(page.getByRole("main").getByText(/^Salvat[oi]/)).toHaveCount(0);
+});
+
+// ——— T5/AC6 ———
+
+// T5/AC6
+test("condividi-pagine-ritagliate: Condividi chiama share_document con nome, PDF, 300 dpi, tutte le pagine JPEG in ordine e il rettangolo del pulsante", async ({
+  page,
+}) => {
+  await openRelazione(page);
+  const size = await cropSquare(page);
+
+  await chooseOutTab(page, "Condividi");
+  await expect(outTab(page, "Stampa")).toHaveAttribute("aria-selected", "false");
+  await expect(shareFormat(page, "PDF")).toHaveAttribute("aria-pressed", "true");
+  await expect(shareFormat(page, "JPEG")).toHaveAttribute("aria-pressed", "false");
+  await expect(shareTab(page).getByText(SHARE_LINE, { exact: true })).toBeVisible();
+  await expect(shareButton(page)).toBeEnabled();
+  // Scegliere la scheda non condivide niente
+  expect(await callsOf(page, "share_document")).toBe(0);
+
+  const rect = await rectOf(shareButton(page));
+  await shareButton(page).click();
+
+  const sent = await firstShared(page);
+  expect(sent.cmd).toBe("share_document");
+  if (sent.cmd !== "share_document") return;
+  expect(sent.name, "il nome del documento").toBe("relazione");
+  expect(sent.format).toBe("pdf");
+  expect(sent.dpi).toBe(300);
+  expectJpegPages(sent.pages, 3);
+  expectCropped({ width: sent.pages[0].width ?? 0, height: sent.pages[0].height ?? 0 }, size, "pagina 1");
+  expectA4({ width: sent.pages[1].width ?? 0, height: sent.pages[1].height ?? 0 }, "pagina 2");
+  expectA4({ width: sent.pages[2].width ?? 0, height: sent.pages[2].height ?? 0 }, "pagina 3");
+  expectAnchor(sent.anchor, rect);
+  expect(await callsOf(page, "share_document")).toBe(1);
+});
+
+// ——— T5/AC7 ———
+
+// T5/AC7
+test("condividi-pdf-originale: un solo PDF senza ritagli va a share_document come una sola parte con i byte del file di partenza", async ({
+  page,
+}) => {
+  await openRelazione(page);
+  await chooseOutTab(page, "Condividi");
+  await expect(shareButton(page)).toBeEnabled();
+  await shareButton(page).click();
+
+  const sent = await firstShared(page);
+  expect(sent.cmd).toBe("share_document");
+  if (sent.cmd !== "share_document") return;
+  expect(sent.format).toBe("pdf");
+  expect(sent.pages, "una sola parte").toHaveLength(1);
+  expect(sent.pages[0].kind, "la parte è il PDF").toBe("pdf");
+  expect(sent.pages[0].data, "i byte del PDF di partenza").toBe(RELAZIONE_BYTES);
+});
+
+// ——— T5/AC8 ———
+
+// T5/AC8
+test("condividi-errore: se share_document fallisce c'è un avviso che comincia con «Non ho condiviso»", async ({ page }) => {
+  await openRelazione(page);
+  await page.evaluate((error) => {
+    window.__e2e.shareError = error;
+  }, SHARE_UNSUPPORTED);
+  await chooseOutTab(page, "Condividi");
+  await shareButton(page).click();
+
+  await expect(mainAlert(page, SHARE_ERROR)).toBeVisible({ timeout: 30_000 });
+  await expect(mainAlert(page, SHARE_ERROR)).toHaveText(SHARE_ERROR);
+  expect(await callsOf(page, "share_document"), "share_document chiamato").toBeGreaterThanOrEqual(1);
+});
+
+// ——— T5/AC9 ———
+
+// T5/AC9
+test("documenti-condividi-stampa: in Documenti Condividi di una stampa è acceso, senza title, e chiama share_archived con l'id e il rettangolo del pulsante", async ({
+  page,
+}) => {
+  await openSection(page, "Documenti", { scenario: "documenti-stampe" });
+  await docCard(page, "relazione.pdf").click();
+  await expect(docPanel(page).getByRole("heading", { name: "relazione.pdf", level: 3 })).toBeVisible();
+  const share = docPanel(page).getByRole("button", { name: SHARE, exact: true });
+  await expect(share).toBeEnabled();
+  await expect(share).not.toHaveAttribute("title");
+
+  const rect = await rectOf(share);
+  await share.click();
+  const sent = await firstShared(page);
+  expect(sent.cmd).toBe("share_archived");
+  if (sent.cmd !== "share_archived") return;
+  expect(sent.id, "l'id della stampa").toBe(RELAZIONE_PRINT.id);
+  expectAnchor(sent.anchor, rect);
+  expect(await callsOf(page, "share_archived")).toBe(1);
+});

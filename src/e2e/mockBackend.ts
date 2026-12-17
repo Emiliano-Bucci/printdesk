@@ -61,6 +61,48 @@ export interface ReplacedPages {
   pages: { width: number; height: number; bytes: number }[];
 }
 
+/**
+ * Una parte della busta di export_document e share_document: una pagina JPEG
+ * (con le misure lette dal marcatore SOF) o il PDF di partenza così com'è.
+ */
+export interface ExportedPart {
+  kind: "jpeg" | "pdf";
+  /** La lunghezza della parte */
+  bytes: number;
+  /** Solo per un JPEG */
+  width?: number;
+  height?: number;
+  /** Solo per un PDF: i suoi byte in base64, per confrontarli con il file di partenza */
+  data?: string;
+}
+
+/**
+ * Una busta di export_document letta (come Archive::export_target di
+ * archive/pages.rs): l'intestazione `{ name, format, dpi, pages }` e le parti
+ * nell'ordine. Per share_document c'è anche `anchor`, il rettangolo del
+ * pulsante in pixel CSS.
+ */
+export interface ExportedDocument {
+  name: string;
+  /** Il `format` dell'intestazione così com'è arrivato */
+  format: SaveFormat;
+  dpi: number;
+  pages: ExportedPart[];
+}
+
+/** Il rettangolo del pulsante Condividi, in pixel CSS della finestra (share::Anchor) */
+export interface ShareAnchor {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Una condivisione chiesta: il documento dell'editor (share_document) o un documento di Documenti (share_archived) */
+export type SharedDocument =
+  | ({ cmd: "share_document"; anchor: ShareAnchor } & ExportedDocument)
+  | { cmd: "share_archived"; id: string; anchor: ShareAnchor };
+
 export interface Call {
   cmd: string;
   at: number;
@@ -136,6 +178,20 @@ export interface E2EControl {
   replacedPages: ReplacedPages[];
   /** Con un errore, replace_pages fallisce così e la scansione resta com'era */
   replacePagesError: CommandError | null;
+  /**
+   * La finestra Salva di sistema finta di export_document: il percorso che
+   * "sceglie" l'utente, o null se la chiude senza scegliere (export_document
+   * risponde null). Senza valore: `/Users/prova/Scrivania/<name>.pdf` o `.jpg`.
+   */
+  saveDialog?: string | null;
+  /** Con un errore, export_document fallisce così dopo la scelta nella finestra (il disco pieno) */
+  exportError: CommandError | null;
+  /** Le buste ricevute da export_document, nell'ordine (anche quelle con la finestra chiusa senza scegliere) */
+  exported: ExportedDocument[];
+  /** Le condivisioni chieste (share_document e share_archived), nell'ordine: nessun pannello vero */
+  shared: SharedDocument[];
+  /** Con un errore, share_document e share_archived falliscono così */
+  shareError: CommandError | null;
   /** Con un errore, start_scan legge le pagine ma il salvataggio nell'archivio fallisce così (lo spazio finito sul disco) */
   scanSaveError: CommandError | null;
   /** Le scansioni partite, con le impostazioni ricevute */
@@ -467,6 +523,82 @@ function replacedFiles(old: ArchiveEntry, count: number): string[] {
   return Array.from({ length: count }, (_, i) => (count === 1 ? `${stem}.jpg` : `${stem} – ${i + 1}.jpg`));
 }
 
+/** I byte in base64, a pezzi per non superare il numero di argomenti di String.fromCharCode */
+function toBase64(bytes: Uint8Array): string {
+  let text = "";
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
+}
+
+/**
+ * Il corpo di export_document e share_document, come Archive::export_target
+ * di archive/pages.rs: la busta di save_pages con l'intestazione `{ name,
+ * format, dpi, pages: [lunghezza di ogni parte] }`. Le parti sono pagine
+ * JPEG (da 1 a 40), oppure una sola parte con il PDF di partenza, che vuole
+ * `format: "pdf"`. Con `withAnchor` (share_document) l'intestazione ha anche
+ * `anchor: { x, y, width, height }`.
+ */
+async function readExportEnvelope(body: ArrayBuffer, withAnchor: true): Promise<ExportedDocument & { anchor: ShareAnchor }>;
+async function readExportEnvelope(body: ArrayBuffer, withAnchor: false): Promise<ExportedDocument>;
+async function readExportEnvelope(body: ArrayBuffer, withAnchor: boolean): Promise<ExportedDocument & { anchor?: ShareAnchor }> {
+  const bytes = new Uint8Array(body);
+  if (bytes.length < 4) throw invalidPages("busta troppo corta");
+  const headerLength = new DataView(body).getUint32(0, true);
+  if (4 + headerLength > bytes.length) throw invalidPages("intestazione troppo lunga");
+  let header: { name?: unknown; format?: unknown; dpi?: unknown; pages?: unknown; anchor?: unknown };
+  try {
+    header = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + headerLength)));
+  } catch {
+    throw invalidPages("intestazione non valida");
+  }
+  const { name, format, dpi, pages } = header;
+  if (typeof name !== "string" || !Number.isInteger(dpi) || !Array.isArray(pages)) throw invalidPages("intestazione non valida");
+  if (format !== "pdf" && format !== "jpeg") throw invalidPages("formato sconosciuto");
+  if (Number(dpi) < 72 || Number(dpi) > 1200) throw invalidPages("risoluzione fuori misura");
+  if (pages.length < 1 || pages.length > 40) throw invalidPages("da 1 a 40 pagine");
+  if (!pages.every((n) => Number.isInteger(n) && n > 0)) throw invalidPages("lunghezze non valide");
+  const lengths = pages as number[];
+  let at = 4 + headerLength;
+  if (at + lengths.reduce((sum, n) => sum + n, 0) !== bytes.length) throw invalidPages("lunghezze che non tornano");
+  const read: ExportedPart[] = [];
+  for (const length of lengths) {
+    const part = bytes.subarray(at, at + length);
+    at += length;
+    if (new TextDecoder("latin1").decode(part.subarray(0, 5)) === "%PDF-") {
+      if (lengths.length !== 1) throw invalidPages("un PDF va mandato da solo");
+      if (format !== "pdf") throw invalidPages("un PDF non si salva in JPEG");
+      read.push({ kind: "pdf", bytes: length, data: toBase64(part) });
+      continue;
+    }
+    const size = part[0] === 0xff && part[1] === 0xd8 ? await readImageSize(new Blob([part])) : null;
+    if (!size) throw invalidPages("una pagina non è un JPEG");
+    read.push({ kind: "jpeg", ...size, bytes: length });
+  }
+  const envelope: ExportedDocument = { name, format, dpi: Number(dpi), pages: read };
+  if (!withAnchor) return envelope;
+  const anchor = header.anchor as Partial<Record<keyof ShareAnchor, unknown>> | undefined;
+  const numbers = ["x", "y", "width", "height"] as const;
+  if (!anchor || typeof anchor !== "object" || !numbers.every((k) => typeof anchor[k] === "number")) {
+    throw invalidPages("manca il pulsante della condivisione");
+  }
+  return { ...envelope, anchor: { x: Number(anchor.x), y: Number(anchor.y), width: Number(anchor.width), height: Number(anchor.height) } };
+}
+
+/**
+ * I file che export_document scrive nel percorso scelto, come
+ * Archive::export_pages: un PDF o un JPEG solo esattamente lì; più pagine
+ * JPEG nella stessa cartella, "<nome> – 1.jpg", "<nome> – 2.jpg" (`<nome>`
+ * senza estensione). La cartella è il nome dell'ultima cartella del percorso.
+ */
+function exportedFiles(path: string, envelope: ExportedDocument): { files: string[]; folder: string } {
+  const slash = path.lastIndexOf("/");
+  const dir = path.slice(0, slash);
+  const folder = dir.slice(dir.lastIndexOf("/") + 1);
+  if (envelope.format !== "jpeg" || envelope.pages.length === 1) return { files: [path], folder };
+  const stem = path.slice(slash + 1).replace(/\.[^.]*$/, "");
+  return { files: envelope.pages.map((_, i) => `${dir}/${stem} – ${i + 1}.jpg`), folder };
+}
+
 /**
  * Un PDF A4 di `pages` pagine, ognuna con un riquadro e il suo numero (come
  * makePdf di e2e/fixtures.ts): il contenuto finto di una scansione in PDF.
@@ -612,6 +744,10 @@ export function installMockBackend() {
     savePagesError: null,
     replacedPages: [],
     replacePagesError: null,
+    exportError: null,
+    exported: [],
+    shared: [],
+    shareError: null,
     scanSaveError: null,
     scans: [],
     scanEvents: [],
@@ -1030,6 +1166,55 @@ export function installMockBackend() {
         };
         control.archive.splice(control.archive.indexOf(old), 1, updated);
         return updated;
+      }
+
+      // Come export_document di commands/archive.rs: la busta si controlla
+      // prima della finestra Salva di sistema (qui `saveDialog`); chiusa senza
+      // scegliere risponde null, altrimenti `{ files, folder }`. L'archivio non
+      // cambia.
+      case "export_document": {
+        if (!(payload instanceof ArrayBuffer)) throw invalidPages("manca il documento da salvare");
+        const envelope = await readExportEnvelope(payload, false);
+        control.exported.push(envelope);
+        await sleep(LATENCY_MS.status);
+        const chosen =
+          control.saveDialog === undefined
+            ? `/Users/prova/Scrivania/${envelope.name || "Documento"}.${envelope.format === "pdf" ? "pdf" : "jpg"}`
+            : control.saveDialog;
+        if (chosen === null) return null;
+        if (control.exportError) throw control.exportError;
+        return exportedFiles(chosen, envelope);
+      }
+
+      // Come share_document di commands/mac.rs: la busta di export_document
+      // con `anchor` nell'intestazione. Nessun pannello vero: si registra in
+      // `shared` e si risponde null.
+      case "share_document": {
+        if (!(payload instanceof ArrayBuffer)) throw invalidPages("manca il documento da condividere");
+        const envelope = await readExportEnvelope(payload, true);
+        control.shared.push({ cmd: "share_document", ...envelope });
+        await sleep(LATENCY_MS.status);
+        if (control.shareError) throw control.shareError;
+        return null;
+      }
+
+      // Come share_archived di commands/mac.rs: i file del documento così come
+      // sono, aperti nel pannello sopra il pulsante `anchor`.
+      case "share_archived": {
+        const entry = entryOf(a.id);
+        const anchor = a.anchor as Partial<Record<keyof ShareAnchor, unknown>> | undefined;
+        const numbers = ["x", "y", "width", "height"] as const;
+        if (!anchor || typeof anchor !== "object" || !numbers.every((k) => typeof anchor[k] === "number")) {
+          throw invalidPages("manca il pulsante della condivisione");
+        }
+        control.shared.push({
+          cmd: "share_archived",
+          id: entry.id,
+          anchor: { x: Number(anchor.x), y: Number(anchor.y), width: Number(anchor.width), height: Number(anchor.height) },
+        });
+        await sleep(LATENCY_MS.status);
+        if (control.shareError) throw control.shareError;
+        return null;
       }
 
       case "print_settings": {

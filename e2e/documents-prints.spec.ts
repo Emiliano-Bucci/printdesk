@@ -90,11 +90,11 @@ test("documenti-pannello-stampa: miniatura, nome, quando, copia salvata, imposta
   expect(reads.length).toBeGreaterThan(0);
   expect(new Set(reads.map((c) => (c.args as { id?: unknown } | undefined)?.id))).toEqual(new Set([RELAZIONE.id]));
 
-  // Ristampa così e Cambia e stampa accesi (e2e/reprint.spec.ts), Condividi arriva più avanti
+  // Ristampa così e Cambia e stampa accesi (e2e/reprint.spec.ts), Condividi anche (e2e/editor-out.spec.ts)
   await expect(panelButton(page, "Ristampa così")).toBeEnabled();
   await expect(panelButton(page, "Cambia e stampa")).toBeEnabled();
-  await expect(panelButton(page, "Condividi")).toBeDisabled();
-  await expect(panelButton(page, "Condividi")).toHaveAttribute("title", "Arriva più avanti");
+  await expect(panelButton(page, "Condividi")).toBeEnabled();
+  await expect(panelButton(page, "Condividi")).not.toHaveAttribute("title");
   // Niente dei comandi di una scansione
   await expect(panelButton(page, "Apri")).toHaveCount(0);
   await expect(panelButton(page, "Rinomina")).toHaveCount(0);
