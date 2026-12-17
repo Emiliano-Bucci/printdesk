@@ -50,13 +50,19 @@ export interface ScanOutcome {
   incomplete: { pages: number; reason: string } | null;
 }
 
+/** Dove restano le pagine: nell'archivio, o in una scansione temporanea
+ *  (fuori dall'elenco, JPEG) che read_document legge una volta sola */
+export type ScanKeep = "archive" | "temp";
+
 export function startScan(
   target: Endpoint,
-  request: { settings: ScanSettings; format: SaveFormat; name: string },
+  request: { settings: ScanSettings; format: SaveFormat; name: string; keep?: ScanKeep },
   onEvent: (e: ScanEvent) => void,
 ) {
   const channel = new Channel<ScanEvent>();
   channel.onmessage = onEvent;
+  // Senza `keep` start_scan archivia (default lato Rust): la richiesta resta
+  // quella di sempre per le scansioni normali, `keep` va solo se scelto
   return invoke<ScanOutcome>("start_scan", { target, request, onEvent: channel });
 }
 

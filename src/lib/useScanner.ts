@@ -13,7 +13,9 @@ import {
   type CommandError,
   type Endpoint,
   type SaveFormat,
+  type ScanEvent,
   type ScannerCapabilities,
+  type ScanOutcome,
   type ScanSettings,
   type ScanSource,
 } from "../api";
@@ -51,7 +53,23 @@ export interface ScannerState {
   /** Un errore (o null per toglierlo) nella riga della schermata Scansione */
   report: (error: string | null) => void;
   start: () => Promise<void>;
+  /**
+   * Una scansione temporanea (la fotocopia): `startScan` con `keep: "temp"`,
+   * con la stessa fase e lo stesso Annulla di `start`, ma niente archivio,
+   * niente `onSaved`/`onScanned` e niente riga dei messaggi. Si risolve con
+   * l'esito, o rifiuta con il CommandError (anche "busy" se c'è già una
+   * scansione in corso, "unreachable" se lo scanner non è ancora trovato).
+   */
+  scanTemp: (settings: ScanSettings) => Promise<ScanOutcome>;
   cancel: () => void;
+}
+
+/** La fase della scansione che segue gli eventi di start_scan */
+function phaseOf(e: ScanEvent, format: SaveFormat): ScanPhase {
+  if (e.event === "started") return { step: "starting" };
+  if (e.event === "scanning") return { step: "scanning", page: e.page };
+  if (e.event === "pageReceived") return { step: "received", page: e.page, bytes: e.bytes };
+  return { step: "saving", format };
 }
 
 /**
@@ -175,12 +193,9 @@ export function useScanner(
     const { source } = settings;
     let saved: ArchiveEntry | null = null;
     try {
-      const { entry, incomplete } = await startScan(scanner, { settings, format, name: scanName(new Date()) }, (e) => {
-        if (e.event === "started") setPhase({ step: "starting" });
-        else if (e.event === "scanning") setPhase({ step: "scanning", page: e.page });
-        else if (e.event === "pageReceived") setPhase({ step: "received", page: e.page, bytes: e.bytes });
-        else setPhase({ step: "saving", format });
-      });
+      const { entry, incomplete } = await startScan(scanner, { settings, format, name: scanName(new Date()) }, (e) =>
+        setPhase(phaseOf(e, format)),
+      );
       onSavedRef.current(entry);
       saved = entry;
       if (incomplete) {
@@ -200,6 +215,26 @@ export function useScanner(
     // A scansione chiusa (pulsante di nuovo libero): chi la apre trova la stampante libera
     if (saved) onScannedRef.current?.(saved, source);
   }, [prefs.format, settings]);
+
+  const scanTemp = useCallback(async (temp: ScanSettings): Promise<ScanOutcome> => {
+    const scanner = targetRef.current;
+    if (!scanner) throw { kind: "unreachable", message: "scanner non ancora trovato" } satisfies CommandError;
+    if (scanning.current) throw { kind: "busy", message: "scansione già in corso" } satisfies CommandError;
+    scanning.current = true;
+    setCancelling(false);
+    setPhase({ step: "starting" });
+    // Le pagine temporanee restano JPEG: nome e formato non contano (start_scan)
+    const format: SaveFormat = "jpeg";
+    try {
+      return await startScan(scanner, { settings: temp, format, name: scanName(new Date()), keep: "temp" }, (e) =>
+        setPhase(phaseOf(e, format)),
+      );
+    } finally {
+      scanning.current = false;
+      setPhase(null);
+      setCancelling(false);
+    }
+  }, []);
 
   const cancel = useCallback(() => {
     if (!scanning.current) return;
@@ -223,6 +258,7 @@ export function useScanner(
     message,
     report,
     start,
+    scanTemp,
     cancel,
   };
 }

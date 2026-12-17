@@ -69,6 +69,8 @@ export interface PrintRequest {
   choices: PrintChoices;
   /** Fronte/retro guidato: come rimettere i fogli; null senza */
   duplex: Duplex | null;
+  /** false: niente Documenti e niente miniatura, come il foglio di prova (la fotocopia) */
+  archive?: boolean;
 }
 
 export interface PrintRun {
@@ -312,7 +314,7 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
   }, [archiveDone]);
 
   const start = useCallback(
-    ({ files, name: named, pages, order, fit, turns, crops, settings, choices, duplex }: PrintRequest) => {
+    ({ files, name: named, pages, order, fit, turns, crops, settings, choices, duplex, archive: keep }: PrintRequest) => {
       if (controller.current || order.length === 0 || files.length === 0) return;
       const name = named ?? documentName(files);
       // Prima delle opzioni: se non sono valide non resta un giro appeso
@@ -323,11 +325,11 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
       // Il senza bordi che parte davvero (permesso da carta e formato), non la preferenza salvata
       const look = { fit: effectiveFit(fit ?? "fit", options.borderless), turns: turns ?? {} };
       const request: PrintRequest = { files, pages, order, fit, turns, settings, choices, duplex };
-      // Senza chi archivia non si prepara nemmeno la miniatura. Una stampa con
-      // pagine ritagliate non va in archivio come il file di partenza: le
-      // pagine ritagliate si salvano a parte (Salva in Documenti)
+      // Senza chi archivia (o con `archive: false`) non si prepara nemmeno la
+      // miniatura. Una stampa con pagine ritagliate non va in archivio come il
+      // file di partenza: le pagine ritagliate si salvano a parte (Salva in Documenti)
       const archive =
-        !onDoneRef.current || cropped ? null : isArchivable(files) ? { request, thumbnail: null, archived: false } : "not-archivable";
+        keep === false || !onDoneRef.current || cropped ? null : isArchivable(files) ? { request, thumbnail: null, archived: false } : "not-archivable";
       const j: Job = {
         name,
         open,

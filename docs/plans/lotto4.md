@@ -75,7 +75,7 @@ Questo piano copre il lotto 4 di `design/proposte-ux/PIANO-LOTTI.md` (righe 290-
   - `printer_tests.rs` costruisce `ScanRequest` con tutti i campi (`scan_request()`): va aggiunto `keep`.
   - test modificabili: src-tauri/src/test_support/printer_tests.rs
   - screenshot toccati: nessuno
-- [ ] T2 — Copia: scansione temporanea, poi stampa senza archivio | tipo: form | file: src/api/scan.ts, src/lib/useScanner.ts, src/lib/useScanner.test.ts, src/lib/useCopy.ts, src/lib/useCopy.test.ts, src/lib/usePrintRun.ts, src/lib/usePrintRun.test.ts | dipende da: T1
+- [x] T2 — Copia: scansione temporanea, poi stampa senza archivio | tipo: form | file: src/api/scan.ts, src/lib/useScanner.ts, src/lib/useScanner.test.ts, src/lib/useCopy.ts, src/lib/useCopy.test.ts, src/lib/usePrintRun.ts, src/lib/usePrintRun.test.ts | dipende da: T1
   - AC1: QUANDO `runCopy` riceve 2 copie in bianco e nero dal vetro IL SISTEMA DEVE chiamare la scansione una volta con sorgente `platen`, colore `gray` e 300 dpi (con le capacità dello scanner di prova, che hanno 300 dpi), leggere l'id ricevuto e poi chiamare la stampa una volta con i file letti, 2 copie e colore spento → verifica: unit `copia passa copie e colore alla stampa`
   - AC2: QUANDO la scansione dall'alimentatore restituisce 3 pagine IL SISTEMA DEVE mandare alla stampa i 3 file nell'ordine di arrivo → verifica: unit `copia alimentatore tre pagine`
   - AC3: SE la scansione fallisce IL SISTEMA DEVE non leggere e non stampare niente, e restituire l'esito `error` con il testo di `scanErrorText` → verifica: unit `copia errore di scansione non stampa`
