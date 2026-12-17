@@ -4,3 +4,4 @@ export * from "./printer";
 export * from "./scan";
 export * from "./archive";
 export * from "./maintenance";
+export * from "./mac";

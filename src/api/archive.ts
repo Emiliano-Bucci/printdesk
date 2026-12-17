@@ -76,7 +76,7 @@ export const MAX_SAVED_PAGES = 40;
  * dell'intestazione (u32 little endian), l'intestazione JSON (con `pages`, la
  * lunghezza di ogni pagina), poi i byte delle pagine nell'ordine.
  */
-async function pagesEnvelope(header: object, pages: readonly Blob[]): Promise<ArrayBuffer> {
+export async function pagesEnvelope(header: object, pages: readonly Blob[]): Promise<ArrayBuffer> {
   const head = new TextEncoder().encode(JSON.stringify({ ...header, pages: pages.map((p) => p.size) }));
   const body = new Uint8Array(4 + head.length + pages.reduce((n, p) => n + p.size, 0));
   new DataView(body.buffer).setUint32(0, head.length, true);

@@ -33,6 +33,7 @@ import { DuplexCheck } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
 import { panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
 import { SavePanel, useDocSave, type DocSource, type ReplacePages, type SavePages } from "./panels/SavePanel";
+import { SharePanel, useDocShare } from "./panels/SharePanel";
 import { SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
 import { Preview } from "./Preview";
 import { RunPaused } from "./RunPaused";
@@ -170,6 +171,7 @@ export function Editor({
   }, [cropFirst, docKey, firstPage, rs, onCropFirst]);
 
   const save = useDocSave(draft, source, onSavePages, onReplacePages);
+  const share = useDocShare(draft);
   // La scheda scelta vale per il documento in cui è stata scelta: un altro riparte da Stampa
   const [tabPick, setTabPick] = useState<{ doc: PageDocument | null; tab: EditorTab } | null>(null);
   const tab = tabPick && tabPick.doc === docKey ? tabPick.tab : "Stampa";
@@ -354,6 +356,7 @@ export function Editor({
           <aside aria-label="Pannello" className={panelStyle}>
             <PanelTabs current={tab} onChange={(t) => setTabPick({ doc: docKey, tab: t })} />
             {tab === "Salva" && <SavePanel save={save} />}
+            {tab === "Condividi" && <SharePanel share={share} />}
             {/* Con un'altra scheda il pannello Stampa resta montato, nascosto: tiene il suo stato */}
             <PrintPanel
               hidden={tab !== "Stampa"}

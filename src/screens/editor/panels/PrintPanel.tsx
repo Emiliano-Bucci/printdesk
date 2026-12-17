@@ -1,7 +1,7 @@
 // Il pannello Stampa dell'editor (design/proposte-ux/b2-editor-stampa.html):
 // copie, colore e carta; «Altre opzioni» chiuse; il riepilogo dei fogli e un
 // pulsante che dice cosa fa. Sopra, nel pannello dell'editor, la riga delle
-// schede (PanelTabs): Stampa, Salva (SavePanel) e Condividi, che arriva più avanti.
+// schede (PanelTabs): Stampa, Salva (SavePanel) e Condividi (SharePanel).
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Minus, Plus, Printer } from "lucide-react";
 import { css } from "../../../../styled-system/css";
@@ -33,14 +33,12 @@ export function printLabel(pages: number | null, twoSided: boolean, copies = 1):
 /** Le schede del pannello dell'editor: cosa fare col documento */
 export const TABS = ["Stampa", "Salva", "Condividi"] as const;
 export type EditorTab = (typeof TABS)[number];
-/** Le schede che si possono già scegliere: Condividi arriva più avanti */
-const READY_TABS: readonly EditorTab[] = ["Stampa", "Salva"];
 
 /** Gli id di una scheda e del suo contenuto, per legarli (aria-controls, aria-labelledby) */
 export const tabId = (name: EditorTab) => `scheda-${name.toLowerCase()}`;
 export const tabPanelId = (name: EditorTab) => `pannello-${name.toLowerCase()}`;
 
-/** Le frecce passano da una scheda all'altra (anche a quelle che arrivano più avanti, per sentirle) */
+/** Le frecce passano da una scheda all'altra */
 function onTabKey(e: KeyboardEvent<HTMLDivElement>) {
   const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
   const at = tabs.indexOf(document.activeElement as HTMLElement);
@@ -60,28 +58,21 @@ export function PanelTabs({ current, onChange }: { current: EditorTab; onChange:
       onKeyDown={onTabKey}
       className={css({ display: "flex", gap: "4px", px: "16px", pt: "12px", borderBottom: "1px solid {colors.divider}" })}
     >
-      {TABS.map((name) =>
-        READY_TABS.includes(name) ? (
-          <button
-            key={name}
-            type="button"
-            role="tab"
-            id={tabId(name)}
-            aria-selected={name === current}
-            aria-controls={tabPanelId(name)}
-            tabIndex={name === current ? 0 : -1}
-            className={name === current ? tabOn : tab}
-            onClick={() => onChange(name)}
-          >
-            {name}
-          </button>
-        ) : (
-          // aria-disabled, non disabled: la scheda resta raggiungibile con le frecce e dice che arriva più avanti
-          <button key={name} type="button" role="tab" aria-selected={false} aria-disabled tabIndex={-1} title="Arriva più avanti" className={tab}>
-            {name}
-          </button>
-        ),
-      )}
+      {TABS.map((name) => (
+        <button
+          key={name}
+          type="button"
+          role="tab"
+          id={tabId(name)}
+          aria-selected={name === current}
+          aria-controls={tabPanelId(name)}
+          tabIndex={name === current ? 0 : -1}
+          className={name === current ? tabOn : tab}
+          onClick={() => onChange(name)}
+        >
+          {name}
+        </button>
+      ))}
     </div>
   );
 }

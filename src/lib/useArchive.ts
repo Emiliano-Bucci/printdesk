@@ -14,9 +14,11 @@ import {
   replacePages,
   revealScan,
   savePages,
+  shareArchived,
   type ArchiveEntry,
   type DocumentFiles,
   type SaveFormat,
+  type ShareAnchor,
 } from "../api";
 import { MAX_NAME_BYTES } from "./documents";
 import { parsePrintRecord, toPrintRecord, type PrintRecord } from "./printRecord";
@@ -71,6 +73,13 @@ export const revealEntry = (id: string) =>
   revealScan(id).then(
     () => null,
     (e: unknown) => failure("Non riesco ad aprire il Finder", e),
+  );
+
+/** Come openEntry, ma apre il pannello di condivisione del Mac sui file, sopra `anchor` */
+export const shareEntry = (id: string, anchor: ShareAnchor) =>
+  shareArchived(id, anchor).then(
+    () => null,
+    (e: unknown) => failure("Non ho condiviso", e),
   );
 
 /**

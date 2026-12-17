@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { MessageLine } from "../components/MessageLine";
 import { css, cx } from "../../styled-system/css";
-import { printSettings, type ArchiveEntry } from "../api";
+import { anchorOf, printSettings, type ArchiveEntry } from "../api";
 import {
   copiesOf,
   documentTitle,
@@ -38,7 +38,7 @@ import {
 } from "../lib/documents";
 import { parsePrintRecord } from "../lib/printRecord";
 import { fileLabel, formatBytes, formatWhen } from "../lib/scan";
-import { reopenPrint, revealEntry, type ArchiveState, type ReopenedPrint } from "../lib/useArchive";
+import { reopenPrint, revealEntry, shareEntry, type ArchiveState, type ReopenedPrint } from "../lib/useArchive";
 import { createPreviewCache, useCachedPreview } from "../lib/usePreview";
 import { plural } from "../lib/words";
 import { buttonPrimary, buttonPrimaryBig, buttonSoft, field, iconTile, Spinner, titleRaw } from "../ui";
@@ -456,7 +456,8 @@ function useReprint(id: string, onReprint: OnReprint) {
 /**
  * Il pannello a destra con la stampa scelta (08-documenti): la copia del
  * file, le impostazioni usate e i comandi. Ristampa così e Cambia e stampa
- * sono spenti durante una stampa, Condividi arriva più avanti.
+ * sono spenti durante una stampa. Condividi apre il pannello del Mac sui
+ * file della stampa.
  */
 function PrintDetails({
   entry,
@@ -517,9 +518,7 @@ function PrintDetails({
           Cambia e stampa
         </button>
         <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" })}>
-          <button type="button" className={iconButton} aria-label="Condividi" title="Arriva più avanti" disabled>
-            <Share size={17} strokeWidth={2} aria-hidden="true" />
-          </button>
+          <ShareButton id={entry.id} archive={archive} />
           <button type="button" className={iconButton} aria-label="Mostra nel Finder" title="Mostra nel Finder" onClick={() => void revealEntry(entry.id).then(archive.report)}>
             <FolderOpen size={17} strokeWidth={2} aria-hidden="true" />
           </button>
@@ -527,6 +526,34 @@ function PrintDetails({
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Condividi di un documento: il pannello di condivisione del Mac sui suoi
+ * file, sopra il pulsante. L'errore va nella riga dei messaggi di Documenti.
+ */
+function ShareButton({ id, archive }: { id: string; archive: ArchiveState }) {
+  const [sharing, setSharing] = useState(false);
+  // Un clic solo: il secondo, prima che React ridisegni il pulsante, non riparte
+  const busy = useRef(false);
+  const { report } = archive;
+  const onShare = (button: HTMLElement) => {
+    if (busy.current) return;
+    busy.current = true;
+    setSharing(true);
+    report(null);
+    void shareEntry(id, anchorOf(button))
+      .then((error) => error && report(error))
+      .finally(() => {
+        busy.current = false;
+        setSharing(false);
+      });
+  };
+  return (
+    <button type="button" className={iconButton} aria-label="Condividi" disabled={sharing} aria-busy={sharing} onClick={(e) => onShare(e.currentTarget)}>
+      {sharing ? <Spinner size={16} /> : <Share size={17} strokeWidth={2} aria-hidden="true" />}
+    </button>
   );
 }
 
