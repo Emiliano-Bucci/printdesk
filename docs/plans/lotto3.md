@@ -41,7 +41,7 @@ Questo piano copre il lotto 3 di `design/proposte-ux/PIANO-LOTTI.md` (righe 230-
   - `invalid-pages` è un nuovo `ArchiveError::InvalidPages`, con `kind()` = "invalid-pages". Limiti come costanti in `pages.rs`.
   - Test in `src-tauri/src/archive/pages_tests.rs` con `archive::testing::temp_dir`; l'aggancio `#[cfg(test)] mod pages_tests;` va in `archive.rs` come file di aggancio.
   - screenshot toccati: nessuno
-- [ ] T2 — Geometria del ritaglio e ricerca dei bordi | tipo: form | file: src/lib/crop.ts, src/lib/crop.test.ts, src/lib/edges.ts, src/lib/edges.test.ts, src/lib/edges.worker.ts | dipende da: -
+- [x] T2 — Geometria del ritaglio e ricerca dei bordi | tipo: form | file: src/lib/crop.ts, src/lib/crop.test.ts, src/lib/edges.ts, src/lib/edges.test.ts, src/lib/edges.worker.ts | dipende da: -
   - AC1: QUANDO si ruota di 90° a destra o a sinistra un ritaglio IL SISTEMA DEVE scambiare larghezza e altezza della pagina e riportare il rettangolo nella stessa zona del foglio → verifica: unit `crop rotazione di 90 gradi`
   - AC2: QUANDO si sceglie la proporzione A4 IL SISTEMA DEVE adattare il rettangolo a 210:297 (in verticale o in orizzontale come il rettangolo di partenza), centrato sul rettangolo di prima e dentro la pagina → verifica: unit `crop proporzione A4`
   - AC3: QUANDO si sceglie 10×15 o 1:1 IL SISTEMA DEVE adattare il rettangolo a quella proporzione allo stesso modo, e con Libero lasciarlo com'è → verifica: unit `crop proporzioni 10x15 1:1 e libero`
