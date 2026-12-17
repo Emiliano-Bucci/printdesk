@@ -6,7 +6,9 @@
 //!   files: [{ fileName, mime, bytes }] }`, poi i byte di ogni file
 //!   nell'ordine dell'intestazione, che è quello dell'elenco. Per una
 //!   scansione in JPEG un file per pagina, per una in PDF il PDF, per una
-//!   stampa la copia salvata in `stampe/<id>/`.
+//!   stampa la copia salvata in `stampe/<id>/`. Per una scansione
+//!   temporanea (id `temp-<cartella>`, vedi `temp`) le sue pagine JPEG, e
+//!   la sua cartella sparisce.
 //! - [`Archive::save_pages`] riceve dal comando `save_pages` una busta sul
 //!   modello di `archive_print`: 4 byte con la lunghezza dell'intestazione,
 //!   l'intestazione JSON `{ name, dpi, pages: [lunghezza di ogni pagina] }`,
@@ -20,13 +22,15 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use serde::Deserialize;
 
 use super::spool::SpoolError;
-use super::{Archive, ArchiveEntry, ArchiveError, DocumentKind, SEQ, SaveFormat, index, names, preview, read_limited};
+use super::{
+    Archive, ArchiveEntry, ArchiveError, DocumentKind, SEQ, SaveFormat, index, names, preview, read_limited, temp,
+};
 use crate::escl::ScanColor;
 use crate::pdf;
 
@@ -69,36 +73,14 @@ impl Archive {
     /// I file del documento `id`, nella busta descritta in cima. Un id
     /// sconosciuto, o un documento senza più file veri, dà `NotFound`.
     pub(crate) fn read_document(&self, id: &str) -> Result<Vec<u8>, ArchiveError> {
+        // Una scansione temporanea non è nell'elenco: la legge `temp`
+        if let Some(folder) = id.strip_prefix(temp::ID_PREFIX) {
+            return self.read_temp(folder);
+        }
         let entry = self.get(id)?;
         // Solo file veri dentro cartelle vere, niente collegamenti
         let paths = self.present_paths(&entry)?;
-        let mut budget = MAX_READ;
-        let mut files = Vec::with_capacity(paths.len());
-        let mut listed = Vec::with_capacity(paths.len());
-        for path in &paths {
-            let data = read_limited(path, budget)?;
-            budget -= data.len() as u64;
-            let file_name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .ok_or(ArchiveError::NotFound)?;
-            listed.push(serde_json::json!({
-                "fileName": file_name,
-                "mime": mime(file_name),
-                "bytes": data.len(),
-            }));
-            files.push(data);
-        }
-        let header = serde_json::json!({ "name": entry.name, "files": listed }).to_string();
-        let header_len = u32::try_from(header.len()).map_err(io::Error::other)?;
-        let total: usize = files.iter().map(Vec::len).sum();
-        let mut body = Vec::with_capacity(4 + header.len() + total);
-        body.extend_from_slice(&header_len.to_le_bytes());
-        body.extend_from_slice(header.as_bytes());
-        for data in &files {
-            body.extend_from_slice(data);
-        }
-        Ok(body)
+        envelope(&entry.name, &paths)
     }
 
     /// Salva le pagine ricevute da `save_pages` in un PDF nuovo e lo
@@ -194,6 +176,39 @@ fn document_name(wanted: &str) -> Result<String, ArchiveError> {
     } else {
         Err(ArchiveError::InvalidName)
     }
+}
+
+/// La busta di `read_document` con i file `paths`, nell'ordine dato: in
+/// tutto al massimo `MAX_READ` byte. I percorsi sono già controllati: file
+/// veri dentro cartelle vere.
+pub(super) fn envelope(name: &str, paths: &[PathBuf]) -> Result<Vec<u8>, ArchiveError> {
+    let mut budget = MAX_READ;
+    let mut files = Vec::with_capacity(paths.len());
+    let mut listed = Vec::with_capacity(paths.len());
+    for path in paths {
+        let data = read_limited(path, budget)?;
+        budget -= data.len() as u64;
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or(ArchiveError::NotFound)?;
+        listed.push(serde_json::json!({
+            "fileName": file_name,
+            "mime": mime(file_name),
+            "bytes": data.len(),
+        }));
+        files.push(data);
+    }
+    let header = serde_json::json!({ "name": name, "files": listed }).to_string();
+    let header_len = u32::try_from(header.len()).map_err(io::Error::other)?;
+    let total: usize = files.iter().map(Vec::len).sum();
+    let mut body = Vec::with_capacity(4 + header.len() + total);
+    body.extend_from_slice(&header_len.to_le_bytes());
+    body.extend_from_slice(header.as_bytes());
+    for data in &files {
+        body.extend_from_slice(data);
+    }
+    Ok(body)
 }
 
 /// Legge e controlla la busta, senza toccare il disco.

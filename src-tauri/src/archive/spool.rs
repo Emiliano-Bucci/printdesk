@@ -71,11 +71,32 @@ impl Spool {
     pub(super) fn pages(&self) -> &[PageFile] {
         &self.pages
     }
+
+    /// Sposta la cartella con le pagine sotto `root` (che deve essere una
+    /// cartella vera, e si crea se manca), con lo stesso nome, e la lascia
+    /// lì: dopo lo spostamento il deposito non la cancella più.
+    /// Restituisce il nome della cartella. Se lo spostamento non riesce il
+    /// deposito resta com'era, e sparisce con lui.
+    pub(super) fn keep_in(mut self, root: &Path) -> io::Result<String> {
+        super::ensure_dir(root)?;
+        let name = self
+            .dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| io::Error::other("deposito senza nome"))?
+            .to_owned();
+        fs::rename(&self.dir, root.join(&name))?;
+        self.dir = PathBuf::new();
+        Ok(name)
+    }
 }
 
 impl Drop for Spool {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
+        // Vuoto: la cartella è stata spostata (`keep_in`)
+        if !self.dir.as_os_str().is_empty() {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
     }
 }
 
@@ -171,6 +192,40 @@ mod tests {
         std::os::unix::fs::symlink(&elsewhere, base.join(SPOOL)).unwrap();
         remove_stale(&base.join(SPOOL), Duration::ZERO);
         assert!(elsewhere.join("documento.txt").exists() && elsewhere.join("cartella").exists());
+        let _ = fs::remove_dir_all(&base);
+        let _ = fs::remove_dir_all(&elsewhere);
+    }
+
+    /// Spostato, il deposito lascia la cartella con le pagine dove l'ha
+    /// messa; in `.spool` non resta niente.
+    #[test]
+    fn a_kept_spool_moves_and_stays() {
+        let base = temp_dir("spool-keep");
+        let root = base.join(SPOOL);
+        let mut spool = Spool::create(&root).unwrap();
+        spool.add(PAGE).unwrap();
+        let name = spool.keep_in(&base.join("altrove")).unwrap();
+        assert_eq!(fs::read(base.join("altrove").join(&name).join("1.jpg")).unwrap(), PAGE);
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// Una destinazione che è un collegamento: niente spostamento, e il
+    /// deposito sparisce lo stesso.
+    #[cfg(unix)]
+    #[test]
+    fn a_spool_is_not_kept_behind_a_symlink() {
+        let base = temp_dir("spool-keep-link");
+        let elsewhere = temp_dir("spool-keep-link-target");
+        fs::create_dir_all(&base).unwrap();
+        fs::create_dir_all(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, base.join("altrove")).unwrap();
+        let root = base.join(SPOOL);
+        let mut spool = Spool::create(&root).unwrap();
+        spool.add(PAGE).unwrap();
+        assert!(spool.keep_in(&base.join("altrove")).is_err());
+        assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
         let _ = fs::remove_dir_all(&base);
         let _ = fs::remove_dir_all(&elsewhere);
     }

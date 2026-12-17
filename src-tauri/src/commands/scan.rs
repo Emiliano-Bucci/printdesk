@@ -9,7 +9,7 @@ use tauri::ipc::Channel;
 
 use super::archive::on_archive;
 use super::{CommandError, internal};
-use crate::archive::{Archive, ArchiveEntry, SaveFormat, ScanMeta};
+use crate::archive::{Archive, ArchiveEntry, STALE, SaveFormat, ScanMeta};
 use crate::endpoint::Endpoint;
 use crate::escl::{self, ScanEvent, ScanSettings, ScannerCapabilities, ScannerStatus, StopReason};
 use crate::{AppState, discovery, printer};
@@ -60,6 +60,21 @@ pub(crate) struct ScanRequest {
     pub(crate) format: SaveFormat,
     /// Nome del file senza estensione, scelto dall'interfaccia
     pub(crate) name: String,
+    /// Dove restano le pagine; `archive` se manca
+    #[serde(default)]
+    pub(crate) keep: Keep,
+}
+
+/// Dove va una scansione: nell'archivio, o in una scansione temporanea
+/// (`.temp/`, fuori dall'elenco: vedi `archive::temp`) che `read_document`
+/// legge una volta sola. Con `temp` nome e formato della richiesta non
+/// contano: le pagine restano JPEG.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Keep {
+    #[default]
+    Archive,
+    Temp,
 }
 
 /// La scansione salvata e, se lo scanner si è fermato prima della fine,
@@ -77,8 +92,9 @@ pub(crate) struct Incomplete {
     pub(crate) reason: StopReason,
 }
 
-/// Scansiona, salva nell'archivio e restituisce la scansione salvata.
-/// L'avanzamento arriva su `on_event`.
+/// Scansiona, salva nell'archivio (o, con `keep: "temp"`, in una scansione
+/// temporanea) e restituisce la scansione salvata. L'avanzamento arriva su
+/// `on_event`.
 #[tauri::command]
 pub(crate) async fn start_scan(
     state: State<'_, AppState>,
@@ -110,6 +126,14 @@ impl AppState {
         // La stampante si sveglia per la scansione, anche se IPP resta `idle`
         self.power_save.woke(target);
 
+        if request.keep == Keep::Temp {
+            // Le scansioni temporanee mai lette, ferme da più di un'ora
+            on_archive(archive, |a| {
+                a.remove_stale_temp(STALE);
+                Ok(())
+            })
+            .await?;
+        }
         let caps = self.scanner_capabilities(target).await?;
         let scan = escl::resolve(&request.settings, &caps)?;
         // Le pagine vanno su disco man mano che arrivano; il deposito sparisce
@@ -138,7 +162,10 @@ impl AppState {
         };
         // PDF e file anche di decine di MB: fuori dai thread asincroni
         let now = printer::now_ms();
-        let entry = on_archive(archive, move |a| a.save(spool, &meta, now)).await?;
+        let entry = match request.keep {
+            Keep::Archive => on_archive(archive, move |a| a.save(spool, &meta, now)).await?,
+            Keep::Temp => on_archive(archive, move |a| a.save_temp(spool, &meta, now)).await?,
+        };
         Ok(ScanResult { entry, incomplete })
     }
 }

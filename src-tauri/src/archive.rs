@@ -4,7 +4,8 @@
 //!
 //! Dentro: i file salvati (PDF o JPEG), `index.json` con l'elenco,
 //! `.previews/` con l'anteprima ridotta della prima pagina, `.spool/` con
-//! le pagine delle scansioni in corso e `stampe/<id>/` con le stampe
+//! le pagine delle scansioni in corso, `.temp/` con quelle delle scansioni
+//! temporanee, fuori dall'elenco (vedi `temp`), e `stampe/<id>/` con le stampe
 //! archiviate (vedi `prints`), con le loro impostazioni e il file da
 //! ristampare.
 //!
@@ -28,6 +29,7 @@ mod recover;
 #[cfg(test)]
 mod rename_tests;
 mod spool;
+mod temp;
 
 use std::fs;
 use std::io::{self, BufWriter, Read};
@@ -46,8 +48,9 @@ pub(crate) use spool::Spool;
 const PREVIEWS: &str = ".previews";
 /// Un'anteprima vera pesa qualche decina di KB
 const MAX_PREVIEW: u64 = 8 * 1024 * 1024;
-/// Depositi e file temporanei fermi da più di così sono avanzi di un crash
-const STALE: Duration = Duration::from_secs(3600);
+/// Depositi, scansioni temporanee e file temporanei fermi da più di così
+/// sono avanzi di un crash, o di una scansione mai letta
+pub(crate) const STALE: Duration = Duration::from_secs(3600);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -181,14 +184,15 @@ impl Archive {
         archive
     }
 
-    /// Avanzi: depositi, elenchi, PDF e cartelle di stampa temporanei mai
-    /// finiti. Solo dentro una cartella vera: dietro un collegamento si
+    /// Avanzi: depositi, scansioni temporanee mai lette, elenchi, PDF e
+    /// cartelle di stampa temporanei mai finiti. Solo dentro una cartella vera: dietro un collegamento si
     /// cancellerebbe altrove.
     fn remove_leftovers(&self, max_age: Duration) {
         if !is_dir(&self.dir) {
             return;
         }
         spool::remove_stale(&self.dir.join(spool::SPOOL), max_age);
+        temp::remove_stale(&self.dir.join(temp::TEMP), max_age);
         prints::remove_stale(&self.dir.join(names::PRINTS), max_age);
         let Ok(list) = fs::read_dir(&self.dir) else {
             return;
