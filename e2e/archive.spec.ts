@@ -1,7 +1,7 @@
 // Archivio: la pagina Documenti con le schede delle scansioni salvate e il
 // pannello della scansione scelta (Apri, Mostra nel Finder ed Elimina con il
-// secondo clic di conferma), e l'ultima scansione con la sua anteprima nella
-// schermata Scansione.
+// secondo clic di conferma). La schermata Scansione non c'è più (lotto 4, T6):
+// Vai a Scansione e il riquadro Scansiona aprono l'editor in modalità scansione.
 import type { Page } from "@playwright/test";
 import { ARCHIVE } from "../src/e2e/scenarios";
 import {
@@ -19,6 +19,7 @@ import {
   restartLayoutWatch,
   SCAN_NOW,
   scanButton,
+  scanPanelTitle,
   test,
 } from "./fixtures";
 
@@ -119,7 +120,7 @@ test("Elimina chiede un secondo clic, poi toglie la scheda e il file", async ({ 
   expect(await backend(page, "deleted")).toEqual([bolletta.id]);
 
   // Rileggendo l'archivio non torna
-  await goTo(page, "Scansione");
+  await goTo(page, "Scrivania");
   await goTo(page, "Documenti");
   await expect(docCards(page)).toHaveCount(2);
   await expect(docCard(page, "Bolletta luce")).toHaveCount(0);
@@ -137,23 +138,29 @@ test("Elimina senza il secondo clic: dopo qualche secondo torna com'era", async 
   await expect(docCards(page)).toHaveCount(3);
 });
 
-test("archivio vuoto: Vai a Scansione porta alla scansione", async ({ page }) => {
+test("archivio vuoto: Vai a Scansione apre l'editor in modalità scansione", async ({ page }) => {
   await openSection(page, "Documenti");
   await expect(page.getByText("Ancora nessun documento.")).toBeVisible();
   await expect(docCards(page)).toHaveCount(0);
   await expectNoLayoutShift(page);
   await page.getByRole("button", { name: "Vai a Scansione" }).click();
-  await expect(page.getByRole("heading", { name: "Scansione", level: 2 })).toBeVisible();
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
+  await expect(scanPanelTitle(page)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Scansione", exact: true, level: 2 })).toHaveCount(0);
 });
 
-test("Scansione non mostra più l'ultima dell'archivio: le scansioni stanno in Documenti (T6)", async ({ page }) => {
+test("con l'archivio pieno, Scansiona apre la modalità scansione con la colonna vuota: le scansioni stanno in Documenti", async ({ page }) => {
   await page.clock.setFixedTime(SCAN_NOW);
   await openApp(page, { scenario: "archivio" });
   await expect(page.getByRole("region", { name: "Recenti" }).locator("img")).toHaveCount(3);
   await goTo(page, "Scansione");
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
   await restartLayoutWatch(page);
-  await expect(scanButton(page)).toBeEnabled();
-  // Né la scheda né la sua anteprima, né il suo Apri o Finder
+  await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
+  // Nessuna pagina dell'archivio nella colonna, e niente letto
+  await expect(page.getByRole("region", { name: "Pagine" }).getByRole("button", { name: /^Mostra la pagina/ })).toHaveCount(0);
+  expect(await readIds(page)).toEqual([]);
+  // Né la scheda dell'ultima scansione né la sua anteprima, né il suo Apri o Finder
   await expect(page.getByRole("region", { name: "Ultima scansione" })).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("img", { name: /^Anteprima di / })).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("button", { name: "Mostra nel Finder" })).toHaveCount(0);

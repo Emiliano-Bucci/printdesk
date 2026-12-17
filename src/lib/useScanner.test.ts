@@ -58,12 +58,13 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+// Da T6 (lotto 4) la scansione si fa solo nell'editor in modalità scansione e
+// nella fotocopia, con scanTemp: niente schermata Scansione, niente archivio
+// e niente riga dei messaggi nel hook
 function setup(host = "192.168.1.20") {
-  const onSaved = vi.fn();
-  const hook = renderHook(({ printer }) => useScanner(printer, onSaved), {
+  return renderHook(({ printer }) => useScanner(printer), {
     initialProps: { printer: printerAt(host) },
   });
-  return { ...hook, onSaved };
 }
 
 /** Scanner trovato e capacità lette: si può scansionare */
@@ -132,37 +133,30 @@ suite("cambio di stampante", () => {
     expect(result.current.target).toEqual(escl("192.168.1.30"));
   });
 
-  it("prima della schermata Scansione non cerca niente", () => {
-    const { rerender } = setup("192.168.1.20");
-    rerender({ printer: printerAt("192.168.1.30") });
-    expect(mocked.findScanner).not.toHaveBeenCalled();
-  });
-
-  it("toglie l'esito di prima", async () => {
-    const { result, rerender } = await ready();
-    act(() => result.current.report("Non riesco ad aprire il file"));
-    expect(result.current.message).not.toBeNull();
-
-    rerender({ printer: printerAt("192.168.1.30") });
-    expect(result.current.message).toBeNull();
-  });
 });
 
 suite("annulla", () => {
-  it("chiede di fermare la scansione e lo dice", async () => {
+  it("chiede di fermare la scansione, e scanTemp rifiuta con l'annullamento", async () => {
     const { result } = await ready();
     const scan = deferred<ScanOutcome>();
     mocked.startScan.mockReturnValue(scan.promise);
-    act(() => void result.current.start());
+    let done!: Promise<ScanOutcome>;
+    act(() => {
+      done = result.current.scanTemp(result.current.settings);
+    });
+    const outcome = done.then(
+      () => null,
+      (e: unknown) => e,
+    );
 
     act(() => result.current.cancel());
     expect(result.current.cancelling).toBe(true);
     expect(mocked.cancelScan).toHaveBeenCalledTimes(1);
 
     await act(async () => scan.reject({ kind: "cancelled", message: "scansione annullata" }));
+    await expect(outcome).resolves.toEqual({ kind: "cancelled", message: "scansione annullata" });
     expect(result.current.phase).toBeNull();
     expect(result.current.cancelling).toBe(false);
-    expect(result.current.message).toEqual({ tone: "info", text: "Scansione annullata." });
   });
 
   it("senza scansione in corso non fa niente", async () => {
@@ -175,70 +169,26 @@ suite("annulla", () => {
   it("chiudendo l'app a metà la scansione si ferma", async () => {
     const { result, unmount } = await ready();
     mocked.startScan.mockReturnValue(new Promise(() => {}));
-    act(() => void result.current.start());
+    act(() => void result.current.scanTemp(result.current.settings).catch(() => {}));
     unmount();
     expect(mocked.cancelScan).toHaveBeenCalledTimes(1);
   });
 });
 
-suite("messaggi", () => {
-  it("scansione salvata: va nell'archivio e lo dice", async () => {
-    const { result, onSaved } = await ready();
-    mocked.startScan.mockResolvedValue({ entry, incomplete: null });
-    await act(() => result.current.start());
-    expect(onSaved).toHaveBeenCalledWith(entry);
-    expect(result.current.message).toEqual({ tone: "info", text: "Salvata nell'archivio: Scansione.pdf." });
-  });
-
-  it("scansione incompleta: le pagine arrivate vanno nell'archivio, con un avviso", async () => {
-    const { result, onSaved } = await ready();
-    mocked.startScan.mockResolvedValue({
-      entry,
-      incomplete: { pages: 1, reason: "foglio inceppato nell'alimentatore" },
-    });
-    await act(() => result.current.start());
-    expect(onSaved).toHaveBeenCalledWith(entry);
-    expect(result.current.message).toEqual({
-      tone: "error",
-      text: "Scansione incompleta: foglio inceppato nell'alimentatore. Ho salvato 1 pagina.",
-    });
-  });
-
-  it("scansione incompleta con più pagine: plurale", async () => {
-    const { result, onSaved } = await ready();
-    mocked.startScan.mockResolvedValue({
-      entry,
-      incomplete: { pages: 3, reason: "lo scanner si è fermato." },
-    });
-    await act(() => result.current.start());
-    expect(onSaved).toHaveBeenCalledTimes(1);
-    expect(result.current.message?.text).toBe("Scansione incompleta: lo scanner si è fermato. Ho salvato 3 pagine.");
-  });
-
-  it("un errore della scansione è un messaggio d'errore", async () => {
+suite("impostazioni e archivio", () => {
+  it("cambiare un'impostazione la ricorda", async () => {
     const { result } = await ready();
-    mocked.startScan.mockRejectedValue({ kind: "busy", message: "occupata" });
-    await act(() => result.current.start());
-    expect(result.current.message?.tone).toBe("error");
-    expect(result.current.message?.text).toContain("occupata");
-  });
-
-  it("cambiare un'impostazione toglie l'esito di prima", async () => {
-    const { result } = await ready();
-    mocked.startScan.mockRejectedValue({ kind: "busy", message: "occupata" });
-    await act(() => result.current.start());
-
     act(() => result.current.change({ color: "gray" }));
-    expect(result.current.message).toBeNull();
     expect(result.current.settings.color).toBe("gray");
+    // Riaperto, il hook riparte dalle scelte ricordate
+    const again = setup();
+    expect(again.result.current.settings.color).toBe("gray");
   });
 
-  it("report mette e toglie un errore", async () => {
+  it("il hook non ha più la scansione nell'archivio né la riga dei messaggi della schermata Scansione", async () => {
     const { result } = await ready();
-    act(() => result.current.report("Non riesco ad aprire il file: sparito."));
-    expect(result.current.message).toEqual({ tone: "error", text: "Non riesco ad aprire il file: sparito." });
-    act(() => result.current.report(null));
-    expect(result.current.message).toBeNull();
+    const state = result.current as unknown as Record<string, unknown>;
+    for (const gone of ["start", "message", "format", "setFormat"]) expect(state, gone).not.toHaveProperty(gone);
   });
 
   it("gli errori dell'archivio restano nell'archivio", async () => {
@@ -259,13 +209,7 @@ suite("messaggi", () => {
 // { ..., keep: "temp" }, ...)` e si risolve con il suo ScanOutcome (o rifiuta con il CommandError), senza archiviarla.
 suite("scansione temporanea", () => {
   it("scansione temporanea non va in archivio", async () => {
-    mocked.findScanner.mockResolvedValue({ target: escl("192.168.1.20") });
-    mocked.scannerCapabilities.mockResolvedValue(caps);
-    const onSaved = vi.fn();
-    const onScanned = vi.fn();
-    const { result } = renderHook(() => useScanner(printerAt("192.168.1.20"), onSaved, onScanned));
-    act(() => result.current.ensureLoaded());
-    await waitFor(() => expect(result.current.target).toEqual(escl("192.168.1.20")));
+    const { result } = await ready("192.168.1.20");
 
     const temp: ArchiveEntry = { ...entry, id: "temp-1a2b", files: ["pagina-1.jpg"], format: "jpeg", color: "gray" };
     const outcome: ScanOutcome = { entry: temp, incomplete: null };
@@ -292,7 +236,5 @@ suite("scansione temporanea", () => {
     await act(async () => scan.resolve(outcome));
     await expect(done).resolves.toEqual(outcome);
     expect(result.current.phase).toBeNull();
-    expect(onSaved).not.toHaveBeenCalled();
-    expect(onScanned).not.toHaveBeenCalled();
   });
 });

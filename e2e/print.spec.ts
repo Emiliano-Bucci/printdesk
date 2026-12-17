@@ -15,7 +15,6 @@ import {
   openMoreOptions,
   openPrint,
   printButton,
-  restartLayoutWatch,
   scanButton,
   sentPages,
   setScenario,
@@ -311,20 +310,23 @@ test("dopo una pagina senza risposta la scansione aspetta la stampante, e lo dic
   await printButton(page).click();
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 20_000 });
 
-  // La pagina forse è nella stampante: appena cercata, la scansione non parte
+  // La pagina forse è nella stampante: appena cercata, la scansione non parte.
+  // Il riquadro Scansiona porta all'editor in modalità scansione (T6): la stampa finita male se ne va
   await goTo(page, "Scansione");
-  await expect(scanButton(page)).toBeEnabled();
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
+  await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
   await scanButton(page).click();
   await expect(statusLine(page)).toHaveText("La stampante sta stampando: la scansione può partire quando ha finito.");
   // Nessuno la segue più (FOLLOWED): forse sta finendo l'ultima pagina
   await page.evaluate(() => window.__e2e.ageActivity(10_000));
   await scanButton(page).click();
   await expect(statusLine(page)).toHaveText("La stampante sta ancora finendo l'ultima pagina: riprova tra poco.");
-  // Passato il LEASE la scansione parte
+  // Passato il LEASE la scansione parte, e la pagina arriva nella colonna
   await page.evaluate(() => window.__e2e.ageActivity(30_000));
   await scanButton(page).click();
-  // Salvata, la scansione si apre nell'editor (lotto 3, T6)
-  await expect(editorTitle(page, /^Scansione \d{4}-\d{2}-\d{2} \d{2}\.\d{2}(\.pdf)?$/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("region", { name: "Pagine" }).getByRole("button", { name: "Mostra la pagina 1" })).toBeVisible({
+    timeout: 10_000,
+  });
   expect(await page.evaluate(() => window.__e2e.scans.length)).toBe(1);
 });
 
@@ -380,24 +382,26 @@ test("scegliere un file mentre il precedente si apre: vince l'ultimo", async ({ 
   await expect(sheetsBox(page)).toHaveText("2 pagine, solo fronte, a colori: 2 fogli A4.");
 });
 
-test("durante una stampa non si scansiona: Scansiona spento, con il motivo", async ({ page }) => {
+test("durante una stampa non si scansiona: Scansiona porta alla stampa; finita, alla modalità scansione", async ({ page }) => {
   await openPrint(page);
   await holdJobs(page, true);
   await printButton(page).click();
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
 
+  // Il riquadro Scansiona riporta all'editor con la stampa, come Stampa un file (T6)
   await goTo(page, "Scansione");
-  await expect(scanButton(page)).toBeDisabled();
-  await expect(scanButton(page)).toHaveAttribute("title", "Non durante una stampa");
-  await expect(statusLine(page)).toHaveText("Non durante una stampa");
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
+  await expect(firstPageWaiting(page)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Scansiona più pagine" })).toHaveCount(0);
 
-  // Finita la stampa si può scansionare, e il motivo se ne va senza spostare niente
-  await restartLayoutWatch(page);
+  // Finita la stampa, il riquadro apre la modalità scansione: Scansiona acceso, senza motivo
   await holdJobs(page, false);
-  await expect(scanButton(page)).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
+  await goTo(page, "Scansione");
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
+  await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
   await expect(statusLine(page)).toHaveText("Metti il foglio sul vetro a faccia in giù, contro l'angolo segnato.");
   await expect(scanButton(page)).not.toHaveAttribute("title");
-  await expectNoLayoutShift(page);
   await expectBackendHealthy(page);
 });
 

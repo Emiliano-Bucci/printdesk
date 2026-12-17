@@ -17,6 +17,7 @@ import {
   openSection,
   restartLayoutWatch,
   SCAN_NOW,
+  scanPanelTitle,
   test,
   zoneWord,
 } from "./fixtures";
@@ -76,7 +77,7 @@ async function expectThumbnails(page: Page, n: number) {
   await expect.poll(() => imgs.evaluateAll((all: HTMLImageElement[]) => all.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
 }
 
-test("documenti-vuoti: archivio vuoto, Vai a Scansione porta alla scansione", async ({ page }) => {
+test("documenti-vuoti: archivio vuoto, Vai a Scansione apre l'editor in modalità scansione", async ({ page }) => {
   await openSection(page, "Documenti");
   const main = page.getByRole("main");
   await expect(main.getByText("Ancora nessun documento.")).toBeVisible();
@@ -89,7 +90,8 @@ test("documenti-vuoti: archivio vuoto, Vai a Scansione porta alla scansione", as
   await expectNoLayoutShift(page);
 
   await main.getByRole("button", { name: "Vai a Scansione" }).click();
-  await expect(page.getByRole("heading", { name: "Scansione", level: 2 })).toBeVisible();
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
+  await expect(scanPanelTitle(page)).toBeVisible();
 });
 
 test("documenti-molti: 24 scansioni nei gruppi per giorno, dalla più recente, con la miniatura di ognuna", async ({ page }) => {
@@ -141,9 +143,9 @@ test("documenti-molti: filtri, pannello e una nuova visita riusano le miniature 
   await expect.poll(() => docPanel(page).locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   expect(await asked()).toBe(0);
 
-  // Di nuovo in Documenti da un'altra pagina (la Scansione non ha più la scheda dell'ultima, T6)
+  // Di nuovo in Documenti da un'altra pagina: l'editor in modalità scansione (lotto 4, T6)
   await goTo(page, "Scansione");
-  await expect(page.getByRole("heading", { name: "Scansione", level: 2 })).toBeVisible();
+  await expect(scanPanelTitle(page)).toBeVisible();
   await clearCalls();
   await goTo(page, "Documenti");
   await expectThumbnails(page, 24);

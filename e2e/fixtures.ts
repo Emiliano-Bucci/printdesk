@@ -36,7 +36,14 @@ interface OpenOptions {
    * dello scenario (true, il caso normale); false = nessuno, come appena scelta.
    */
   savedStatus?: boolean | ScenarioName;
-  /** L'indirizzo da aprire: "/?barra-stretta" per la barra a icone */
+  /**
+   * L'indirizzo da aprire: "/?barra-stretta" per la barra a icone.
+   * "/?modalita-scansione" (il parametro di prova di T5, tolto da T6) porta
+   * all'editor in modalità scansione: se l'app non lo conosce più, mostra la
+   * Scrivania e da lì si preme il riquadro Scansiona, come l'utente
+   * (openScanModeShim). Per vedere l'app con il parametro così com'è, senza
+   * riquadro, si apre l'app e poi `page.goto` con il parametro.
+   */
   path?: string;
 }
 
@@ -61,6 +68,24 @@ export async function openApp(page: Page, opts: OpenOptions = {}) {
   );
   await page.addInitScript(watchLayout);
   await page.goto(path);
+  if (new URL(path, "http://localhost").searchParams.has("modalita-scansione")) await openScanModeShim(page);
+}
+
+/** Il pannello dell'editor in modalità scansione, con il titolo "Scansiona più pagine" */
+export const scanPanelTitle = (page: Page) => page.getByRole("heading", { name: "Scansiona più pagine" });
+export const scanPanel = (page: Page) => page.getByRole("complementary").filter({ has: scanPanelTitle(page) });
+/** Il riquadro Scansiona della Scrivania ("Scansiona In PDF, anche più pagine") */
+export const scanTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Scansiona In PDF/ });
+
+/**
+ * Dopo `?modalita-scansione`: l'editor in modalità scansione, già aperto dal
+ * parametro (T5) o dal riquadro Scansiona della Scrivania (da T6 il
+ * parametro non c'è più). Lo spec di design di T5 lo apre ancora così.
+ */
+async function openScanModeShim(page: Page) {
+  await expect(scanPanelTitle(page).or(scanTile(page))).toBeVisible({ timeout: 10_000 });
+  if (await scanTile(page).isVisible()) await scanTile(page).click();
+  await expect(scanPanelTitle(page)).toBeVisible();
 }
 
 /** La barra laterale: le voci e il blocco di stato */
@@ -100,21 +125,18 @@ export async function choosePages(page: Page, range: string) {
   if (!(await field.count())) await page.getByRole("group", { name: "Pagine" }).getByRole("button", { name: "Scegli" }).click();
   await field.fill(range);
 }
-/** Il pulsante Scansiona della schermata Scansione */
-export const scanButton = (page: Page) => page.getByRole("button", { name: "Scansiona", exact: true });
-/** In Scansione, la riga sopra il pulsante: avanzamento, esito o consiglio */
-export const statusLine = (page: Page) => page.getByRole("main").getByRole("status");
-/** In Scansione, il riquadro dell'ultima scansione e la sua anteprima */
-export const lastScan = (page: Page) => page.getByRole("region", { name: "Ultima scansione" });
-export const preview = (page: Page) => lastScan(page).getByRole("img");
+/** Il pulsante Scansiona del pannello "Scansiona più pagine" (la schermata Scansione non c'è più, T6) */
+export const scanButton = (page: Page) => scanPanel(page).getByRole("button", { name: "Scansiona", exact: true });
+/** Nel pannello "Scansiona più pagine", il riquadro dei consigli: il consiglio, il motivo per non scansionare o l'errore */
+export const statusLine = (page: Page) => scanPanel(page).getByRole("status");
 
 /**
  * Apre l'app all'ora fissa SCAN_NOW, o a quella dello scenario (nomi e date
- * delle scansioni sempre uguali, anche negli screenshot) e va a Scansione o
- * Documenti. Dalla
- * Scrivania il blocco di stato passa da grande a piccolo (voluto, dopo un
- * clic): la misura degli spostamenti riparte da lì, così vale per tutto quello
- * che la pagina fa da sola.
+ * delle scansioni sempre uguali, anche negli screenshot) e va a Documenti, o
+ * con "Scansione" all'editor in modalità scansione (il riquadro Scansiona).
+ * Dalla Scrivania il blocco di stato cambia misura (voluto, dopo un clic): la
+ * misura degli spostamenti riparte da lì, così vale per tutto quello che la
+ * pagina fa da sola.
  */
 export async function openSection(page: Page, section: "Scansione" | "Documenti", opts: OpenOptions = {}) {
   const scenario: Scenario | undefined = opts.scenario && SCENARIOS[opts.scenario];
@@ -132,17 +154,18 @@ export const navItem = (page: Page, place: Place) =>
 
 /**
  * Va a una pagina: Scrivania, Documenti e Stampante con la barra laterale,
- * Scansione con il riquadro della Scrivania (come l'utente). Stampa solo
- * durante una stampa, che il riquadro riporta all'editor: altrimenti apre
- * la scelta del file (openPrint, o il campo file).
+ * Stampa e Scansione con i riquadri della Scrivania (come l'utente). Stampa
+ * solo durante una stampa, che il riquadro riporta all'editor: altrimenti apre
+ * la scelta del file (openPrint, o il campo file). Scansione apre l'editor in
+ * modalità scansione, o durante una stampa l'editor con la stampa (T6): chi
+ * chiama controlla quale dei due.
  */
 export async function goTo(page: Page, where: Place | "Stampa" | "Scansione") {
   if (where === "Stampa" || where === "Scansione") {
     await goTo(page, "Scrivania");
-    const tile = page.getByRole("main").getByRole("button", { name: where === "Stampa" ? /^Stampa un file/ : /^Scansiona In PDF/ });
+    const tile = where === "Stampa" ? page.getByRole("main").getByRole("button", { name: /^Stampa un file/ }) : scanTile(page);
     await tile.click();
     await expect(tile).toHaveCount(0);
-    if (where === "Scansione") await expect(page.getByRole("heading", { name: where, exact: true, level: 2 })).toBeVisible();
     return;
   }
   await navItem(page, where).click();

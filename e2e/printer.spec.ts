@@ -83,9 +83,9 @@ test("pulizia: prima la conferma con l'inchiostro, poi in corso, e gli altri asp
   await goTo(page, "Stampante");
   await expect(result(page)).toContainText("Sta pulendo le testine");
 
-  // Intanto la scansione aspetta, e dice perché
+  // Intanto la scansione aspetta, e dice perché: nel pannello dell'editor in modalità scansione
   await goTo(page, "Scansione");
-  await expect(scanButton(page)).toBeEnabled();
+  await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
   await scanButton(page).click();
   await expect(statusLine(page)).toHaveText("La stampante sta facendo la manutenzione: la scansione può partire quando ha finito.");
   await expectBackendHealthy(page);
@@ -204,6 +204,7 @@ test("senza risposta, fino alla fine del suo tempo la scansione aspetta; poi la 
   await expect(result(page)).toContainText("potrebbe essere partito lo stesso");
 
   await goTo(page, "Scansione");
+  await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
   await scanButton(page).click();
   await expect(statusLine(page)).toHaveText("La stampante sta facendo la manutenzione: la scansione può partire quando ha finito.");
 
@@ -214,19 +215,21 @@ test("senza risposta, fino alla fine del suo tempo la scansione aspetta; poi la 
   expect(await backend(page, "maintenance")).toEqual([]);
 });
 
-test("durante una scansione i comandi sono spenti, e dicono perché", async ({ page }) => {
+test("una scansione lasciata a metà nell'editor si ferma: tornati sulla pagina Stampante i comandi sono accesi", async ({ page }) => {
+  // Da T6 si scansiona solo nell'editor in modalità scansione, e lasciarlo ferma la scansione
   await openApp(page, { scenario: "stampante-dettagli" });
   await goTo(page, "Scansione");
+  await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
   await holdJobs(page, true);
   await scanButton(page).click();
   await expect(zoneWord(page)).toHaveText("In scansione.");
   await goTo(page, "Stampante");
-  for (const name of ["Pulisci le testine", "Allinea le cartucce", "Stampa una pagina di prova"]) {
-    await expect(row(page, name)).toBeDisabled();
-    await expect(row(page, name)).toContainText("Non durante una scansione");
-  }
+  await expect.poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "cancel_scan").length)).toBe(1);
   await holdJobs(page, false);
-  await expect(row(page, "Pulisci le testine")).toBeEnabled({ timeout: 5_000 });
+  for (const name of ["Pulisci le testine", "Allinea le cartucce", "Stampa una pagina di prova"]) {
+    await expect(row(page, name)).toBeEnabled({ timeout: 5_000 });
+    await expect(row(page, name)).not.toContainText("Non durante una scansione");
+  }
   await expectBackendHealthy(page);
 });
 

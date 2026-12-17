@@ -1,8 +1,11 @@
 // Più pagine dal vetro nell'editor (lotto 4, T5): il pannello "Scansiona più
-// pagine" al posto del pannello Stampa, accanto alla schermata Scansione.
+// pagine" al posto del pannello Stampa.
 //
-// In T5 la modalità scansione si apre solo con il parametro di prova
-// `?modalita-scansione` (come `?barra-stretta`): l'editor con il titolo
+// Da T6 la schermata Scansione non c'è più: il riquadro Scansiona della
+// Scrivania, "Vai a Scansione" di Documenti vuoti e "Scansiona" della scheda
+// "La stampante non stampa" aprono l'editor in modalità scansione (durante una
+// stampa, l'editor con la stampa), e il parametro di prova
+// `?modalita-scansione` di T5 non fa più niente. L'editor ha il titolo
 // "Nuova scansione", la colonna Pagine vuota e il pannello. Ogni scansione è
 // temporanea (start_scan con keep "temp", fuori dall'archivio), e le pagine
 // lette con read_document entrano in fondo alla colonna. Durante una scansione
@@ -10,10 +13,24 @@
 // "Ferma la scansione". In T5 "Fatto: N pagine in un PDF" è sempre spento: il
 // salvataggio è di T7.
 //
-// T6 cambia solo `openScanMode`: la modalità scansione arriva dal riquadro
-// Scansiona della Scrivania.
+// Gli spec di T5 cambiano solo in `openScanMode`: la modalità scansione
+// arriva dal riquadro Scansiona della Scrivania.
 import type { Page } from "@playwright/test";
-import { backend, editorTitle, expect, holdJobs, openApp, test, type ScenarioName } from "./fixtures";
+import {
+  backend,
+  editorTitle,
+  expect,
+  goTo,
+  holdJobs,
+  navItem,
+  openApp,
+  openPrint,
+  printButton,
+  test,
+  zone,
+  zoneWord,
+  type ScenarioName,
+} from "./fixtures";
 
 /** Il titolo del pannello, "Scansiona più pagine" */
 const panelTitle = (page: Page) => page.getByRole("heading", { name: "Scansiona più pagine" });
@@ -46,13 +63,28 @@ const scanRequests = async (page: Page) => JSON.parse(JSON.stringify(await backe
 /** Quante volte l'app ha chiamato un comando */
 const callsOf = (page: Page, cmd: string) => page.evaluate((c) => window.__e2e.calls.filter((call) => call.cmd === c).length, cmd);
 
+/** Il riquadro Scansiona della Scrivania */
+const scanTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Scansiona In PDF/ });
+/** Il titolo h2 della schermata Scansione di prima (tolta da T6) */
+const oldScanHeading = (page: Page) => page.getByRole("heading", { name: "Scansione", exact: true, level: 2 });
+
+/** L'editor in modalità scansione: "Nuova scansione", la colonna vuota, il pannello e niente schermata Scansione */
+async function expectScanMode(page: Page) {
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible({ timeout: 10_000 });
+  await expect(panelTitle(page)).toBeVisible();
+  await expect(oldScanHeading(page)).toHaveCount(0);
+  await expect(pageLabels(page)).toHaveCount(0);
+  await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
+}
+
 /**
- * L'app in modalità scansione: in T5 con il parametro di prova
- * `?modalita-scansione`. Lo scanner è trovato quando "Scansiona" si accende.
+ * L'app in modalità scansione: dalla Scrivania, con il riquadro Scansiona
+ * (T6). Lo scanner è trovato quando "Scansiona" si accende.
  */
 async function openScanMode(page: Page, scenario: ScenarioName = "pronta") {
-  await openApp(page, { scenario, path: "/?modalita-scansione" });
-  await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
+  await openApp(page, { scenario });
+  await scanTile(page).click();
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible({ timeout: 10_000 });
   await expect(panelTitle(page)).toBeVisible();
   await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
 }
@@ -78,7 +110,7 @@ async function thirdPageInProgress(page: Page) {
     .toBe(3);
 }
 
-test("scansione-nell-editor: con ?modalita-scansione l'editor si apre in modalità scansione, colonna vuota e pannello Scansiona più pagine", async ({
+test("scansione-nell-editor: dal riquadro Scansiona l'editor si apre in modalità scansione, colonna vuota e pannello Scansiona più pagine", async ({
   page,
 }) => {
   await openScanMode(page);
@@ -262,4 +294,104 @@ test("scansione-ferma-a-meta: Ferma la scansione sulla terza pagina chiama cance
   // Le pagine 1 e 2 sole: la terza non è mai stata letta
   expect(await callsOf(page, "read_document")).toBe(2);
   await holdJobs(page, false);
+});
+
+// ——— T6: via la schermata Scansione, Scansiona apre l'editor da ogni parte ———
+
+test("scansione-dal-riquadro: il riquadro Scansiona della Scrivania apre l'editor in modalità scansione, con la Scrivania ancora accesa", async ({
+  page,
+}) => {
+  await openApp(page);
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
+
+  await scanTile(page).click();
+  await expectScanMode(page);
+  await expect(detail(page, "Dal vetro")).toBeVisible();
+  // L'editor è una sottopagina della Scrivania: la sua voce resta accesa, come sezione
+  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("navigation", { name: "Sezioni" }).locator('[aria-current="page"]')).toHaveCount(0);
+  // Non è il pannello Stampa, e nessuna scansione parte da sola
+  await expect(printButton(page)).toHaveCount(0);
+  expect(await callsOf(page, "start_scan")).toBe(0);
+});
+
+test("scansione-da-documenti-vuoti: in Documenti vuoti, Vai a Scansione apre l'editor in modalità scansione", async ({ page }) => {
+  await openApp(page);
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await goTo(page, "Documenti");
+  const main = page.getByRole("main");
+  await expect(main.getByText("Ancora nessun documento.")).toBeVisible();
+
+  await main.getByRole("button", { name: "Vai a Scansione" }).click();
+  await expectScanMode(page);
+  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
+  await expect(navItem(page, "Documenti")).not.toHaveAttribute("aria-current");
+  expect(await callsOf(page, "start_scan")).toBe(0);
+});
+
+test("scansione-dalla-pagina-stampante: con la stampa bloccata, Scansiona nella scheda La stampante non stampa apre l'editor in modalità scansione", async ({
+  page,
+}) => {
+  await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non stampa.");
+  await goTo(page, "Stampante");
+  const card = page.getByRole("main").getByRole("alert", { name: "La stampante non stampa" });
+  await expect(card).toBeVisible();
+
+  await card.getByRole("button", { name: "Scansiona", exact: true }).click();
+  await expectScanMode(page);
+  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
+  await expect(navItem(page, "Stampante")).not.toHaveAttribute("aria-current");
+});
+
+test("scansione-durante-una-stampa: con una stampa in corso il riquadro Scansiona apre l'editor con la stampa, senza la modalità scansione", async ({
+  page,
+}) => {
+  await openPrint(page);
+  await holdJobs(page, true);
+  await printButton(page).click();
+  // La prima pagina è nella stampante e nessun foglio è ancora uscito
+  const progress = page.getByRole("main").getByText(/^0 di 3 fogli stampati · pagina 1/);
+  await expect(progress).toBeVisible({ timeout: 10_000 });
+
+  // Sulla Scrivania, mentre la stampa va avanti
+  await goTo(page, "Scrivania");
+  await scanTile(page).click();
+
+  // L'editor con la stampa in corso: lo stesso documento, lo stesso avanzamento
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible({ timeout: 10_000 });
+  await expect(progress).toBeVisible();
+  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
+  // Niente modalità scansione, niente schermata Scansione
+  await expect(editorTitle(page, "Nuova scansione")).toHaveCount(0);
+  await expect(panelTitle(page)).toHaveCount(0);
+  await expect(oldScanHeading(page)).toHaveCount(0);
+  expect(await callsOf(page, "start_scan")).toBe(0);
+
+  await holdJobs(page, false);
+  await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
+  expect(await callsOf(page, "start_scan")).toBe(0);
+});
+
+test("scansione-parametro-di-prova-tolto: con ?modalita-scansione l'app si apre sulla Scrivania, come senza il parametro", async ({ page }) => {
+  // L'app già aperta una volta, poi con il parametro di prova di T5
+  await openApp(page);
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await page.goto("/?modalita-scansione");
+
+  await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible({ timeout: 10_000 });
+  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
+  await expect(scanTile(page)).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button", { name: /^Stampa un file/ })).toBeVisible();
+  // Niente editor in modalità scansione
+  await expect(editorTitle(page, "Nuova scansione")).toHaveCount(0);
+  await expect(panelTitle(page)).toHaveCount(0);
+  await expect(column(page)).toHaveCount(0);
+  // Dopo un attimo è ancora la Scrivania: lo scanner non si cerca e non parte niente
+  await page.waitForTimeout(500);
+  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
+  await expect(panelTitle(page)).toHaveCount(0);
+  expect(await callsOf(page, "start_scan")).toBe(0);
 });
