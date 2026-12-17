@@ -17,6 +17,8 @@ mod merge;
 #[cfg(test)]
 mod merge_tests;
 mod names;
+#[cfg(test)]
+mod pages_tests;
 mod preview;
 mod prints;
 #[cfg(test)]
