@@ -1,6 +1,7 @@
 //! I comandi che l'interfaccia chiama, divisi per area. `lib.rs` li registra.
 
 pub(crate) mod archive;
+pub(crate) mod mac;
 pub(crate) mod printer;
 pub(crate) mod scan;
 

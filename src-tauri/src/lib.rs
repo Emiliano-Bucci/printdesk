@@ -7,6 +7,7 @@ mod discovery;
 mod endpoint;
 mod escl;
 mod http;
+mod incoming;
 #[cfg(test)]
 mod incoming_tests;
 mod ipp;
@@ -25,7 +26,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use tauri::Manager;
+use tauri::{AppHandle, Manager, RunEvent};
 
 use activity::{Activity, Conflict, JobKey, SentName};
 use archive::Archive;
@@ -33,6 +34,7 @@ use borderless::BorderlessMedia;
 use capabilities::Capabilities;
 use endpoint::Endpoint;
 use escl::{ScannerCapabilities, ScannerStatus};
+use incoming::Incoming;
 use jobs::JobStatus;
 use ledm::PowerSave;
 use maintenance::Maintenance;
@@ -469,6 +471,9 @@ pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Subito, prima della finestra: il Mac può consegnare un file già
+        // all'avvio, prima di `setup`
+        .manage(Incoming::default())
         .setup(|app| {
             app.manage(AppState::new(http::client()?, Some(ledm::LEDM.port)));
             let dir = app.path().app_data_dir()?.join("scans");
@@ -507,12 +512,32 @@ pub fn run() {
             commands::archive::save_pages,
             commands::archive::replace_pages,
             commands::archive::export_document,
+            commands::mac::take_opened_documents,
         ])
-        .run(tauri::generate_context!());
-    if let Err(e) = result {
-        eprintln!("PrintDesk non è riuscita a partire: {e}");
-        std::process::exit(1);
+        .build(tauri::generate_context!());
+    match result {
+        Ok(app) => app.run(on_event),
+        Err(e) => {
+            eprintln!("PrintDesk non è riuscita a partire: {e}");
+            std::process::exit(1);
+        }
     }
+}
+
+/// Gli eventi dell'app. I file aperti dal Mac vanno in coda (vedi
+/// `incoming`), poi l'interfaccia riceve `document-opened`, senza dati, e
+/// li prende con `take_opened_documents`.
+fn on_event(app: &AppHandle, event: RunEvent) {
+    #[cfg(target_os = "macos")]
+    if let RunEvent::Opened { urls } = event {
+        use tauri::Emitter;
+        app.state::<Incoming>().push(&urls);
+        if let Err(e) = app.emit(incoming::DOCUMENT_OPENED, ()) {
+            eprintln!("PrintDesk non ha avvisato l'interfaccia di un file aperto: {e}");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, event);
 }
 
 /// Prove contro la stampante vera: `cargo test -- --ignored --nocapture`
