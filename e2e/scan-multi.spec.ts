@@ -1,0 +1,265 @@
+// Più pagine dal vetro nell'editor (lotto 4, T5): il pannello "Scansiona più
+// pagine" al posto del pannello Stampa, accanto alla schermata Scansione.
+//
+// In T5 la modalità scansione si apre solo con il parametro di prova
+// `?modalita-scansione` (come `?barra-stretta`): l'editor con il titolo
+// "Nuova scansione", la colonna Pagine vuota e il pannello. Ogni scansione è
+// temporanea (start_scan con keep "temp", fuori dall'archivio), e le pagine
+// lette con read_document entrano in fondo alla colonna. Durante una scansione
+// la colonna ha la riga "N · in corso" e il pannello la riga "Pagina N" e
+// "Ferma la scansione". In T5 "Fatto: N pagine in un PDF" è sempre spento: il
+// salvataggio è di T7.
+//
+// T6 cambia solo `openScanMode`: la modalità scansione arriva dal riquadro
+// Scansiona della Scrivania.
+import type { Page } from "@playwright/test";
+import { backend, editorTitle, expect, holdJobs, openApp, test, type ScenarioName } from "./fixtures";
+
+/** Il titolo del pannello, "Scansiona più pagine" */
+const panelTitle = (page: Page) => page.getByRole("heading", { name: "Scansiona più pagine" });
+/** Il pannello a destra dell'editor, con il titolo "Scansiona più pagine" */
+const panel = (page: Page) => page.getByRole("complementary").filter({ has: panelTitle(page) });
+/** La colonna delle pagine a sinistra */
+const column = (page: Page) => page.getByRole("region", { name: "Pagine" });
+/** Le righe sotto le miniature della colonna: "1", "2", "3 · in corso" */
+const pageLabels = (page: Page) => column(page).getByText(/^\d+( · in corso)?$/);
+/** La riga della pagina che si sta scansionando, "N · in corso" */
+const inProgressRow = (page: Page) => column(page).getByText(/^\d+ · in corso$/);
+/** La riga sotto il titolo dell'editor: la sorgente scelta, poi le pagine */
+const detail = (page: Page, text: string | RegExp) =>
+  page.getByRole("main").getByText(text, typeof text === "string" ? { exact: true } : undefined);
+
+const group = (page: Page, name: "Da dove" | "Colore" | "Qualità") => panel(page).getByRole("group", { name });
+const option = (page: Page, name: "Da dove" | "Colore" | "Qualità", label: string) =>
+  group(page, name).getByRole("button", { name: label, exact: true });
+
+const scanButton = (page: Page) => panel(page).getByRole("button", { name: "Scansiona", exact: true });
+const anotherButton = (page: Page) => panel(page).getByRole("button", { name: "Un'altra pagina", exact: true });
+/** "Fatto: 1 pagina in un PDF", "Fatto: 3 pagine in un PDF" */
+const doneButton = (page: Page, pages: number) =>
+  panel(page).getByRole("button", { name: pages === 1 ? "Fatto: 1 pagina in un PDF" : `Fatto: ${pages} pagine in un PDF`, exact: true });
+const stopButton = (page: Page) => panel(page).getByRole("button", { name: "Ferma la scansione", exact: true });
+
+/** Le richieste ricevute da start_scan, nell'ordine (keep "temp" per le scansioni temporanee) */
+type ScanRequest = { settings: { source: string; resolution: number; color: string }; keep?: unknown };
+const scanRequests = async (page: Page) => JSON.parse(JSON.stringify(await backend(page, "scans"))) as ScanRequest[];
+/** Quante volte l'app ha chiamato un comando */
+const callsOf = (page: Page, cmd: string) => page.evaluate((c) => window.__e2e.calls.filter((call) => call.cmd === c).length, cmd);
+
+/**
+ * L'app in modalità scansione: in T5 con il parametro di prova
+ * `?modalita-scansione`. Lo scanner è trovato quando "Scansiona" si accende.
+ */
+async function openScanMode(page: Page, scenario: ScenarioName = "pronta") {
+  await openApp(page, { scenario, path: "/?modalita-scansione" });
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
+  await expect(panelTitle(page)).toBeVisible();
+  await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
+}
+
+/** Una pagina dal vetro: Scansiona (o Un'altra pagina) e la pagina `n` arrivata nella colonna */
+async function scanGlassPage(page: Page, n: number) {
+  await (n === 1 ? scanButton(page) : anotherButton(page)).click();
+  await expect(pageLabels(page)).toHaveText(Array.from({ length: n }, (_, i) => String(i + 1)), { timeout: 10_000 });
+  await expect(anotherButton(page)).toBeEnabled({ timeout: 10_000 });
+}
+
+/** Due pagine dal vetro, poi la terza ferma a metà (i lavori fermi con holdJobs) */
+async function thirdPageInProgress(page: Page) {
+  await openScanMode(page);
+  await scanGlassPage(page, 1);
+  await scanGlassPage(page, 2);
+  await holdJobs(page, true);
+  await anotherButton(page).click();
+  await expect(pageLabels(page)).toHaveText(["1", "2", "3 · in corso"]);
+  // Lo scanner sta leggendo la terza pagina
+  await expect
+    .poll(async () => (await backend(page, "scanEvents")).filter((e) => e.event === "scanning").length, { timeout: 10_000 })
+    .toBe(3);
+}
+
+test("scansione-nell-editor: con ?modalita-scansione l'editor si apre in modalità scansione, colonna vuota e pannello Scansiona più pagine", async ({
+  page,
+}) => {
+  await openScanMode(page);
+
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
+  await expect(detail(page, "Dal vetro")).toBeVisible();
+  // La colonna Pagine c'è, ed è vuota
+  await expect(column(page)).toBeVisible();
+  await expect(pageLabels(page)).toHaveCount(0);
+  await expect(column(page).getByRole("button", { name: /^Mostra la pagina/ })).toHaveCount(0);
+
+  // Il pannello, al posto del pannello Stampa: i tre gruppi con le loro scelte
+  await expect(group(page, "Da dove").getByRole("button")).toHaveText(["Vetro", "Alimentatore"]);
+  await expect(group(page, "Colore").getByRole("button")).toHaveText(["A colori", "Grigi"]);
+  await expect(group(page, "Qualità").getByRole("button")).toHaveText(["Bozza", "Documento", "Foto"]);
+  // Le scelte di partenza dell'artboard: vetro, a colori, Documento (300 dpi)
+  await expect(option(page, "Da dove", "Vetro")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "Colore", "A colori")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "Qualità", "Documento")).toHaveAttribute("aria-pressed", "true");
+  await expect(panel(page).getByText("Metti il foglio sul vetro a faccia in giù, contro l'angolo segnato.", { exact: true })).toBeVisible();
+  await expect(scanButton(page)).toBeEnabled();
+  // Senza pagine né scansioni in corso: niente Un'altra pagina, Fatto, Ferma
+  await expect(anotherButton(page)).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: /^Fatto:/ })).toHaveCount(0);
+  await expect(stopButton(page)).toHaveCount(0);
+  // Non è il pannello Stampa
+  await expect(page.getByRole("main").getByRole("button", { name: /^Stampa( 1 pagina| \d+ pagine)?( × \d+)?$/ })).toHaveCount(0);
+  expect(await callsOf(page, "start_scan")).toBe(0);
+});
+
+test("scansione-prima-pagina: Scansiona dal vetro fa una scansione temporanea, 1 · in corso, poi la pagina 1 nella colonna", async ({
+  page,
+}) => {
+  await openScanMode(page);
+  const archive = await backend(page, "archive");
+
+  // La pagina resta a metà finché i lavori sono fermi
+  await holdJobs(page, true);
+  await scanButton(page).click();
+  await expect(inProgressRow(page)).toHaveText("1 · in corso");
+  await expect(pageLabels(page)).toHaveText(["1 · in corso"]);
+  await expect(detail(page, "Dal vetro · la 1ª in corso")).toBeVisible();
+  await expect(stopButton(page)).toBeVisible();
+  await expect(doneButton(page, 1)).toBeDisabled();
+
+  // Arriva: la pagina 1 nella colonna, al posto della riga in corso
+  await holdJobs(page, false);
+  await expect(pageLabels(page)).toHaveText(["1"], { timeout: 10_000 });
+  await expect(inProgressRow(page)).toHaveCount(0);
+  await expect(column(page).getByRole("button", { name: "Mostra la pagina 1" })).toBeVisible();
+  await expect(detail(page, "Dal vetro · 1 pagina pronta")).toBeVisible();
+  await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
+  await expect(anotherButton(page)).toBeEnabled();
+  await expect(scanButton(page)).toHaveCount(0);
+  await expect(stopButton(page)).toHaveCount(0);
+  // In T5 Fatto è sempre spento: il salvataggio è di T7
+  await expect(doneButton(page, 1)).toBeDisabled();
+
+  // Una sola start_scan, temporanea, dal vetro; letta con read_document e fuori da Documenti
+  const scans = await scanRequests(page);
+  expect(scans).toHaveLength(1);
+  expect(scans[0].keep).toBe("temp");
+  expect(scans[0].settings.source).toBe("platen");
+  expect(await callsOf(page, "read_document")).toBe(1);
+  expect(await backend(page, "tempScans")).toEqual({});
+  expect(await backend(page, "archive")).toEqual(archive);
+});
+
+test("scansione-un-altra-pagina: Un'altra pagina fa un'altra scansione temporanea e aggiunge la pagina in fondo", async ({ page }) => {
+  await openScanMode(page);
+  await scanGlassPage(page, 1);
+  await expect(detail(page, "Dal vetro · 1 pagina pronta")).toBeVisible();
+
+  await anotherButton(page).click();
+  await expect(pageLabels(page)).toHaveText(["1", "2"], { timeout: 10_000 });
+  await expect(anotherButton(page)).toBeEnabled({ timeout: 10_000 });
+  await expect(column(page).getByRole("button", { name: /^Mostra la pagina \d+$/ })).toHaveCount(2);
+  await expect(column(page).getByRole("button", { name: "Mostra la pagina 1" })).toBeVisible();
+  await expect(column(page).getByRole("button", { name: "Mostra la pagina 2" })).toBeVisible();
+  await expect(detail(page, "Dal vetro · 2 pagine pronte")).toBeVisible();
+  await expect(doneButton(page, 2)).toBeDisabled();
+
+  // Ancora una: la terza in fondo, le prime due restano
+  await scanGlassPage(page, 3);
+  await expect(detail(page, "Dal vetro · 3 pagine pronte")).toBeVisible();
+
+  const scans = await scanRequests(page);
+  expect(scans).toHaveLength(3);
+  expect(scans.map((s) => s.keep)).toEqual(["temp", "temp", "temp"]);
+  expect(await callsOf(page, "read_document")).toBe(3);
+});
+
+test("scansione-terza-in-corso: con la terza pagina in corso, 1, 2 e 3 · in corso, Pagina 3, e Ferma la scansione", async ({ page }) => {
+  await thirdPageInProgress(page);
+
+  await expect(pageLabels(page)).toHaveText(["1", "2", "3 · in corso"]);
+  await expect(detail(page, "Dal vetro · 2 pagine pronte, la 3ª in corso")).toBeVisible();
+  await expect(panel(page).getByText("Pagina 3", { exact: true })).toBeVisible();
+  await expect(anotherButton(page)).toBeDisabled();
+  await expect(doneButton(page, 3)).toBeDisabled();
+  await expect(stopButton(page)).toBeEnabled();
+  // Le scelte restano visibili ma ferme
+  await expect(option(page, "Da dove", "Alimentatore")).toBeDisabled();
+  await expect(option(page, "Qualità", "Foto")).toBeDisabled();
+  await expect(
+    panel(page).getByText("Quando finisce, gira o cambia il foglio sul vetro e premi Un'altra pagina. Le pagine si possono riordinare trascinandole.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await holdJobs(page, false);
+});
+
+test("scansione-alimentatore-tre-pagine: dall'alimentatore con 3 fogli, 3 pagine nella colonna con una sola start_scan", async ({ page }) => {
+  await openScanMode(page);
+  await option(page, "Da dove", "Alimentatore").click();
+  await expect(option(page, "Da dove", "Alimentatore")).toHaveAttribute("aria-pressed", "true");
+  await expect(detail(page, /^Dall'alimentatore/)).toBeVisible();
+
+  await scanButton(page).click();
+  await expect(pageLabels(page)).toHaveText(["1", "2", "3"], { timeout: 10_000 });
+  await expect(anotherButton(page)).toBeEnabled({ timeout: 10_000 });
+  await expect(detail(page, /^Dall'alimentatore/)).toBeVisible();
+  await expect(doneButton(page, 3)).toBeDisabled();
+
+  const scans = await scanRequests(page);
+  expect(scans).toHaveLength(1);
+  expect(scans[0].keep).toBe("temp");
+  expect(scans[0].settings.source).toBe("feeder");
+  expect(await callsOf(page, "start_scan")).toBe(1);
+});
+
+test("scansione-alimentatore-vuoto: l'alimentatore vuoto lo dice, e Scansiona dice che non ci sono fogli, con la colonna vuota", async ({
+  page,
+}) => {
+  await openScanMode(page, "alimentatore-vuoto");
+  await option(page, "Da dove", "Alimentatore").click();
+  await expect(panel(page).getByText("L'alimentatore è vuoto: metti i fogli a faccia in su.", { exact: true })).toBeVisible({
+    timeout: 10_000,
+  });
+
+  await scanButton(page).click();
+  await expect(panel(page).getByText("Non ci sono fogli nell'alimentatore. Mettili a faccia in su e riprova.", { exact: true })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(pageLabels(page)).toHaveCount(0);
+  await expect(inProgressRow(page)).toHaveCount(0);
+  await expect(column(page).getByRole("button", { name: /^Mostra la pagina/ })).toHaveCount(0);
+  await expect(scanButton(page)).toBeEnabled();
+  expect(await callsOf(page, "start_scan")).toBe(1);
+  expect(await callsOf(page, "read_document")).toBe(0);
+});
+
+test("scansione-alimentatore-inceppato: fermo dopo 2 fogli, le 2 pagine nella colonna e la scansione incompleta nel pannello", async ({
+  page,
+}) => {
+  await openScanMode(page, "alimentatore-inceppato");
+  await option(page, "Da dove", "Alimentatore").click();
+  await expect(option(page, "Da dove", "Alimentatore")).toHaveAttribute("aria-pressed", "true");
+
+  await scanButton(page).click();
+  await expect(pageLabels(page)).toHaveText(["1", "2"], { timeout: 10_000 });
+  await expect(panel(page).getByText(/^Scansione incompleta: un foglio si è inceppato nell'alimentatore/)).toBeVisible({ timeout: 10_000 });
+  await expect(inProgressRow(page)).toHaveCount(0);
+  const scans = await scanRequests(page);
+  expect(scans).toHaveLength(1);
+  expect(scans[0].keep).toBe("temp");
+});
+
+test("scansione-ferma-a-meta: Ferma la scansione sulla terza pagina chiama cancel_scan e lascia le pagine 1 e 2", async ({ page }) => {
+  await thirdPageInProgress(page);
+  expect(await callsOf(page, "cancel_scan")).toBe(0);
+
+  await stopButton(page).click();
+  await expect.poll(() => callsOf(page, "cancel_scan")).toBeGreaterThanOrEqual(1);
+  await expect(inProgressRow(page)).toHaveCount(0, { timeout: 10_000 });
+  await expect(pageLabels(page)).toHaveText(["1", "2"]);
+  await expect(column(page).getByRole("button", { name: /^Mostra la pagina \d+$/ })).toHaveCount(2);
+  await expect(stopButton(page)).toHaveCount(0);
+  await expect(anotherButton(page)).toBeEnabled();
+  await expect(detail(page, "Dal vetro · 2 pagine pronte")).toBeVisible();
+  // Le pagine 1 e 2 sole: la terza non è mai stata letta
+  expect(await callsOf(page, "read_document")).toBe(2);
+  await holdJobs(page, false);
+});

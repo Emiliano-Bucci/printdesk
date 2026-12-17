@@ -28,6 +28,12 @@ export interface Scenario {
    * stesso, incompleta. `reason` è il frammento già tradotto di escl/stop.rs.
    */
   feederStop?: { pages: number; reason: string };
+  /**
+   * Quanto dura ogni pagina della scansione, in ms, dall'avanzamento
+   * `scanning` al suo `pageReceived` (di solito SCAN_MS.page del finto
+   * backend, 350): per la stima della pagina in corso (lotto 4, T5)
+   */
+  scanPageMs?: number;
   /** Scansioni e stampe già nell'archivio all'avvio (dalla più recente) */
   archive?: ArchiveEntry[];
   /**

@@ -7,6 +7,7 @@ import {
   fitSettings,
   formatBytes,
   formatWhen,
+  pageEstimate,
   progressText,
   qualityOptions,
   scanErrorText,
@@ -47,6 +48,71 @@ suite("qualità", () => {
 
   it("solo quelle che lo scanner ha", () => {
     expect(qualityOptions({ ...platen, resolutions: [150, 300] }).map((o) => o.dpi)).toEqual([150, 300]);
+  });
+});
+
+// Lotto 4, T5/AC11: nel pannello "Scansiona più pagine" le tre qualità hanno
+// un nome (b5-scansione-multipagina.html); risoluzioni ed etichette in dpi
+// restano quelle di oggi, per la schermata Scansione e le schede di Documenti
+suite("qualità bozza documento foto", () => {
+  it("la OfficeJet: Bozza 200, Documento 300, Foto 600, con le etichette in dpi", () => {
+    expect(qualityOptions(platen)).toEqual([
+      { dpi: 200, label: "200 dpi", name: "Bozza" },
+      { dpi: 300, label: "300 dpi", name: "Documento" },
+      { dpi: 600, label: "600 dpi", name: "Foto" },
+    ]);
+  });
+
+  it("prima delle capacità: gli stessi nomi, nell'ordine", () => {
+    expect(qualityOptions(null).map((o) => [o.dpi, o.label, o.name])).toEqual([
+      [200, "200 dpi", "Bozza"],
+      [300, "300 dpi", "Documento"],
+      [600, "600 dpi", "Foto"],
+    ]);
+  });
+
+  it("uno scanner con 150 dpi e senza 600: Bozza 150 e Documento 300", () => {
+    expect(qualityOptions({ ...platen, resolutions: [150, 300] })).toEqual([
+      { dpi: 150, label: "150 dpi", name: "Bozza" },
+      { dpi: 300, label: "300 dpi", name: "Documento" },
+    ]);
+  });
+});
+
+// Lotto 4, T5/AC10: la stima della pagina in corso, dalla durata media delle
+// pagine già arrivate e dal tempo trascorso dall'avvio di questa:
+// percentuale min(95, floor(100 × trascorso / media)) e secondi
+// max(1, ceil((media - trascorso) / 1000)); sulla prima pagina niente stima
+suite("stima della pagina in corso", () => {
+  it("due pagine da 19 secondi, 11,1 secondi trascorsi: 58% e 8 secondi (l'artboard 07)", () => {
+    expect(pageEstimate([19_000, 19_000], 11_100)).toEqual({ percent: 58, seconds: 8 });
+  });
+
+  it("la media delle pagine di prima", () => {
+    // Media 19 000, come sopra
+    expect(pageEstimate([18_000, 20_000], 11_100)).toEqual({ percent: 58, seconds: 8 });
+    // Media 10 000: a metà
+    expect(pageEstimate([10_000], 5_000)).toEqual({ percent: 50, seconds: 5 });
+    // Appena partita
+    expect(pageEstimate([19_000], 0)).toEqual({ percent: 0, seconds: 19 });
+  });
+
+  it("arrotonda la percentuale per difetto e i secondi per eccesso", () => {
+    // 100 × 3 333 / 10 000 = 33,33; 10 000 - 3 333 = 6 667 ms: 7 secondi
+    expect(pageEstimate([10_000], 3_333)).toEqual({ percent: 33, seconds: 7 });
+    // 10 000 - 8 999 = 1 001 ms: 2 secondi
+    expect(pageEstimate([10_000], 8_999)).toEqual({ percent: 89, seconds: 2 });
+  });
+
+  it("oltre la media: ferma al 95% e a 1 secondo", () => {
+    expect(pageEstimate([19_000, 19_000], 18_500)).toEqual({ percent: 95, seconds: 1 });
+    expect(pageEstimate([19_000, 19_000], 19_000)).toEqual({ percent: 95, seconds: 1 });
+    expect(pageEstimate([19_000, 19_000], 45_000)).toEqual({ percent: 95, seconds: 1 });
+  });
+
+  it("senza pagine di prima nessuna stima", () => {
+    expect(pageEstimate([], 0)).toBeNull();
+    expect(pageEstimate([], 11_100)).toBeNull();
   });
 });
 

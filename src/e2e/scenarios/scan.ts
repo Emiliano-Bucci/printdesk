@@ -19,4 +19,9 @@ export const SCAN_SCENARIOS = {
     ...ready,
     feederStop: { pages: 2, reason: "un foglio si è inceppato nell'alimentatore" },
   },
+  /**
+   * Pagine lente, 19 secondi l'una: con l'orologio della prova la stima della
+   * pagina in corso è sempre la stessa (artboard 07-scansione-piu-pagine)
+   */
+  "scansione-pagine-lente": { ...ready, scanPageMs: 19_000 },
 } satisfies Record<string, Scenario>;

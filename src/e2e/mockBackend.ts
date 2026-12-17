@@ -134,6 +134,11 @@ export interface E2EControl {
   tempScans: Record<string, ArchiveEntry>;
   /** Gli avanzamenti mandati sul Channel di start_scan, nell'ordine */
   scanEvents: ScanEvent[];
+  /**
+   * Quando è partito ogni avanzamento di `scanEvents` (stesso indice), con
+   * Date.now() della pagina: con `page.clock` della prova, l'ora finta
+   */
+  scanEventsAt: number[];
   /** id passati a open_scan, reveal_scan e delete_scan */
   opened: string[];
   revealed: string[];
@@ -164,6 +169,9 @@ const LATENCY_MS = { discover: 400, status: 120, page: 250, job: 40 };
 
 /** Tempi finti della scansione: preparazione, una pagina, salvataggio */
 const SCAN_MS = { start: 250, page: 350, save: 250 };
+
+/** Di quanto cresce la larghezza da una pagina temporanea alla successiva (tempPageJpeg) */
+const TEMP_PAGE_STEP = 8;
 
 /** Come FOLLOWED e LEASE di activity.rs */
 const FOLLOWED_MS = 10_000;
@@ -516,6 +524,7 @@ export function installMockBackend() {
     scanSaveError: null,
     scans: [],
     scanEvents: [],
+    scanEventsAt: [],
     tempScans: {},
     opened: [],
     revealed: [],
@@ -558,6 +567,27 @@ export function installMockBackend() {
     if (current.cancelled) throw { kind: "cancelled", message: "scansione annullata" } satisfies CommandError;
   }
 
+  /**
+   * Le pagine delle scansioni temporanee lette finora: la prossima è larga
+   * TEMP_PAGE_STEP px in più (l'anteprima JPEG ridisegnata, nelle stesse
+   * proporzioni), così ogni pagina temporanea ha una misura diversa
+   */
+  let tempPagesRead = 0;
+  async function tempPageJpeg(): Promise<Uint8Array> {
+    const image = new Image();
+    image.src = previewUrl;
+    await image.decode();
+    const width = image.naturalWidth + TEMP_PAGE_STEP * tempPagesRead++;
+    const height = Math.round((width * image.naturalHeight) / image.naturalWidth);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d")?.drawImage(image, 0, 0, width, height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    if (!blob) throw new Error("pagina temporanea non codificata");
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+
   const entryOf = (id: unknown) => {
     const entry = control.archive.find((e) => e.id === id);
     if (!entry) throw notFound();
@@ -581,6 +611,7 @@ export function installMockBackend() {
     scan = current;
     scanner = true;
     const send = (e: ScanEvent) => {
+      control.scanEventsAt.push(Date.now());
       control.scanEvents.push(e);
       channel.send(e);
     };
@@ -598,6 +629,20 @@ export function installMockBackend() {
       const pages = stop ? Math.min(stop.pages, sheets) : sheets;
       let bytes = 0;
       for (let page = 1; page <= pages; page++) {
+        // Pagine lente (scanPageMs): la pagina parte quando tocca a lei nella
+        // coda della stampante, con l'avanzamento `scanning`, e arriva
+        // esattamente `scanPageMs` dopo
+        const slowMs = scenario.scanPageMs;
+        if (slowMs !== undefined) {
+          await toPrinter(0, async () => {
+            send({ event: "scanning", page });
+            await sleep(slowMs);
+            await scanPage(current);
+          });
+          bytes += pageBytes(page);
+          send({ event: "pageReceived", page, bytes: pageBytes(page) });
+          continue;
+        }
         send({ event: "scanning", page });
         await toPrinter(SCAN_MS.page, () => scanPage(current));
         bytes += pageBytes(page);
@@ -858,11 +903,11 @@ export function installMockBackend() {
         const temp = control.tempScans[String(a.id)];
         if (temp) {
           delete control.tempScans[temp.id];
-          const tempJpeg = new Uint8Array(await (await fetch(previewUrl)).arrayBuffer());
-          return documentEnvelope(
-            temp.name,
-            temp.files.map((f) => ({ fileName: f, mime: "image/jpeg", data: tempJpeg })),
-          );
+          // Ogni pagina temporanea con una misura sua, nell'ordine in cui
+          // arriva: così save_pages (savedPages) dice in che ordine le riceve
+          const tempPages: Parameters<typeof documentEnvelope>[1] = [];
+          for (const f of temp.files) tempPages.push({ fileName: f, mime: "image/jpeg", data: await tempPageJpeg() });
+          return documentEnvelope(temp.name, tempPages);
         }
         const entry = entryOf(a.id);
         if (control.missingFiles.includes(entry.id)) throw notFound();
