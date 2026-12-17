@@ -6,14 +6,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::activity::{Conflict, FOLLOWED, LEASE};
+use crate::archive::Archive;
 use crate::archive::testing::temp_dir;
-use crate::archive::{Archive, SaveFormat};
 use crate::capabilities::fetch_capabilities;
 use crate::commands::CommandError;
 use crate::commands::scan::ScanRequest;
 use crate::endpoint::Endpoint;
+use crate::escl::ScanEvent;
 use crate::escl::testing::{CAPS, PAGE, STATUS_IDLE};
-use crate::escl::{ScanColor, ScanEvent, ScanSettings, ScanSource};
 use crate::ipp::{self, IppError};
 use crate::jobs::{self, JobStatus, OptionsError, PrintOptions, Quality};
 use crate::printer::{StatusError, fetch_status, send_ipp};
@@ -654,7 +654,7 @@ async fn only_jobs_sent_by_the_app_can_be_read_or_canceled() {
 
 /// La finta OfficeJet con lo scanner sullo stesso server: IPP su
 /// /ipp/print, eSCL su /eSCL. Ogni scansione dà una pagina dopo `page_after`.
-async fn officejet_with_scanner(page_after: Duration) -> (Arc<FakePrinter>, FakeServer) {
+pub(super) async fn officejet_with_scanner(page_after: Duration) -> (Arc<FakePrinter>, FakeServer) {
     let printer = FakePrinter::new();
     let ipp = printer.clone();
     let next = AtomicUsize::new(0);
@@ -674,16 +674,15 @@ async fn officejet_with_scanner(page_after: Duration) -> (Arc<FakePrinter>, Fake
     (printer, FakeServer::start(router).await)
 }
 
+/// Dal JSON che manda l'interfaccia: i campi che mancano (`keep`) prendono
+/// il loro valore di default.
 fn scan_request() -> ScanRequest {
-    ScanRequest {
-        settings: ScanSettings {
-            source: ScanSource::Platen,
-            resolution: 75,
-            color: ScanColor::Color,
-        },
-        format: SaveFormat::Jpeg,
-        name: "Ricevuta".into(),
-    }
+    serde_json::from_value(serde_json::json!({
+        "settings": { "source": "platen", "resolution": 75, "color": "color" },
+        "format": "jpeg",
+        "name": "Ricevuta",
+    }))
+    .expect("la richiesta dell'interfaccia")
 }
 
 /// Stampa e scansione si escludono anche qui, non solo nell'interfaccia, e

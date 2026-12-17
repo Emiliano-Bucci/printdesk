@@ -8,3 +8,4 @@ pub mod fake_slots;
 mod printer_tests;
 mod real_responses;
 mod slot_tests;
+mod temp_scan_tests;
