@@ -114,11 +114,11 @@ test.describe("la colonna delle pagine", () => {
 });
 
 test.describe("anteprima", () => {
-  test("scenario pronta: la pagina sul foglio, girata e ingrandita; Ritaglia arriva più avanti", async ({ page }) => {
+  test("scenario pronta: la pagina sul foglio, girata e ingrandita; Ritaglia è acceso", async ({ page }) => {
     await openPrint(page, { file: pdf(3) });
     await expect(sheetImage(page)).toHaveAccessibleName("La pagina 1 sul foglio A4");
     const tools = page.getByRole("toolbar", { name: "Pagina sul foglio" });
-    await expect(tools.getByRole("button", { name: "Ritaglia" })).toBeDisabled();
+    await expect(tools.getByRole("button", { name: "Ritaglia" })).toBeEnabled();
     await expect(tools.getByRole("group", { name: "Come sta la pagina sul foglio" }).getByRole("button", { name: "Adatta al foglio" })).toHaveAttribute(
       "aria-pressed",
       "true",
