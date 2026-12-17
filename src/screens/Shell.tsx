@@ -2,22 +2,24 @@
 // Documenti, Stampante e lo stato) e la pagina a destra. L'editor (un file
 // aperto) e la Scansione si aprono dai riquadri della Scrivania, il foglio
 // Fotocopia sopra di lei. Stato, stampa e scansione restano vivi cambiando pagina.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
 import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusBlock } from "../components/StatusBlock";
 import { IMAGE_ACCEPT } from "../lib/imageSize";
+import { choicesFor } from "../lib/printOptions";
 import { isRunning } from "../lib/printRun";
 import type { SavedPrinter } from "../lib/storage";
 import { readEntry, useArchive } from "../lib/useArchive";
 import { useBorderless } from "../lib/useBorderless";
 import { useCapabilities } from "../lib/useCapabilities";
+import { COPY_NAME, useCopy } from "../lib/useCopy";
 import { usePrintDraft } from "../lib/usePrintDraft";
 import { usePrinterDetails } from "../lib/usePrinterDetails";
 import { usePrinterStatus } from "../lib/usePrinterStatus";
-import { usePrintRun } from "../lib/usePrintRun";
+import { usePrintRun, type PrintRequest } from "../lib/usePrintRun";
 import { useScanner } from "../lib/useScanner";
 import { CopySheet } from "./CopySheet";
 import { COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
@@ -71,11 +73,15 @@ export function Shell(props: {
   useEffect(() => {
     if (page !== "scrivania") setCopyOpen(false);
   }, [page]);
-  // Chiuso il foglio, il focus torna sul riquadro che l'ha aperto
-  const closeCopy = useCallback(() => {
-    document.querySelector<HTMLElement>(`main [data-opener="${COPY_TILE}"]`)?.focus({ preventScroll: true });
-    setCopyOpen(false);
-  }, []);
+  const copyOpenRef = useRef(copyOpen);
+  copyOpenRef.current = copyOpen;
+  // La copia stampa con la carta della stampante: le capacità si chiedono
+  // all'apertura del foglio, non durante una scansione (come l'editor)
+  const { ensure: ensureCaps } = caps;
+  useEffect(() => {
+    if (copyOpen && !scanning) ensureCaps();
+  }, [copyOpen, scanning, ensureCaps]);
+  const copyChoices = useMemo(() => (caps.caps ? choicesFor(caps.caps) : null), [caps.caps]);
   // Qui e non nella pagina: un comando partito resta in vista tornandoci
   const details = usePrinterDetails(props.printer, page === "stampante");
   // Un pulsante dentro la pagina (un riquadro, "Cosa fare", "Dettagli") la
@@ -130,7 +136,8 @@ export function Shell(props: {
     goInside("editor", choosingFrom.current);
     choosingFrom.current = null;
   }, [goInside]);
-  const draft = usePrintDraft({ enabled: canChoose, onChosen });
+  // Il foglio Fotocopia è modale: sotto non si trascinano file
+  const draft = usePrintDraft({ enabled: canChoose && !copyOpen, onChosen });
   const onSearch = locked ? undefined : props.onSearch;
   // Un solo campo per scegliere il file: il riquadro "Stampa un file" e ⌘O lo
   // aprono tutti e due. Un altro aggiunge file al documento aperto
@@ -178,8 +185,11 @@ export function Shell(props: {
   // La scansione dal vetro da aprire nel ritaglio: il suo primo file, finché
   // l'editor non apre il ritaglio o non si va altrove
   const [cropFile, setCropFile] = useState<File | null>(null);
+  // La scansione della fotocopia ("Fammela vedere prima"), finché resta aperta
+  // nell'editor: il suo primo file. Stampata da lì, non va in Documenti
+  const [copyFile, setCopyFile] = useState<File | null>(null);
   const readInto = useCallback(
-    async (id: string, openedBy: string | null, tell: (error: string) => void, crop = false) => {
+    async (id: string, openedBy: string | null, tell: (error: string) => void, crop = false, copy = false) => {
       if (reading.current) return;
       reading.current = true;
       const from = pageRef.current;
@@ -190,8 +200,9 @@ export function Shell(props: {
       // Nel frattempo si è passati ad altro, o è partita una stampa: non si apre
       if (pageRef.current !== from || !canChooseRef.current) return;
       runRef.current.dismiss();
-      openArchived(doc.files, doc.name);
+      openArchived(doc.files, copy ? COPY_NAME : doc.name);
       setCropFile(crop ? (doc.files[0] ?? null) : null);
+      setCopyFile(copy ? (doc.files[0] ?? null) : null);
       goInside("editor", openedBy);
     },
     [openArchived, goInside],
@@ -216,12 +227,51 @@ export function Shell(props: {
   useEffect(() => {
     if (page !== "editor") setCropFile(null);
   }, [page]);
+  // "Fammela vedere prima": la scansione temporanea nell'editor, con il nome
+  // della copia e dal vetro con il ritaglio aperto. Se non si legge, il motivo
+  // torna alla copia, che lo mostra nel foglio
+  const openCopy = useCallback(
+    (id: string, source: ScanSource) =>
+      readInto(
+        id,
+        COPY_TILE,
+        (error) => {
+          throw new Error(error);
+        },
+        source === "platen",
+        true,
+      ),
+    [readInto],
+  );
+  const copy = useCopy(scanner, run, copyChoices, openCopy);
+  const { busy: copyBusy, clear: clearCopy } = copy;
+  const copyPrinted = copy.outcome?.kind === "printed";
+  const openCopySheet = useCallback(() => {
+    if (!copyBusy) clearCopy();
+    setCopyOpen(true);
+  }, [copyBusy, clearCopy]);
+  // Chiuso il foglio, il focus torna sul riquadro che l'ha aperto. La copia
+  // stampata lascia il posto: il suo esito non resta nell'editor né sulla Scrivania
+  const { dismiss: dismissRun } = run;
+  const closeCopy = useCallback(() => {
+    document.querySelector<HTMLElement>(`main [data-opener="${COPY_TILE}"]`)?.focus({ preventScroll: true });
+    if (copyPrinted) dismissRun();
+    clearCopy();
+    setCopyOpen(false);
+  }, [copyPrinted, dismissRun, clearCopy]);
+  const anotherCopy = useCallback(() => {
+    dismissRun();
+    clearCopy();
+  }, [dismissRun, clearCopy]);
+  // Finché la scansione della copia è aperta nell'editor, la sua stampa non va in Documenti
+  const copyDoc = copyFile !== null && draft.files[0] === copyFile;
+  const editorRun = copyDoc ? { ...run, start: (request: PrintRequest) => run.start({ ...request, archive: false }) } : run;
   const cropFirst = cropFile !== null && draft.files[0] === cropFile;
   const croppedFirst = useCallback(() => setCropFile(null), []);
   const autoPrint = autoFile !== null && draft.files.length === 1 && draft.files[0] === autoFile;
   const autoPrinted = useCallback(() => setAutoFile(null), []);
   const pick = useCallback(() => {
-    if (canChooseRef.current) input.current?.click();
+    if (canChooseRef.current && !copyOpenRef.current) input.current?.click();
   }, []);
   // Stampa un file: prima la scelta del file, e l'editor solo quando c'è
   // (onChange del campo); annullata la scelta, si resta dov'eri. Durante una
@@ -274,7 +324,7 @@ export function Shell(props: {
           state={state}
           caps={caps}
           borderless={borderless}
-          run={run}
+          run={editorRun}
           draft={draft}
           onAdd={() => canChooseRef.current && addInput.current?.click()}
           onClose={closeEditor}
@@ -331,7 +381,7 @@ export function Shell(props: {
           archive={archive}
           dragging={draft.dragging}
           onPrint={openPrint}
-          onCopy={() => setCopyOpen(true)}
+          onCopy={openCopySheet}
           onScan={toScan}
           onDocuments={() => goInside("documenti")}
           onEdit={openDocument}
@@ -389,7 +439,9 @@ export function Shell(props: {
         />
       </Sidebar>
       {content}
-      {copyOpen && page === "scrivania" && <CopySheet scanner={scanner} onClose={closeCopy} />}
+      {copyOpen && page === "scrivania" && (
+        <CopySheet scanner={scanner} copy={copy} run={run} state={state} onClose={closeCopy} onAnother={anotherCopy} />
+      )}
     </div>
   );
 }

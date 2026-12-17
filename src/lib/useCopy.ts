@@ -8,6 +8,9 @@ import { readEntry } from "./useArchive";
 import type { PrintRun } from "./usePrintRun";
 import type { ScannerState } from "./useScanner";
 
+/** Il nome della copia: della stampa, e del documento aperto con "Fammela vedere prima" */
+export const COPY_NAME = "Fotocopia";
+
 /** La risoluzione della copia, se lo scanner ce l'ha */
 export const COPY_DPI = 300;
 
@@ -110,30 +113,32 @@ export function useCopy(
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<CopyOutcome | null>(null);
   const copying = useRef(false);
-  // Le ultime versioni, lette all'avvio: un rendering nel mezzo non cambia la copia
+  // Le ultime versioni, lette quando servono: un rendering nel mezzo non ferma la copia
   const latest = useRef({ scanner, run, choices, open });
   latest.current = { scanner, run, choices, open };
 
   const start = useCallback(async (request: CopyRequest) => {
     if (copying.current) return;
-    const { scanner: s, choices: c } = latest.current;
-    if (!c) {
-      setOutcome({ kind: "error", text: "Non so ancora che carta ha la stampante: riprova tra qualche secondo." });
-      return;
-    }
     copying.current = true;
     setBusy(true);
     setOutcome(null);
     try {
+      const { scanner: s } = latest.current;
       const result = await runCopy(request, {
         caps: s.caps,
         scan: s.scanTemp,
         read: readEntry,
         open: (id, source) => latest.current.open(id, source),
-        print: ({ files, copies, color }) =>
-          latest.current.run.start({
+        print: ({ files, copies, color }) => {
+          // La carta si guarda quando serve, a scansione finita: le capacità
+          // della stampante arrivano mentre lo scanner lavora
+          const { run: r, choices: c } = latest.current;
+          if (!c) throw new Error("non so ancora che carta ha la stampante, riprova tra qualche secondo");
+          // Il risultato di una stampa di prima non resta a fare da avanzamento della copia
+          r.dismiss();
+          r.start({
             files,
-            name: "Fotocopia",
+            name: COPY_NAME,
             pages: files.length,
             order: files.map((_, i) => i + 1),
             fit: "fit",
@@ -142,11 +147,12 @@ export function useCopy(
             choices: c,
             duplex: null,
             archive: false,
-          }),
+          });
+        },
       });
       setOutcome(result);
     } catch (e) {
-      // L'editor che non si apre, opzioni di stampa non valide
+      // L'editor che non si apre, la carta che non si sa, opzioni di stampa non valide
       setOutcome({ kind: "error", text: `La copia non è partita: ${asCommandError(e).message.replace(/[.\s]+$/, "")}.` });
     } finally {
       copying.current = false;
