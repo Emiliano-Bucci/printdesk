@@ -1,7 +1,8 @@
 // La colonna delle pagine (design/proposte-ux/b2-editor-stampa.html): le
 // miniature vere, una casella per togliere una pagina dalla stampa, e il
 // riordino trascinando o con le frecce sulla maniglia. Durante la stampa la
-// casella lascia il posto a com'è andata ogni pagina.
+// casella lascia il posto a com'è andata ogni pagina. In modalità scansione
+// (lotto 4) le pagine si riordinano e basta, e in fondo c'è la pagina in corso.
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { CircleAlert, GripVertical, Plus } from "lucide-react";
 import { css } from "../../../styled-system/css";
@@ -11,6 +12,7 @@ import type { PageMark } from "../../lib/printRun";
 import type { Fit, PageDocument, SheetOptions } from "../../lib/pages";
 import { usePageImage } from "../../lib/usePageImage";
 import { Spinner } from "../../ui";
+import { Sweep } from "./panels/ScanPanel";
 
 const MARK_WORDS: Record<PageMark, string> = { printed: "stampata", printing: "in stampa", waiting: "in attesa", todo: "da stampare" };
 
@@ -36,11 +38,16 @@ interface Props {
   onAdd: () => void;
   adding: boolean;
   addError: string | null;
+  /**
+   * La modalità scansione: niente caselle né "Aggiungi un file" (le pagine
+   * arrivano dallo scanner), e `pending`, la pagina in corso, dopo le altre
+   */
+  scan?: { pending: number | null };
 }
 
 const LAST_PAGE = "Almeno una pagina va stampata";
 
-export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onToggle, onMove, marks, onAdd, adding, addError }: Props) {
+export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onToggle, onMove, marks, onAdd, adding, addError, scan }: Props) {
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const [said, setSaid] = useState("");
@@ -144,16 +151,18 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
                 />
                 {!marks && (
                   <>
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      disabled={on && onCount <= 1}
-                      title={on && onCount <= 1 ? LAST_PAGE : undefined}
-                      aria-describedby={on && onCount <= 1 ? "strip-last-page" : undefined}
-                      onChange={() => onToggle(page)}
-                      aria-label={`Stampa la pagina ${page}`}
-                      className={checkbox}
-                    />
+                    {!scan && (
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        disabled={on && onCount <= 1}
+                        title={on && onCount <= 1 ? LAST_PAGE : undefined}
+                        aria-describedby={on && onCount <= 1 ? "strip-last-page" : undefined}
+                        onChange={() => onToggle(page)}
+                        aria-label={`Stampa la pagina ${page}`}
+                        className={checkbox}
+                      />
+                    )}
                     <button
                       type="button"
                       ref={(el) => {
@@ -182,6 +191,19 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
             </li>
           );
         })}
+        {scan?.pending != null && (
+          <li className={css({ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" })}>
+            {/* Il foglio vuoto della pagina che lo scanner sta leggendo, con la riga di luce */}
+            <div
+              aria-hidden="true"
+              className={css({ position: "relative", w: "100px", borderRadius: "4px", overflow: "hidden", bg: "paper" })}
+              style={{ aspectRatio: String(sheet ? sheet.widthHmm / sheet.heightHmm : 210 / 297), boxShadow: `0 0 0 3px ${token.var("colors.primary")}` }}
+            >
+              <Sweep />
+            </div>
+            <span className={css({ alignSelf: "stretch", fontSize: "13px", textAlign: "center", color: "muted" })}>{`${scan.pending} · in corso`}</span>
+          </li>
+        )}
       </ol>
       <p id="strip-last-page" hidden>
         {LAST_PAGE}
@@ -192,7 +214,7 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
       <p aria-live="polite" className={css({ srOnly: true })}>
         {said}
       </p>
-      {!marks && (
+      {!marks && !scan && (
         <div className={css({ px: "14px", pb: "14px", display: "flex", flexDirection: "column", gap: "6px" })}>
           {addError && (
             <span role="alert" className={css({ fontSize: "12px", color: "error", lineHeight: 1.35 })}>

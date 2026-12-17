@@ -13,24 +13,32 @@ import type {
 
 export interface QualityOption {
   dpi: number;
+  /** "300 dpi": la schermata Scansione e le schede di Documenti */
   label: string;
+  /** "Bozza", "Documento" o "Foto": il pannello "Scansiona più pagine" */
+  name: QualityName;
 }
 
+export type QualityName = "Bozza" | "Documento" | "Foto";
+
 /** Le tre qualità del design (bassa, normale, alta) prese tra quelle dello
- *  scanner. La OfficeJet 3830 non ha 150 dpi: la bassa diventa 200. */
+ *  scanner. La OfficeJet 3830 non ha 150 dpi: la bassa diventa 200. Ogni
+ *  qualità tiene il nome del suo posto, anche se lo scanner non ha le altre. */
 export function qualityOptions(input: InputCaps | null | undefined): QualityOption[] {
-  const wanted: [number, number[]][] = [
+  const wanted: [QualityName, number, number[]][] = [
     // Senza capability si mostra 200: la OfficeJet 3830 non ha 150 dpi, e
     // così l'etichetta non cambia quando le capability arrivano
-    [200, [150, 200, 100]],
-    [300, [300]],
-    [600, [600]],
+    ["Bozza", 200, [150, 200, 100]],
+    ["Documento", 300, [300]],
+    ["Foto", 600, [600]],
   ];
   const available = input?.resolutions;
-  const picked = wanted
-    .map(([fallback, choices]) => (available ? choices.find((d) => available.includes(d)) : fallback))
-    .filter((d): d is number => d !== undefined);
-  return [...new Set(picked)].map((dpi) => ({ dpi, label: `${dpi} dpi` }));
+  const options: QualityOption[] = [];
+  for (const [name, fallback, choices] of wanted) {
+    const dpi = available ? choices.find((d) => available.includes(d)) : fallback;
+    if (dpi !== undefined && !options.some((o) => o.dpi === dpi)) options.push({ dpi, label: `${dpi} dpi`, name });
+  }
+  return options;
 }
 
 export const inputFor = (caps: ScannerCapabilities | null | undefined, source: ScanSource) =>
@@ -122,11 +130,69 @@ const FEEDER_TEXT: Record<AdfKind, string | null> = {
 export const feederHint = (adf: AdfKind | null) =>
   (adf && FEEDER_TEXT[adf]) ?? "Metti i fogli nell'alimentatore a faccia in su.";
 
+/**
+ * Dove è arrivata la scansione. `at`: quando è arrivato l'avanzamento
+ * (Date.now()), per misurare quanto dura una pagina (pageEstimate).
+ */
 export type ScanPhase =
   | { step: "starting" }
-  | { step: "scanning"; page: number }
-  | { step: "received"; page: number; bytes: number }
-  | { step: "saving"; format: SaveFormat };
+  | { step: "scanning"; page: number; at?: number }
+  | { step: "received"; page: number; bytes: number; at?: number }
+  | { step: "saving"; format: SaveFormat; at?: number };
+
+/** La stima della pagina in corso: a che punto è e quanti secondi mancano */
+export interface PageEstimate {
+  percent: number;
+  seconds: number;
+}
+
+/**
+ * eSCL non dice a che punto è una pagina: si stima dalla durata media delle
+ * pagine già arrivate (`durations`, in ms) e da quanto è partita questa
+ * (`elapsed`, in ms). Ferma al 95% e a 1 secondo se la pagina tarda; senza
+ * pagine di prima nessuna stima.
+ */
+export function pageEstimate(durations: readonly number[], elapsed: number): PageEstimate | null {
+  if (durations.length === 0) return null;
+  const mean = durations.reduce((sum, d) => sum + d, 0) / durations.length;
+  if (!(mean > 0)) return null;
+  const spent = Math.max(0, elapsed);
+  return {
+    percent: Math.min(95, Math.floor((100 * spent) / mean)),
+    seconds: Math.max(1, Math.ceil((mean - spent) / 1000)),
+  };
+}
+
+/**
+ * Fra quanti ms la stima cambia (la percentuale o i secondi), al più `max`:
+ * il pannello la ricalcola proprio allora. Senza stima, `max`.
+ */
+export function estimateChangeIn(durations: readonly number[], elapsed: number, max: number): number {
+  const now = pageEstimate(durations, elapsed);
+  if (!now || now.percent >= 95) return max;
+  const mean = durations.reduce((sum, d) => sum + d, 0) / durations.length;
+  const nextPercent = Math.ceil(((now.percent + 1) * mean) / 100) - elapsed;
+  const nextSecond = now.seconds > 1 ? mean - (now.seconds - 1) * 1000 - elapsed : Infinity;
+  return Math.max(1, Math.min(max, Math.ceil(nextPercent), Math.ceil(nextSecond)));
+}
+
+/** "Dal vetro", "Dall'alimentatore": da dove arrivano le pagine della scansione */
+export const sourceWords = (source: ScanSource) => (source === "feeder" ? "Dall'alimentatore" : "Dal vetro");
+
+/**
+ * La riga sotto il titolo "Nuova scansione": da dove, poi le pagine pronte e
+ * quella in corso. "Dal vetro · 2 pagine pronte, la 3ª in corso"
+ */
+export function scanModeDetail(source: ScanSource, ready: number, current: number | null): string {
+  const pages = [ready > 0 ? (ready === 1 ? "1 pagina pronta" : `${ready} pagine pronte`) : null, current !== null ? `la ${current}ª in corso` : null]
+    .filter(Boolean)
+    .join(", ");
+  return pages ? `${sourceWords(source)} · ${pages}` : sourceWords(source);
+}
+
+/** L'alimentatore si è fermato a metà in modalità scansione: le pagine arrivate sono nella colonna */
+export const incompleteScanText = (pages: number, reason: string) =>
+  `Scansione incompleta: ${trimEnd(reason)}. ${pages === 1 ? "È arrivata 1 pagina" : `Sono arrivate ${pages} pagine`}: rimetti i fogli che mancano e scansionali.`;
 
 export function progressText(phase: ScanPhase): string {
   switch (phase.step) {

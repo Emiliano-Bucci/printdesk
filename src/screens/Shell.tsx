@@ -41,6 +41,13 @@ const FILE_ACCEPT = `application/pdf,.pdf,${IMAGE_ACCEPT}`;
 const NARROW = import.meta.env.DEV && import.meta.env.MODE === "e2e" && new URLSearchParams(window.location.search).has("barra-stretta");
 
 /**
+ * L'editor in modalità scansione ("Scansiona più pagine") all'avvio: per ora
+ * solo da e2e (?modalita-scansione), accanto alla schermata Scansione.
+ */
+const SCAN_MODE =
+  import.meta.env.DEV && import.meta.env.MODE === "e2e" && new URLSearchParams(window.location.search).has("modalita-scansione");
+
+/**
  * Resta montata anche mentre si cerca un'altra stampante (`search`): con
  * Annulla si torna alla pagina di prima, con il file scelto.
  */
@@ -67,7 +74,9 @@ export function Shell(props: {
   const state = usePrinterStatus(props.printer, props.onMoved, !!locked);
   const caps = useCapabilities(props.printer);
   const borderless = useBorderless(props.printer.target);
-  const [page, setPage] = useState<Page>("scrivania");
+  const [page, setPage] = useState<Page>(SCAN_MODE ? "editor" : "scrivania");
+  // L'editor in modalità scansione: le sue pagine arrivano dallo scanner
+  const [scanMode, setScanMode] = useState(SCAN_MODE);
   // Il foglio Fotocopia, sopra la Scrivania: lasciandola si chiude
   const [copyOpen, setCopyOpen] = useState(false);
   useEffect(() => {
@@ -136,8 +145,9 @@ export function Shell(props: {
     goInside("editor", choosingFrom.current);
     choosingFrom.current = null;
   }, [goInside]);
-  // Il foglio Fotocopia è modale: sotto non si trascinano file
-  const draft = usePrintDraft({ enabled: canChoose && !copyOpen, onChosen });
+  // Il foglio Fotocopia è modale: sotto non si trascinano file. In modalità
+  // scansione le pagine arrivano dallo scanner, non dal Mac
+  const draft = usePrintDraft({ enabled: canChoose && !copyOpen && !scanMode, onChosen });
   const onSearch = locked ? undefined : props.onSearch;
   // Un solo campo per scegliere il file: il riquadro "Stampa un file" e ⌘O lo
   // aprono tutti e due. Un altro aggiunge file al documento aperto
@@ -286,12 +296,25 @@ export function Shell(props: {
   // Altrimenti il documento si chiude, col risultato dell'ultima
   const resumable = run.state?.phase === "failed" && run.resumeSheet !== null;
   const closeEditor = useCallback(() => {
+    // Le pagine della modalità scansione si lasciano qui (le toglie l'effetto
+    // più sotto): la stampa in corso, se c'è, è di un altro documento
+    if (scanMode) return goInside("scrivania");
     if (!printing && !resumable) {
       run.dismiss();
       draft.clear();
     }
     goInside("scrivania");
-  }, [printing, resumable, run, draft, goInside]);
+  }, [scanMode, printing, resumable, run, draft, goInside]);
+  // Lasciato l'editor, la modalità scansione finisce: la scansione in corso si
+  // ferma e le pagine non salvate se ne vanno
+  const { cancel: cancelScan } = scanner;
+  const { clear: clearDraft } = draft;
+  useEffect(() => {
+    if (page === "editor" || !scanMode) return;
+    cancelScan();
+    clearDraft();
+    setScanMode(false);
+  }, [page, scanMode, cancelScan, clearDraft]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -335,6 +358,7 @@ export function Shell(props: {
           onSavePages={archive.savePages}
           cropFirst={cropFirst}
           onCropFirst={croppedFirst}
+          scan={scanMode ? { scanner, blocked: printing ? "Non durante una stampa" : undefined } : undefined}
         />
       );
       break;

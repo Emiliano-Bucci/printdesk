@@ -1,7 +1,9 @@
 // L'editor (design/proposte-ux/b2-editor-stampa.html): ogni file si apre qui.
 // In alto il documento, a sinistra le pagine, al centro l'anteprima, a destra
 // il pannello. La stampa in corso e i suoi avvisi restano nell'editor: il
-// pannello mostra come va, la colonna quali pagine sono uscite.
+// pannello mostra come va, la colonna quali pagine sono uscite. In modalità
+// scansione (lotto 4) il pannello è "Scansiona più pagine": le pagine arrivano
+// dallo scanner, una dopo l'altra, in fondo alla colonna.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MAX_SAVED_PAGES, type ArchiveEntry } from "../../api";
 import { css } from "../../../styled-system/css";
@@ -19,6 +21,7 @@ import type { CapabilitiesState } from "../../lib/useCapabilities";
 import { useDuplexSetup } from "../../lib/useDuplexSetup";
 import type { EditorDraft } from "../../lib/usePrintDraft";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
+import type { ScannerState } from "../../lib/useScanner";
 import { documentName, type PrintRun } from "../../lib/usePrintRun";
 import { usePrintSettings } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
@@ -27,6 +30,7 @@ import { DocHead, firstIsPdf, type DocSave } from "./DocHead";
 import { DuplexCheck } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
 import { PrintPanel } from "./panels/PrintPanel";
+import { SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
 import { Preview } from "./Preview";
 import { RunPaused } from "./RunPaused";
 import { RunProgress } from "./RunProgress";
@@ -57,6 +61,11 @@ interface Props {
   cropFirst?: boolean;
   /** Il ritaglio della scansione è aperto (o non serve più) */
   onCropFirst?: () => void;
+  /**
+   * La modalità scansione: il pannello "Scansiona più pagine" al posto del
+   * pannello Stampa, con il perché ora non si scansiona (una stampa in corso)
+   */
+  scan?: { scanner: ScannerState; blocked?: string };
 }
 
 /** Il file riaperto o le sue impostazioni non sono più quelli della stampa */
@@ -77,6 +86,7 @@ export function Editor({
   onSavePages,
   cropFirst,
   onCropFirst,
+  scan,
 }: Props) {
   const { ensure } = caps;
   // Durante una scansione la coda della stampante è occupata: le capacità si chiedono dopo
@@ -84,7 +94,9 @@ export function Editor({
     if (!blocked) ensure();
   }, [ensure, blocked]);
   const { status, error } = state;
-  const rs = run.state;
+  const session = useScanSession(scan?.scanner ?? null, draft);
+  // In modalità scansione la stampa (di un altro documento) non si vede qui
+  const rs = session ? null : run.state;
   const running = isRunning(rs);
   const reopened = draft.reopened;
   const print = usePrintSettings(caps, borderless, !running && !blocked, reopened?.settings ?? null, draft.dropReopened);
@@ -105,9 +117,16 @@ export function Editor({
   const order = draft.list ? chosenPages(draft.list) : [];
   // La pagina scelta vale per il documento in cui è stata scelta: un file nuovo
   // riparte dalla prima (un ritaglio non cambia documento)
+  const { docKey } = draft;
   const [picked, setPicked] = useState<{ doc: PageDocument | null; page: number } | null>(null);
   const selected = picked && picked.doc === draft.docKey ? picked.page : null;
   const setSelected = (p: number) => setPicked({ doc: draft.docKey, page: p });
+  // In modalità scansione l'anteprima mostra la pagina appena arrivata
+  const scanMode = !!session;
+  const { pages: docPages } = draft;
+  useEffect(() => {
+    if (scanMode && docKey && docPages) setPicked({ doc: docKey, page: docPages });
+  }, [scanMode, docKey, docPages]);
   // Durante la stampa l'anteprima segue il foglio in lavorazione
   const printingPage = running && !tried ? (rs?.current?.page ?? null) : null;
   const page =
@@ -118,7 +137,6 @@ export function Editor({
   const cropPage = cropping && cropping.doc === draft.docKey && !rs && draft.doc ? cropping.page : null;
   // La scansione dal vetro: appena il documento è aperto, il ritaglio sulla sua prima pagina
   const firstPage = order[0] ?? null;
-  const { docKey } = draft;
   useEffect(() => {
     if (!cropFirst || !docKey || firstPage === null || rs) return;
     setCropping({ doc: docKey, page: firstPage });
@@ -136,22 +154,26 @@ export function Editor({
       : null;
 
   // Un documento dell'archivio ha il suo nome, i file scelti dal Mac il loro
-  const name = rs && info ? fileName : (draft.name ?? documentName(draft.files));
+  const name = session ? SCAN_TITLE : rs && info ? fileName : (draft.name ?? documentName(draft.files));
   // Ferma per un avviso o in attesa della stampante: in alto si vede dove è arrivata
   const stopped =
     rs && halt ? pausedAt(rs) : rs && running && rs.busy && rs.current ? `in attesa alla ${sheetText(rs.current, rs)}` : null;
-  const detail = rs && info
-    ? [summaryText, stopped].filter(Boolean).join(" · ")
-    : draft.error
-      ? "Non si può stampare"
-      : draft.counting && !draft.pages
-        ? "Apro il file…"
-        : [draft.pages && plural(draft.pages, "pagina", "pagine"), print.media && mediaShort(print.media), "dal Mac"]
-            .filter(Boolean)
-            .join(" · ");
+  const detail = session
+    ? session.detail
+    : rs && info
+      ? [summaryText, stopped].filter(Boolean).join(" · ")
+      : draft.error
+        ? "Non si può stampare"
+        : draft.counting && !draft.pages
+          ? "Apro il file…"
+          : [draft.pages && plural(draft.pages, "pagina", "pagine"), print.media && mediaShort(print.media), "dal Mac"]
+              .filter(Boolean)
+              .join(" · ");
 
   let center: ReactNode;
-  if (testDone && tried && rs) {
+  if (session && (session.current !== null || !draft.doc)) {
+    center = <ScanStage session={session} />;
+  } else if (testDone && tried && rs) {
     center = (
       <div className={runCenter}>
         <DuplexCheck
@@ -252,7 +274,15 @@ export function Editor({
         overflow: "hidden",
       })}
     >
-      <DocHead name={name} pdf={firstIsPdf(draft.files)} detail={detail} printing={running} save={save} onClose={onClose} />
+      <DocHead
+        name={name}
+        pdf={firstIsPdf(draft.files)}
+        detail={detail}
+        printing={running}
+        // In modalità scansione le pagine si salvano con "Fatto"
+        save={session ? undefined : save}
+        onClose={onClose}
+      />
       {cropPage !== null && (
         <CropStage
           doc={draft.doc}
@@ -283,9 +313,12 @@ export function Editor({
           onAdd={onAdd}
           adding={draft.counting && !!draft.pages}
           addError={draft.addError}
+          scan={session ? { pending: session.current } : undefined}
         />
         {center}
-        {side ? (
+        {session && scan ? (
+          <ScanPanel scanner={scan.scanner} session={session} blocked={scan.blocked} />
+        ) : side ? (
           <aside aria-label="Pannello" className={css(panelRaw)}>
             {side}
           </aside>

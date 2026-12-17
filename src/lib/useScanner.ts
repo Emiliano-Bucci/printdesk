@@ -64,12 +64,13 @@ export interface ScannerState {
   cancel: () => void;
 }
 
-/** La fase della scansione che segue gli eventi di start_scan */
+/** La fase della scansione che segue gli eventi di start_scan, con l'ora in cui arriva ognuno */
 function phaseOf(e: ScanEvent, format: SaveFormat): ScanPhase {
   if (e.event === "started") return { step: "starting" };
-  if (e.event === "scanning") return { step: "scanning", page: e.page };
-  if (e.event === "pageReceived") return { step: "received", page: e.page, bytes: e.bytes };
-  return { step: "saving", format };
+  const at = Date.now();
+  if (e.event === "scanning") return { step: "scanning", page: e.page, at };
+  if (e.event === "pageReceived") return { step: "received", page: e.page, bytes: e.bytes, at };
+  return { step: "saving", format, at };
 }
 
 /**
