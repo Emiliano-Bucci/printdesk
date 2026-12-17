@@ -49,6 +49,16 @@ export interface SavedPages {
   dpi: number;
   /** Misure lette dal marcatore SOF di ogni JPEG, e la sua lunghezza */
   pages: { width: number; height: number; bytes: number }[];
+  /** Il `format` dell'intestazione così com'è arrivato: assente se l'interfaccia non l'ha mandato (vale `pdf`) */
+  format?: SaveFormat;
+}
+
+/** Una busta di replace_pages letta: l'id della scansione, la risoluzione e le pagine JPEG nell'ordine */
+export interface ReplacedPages {
+  id: string;
+  dpi: number;
+  /** Misure lette dal marcatore SOF di ogni JPEG, e la sua lunghezza */
+  pages: { width: number; height: number; bytes: number }[];
 }
 
 export interface Call {
@@ -122,6 +132,10 @@ export interface E2EControl {
   savedPages: SavedPages[];
   /** Con un errore, save_pages fallisce così (lo spazio finito sul disco) */
   savePagesError: CommandError | null;
+  /** Le sostituzioni riuscite di replace_pages, nell'ordine: la busta letta, con le misure di ogni pagina */
+  replacedPages: ReplacedPages[];
+  /** Con un errore, replace_pages fallisce così e la scansione resta com'era */
+  replacePagesError: CommandError | null;
   /** Con un errore, start_scan legge le pagine ma il salvataggio nell'archivio fallisce così (lo spazio finito sul disco) */
   scanSaveError: CommandError | null;
   /** Le scansioni partite, con le impostazioni ricevute */
@@ -392,6 +406,68 @@ async function readSavedPages(body: ArrayBuffer): Promise<SavedPages> {
 }
 
 /**
+ * Il `format` dell'intestazione di save_pages (già letta da readSavedPages):
+ * "pdf" o "jpeg", assente se non c'è (archive/pages.rs vale allora `pdf`).
+ * Un altro valore è un errore `invalid-pages`, come serde in Rust.
+ */
+function readSaveFormat(body: ArrayBuffer): SaveFormat | undefined {
+  const headerLength = new DataView(body).getUint32(0, true);
+  const { format } = JSON.parse(new TextDecoder().decode(new Uint8Array(body, 4, headerLength))) as { format?: unknown };
+  if (format === undefined) return undefined;
+  if (format !== "pdf" && format !== "jpeg") throw invalidPages("formato sconosciuto");
+  return format;
+}
+
+/**
+ * Il corpo di replace_pages, come open_envelope e jpeg_pages di
+ * archive/pages.rs: la busta di save_pages con l'intestazione `{ id, dpi,
+ * pages: [lunghezza di ogni pagina] }`. Da 1 a 40 pagine JPEG, dpi tra 72 e
+ * 1200, senza byte in più o in meno.
+ */
+async function readReplacedPages(body: ArrayBuffer): Promise<ReplacedPages> {
+  const bytes = new Uint8Array(body);
+  if (bytes.length < 4) throw invalidPages("busta troppo corta");
+  const headerLength = new DataView(body).getUint32(0, true);
+  if (4 + headerLength > bytes.length) throw invalidPages("intestazione troppo lunga");
+  let header: { id?: unknown; dpi?: unknown; pages?: unknown };
+  try {
+    header = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + headerLength)));
+  } catch {
+    throw invalidPages("intestazione non valida");
+  }
+  const { id, dpi, pages } = header;
+  if (typeof id !== "string" || !Number.isInteger(dpi) || !Array.isArray(pages)) throw invalidPages("intestazione non valida");
+  if (Number(dpi) < 72 || Number(dpi) > 1200) throw invalidPages("risoluzione fuori misura");
+  if (pages.length < 1 || pages.length > 40) throw invalidPages("da 1 a 40 pagine");
+  if (!pages.every((n) => Number.isInteger(n) && n > 0)) throw invalidPages("lunghezze non valide");
+  const lengths = pages as number[];
+  let at = 4 + headerLength;
+  if (at + lengths.reduce((sum, n) => sum + n, 0) !== bytes.length) throw invalidPages("lunghezze che non tornano");
+  const read: ReplacedPages["pages"] = [];
+  for (const length of lengths) {
+    const jpeg = bytes.subarray(at, at + length);
+    at += length;
+    const size = jpeg[0] === 0xff && jpeg[1] === 0xd8 ? await readImageSize(new Blob([jpeg])) : null;
+    if (!size) throw invalidPages("una pagina non è un JPEG");
+    read.push({ ...size, bytes: length });
+  }
+  return { id, dpi: Number(dpi), pages: read };
+}
+
+/**
+ * I file di una scansione sostituita con `count` pagine, come replaced_files
+ * di archive/pages.rs: il PDF tiene il suo nome; i JPEG prendono "<nome>.jpg"
+ * o "<nome> – N.jpg", con `<nome>` preso dal primo file di prima.
+ */
+function replacedFiles(old: ArchiveEntry, count: number): string[] {
+  const first = old.files[0] ?? `${old.name}.${old.format === "pdf" ? "pdf" : "jpg"}`;
+  if (old.format === "pdf") return [first];
+  let stem = first.replace(/\.(jpe?g)$/i, "");
+  if (old.files.length > 1) stem = stem.replace(/ – \d+$/, "");
+  return Array.from({ length: count }, (_, i) => (count === 1 ? `${stem}.jpg` : `${stem} – ${i + 1}.jpg`));
+}
+
+/**
  * Un PDF A4 di `pages` pagine, ognuna con un riquadro e il suo numero (come
  * makePdf di e2e/fixtures.ts): il contenuto finto di una scansione in PDF.
  */
@@ -534,6 +610,8 @@ export function installMockBackend() {
     archivePrintError: null,
     savedPages: [],
     savePagesError: null,
+    replacedPages: [],
+    replacePagesError: null,
     scanSaveError: null,
     scans: [],
     scanEvents: [],
@@ -893,9 +971,29 @@ export function installMockBackend() {
       case "save_pages": {
         if (!(payload instanceof ArrayBuffer)) throw invalidPages("mancano le pagine da salvare");
         const saved = await readSavedPages(payload);
+        // Il formato chiesto, così com'è arrivato; senza, un PDF come prima
+        const format = readSaveFormat(payload);
+        if (format) saved.format = format;
         if (control.savePagesError) throw control.savePagesError;
         control.savedPages.push(saved);
         const createdAt = Date.now();
+        // Con "jpeg" un JPEG per pagina, come una scansione: i file "<nome> – N.jpg" di scanFiles
+        if (format === "jpeg") {
+          const entry: ArchiveEntry = {
+            id: `${createdAt}-${nextScanSeq++}`,
+            name: saved.name,
+            files: scanFiles(control.archive, saved.name, "jpeg", saved.pages.length),
+            format: "jpeg",
+            pages: saved.pages.length,
+            resolution: saved.dpi,
+            color: "color",
+            createdAt,
+            bytes: saved.pages.reduce((sum, p) => sum + p.bytes, 0),
+            kind: "scan",
+          };
+          control.archive.unshift(entry);
+          return entry;
+        }
         const entry: ArchiveEntry = {
           id: `${createdAt}-${nextScanSeq++}`,
           name: saved.name,
@@ -910,6 +1008,28 @@ export function installMockBackend() {
         };
         control.archive.unshift(entry);
         return entry;
+      }
+
+      // Come replace_pages di archive/pages.rs: le pagine nuove allo stesso
+      // nome di file, con id, nome, data e formato di prima; la voce resta al
+      // suo posto. Prima la busta, poi la voce (`not-found`), poi una stampa
+      // (`invalid-pages`). Con un errore la scansione resta com'era.
+      case "replace_pages": {
+        if (!(payload instanceof ArrayBuffer)) throw invalidPages("mancano le pagine da salvare");
+        const replaced = await readReplacedPages(payload);
+        const old = entryOf(replaced.id);
+        if (old.kind === "print") throw invalidPages("le pagine di una stampa non si sostituiscono");
+        if (control.replacePagesError) throw control.replacePagesError;
+        control.replacedPages.push(replaced);
+        const updated: ArchiveEntry = {
+          ...old,
+          files: replacedFiles(old, replaced.pages.length),
+          pages: replaced.pages.length,
+          resolution: replaced.dpi,
+          bytes: replaced.pages.reduce((sum, p) => sum + p.bytes, 0),
+        };
+        control.archive.splice(control.archive.indexOf(old), 1, updated);
+        return updated;
       }
 
       case "print_settings": {
