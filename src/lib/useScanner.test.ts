@@ -254,3 +254,45 @@ suite("messaggi", () => {
     expect(archive.result.current.entries).toEqual([entry]);
   });
 });
+
+// Contratto di scanTemp (lo fissa questo test): `scanTemp(settings)` fa una scansione temporanea con `startScan(...,
+// { ..., keep: "temp" }, ...)` e si risolve con il suo ScanOutcome (o rifiuta con il CommandError), senza archiviarla.
+suite("scansione temporanea", () => {
+  it("scansione temporanea non va in archivio", async () => {
+    mocked.findScanner.mockResolvedValue({ target: escl("192.168.1.20") });
+    mocked.scannerCapabilities.mockResolvedValue(caps);
+    const onSaved = vi.fn();
+    const onScanned = vi.fn();
+    const { result } = renderHook(() => useScanner(printerAt("192.168.1.20"), onSaved, onScanned));
+    act(() => result.current.ensureLoaded());
+    await waitFor(() => expect(result.current.target).toEqual(escl("192.168.1.20")));
+
+    const temp: ArchiveEntry = { ...entry, id: "temp-1a2b", files: ["pagina-1.jpg"], format: "jpeg", color: "gray" };
+    const outcome: ScanOutcome = { entry: temp, incomplete: null };
+    const scan = deferred<ScanOutcome>();
+    mocked.startScan.mockReturnValue(scan.promise);
+    const settings = { source: "platen" as const, resolution: 300, color: "gray" as const };
+
+    let done!: Promise<ScanOutcome>;
+    act(() => {
+      done = result.current.scanTemp(settings);
+    });
+    expect(mocked.startScan).toHaveBeenCalledTimes(1);
+    expect(mocked.startScan).toHaveBeenCalledWith(
+      escl("192.168.1.20"),
+      expect.objectContaining({ settings, keep: "temp" }),
+      expect.any(Function),
+    );
+    // Durante la scansione la fase c'è, e segue gli eventi
+    expect(result.current.phase).not.toBeNull();
+    const onEvent = mocked.startScan.mock.calls[0][2];
+    act(() => onEvent({ event: "scanning", page: 1 }));
+    expect(result.current.phase).not.toBeNull();
+
+    await act(async () => scan.resolve(outcome));
+    await expect(done).resolves.toEqual(outcome);
+    expect(result.current.phase).toBeNull();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onScanned).not.toHaveBeenCalled();
+  });
+});

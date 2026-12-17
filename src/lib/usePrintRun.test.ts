@@ -26,6 +26,8 @@ vi.mock("../api", async (importOriginal) => {
 
 vi.mock("./pages", async (importOriginal) => ({
   effectiveFit: (await importOriginal<typeof import("./pages")>()).effectiveFit,
+  // Chi archivia guarda se il file è un PDF (isArchivable)
+  isPdf: (await importOriginal<typeof import("./pages")>()).isPdf,
   TEST_SHEET_PAGES: 4,
   blankPage: vi.fn(),
   openDocuments: vi.fn(),
@@ -277,5 +279,32 @@ describe("usePrintRun", () => {
     await until(result, phase("canceled"));
     expect(mocked.printPage).not.toHaveBeenCalled();
     expect(mocked.cancelPrintJob).not.toHaveBeenCalled();
+  });
+});
+
+// `PrintRequest.archive: false` (la fotocopia, lotto 4 T2): niente Documenti e niente miniatura
+describe("stampa senza archivio", () => {
+  it("stampa con archive false non va in Documenti", async () => {
+    const onDone = vi.fn(async () => {});
+    const { result } = renderHook(() => usePrintRun(printer, onDone));
+    const jpeg = () => [new File(["x"], "Fotocopia.jpg", { type: "image/jpeg" })];
+    const settings = { ...defaultSettings(choices), copies: 2, color: false };
+    const copy = { files: jpeg(), name: "Fotocopia", pages: 1, order: [1], settings, choices, duplex: null };
+
+    act(() => result.current.start({ ...copy, archive: false }));
+    await until(result, phase("done"));
+    // Il giro si chiude del tutto: anche dopo la fine nessuno archivia
+    for (let i = 0; i < 5; i++) await act(() => vi.advanceTimersByTimeAsync(JOB_POLL_MS));
+    expect(pagesSent()).toEqual(["p1", "p1"]);
+    expect(sent.every((s) => s.options.color === false)).toBe(true);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(result.current.state?.archive).not.toBe("saved");
+
+    // La stessa stampa senza `archive: false` va in Documenti come sempre
+    act(() => result.current.dismiss());
+    act(() => result.current.start(copy));
+    await until(result, phase("done"));
+    await until(result, () => onDone.mock.calls.length > 0);
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 });
