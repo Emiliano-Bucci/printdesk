@@ -1,4 +1,4 @@
-// Logica della schermata Scansione senza React: scelte offerte, parole e date.
+// Logica della scansione senza React: scelte offerte, parole e date.
 import type {
   AdfKind,
   ArchiveEntry,
@@ -13,7 +13,7 @@ import type {
 
 export interface QualityOption {
   dpi: number;
-  /** "300 dpi": la schermata Scansione e le schede di Documenti */
+  /** "300 dpi": le schede di Documenti */
   label: string;
   /** "Bozza", "Documento" o "Foto": il pannello "Scansiona più pagine" */
   name: QualityName;
@@ -216,11 +216,6 @@ const sentence = (s: string) => {
 
 /** "Non trovo lo scanner: tempo scaduto." senza doppio punto se il messaggio ne ha già uno. */
 export const withCause = (what: string, message: string) => `${what}: ${trimEnd(message)}.`;
-
-/** Scansione dall'alimentatore fermata a metà: le pagine arrivate sono
- *  nell'archivio. `reason` è già tradotto da Rust, in minuscolo. */
-export const incompleteText = (pages: number, reason: string) =>
-  `Scansione incompleta: ${trimEnd(reason)}. Ho salvato ${pages === 1 ? "1 pagina" : `${pages} pagine`}.`;
 
 /** Il messaggio da mostrare per un errore della scansione; null se è stata
  *  annullata da chi la stava facendo. */

@@ -1,11 +1,12 @@
 // La finestra della stampante scelta: la barra laterale (Scrivania,
 // Documenti, Stampante e lo stato) e la pagina a destra. L'editor (un file
-// aperto) e la Scansione si aprono dai riquadri della Scrivania, il foglio
-// Fotocopia sopra di lei. Stato, stampa e scansione restano vivi cambiando pagina.
+// aperto, o in modalità scansione) si apre dai riquadri della Scrivania, il
+// foglio Fotocopia sopra di lei. Stato, stampa e scansione restano vivi
+// cambiando pagina.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
-import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
+import type { Endpoint, PrinterStatus, ScanSource } from "../api";
 import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusBlock } from "../components/StatusBlock";
 import { IMAGE_ACCEPT } from "../lib/imageSize";
@@ -25,12 +26,11 @@ import { CopySheet } from "./CopySheet";
 import { COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
 import { DocumentsScreen, type OnOpenDocument, type OnReprint } from "./DocumentsScreen";
 import { PrinterScreen } from "./PrinterScreen";
-import { ScanScreen } from "./ScanScreen";
 import { Editor } from "./editor/Editor";
 import { outcomeText } from "./editor/RunResult";
 import { statusView } from "../lib/statusView";
 
-type Page = Place | "editor" | "scansione";
+type Page = Place | "editor";
 
 const FILE_ACCEPT = `application/pdf,.pdf,${IMAGE_ACCEPT}`;
 
@@ -39,13 +39,6 @@ const FILE_ACCEPT = `application/pdf,.pdf,${IMAGE_ACCEPT}`;
  * prova anche sulle altre pagine.
  */
 const NARROW = import.meta.env.DEV && import.meta.env.MODE === "e2e" && new URLSearchParams(window.location.search).has("barra-stretta");
-
-/**
- * L'editor in modalità scansione ("Scansiona più pagine") all'avvio: per ora
- * solo da e2e (?modalita-scansione), accanto alla schermata Scansione.
- */
-const SCAN_MODE =
-  import.meta.env.DEV && import.meta.env.MODE === "e2e" && new URLSearchParams(window.location.search).has("modalita-scansione");
 
 /**
  * Resta montata anche mentre si cerca un'altra stampante (`search`): con
@@ -63,10 +56,7 @@ export function Shell(props: {
   // Ogni stampa riuscita di un solo PDF o JPEG finisce in Documenti
   const run = usePrintRun(props.printer, archive.addPrint);
   const printing = isRunning(run.state);
-  // Salvata, la scansione si apre nell'editor (openScanned, più sotto)
-  const scanned = useRef<(entry: ArchiveEntry, source: ScanSource) => void>(() => {});
-  const onScanned = useCallback((entry: ArchiveEntry, source: ScanSource) => scanned.current(entry, source), []);
-  const scanner = useScanner(props.printer, archive.add, onScanned);
+  const scanner = useScanner(props.printer);
   const scanning = scanner.phase !== null;
   // Durante una stampa o una scansione la stampante non si cambia, né a mano
   // né con il nuovo indirizzo ritrovato in rete: il lavoro si ferma, non si sposta
@@ -74,9 +64,9 @@ export function Shell(props: {
   const state = usePrinterStatus(props.printer, props.onMoved, !!locked);
   const caps = useCapabilities(props.printer);
   const borderless = useBorderless(props.printer.target);
-  const [page, setPage] = useState<Page>(SCAN_MODE ? "editor" : "scrivania");
+  const [page, setPage] = useState<Page>("scrivania");
   // L'editor in modalità scansione: le sue pagine arrivano dallo scanner
-  const [scanMode, setScanMode] = useState(SCAN_MODE);
+  const [scanMode, setScanMode] = useState(false);
   // Il foglio Fotocopia, sopra la Scrivania: lasciandola si chiude
   const [copyOpen, setCopyOpen] = useState(false);
   useEffect(() => {
@@ -184,16 +174,15 @@ export function Shell(props: {
   useEffect(() => {
     if (page !== "editor") setAutoFile(null);
   }, [page]);
-  // Apri in Documenti, Modifica sulla Scrivania e la scansione appena
-  // salvata: i file del documento (read_document) nell'editor, con il suo
-  // nome. Se non si leggono, il motivo va nella riga dei messaggi di chi ha
-  // chiesto (`report`) e la pagina resta com'è. Una lettura alla volta
+  // Apri in Documenti, Modifica sulla Scrivania e "Fammela vedere prima"
+  // della fotocopia: i file del documento (read_document) nell'editor, con il
+  // suo nome. Se non si leggono, il motivo va a chi ha chiesto (`tell`) e la
+  // pagina resta com'è. Una lettura alla volta
   const { openArchived } = draft;
   const { report } = archive;
-  const { report: reportScan } = scanner;
   const reading = useRef(false);
-  // La scansione dal vetro da aprire nel ritaglio: il suo primo file, finché
-  // l'editor non apre il ritaglio o non si va altrove
+  // La scansione dal vetro della fotocopia da aprire nel ritaglio: il suo
+  // primo file, finché l'editor non apre il ritaglio o non si va altrove
   const [cropFile, setCropFile] = useState<File | null>(null);
   // La scansione della fotocopia ("Fammela vedere prima"), finché resta aperta
   // nell'editor: il suo primo file. Stampata da lì, non va in Documenti
@@ -227,13 +216,6 @@ export function Shell(props: {
     },
     [readInto, report, goInside],
   );
-  // La scansione salvata si apre nell'editor se si è ancora in Scansione (chi
-  // è andato altrove la trova in Documenti); dal vetro con il ritaglio aperto
-  // sulla prima pagina. Un errore di lettura va nella riga di Scansione
-  scanned.current = (entry, source) => {
-    if (pageRef.current !== "scansione" || !canChooseRef.current) return;
-    void readInto(entry.id, null, reportScan, source === "platen");
-  };
   useEffect(() => {
     if (page !== "editor") setCropFile(null);
   }, [page]);
@@ -329,9 +311,18 @@ export function Shell(props: {
   }, [pick]);
 
   const view = statusView(state, { state: run.state, fileName: run.info?.fileName ?? "" }, scanner.phase);
-  const toScan = () => goInside("scansione");
-  // Editor e Scansione sono sottopagine della Scrivania: la voce resta accesa (aria-current="true")
-  const sub = page === "editor" || page === "scansione";
+  // Il riquadro Scansiona, "Vai a Scansione" di Documenti e "Scansiona" della
+  // scheda della stampante: l'editor in modalità scansione, con un documento
+  // nuovo. Durante una stampa porta all'editor con la stampa, come "Stampa un file"
+  const toScan = () => {
+    if (!canChooseRef.current) return goInside("editor");
+    run.dismiss();
+    draft.clear();
+    setScanMode(true);
+    goInside("editor");
+  };
+  // L'editor è una sottopagina della Scrivania: la voce resta accesa (aria-current="true")
+  const sub = page === "editor";
   const place: Place = sub ? "scrivania" : page;
   // Con il documento aperto la barra lascia il posto all'editor
   const narrow = NARROW || page === "editor";
@@ -359,15 +350,6 @@ export function Shell(props: {
           cropFirst={cropFirst}
           onCropFirst={croppedFirst}
           scan={scanMode ? { scanner, blocked: printing ? "Non durante una stampa" : undefined } : undefined}
-        />
-      );
-      break;
-    case "scansione":
-      content = (
-        <ScanScreen
-          printerState={state}
-          scanner={scanner}
-          blocked={printing ? "Non durante una stampa" : undefined}
         />
       );
       break;

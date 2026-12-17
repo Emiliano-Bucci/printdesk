@@ -87,7 +87,7 @@ export function CopySheet({ scanner, copy, run, state, onClose, onAnother }: Pro
   const ids = useId();
   const titleId = `${ids}-titolo`;
 
-  // Come faceva la schermata Scansione: lo scanner si cerca solo quando serve
+  // Come la modalità scansione dell'editor: lo scanner si cerca solo quando serve
   const { ensureLoaded, caps, target } = scanner;
   useEffect(() => ensureLoaded(), [ensureLoaded]);
   // Lo stato dell'alimentatore solo con l'alimentatore scelto e fermo

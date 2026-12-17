@@ -554,11 +554,28 @@ export function installMockBackend() {
     queue = next.catch(() => {});
     return next;
   }
+  /** Come `toPrinter`, per lo scanner (eSCL): risponde anche con la stampa bloccata */
+  function toScanner<T>(latency: number, work: () => T | Promise<T>): Promise<T> {
+    const next = queue.then(async () => {
+      await sleep(latency);
+      scannerReachable();
+      return work();
+    });
+    queue = next.catch(() => {});
+    return next;
+  }
 
   /** Lo stato dello scenario, o l'errore di una stampante che non risponde */
   const reachable = (): PrinterStatus => {
     if (!scenario.status) throw scenario.statusError ?? unreachable();
     return scenario.status;
+  };
+  /**
+   * Lo scanner sta su un'altra porta (eSCL): con la stampa bloccata
+   * (`stalled`, stall.rs) risponde lo stesso; con la stampante spenta no
+   */
+  const scannerReachable = () => {
+    if (scenario.statusError?.kind !== "stalled") reachable();
   };
 
   /** Una pagina che arriva: resta ferma finché i lavori sono fermi (hold) */
@@ -618,7 +635,7 @@ export function installMockBackend() {
     try {
       control.scans.push(request);
       const feeder = request.settings.source === "feeder";
-      await toPrinter(SCAN_MS.start, () => {
+      await toScanner(SCAN_MS.start, () => {
         if (feeder && scenario.adf === "empty") {
           throw { kind: "feeder-empty", message: "non ci sono fogli nell'alimentatore" } satisfies CommandError;
         }
@@ -634,7 +651,7 @@ export function installMockBackend() {
         // esattamente `scanPageMs` dopo
         const slowMs = scenario.scanPageMs;
         if (slowMs !== undefined) {
-          await toPrinter(0, async () => {
+          await toScanner(0, async () => {
             send({ event: "scanning", page });
             await sleep(slowMs);
             await scanPage(current);
@@ -644,7 +661,7 @@ export function installMockBackend() {
           continue;
         }
         send({ event: "scanning", page });
-        await toPrinter(SCAN_MS.page, () => scanPage(current));
+        await toScanner(SCAN_MS.page, () => scanPage(current));
         bytes += pageBytes(page);
         send({ event: "pageReceived", page, bytes: pageBytes(page) });
       }
@@ -962,14 +979,14 @@ export function installMockBackend() {
       // Ricerca mDNS, fuori dalla coda come in lib.rs
       case "find_scanner":
         await sleep(LATENCY_MS.discover);
-        reachable();
+        scannerReachable();
         return { target: SCANNER };
 
       case "scanner_capabilities":
-        return toPrinter(LATENCY_MS.status, () => SCANNER_CAPABILITIES);
+        return toScanner(LATENCY_MS.status, () => SCANNER_CAPABILITIES);
 
       case "scanner_status":
-        return toPrinter(LATENCY_MS.status, () => ({ state: "Idle", adf: scenario.adf ?? "loaded" }));
+        return toScanner(LATENCY_MS.status, () => ({ state: "Idle", adf: scenario.adf ?? "loaded" }));
 
       // Dettagli e manutenzione (maintenance.rs), dalla stessa coda
       case "printer_details": {

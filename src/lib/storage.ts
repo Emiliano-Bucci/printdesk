@@ -4,7 +4,6 @@ import {
   type Capabilities,
   type Endpoint,
   type PrinterStatus,
-  type SaveFormat,
   type ScannerCapabilities,
   type ScanSettings,
 } from "../api";
@@ -118,7 +117,7 @@ export function shortLabel(name: string | null | undefined): string {
 export const normalizeUuid = (u: string | null | undefined) =>
   u?.trim() ? u.trim().toLowerCase().replace(/^urn:uuid:/, "") : null;
 
-/** Lo scanner trovato e le sue capacità: all'avvio la schermata Scansione
+/** Lo scanner trovato e le sue capacità: all'avvio il pannello della scansione
  *  si disegna subito con le scelte giuste, senza aspettare la rete. */
 export interface SavedScanner {
   target: Endpoint;
@@ -134,10 +133,9 @@ export function loadScanner(printerHost: string): SavedScanner | null {
 }
 export const saveScanner = (s: SavedScanner) => localStorage.setItem(SCANNER_KEY, JSON.stringify(s));
 
-/** Le ultime scelte della schermata Scansione */
+/** Le ultime scelte della scansione (da dove, colore, qualità) */
 export interface ScanPrefs {
   settings: ScanSettings;
-  format: SaveFormat;
 }
 export const loadScanPrefs = () => read<ScanPrefs>(SCAN_PREFS_KEY);
 export const saveScanPrefs = (p: ScanPrefs) => localStorage.setItem(SCAN_PREFS_KEY, JSON.stringify(p));
