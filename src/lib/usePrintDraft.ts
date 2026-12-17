@@ -66,6 +66,11 @@ export interface EditorDraft extends PrintDraft {
    * di quello dei file; null per i file scelti dal Mac, o dopo averne aggiunti
    */
   name: string | null;
+  /**
+   * Dà al documento aperto il nome di un documento dell'archivio, senza
+   * riaprirlo: le pagine salvate in Documenti così come sono nella colonna
+   */
+  rename: (name: string) => void;
   /** La stampa riaperta con `open`, finché non si sceglie altro o se ne cambiano le impostazioni */
   reopened: Reopened | null;
   /** Un'impostazione cambiata: da qui valgono quelle globali */
@@ -313,6 +318,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   }, []);
 
   const dropReopened = useCallback(() => setReopened(null), []);
+  const rename = useCallback((named: string) => setName(named), []);
   const openArchived = useCallback((chosen: readonly File[], named: string) => choose(chosen, named), [choose]);
 
   const setCrop = useCallback(async (page: number, jpeg: File) => {
@@ -449,6 +455,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     open: reopen,
     openArchived,
     name,
+    rename,
     reopened,
     dropReopened,
     clear,

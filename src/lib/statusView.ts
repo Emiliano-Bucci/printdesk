@@ -11,6 +11,12 @@ import { pausedAt, sheetText, waitText } from "./runText";
 export interface StatusView {
   /** "Pronta.", "In stampa.", "Serve carta."… */
   word: string;
+  /**
+   * La parola della barra stretta (l'editor), quando è un'altra: durante una
+   * scansione "Scansione in corso", che dice cosa fa lo scanner accanto al
+   * pannello che la mostra. Assente: la stessa `word`
+   */
+  railWord?: string;
   detail: string;
   /** Rotella accanto alla parola: stampa o scansione che va avanti */
   busy: boolean;
@@ -77,7 +83,7 @@ export function statusView(
     return { ...base, word: "In stampa.", detail, busy: true };
   }
 
-  if (phase) return { ...base, word: "In scansione.", detail: progressText(phase), busy: true };
+  if (phase) return { ...base, word: "In scansione.", railWord: "Scansione in corso", detail: progressText(phase), busy: true };
 
   if (silent) {
     return {

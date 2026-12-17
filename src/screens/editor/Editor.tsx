@@ -3,7 +3,8 @@
 // il pannello. La stampa in corso e i suoi avvisi restano nell'editor: il
 // pannello mostra come va, la colonna quali pagine sono uscite. In modalità
 // scansione (lotto 4) il pannello è "Scansiona più pagine": le pagine arrivano
-// dallo scanner, una dopo l'altra, in fondo alla colonna.
+// dallo scanner, una dopo l'altra, in fondo alla colonna. Con "Fatto" vanno in
+// un PDF in Documenti, e l'editor torna al pannello Stampa con quel documento.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MAX_SAVED_PAGES, type ArchiveEntry } from "../../api";
 import { css } from "../../../styled-system/css";
@@ -30,7 +31,7 @@ import { DocHead, firstIsPdf, type DocSave } from "./DocHead";
 import { DuplexCheck } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
 import { PrintPanel } from "./panels/PrintPanel";
-import { SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
+import { SCAN_TITLE, ScanPanel, ScanStage, useScanSession, type SavePages } from "./panels/ScanPanel";
 import { Preview } from "./Preview";
 import { RunPaused } from "./RunPaused";
 import { RunProgress } from "./RunProgress";
@@ -56,16 +57,17 @@ interface Props {
   /** Ristampa così ha deciso, partita o no */
   onAutoPrint?: () => void;
   /** Salva pagine JPEG come documento nuovo in Documenti: la voce salvata o il testo dell'errore */
-  onSavePages: (name: string, dpi: number, pages: readonly Blob[]) => Promise<ArchiveEntry | string>;
+  onSavePages: SavePages;
   /** Una scansione dal vetro appena salvata: aperto il documento, il ritaglio parte sulla prima pagina */
   cropFirst?: boolean;
   /** Il ritaglio della scansione è aperto (o non serve più) */
   onCropFirst?: () => void;
   /**
    * La modalità scansione: il pannello "Scansiona più pagine" al posto del
-   * pannello Stampa, con il perché ora non si scansiona (una stampa in corso)
+   * pannello Stampa, con il perché ora non si scansiona (una stampa in corso).
+   * `onSaved`: le pagine sono in Documenti, la modalità scansione finisce
    */
-  scan?: { scanner: ScannerState; blocked?: string };
+  scan?: { scanner: ScannerState; blocked?: string; onSaved: (entry: ArchiveEntry) => void };
 }
 
 /** Il file riaperto o le sue impostazioni non sono più quelli della stampa */
@@ -94,7 +96,23 @@ export function Editor({
     if (!blocked) ensure();
   }, [ensure, blocked]);
   const { status, error } = state;
-  const session = useScanSession(scan?.scanner ?? null, draft);
+  const onScanSaved = scan?.onSaved;
+  const session = useScanSession(scan?.scanner ?? null, draft, onSavePages, (entry) => onScanSaved?.(entry));
+  // Salvate le pagine, il pannello Scansiona (e il suo "Fatto") se ne va: il
+  // focus va sul nome del documento salvato, non si perde sul body
+  const root = useRef<HTMLElement>(null);
+  const inScan = !!session;
+  const wasScan = useRef(inScan);
+  useEffect(() => {
+    const was = wasScan.current;
+    wasScan.current = inScan;
+    if (!was || inScan) return;
+    // Il primo h2 dell'editor è il nome del documento (DocHead)
+    const title = root.current?.querySelector<HTMLElement>("h2");
+    if (!title) return;
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+  }, [inScan]);
   // In modalità scansione la stampa (di un altro documento) non si vede qui
   const rs = session ? null : run.state;
   const running = isRunning(rs);
@@ -265,6 +283,7 @@ export function Editor({
 
   return (
     <main
+      ref={root}
       className={css({
         display: "grid",
         gridTemplateColumns: "148px minmax(0, 1fr) 340px",

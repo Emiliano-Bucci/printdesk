@@ -153,6 +153,7 @@ function InkRow({ ink, c }: { ink: Ink; c: ReturnType<typeof block> }) {
 
 /** Nella barra a icone: punto, parola e due barrette. */
 function RailStatus({ caption, view }: { caption: string; view: StatusView }) {
+  const word = view.railWord ?? view.word;
   return (
     <section
       aria-label="Stato della stampante"
@@ -195,7 +196,7 @@ function RailStatus({ caption, view }: { caption: string; view: StatusView }) {
         })}
       >
         {/* Un nodo nuovo per ogni parola: la parola centrata che cambia non conta come uno spostamento */}
-        <span key={view.word}>{view.word}</span>
+        <span key={word}>{word}</span>
       </h1>
       <div className={cx(stale, css({ mt: "auto", display: "flex", flexDirection: "column", gap: "8px", w: "56px" }))} data-stale={view.stale || undefined}>
         {view.inks.map((ink) => (

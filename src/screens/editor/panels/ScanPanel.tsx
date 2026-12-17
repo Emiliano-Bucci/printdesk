@@ -3,12 +3,13 @@
 // colore e qualità, la pagina in corso con la sua stima, i consigli e i
 // pulsanti. Ogni scansione è temporanea (start_scan con keep "temp"): le
 // pagine lette entrano in fondo alla colonna dell'editor, la prima apre il
-// documento "Nuova scansione". Qui anche il foglio disegnato al centro, con
-// la riga di luce e la pastiglia della pagina in corso.
+// documento "Nuova scansione". "Fatto" salva le pagine della colonna, nel suo
+// ordine, in un PDF solo in Documenti. Qui anche il foglio disegnato al
+// centro, con la riga di luce e la pastiglia della pagina in corso.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, Plus, ScanLine } from "lucide-react";
 import { css } from "../../../../styled-system/css";
-import { asCommandError, type ScanSettings } from "../../../api";
+import { asCommandError, MAX_SAVED_PAGES, type ArchiveEntry, type ScanSettings } from "../../../api";
 import { Segmented } from "../../../components/Segmented";
 import {
   estimateChangeIn,
@@ -19,11 +20,13 @@ import {
   qualityOptions,
   scanErrorText,
   scanModeDetail,
+  scanName,
   supportsColor,
   withCause,
   type PageEstimate,
 } from "../../../lib/scan";
-import { readEntry } from "../../../lib/useArchive";
+import { CROP_DPI } from "../../../lib/pages";
+import { readEntry, saveFailure } from "../../../lib/useArchive";
 import { useFeederStatus } from "../../../lib/useFeederStatus";
 import type { EditorDraft } from "../../../lib/usePrintDraft";
 import type { ScannerState } from "../../../lib/useScanner";
@@ -37,6 +40,12 @@ export const SCAN_TITLE = "Nuova scansione";
 const ESTIMATE_TICK_MS = 100;
 
 const GLASS_HINT = "Metti il foglio sul vetro a faccia in giù, contro l'angolo segnato.";
+
+/** Oltre, save_pages non salva: "Un'altra pagina" si spegne con questo motivo */
+const FULL = `Si salvano al massimo ${MAX_SAVED_PAGES} pagine alla volta.`;
+
+/** Salva pagine JPEG come documento nuovo in Documenti: la voce salvata o il testo dell'errore */
+export type SavePages = (name: string, dpi: number, pages: readonly Blob[]) => Promise<ArchiveEntry | string>;
 
 /** La modalità scansione dell'editor: le pagine scansionate finora e quella in corso */
 export interface ScanSession {
@@ -53,15 +62,26 @@ export interface ScanSession {
   message: string | null;
   /** La riga sotto il titolo: "Dal vetro · 2 pagine pronte, la 3ª in corso" */
   detail: string;
+  /** "Fatto" sta salvando le pagine in Documenti */
+  saving: boolean;
   scan: () => void;
   stop: () => void;
+  /** "Fatto": le pagine della colonna, nel suo ordine, in un PDF solo in Documenti */
+  done: () => void;
 }
 
 /**
  * Le scansioni della modalità scansione, per l'editor; con `scanner` null
- * (fuori dalla modalità) non fa niente e riparte da zero.
+ * (fuori dalla modalità) non fa niente e riparte da zero. Salvate le pagine
+ * con "Fatto", il documento prende il nome di quello salvato e `onSaved` dice
+ * all'editor di lasciare la modalità scansione.
  */
-export function useScanSession(scanner: ScannerState | null, draft: EditorDraft): ScanSession | null {
+export function useScanSession(
+  scanner: ScannerState | null,
+  draft: EditorDraft,
+  onSavePages: SavePages,
+  onSaved: (entry: ArchiveEntry) => void,
+): ScanSession | null {
   const on = scanner !== null;
   const phase = scanner?.phase ?? null;
   const [durations, setDurations] = useState<readonly number[]>([]);
@@ -71,10 +91,13 @@ export function useScanSession(scanner: ScannerState | null, draft: EditorDraft)
   // La scansione e la lettura delle sue pagine, fino a quando entrano nel documento
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const working = useRef(false);
+  // Un salvataggio solo: il secondo clic, prima che React ridisegni il pulsante, non riparte
+  const savingRef = useRef(false);
   const active = useRef(on);
-  const latest = useRef({ scanner, draft });
-  latest.current = { scanner, draft };
+  const latest = useRef({ scanner, draft, onSavePages, onSaved });
+  latest.current = { scanner, draft, onSavePages, onSaved };
   // La pagina che lo scanner sta leggendo e quando è partita
   const running = useRef<{ page: number; at: number } | null>(null);
 
@@ -117,8 +140,8 @@ export function useScanSession(scanner: ScannerState | null, draft: EditorDraft)
   }, [on, phase]);
 
   const scan = useCallback(async () => {
-    const s = latest.current.scanner;
-    if (!s || working.current) return;
+    const { scanner: s, draft: d } = latest.current;
+    if (!s || working.current || savingRef.current || (d.list?.order.length ?? 0) >= MAX_SAVED_PAGES) return;
     working.current = true;
     setBusy(true);
     setMessage(null);
@@ -145,6 +168,30 @@ export function useScanSession(scanner: ScannerState | null, draft: EditorDraft)
 
   const stop = useCallback(() => latest.current.scanner?.cancel(), []);
 
+  const done = useCallback(async () => {
+    const { scanner: s, draft: d } = latest.current;
+    const order = d.list?.order ?? [];
+    if (!s || s.phase || working.current || savingRef.current || d.counting || !d.doc || order.length === 0) return;
+    if (order.length > MAX_SAVED_PAGES) return setMessage(FULL);
+    savingRef.current = true;
+    setSaving(true);
+    setMessage(null);
+    try {
+      // Le pagine arrivano nell'ordine del documento: vanno in quello della colonna
+      const saved = await d.pageJpegs().then(
+        (jpegs) => latest.current.onSavePages(scanName(new Date()), CROP_DPI, order.map((p) => jpegs[p - 1])),
+        (e: unknown) => saveFailure(e),
+      );
+      if (!active.current) return;
+      if (typeof saved === "string") return setMessage(saved);
+      latest.current.draft.rename(saved.name);
+      latest.current.onSaved(saved);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }, []);
+
   if (!scanner) return null;
   const ready = draft.list?.order.length ?? 0;
   const inProgress = phase !== null || busy || draft.counting;
@@ -159,8 +206,10 @@ export function useScanSession(scanner: ScannerState | null, draft: EditorDraft)
     startedAt: phase?.step === "scanning" ? (phase.at ?? startedAt) : null,
     message: message ?? draft.addError ?? draft.error,
     detail: scanModeDetail(settings.source, ready, current),
+    saving,
     scan: () => void scan(),
     stop,
+    done: () => void done(),
   };
 }
 
@@ -194,8 +243,10 @@ export function ScanPanel({
   useEffect(() => ensureLoaded(), [ensureLoaded]);
   const titleId = useId();
   const { caps, settings, target } = scanner;
-  const { ready, current } = session;
+  const { ready, current, saving } = session;
   const inProgress = current !== null;
+  // La colonna è piena: altre pagine non si salverebbero
+  const full = ready >= MAX_SAVED_PAGES;
   const input = inputFor(caps, settings.source);
   const platen = inputFor(caps, "platen");
   const adf = useFeederStatus(target, settings.source === "feeder" && !!caps?.adf && !inProgress);
@@ -210,6 +261,10 @@ export function ScanPanel({
   } else if (session.message) {
     tip = session.message;
     error = true;
+  } else if (saving) {
+    tip = "Salvo le pagine in un PDF in Documenti…";
+  } else if (!inProgress && full) {
+    tip = FULL;
   } else if (!inProgress && !target && scanner.finding) {
     tip = "Cerco lo scanner della stampante…";
   } else if (retry && scanner.loadError) {
@@ -323,14 +378,19 @@ export function ScanPanel({
             Scansiona
           </button>
         ) : (
-          <button type="button" className={softBig} onClick={session.scan} disabled={off || inProgress} title={blocked}>
+          <button
+            type="button"
+            className={softBig}
+            onClick={session.scan}
+            disabled={off || inProgress || saving || full}
+            title={blocked ?? (full ? FULL : undefined)}
+          >
             <Plus size={16} strokeWidth={2} aria-hidden="true" />
             Un'altra pagina
           </button>
         )}
         {total > 0 && (
-          // Il salvataggio in un PDF arriva più avanti (lotto 4, T7): per ora spento
-          <button type="button" className={primaryBig} disabled>
+          <button type="button" className={primaryBig} onClick={session.done} disabled={inProgress || saving || ready === 0}>
             <Check size={16} strokeWidth={2} aria-hidden="true" />
             {total === 1 ? "Fatto: 1 pagina in un PDF" : `Fatto: ${total} pagine in un PDF`}
           </button>

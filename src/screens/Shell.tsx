@@ -287,6 +287,9 @@ export function Shell(props: {
     }
     goInside("scrivania");
   }, [scanMode, printing, resumable, run, draft, goInside]);
+  // Salvate le pagine con "Fatto", la modalità scansione finisce e l'editor
+  // resta aperto con il documento salvato
+  const leaveScanMode = useCallback(() => setScanMode(false), []);
   // Lasciato l'editor, la modalità scansione finisce: la scansione in corso si
   // ferma e le pagine non salvate se ne vanno
   const { cancel: cancelScan } = scanner;
@@ -349,7 +352,7 @@ export function Shell(props: {
           onSavePages={archive.savePages}
           cropFirst={cropFirst}
           onCropFirst={croppedFirst}
-          scan={scanMode ? { scanner, blocked: printing ? "Non durante una stampa" : undefined } : undefined}
+          scan={scanMode ? { scanner, blocked: printing ? "Non durante una stampa" : undefined, onSaved: leaveScanMode } : undefined}
         />
       );
       break;
