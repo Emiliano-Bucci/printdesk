@@ -500,6 +500,8 @@ pub fn run() {
             commands::archive::print_settings,
             commands::archive::document_file,
             commands::archive::merge_documents,
+            commands::archive::read_document,
+            commands::archive::save_pages,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

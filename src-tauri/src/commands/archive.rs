@@ -74,6 +74,34 @@ pub(crate) async fn document_file(archive: State<'_, Arc<Archive>>, id: String) 
     ))
 }
 
+/// I file di un documento, come byte: una busta con l'intestazione
+/// `{ name, files: [{ fileName, mime, bytes }] }` e i byte di ogni file
+/// nell'ordine dell'elenco (vedi `archive::pages`).
+#[tauri::command]
+pub(crate) async fn read_document(archive: State<'_, Arc<Archive>>, id: String) -> Result<Response, CommandError> {
+    Ok(Response::new(
+        on_archive(&archive, move |a| a.read_document(&id)).await?,
+    ))
+}
+
+/// Salva le pagine JPEG dell'editor in un PDF nuovo, aggiunto all'archivio
+/// come scansione. Il corpo è binario: vedi `archive::pages`. Restituisce
+/// la voce salvata.
+#[tauri::command]
+pub(crate) async fn save_pages(
+    archive: State<'_, Arc<Archive>>,
+    request: Request<'_>,
+) -> Result<ArchiveEntry, CommandError> {
+    let InvokeBody::Raw(body) = request.body() else {
+        return Err(CommandError::new("invalid-pages", "mancano le pagine da salvare"));
+    };
+    // Il lavoro sul disco va su un altro thread, che non può prendere in
+    // prestito il corpo della richiesta
+    let body = body.clone();
+    let now = crate::printer::now_ms();
+    on_archive(&archive, move |a| a.save_pages(&body, now)).await
+}
+
 /// Apre i file della scansione con l'app predefinita (Anteprima).
 #[tauri::command]
 pub(crate) async fn open_scan(

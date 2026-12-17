@@ -17,6 +17,7 @@ mod merge;
 #[cfg(test)]
 mod merge_tests;
 mod names;
+mod pages;
 #[cfg(test)]
 mod pages_tests;
 mod preview;
@@ -131,6 +132,10 @@ pub(crate) enum ArchiveError {
     /// validi. L'archivio resta com'era
     #[error("stampa non archiviabile: {0}")]
     InvalidPrint(&'static str),
+    /// Pagine da salvare (`save_pages`): busta, intestazione, pagine o
+    /// risoluzione non validi. L'archivio resta com'era
+    #[error("pagine non salvabili: {0}")]
+    InvalidPages(&'static str),
     /// Impostazioni o file di stampa chiesti per una scansione
     #[error("il documento non è una stampa")]
     NotPrint,
@@ -149,6 +154,7 @@ impl ArchiveError {
             ArchiveError::NameTaken => "name-taken",
             ArchiveError::InvalidName => "invalid-name",
             ArchiveError::InvalidPrint(_) => "invalid-print",
+            ArchiveError::InvalidPages(_) => "invalid-pages",
             ArchiveError::NotPrint => "not-print",
             ArchiveError::NotMergeable(_) => "not-mergeable",
             _ => "archive",
@@ -401,7 +407,12 @@ impl Archive {
     /// I percorsi completi dei file del documento: solo file veri, niente
     /// collegamenti simbolici.
     pub(crate) fn paths(&self, id: &str) -> Result<Vec<PathBuf>, ArchiveError> {
-        let entry = self.get(id)?;
+        self.present_paths(&self.get(id)?)
+    }
+
+    /// I percorsi dei file della voce che ci sono ancora, nell'ordine
+    /// dell'elenco. Nessuno: `NotFound`.
+    fn present_paths(&self, entry: &ArchiveEntry) -> Result<Vec<PathBuf>, ArchiveError> {
         let paths: Vec<PathBuf> = entry
             .files
             .iter()
