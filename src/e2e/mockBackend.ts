@@ -120,6 +120,8 @@ export interface E2EControl {
   savedPages: SavedPages[];
   /** Con un errore, save_pages fallisce così (lo spazio finito sul disco) */
   savePagesError: CommandError | null;
+  /** Con un errore, start_scan legge le pagine ma il salvataggio nell'archivio fallisce così (lo spazio finito sul disco) */
+  scanSaveError: CommandError | null;
   /** Le scansioni partite, con le impostazioni ricevute */
   scans: { settings: ScanSettings; format: SaveFormat; name: string }[];
   /** Gli avanzamenti mandati sul Channel di start_scan, nell'ordine */
@@ -503,6 +505,7 @@ export function installMockBackend() {
     archivePrintError: null,
     savedPages: [],
     savePagesError: null,
+    scanSaveError: null,
     scans: [],
     scanEvents: [],
     opened: [],
@@ -595,6 +598,8 @@ export function installMockBackend() {
       scanner = false;
       send({ event: "saving" });
       await sleep(SCAN_MS.save);
+      // Come on_archive di commands/scan.rs: un errore dell'archivio non lascia voci nuove
+      if (control.scanSaveError) throw control.scanSaveError;
       const createdAt = Date.now();
       const entry: ArchiveEntry = {
         id: `${createdAt}-${nextScanSeq++}`,

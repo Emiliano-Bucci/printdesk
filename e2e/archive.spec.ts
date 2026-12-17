@@ -146,28 +146,17 @@ test("archivio vuoto: Vai a Scansione porta alla scansione", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "Scansione", level: 2 })).toBeVisible();
 });
 
-test("Scansione mostra l'ultima dell'archivio con l'anteprima, Apri e Finder", async ({ page }) => {
-  // La Scrivania chiede le anteprime dei recenti: si contano solo quelle della Scansione
+test("Scansione non mostra più l'ultima dell'archivio: le scansioni stanno in Documenti (T6)", async ({ page }) => {
   await page.clock.setFixedTime(SCAN_NOW);
   await openApp(page, { scenario: "archivio" });
   await expect(page.getByRole("region", { name: "Recenti" }).locator("img")).toHaveCount(3);
-  await page.evaluate(() => (window.__e2e.calls.length = 0));
   await goTo(page, "Scansione");
   await restartLayoutWatch(page);
-  const last = page.getByRole("region", { name: "Ultima scansione" });
-  const preview = last.getByRole("img", { name: "Anteprima di Bolletta luce.pdf" });
-  await expect(preview).toBeVisible();
-  expect(await preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
-  await expect(last).toContainText("PDF · 2 pagine · 300 dpi · a colori · 842 KB");
-  await expect(last).toContainText("oggi, 09:12");
   await expect(scanButton(page)).toBeEnabled();
+  // Né la scheda né la sua anteprima, né il suo Apri o Finder
+  await expect(page.getByRole("region", { name: "Ultima scansione" })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("img", { name: /^Anteprima di / })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("button", { name: "Mostra nel Finder" })).toHaveCount(0);
   await expectNoLayoutShift(page);
-
-  await last.getByRole("button", { name: "Apri" }).click();
-  await last.getByRole("button", { name: "Mostra nel Finder" }).click();
-  await expect.poll(() => backend(page, "opened")).toEqual([bolletta.id]);
-  await expect.poll(() => backend(page, "revealed")).toEqual([bolletta.id]);
-  const previews = await page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "scan_preview").map((c) => c.args));
-  // Solo per la più recente (StrictMode di sviluppo può chiederla due volte)
-  expect(new Set(previews.map((p) => JSON.stringify(p)))).toEqual(new Set([JSON.stringify({ id: bolletta.id })]));
+  expect(await backend(page, "opened")).toEqual([]);
 });

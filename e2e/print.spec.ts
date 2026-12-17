@@ -323,7 +323,8 @@ test("dopo una pagina senza risposta la scansione aspetta la stampante, e lo dic
   // Passato il LEASE la scansione parte
   await page.evaluate(() => window.__e2e.ageActivity(30_000));
   await scanButton(page).click();
-  await expect(statusLine(page)).toHaveText(/^Salvata nell'archivio: /, { timeout: 10_000 });
+  // Salvata, la scansione si apre nell'editor (lotto 3, T6)
+  await expect(editorTitle(page, /^Scansione \d{4}-\d{2}-\d{2} \d{2}\.\d{2}(\.pdf)?$/)).toBeVisible({ timeout: 10_000 });
   expect(await page.evaluate(() => window.__e2e.scans.length)).toBe(1);
 });
 

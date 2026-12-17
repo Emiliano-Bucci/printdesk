@@ -1,6 +1,7 @@
 // Scansione: dal vetro e dall'alimentatore, con l'avanzamento che arriva sul
-// Channel di start_scan, l'esito nella riga di stato e la scansione salvata
-// nell'archivio. Errori e scansioni incomplete a parole.
+// Channel di start_scan, la scansione salvata nell'archivio e aperta
+// nell'editor (lotto 3, T6: la scheda "Ultima scansione" non c'è più).
+// Errori e scansioni incomplete a parole.
 import type { Page } from "@playwright/test";
 import {
   backend,
@@ -29,6 +30,8 @@ import {
 
 /** Con l'ora fissa delle prove (SCAN_NOW) */
 const NAME = "Scansione 2026-12-15 10.12";
+/** Il titolo dell'editor con la scansione aperta, con o senza l'estensione */
+const scanTitle = (page: Page, ext: string) => editorTitle(page, new RegExp(`^${NAME.replace(/\./g, "\\.")}(\\.${ext})?$`));
 
 const choose = (page: Page, group: string, option: string) =>
   page.getByRole("group", { name: group }).getByRole("button", { name: option, exact: true }).click();
@@ -39,10 +42,10 @@ async function openScan(page: Page, scenario?: ScenarioName) {
   await expect(scanButton(page)).toBeEnabled();
 }
 
-test("dal vetro: Scansiona, avanzamento, salvata con l'anteprima, poi nell'Archivio", async ({ page }) => {
+test("dal vetro: Scansiona, avanzamento, salvata e aperta nell'editor, poi nell'Archivio", async ({ page }) => {
   await openScan(page);
   await expect(statusLine(page)).toHaveText("Metti il foglio sul vetro a faccia in giù, contro l'angolo segnato.");
-  await expect(lastScan(page)).toContainText("Qui compare l'ultima scansione.");
+  await expect(lastScan(page)).toHaveCount(0);
   await expectNoLayoutShift(page);
 
   await holdJobs(page, true);
@@ -54,16 +57,9 @@ test("dal vetro: Scansiona, avanzamento, salvata con l'anteprima, poi nell'Archi
   await expect(page.getByRole("button", { name: "Annulla" })).toBeEnabled();
   await holdJobs(page, false);
 
-  await expect(statusLine(page)).toHaveText(`Salvata nell'archivio: ${NAME}.pdf.`, { timeout: 5_000 });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
-  await expect(lastScan(page)).toContainText(`${NAME}.pdf`);
-  await expect(lastScan(page)).toContainText("PDF · 1 pagina · 300 dpi · a colori · 421 KB");
-  await expect(lastScan(page)).toContainText("oggi, 10:12");
-  const preview = lastScan(page).getByRole("img", { name: `Anteprima di ${NAME}.pdf` });
-  await expect(preview).toBeVisible();
-  // Il JPEG di scan_preview si è aperto davvero
-  expect(await preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
-  await expect(lastScan(page).getByRole("button", { name: "Apri" })).toBeEnabled();
+  // Salvata, si apre nell'editor (T6)
+  await expect(scanTitle(page, "pdf")).toBeVisible({ timeout: 5_000 });
+  await expect(lastScan(page)).toHaveCount(0);
 
   expect(await backend(page, "scans")).toEqual([
     { settings: { source: "platen", resolution: 300, color: "color" }, format: "pdf", name: NAME },
@@ -74,7 +70,6 @@ test("dal vetro: Scansiona, avanzamento, salvata con l'anteprima, poi nell'Archi
     { event: "pageReceived", page: 1, bytes: 419_300 },
     { event: "saving" },
   ]);
-  await expectNoLayoutShift(page);
 
   await goTo(page, "Documenti");
   await expect(docCards(page)).toHaveCount(1);
@@ -95,9 +90,9 @@ test("dall'alimentatore: tre pagine in JPG a grigi, 200 dpi", async ({ page }) =
   await expect(statusLine(page)).toHaveText("Fogli pronti nell'alimentatore.");
   await scanButton(page).click();
 
-  await expect(statusLine(page)).toHaveText("Salvata nell'archivio: 3 immagini.", { timeout: 8_000 });
-  await expect(lastScan(page)).toContainText(`${NAME} (3 JPG)`);
-  await expect(lastScan(page)).toContainText("JPG · 3 pagine · 200 dpi · in grigi · 1,3 MB");
+  // Salvata, si apre nell'editor con le 3 immagini (T6)
+  await expect(scanTitle(page, "jpg")).toBeVisible({ timeout: 8_000 });
+  await expect(printButton(page)).toHaveText("Stampa 3 pagine", { timeout: 10_000 });
 
   expect((await backend(page, "scans"))[0]).toEqual({
     settings: { source: "feeder", resolution: 200, color: "gray" },
@@ -139,7 +134,7 @@ test("alimentatore vuoto: lo dice prima e dopo, e non salva niente", async ({ pa
   await expect(statusLine(page)).toHaveText("Non ci sono fogli nell'alimentatore. Mettili a faccia in su e riprova.");
   await expect(scanButton(page)).toBeEnabled();
   await expect(zoneWord(page)).toHaveText("Pronta.");
-  await expect(lastScan(page)).toContainText("Qui compare l'ultima scansione.");
+  await expect(lastScan(page)).toHaveCount(0);
   expect(await backend(page, "archive")).toEqual([]);
   expect(await backend(page, "scanEvents")).toEqual([]);
   await expectNoLayoutShift(page);
@@ -150,16 +145,18 @@ test("l'alimentatore si inceppa dopo 2 pagine: scansione incompleta, ma le 2 pag
   await choose(page, "Da dove", "Alimentatore");
   await scanButton(page).click();
 
-  await expect(statusLine(page)).toHaveText(
-    "Scansione incompleta: un foglio si è inceppato nell'alimentatore. Ho salvato 2 pagine.",
-    { timeout: 8_000 },
-  );
-  await expect(lastScan(page)).toContainText(`${NAME}.pdf`);
-  await expect(lastScan(page)).toContainText("PDF · 2 pagine · 300 dpi · a colori");
+  // Le 2 pagine arrivate sono salvate e si aprono nell'editor (T6)
+  await expect(scanTitle(page, "pdf")).toBeVisible({ timeout: 8_000 });
+  await expect(printButton(page)).toHaveText("Stampa 2 pagine", { timeout: 10_000 });
   const archive = await backend(page, "archive");
   expect(archive).toHaveLength(1);
   expect(archive[0].pages).toBe(2);
-  await expectNoLayoutShift(page);
+  // L'avviso dell'inceppamento resta nella riga di Scansione
+  await goTo(page, "Scansione");
+  await expect(statusLine(page)).toHaveText(
+    "Scansione incompleta: un foglio si è inceppato nell'alimentatore. Ho salvato 2 pagine.",
+  );
+  await expect(lastScan(page)).toHaveCount(0);
 
   await goTo(page, "Documenti");
   await expect(docCard(page, NAME)).toContainText("Scansione · 2 pagine");

@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import {
   docCard,
   docPanel,
+  editorTitle,
   expect,
   expectNoLayoutShift,
   goTo,
@@ -13,7 +14,6 @@ import {
   openApp,
   openPrint,
   openSection,
-  preview,
   choosePages,
   openMoreOptions,
   optionSwitch,
@@ -235,6 +235,14 @@ test.describe("schermate", () => {
 // Scansione e Documenti all'ora fissa delle prove (openSection): nomi e date
 // delle scansioni non cambiano da un giro all'altro.
 test.describe("schermate di scansione e documenti", () => {
+  /** L'editor con la scansione appena salvata: il nome all'ora fissa delle prove */
+  const scanEditorTitle = (page: Page) => editorTitle(page, /^Scansione \d{4}-\d{2}-\d{2} \d{2}\.\d{2}(\.pdf)?$/);
+  /** Le immagini dell'editor tutte disegnate (pdf.js arriva dopo) */
+  const imagesDrawn = (page: Page) =>
+    page
+      .getByRole("main")
+      .locator("img")
+      .evaluateAll((els) => els.every((e) => (e as HTMLImageElement).complete && (e as HTMLImageElement).naturalWidth > 0));
   const feeder = (page: Page) =>
     page.getByRole("group", { name: "Da dove" }).getByRole("button", { name: "Alimentatore" }).click();
 
@@ -248,10 +256,11 @@ test.describe("schermate di scansione e documenti", () => {
     await expect(statusLine(page)).toHaveText("Scansiono…");
     await snap(page, "scansione-in-corso");
 
+    // Salvata, si apre nell'editor con il ritaglio sulla prima pagina (T6)
     await holdJobs(page, false);
-    await expect(statusLine(page)).toHaveText(/^Salvata nell'archivio/, { timeout: 5_000 });
-    await expect(preview(page)).toBeVisible();
-    await expect.poll(() => preview(page).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    await expect(scanEditorTitle(page)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByRole("main").getByText(/^(Bordi del foglio trovati|Bordi non trovati)/)).toBeVisible({ timeout: 10_000 });
+    await expect.poll(() => imagesDrawn(page), { timeout: 10_000 }).toBe(true);
     await snap(page, "scansione-salvata");
   });
 
@@ -259,8 +268,11 @@ test.describe("schermate di scansione e documenti", () => {
     await openSection(page, "Scansione", { scenario: "alimentatore-inceppato" });
     await feeder(page);
     await scanButton(page).click();
-    await expect(statusLine(page)).toHaveText(/^Scansione incompleta/, { timeout: 8_000 });
-    await expect.poll(() => preview(page).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    // Le 2 pagine salvate si aprono nell'editor (T6)
+    await expect(scanEditorTitle(page)).toBeVisible({ timeout: 8_000 });
+    await expect(printButton(page)).toHaveText("Stampa 2 pagine", { timeout: 10_000 });
+    await expect.poll(() => imagesDrawn(page), { timeout: 10_000 }).toBe(true);
+    await page.mouse.move(0, 0);
     await snap(page, "scansione-incompleta");
   });
 

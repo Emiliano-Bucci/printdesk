@@ -141,9 +141,9 @@ test("documenti-molti: filtri, pannello e una nuova visita riusano le miniature 
   await expect.poll(() => docPanel(page).locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   expect(await asked()).toBe(0);
 
-  // Di nuovo in Documenti da un'altra pagina (la Scansione chiede la sua anteprima)
+  // Di nuovo in Documenti da un'altra pagina (la Scansione non ha più la scheda dell'ultima, T6)
   await goTo(page, "Scansione");
-  await expect(page.getByRole("region", { name: "Ultima scansione" }).locator("img")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Scansione", level: 2 })).toBeVisible();
   await clearCalls();
   await goTo(page, "Documenti");
   await expectThumbnails(page, 24);
