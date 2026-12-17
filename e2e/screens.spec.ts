@@ -22,6 +22,7 @@ import {
   SCAN_NOW,
   scanButton,
   setScenario,
+  settle,
   sheetsBox,
   sidebar,
   statusLine,
@@ -136,6 +137,19 @@ test.describe("schermate", () => {
     await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
     await expect(zoneWord(page)).toHaveText("Non stampa.");
     await snap(page, "scrivania-stampa-bloccata");
+  });
+
+  test("fotocopia", async ({ page }) => {
+    await openApp(page);
+    await expect(zoneWord(page)).toHaveText("Pronta.");
+    await page.getByRole("main").getByRole("button", { name: /^Fotocopia/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Fotocopia" });
+    // I valori di partenza: vetro, 1 copia, bianco e nero, l'interruttore spento
+    await expect(sheet.getByRole("button", { name: "Fai 1 copia" })).toBeVisible();
+    await expect(sheet.getByRole("switch", { name: "Fammela vedere prima" })).not.toBeChecked();
+    await page.mouse.move(0, 0);
+    await settle(page);
+    await snap(page, "fotocopia");
   });
 
   test("stampante", async ({ page }) => {

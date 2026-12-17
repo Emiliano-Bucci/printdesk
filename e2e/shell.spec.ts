@@ -184,12 +184,24 @@ test("un pulsante che cambia pagina porta il focus sul titolo della nuova", asyn
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeFocused();
 });
 
-test("la Fotocopia porta alla Scansione, per ora", async ({ page }) => {
+test("il riquadro Fotocopia apre il foglio Fotocopia sopra la Scrivania", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta.");
-  await page.getByRole("main").getByRole("button", { name: /^Fotocopia/ }).click();
-  await expect(page.getByRole("heading", { name: "Scansione", exact: true, level: 2 })).toBeVisible();
-  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
+  // I testi dei riquadri: la fotocopia vera e la scansione di più pagine in PDF
+  const main = page.getByRole("main");
+  await expect(main.getByRole("button", { name: "Fotocopia Copie dal vetro o dall'alimentatore" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Scansiona In PDF, anche più pagine" })).toBeVisible();
+
+  await main.getByRole("button", { name: /^Fotocopia/ }).click();
+  await expect(page.getByRole("dialog", { name: "Fotocopia" })).toBeVisible();
+  // Si resta sulla Scrivania: niente schermata Scansione, la voce resta quella della pagina
+  await expect(page.getByRole("heading", { name: "Scansione", exact: true, level: 2 })).toHaveCount(0);
+  await expect(page.getByText(/^Cosa facciamo oggi\?$/)).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Sezioni", includeHidden: true })
+      .getByRole("button", { name: /^Scrivania\b/, includeHidden: true }),
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test("un PDF trascinato su un'altra pagina apre l'editor, pronto", async ({ page }) => {
