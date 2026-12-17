@@ -81,14 +81,17 @@ Questo piano copre il lotto 3 di `design/proposte-ux/PIANO-LOTTI.md` (righe 230-
   - `src/api/archive.ts` riceve `readDocument(id)`, che restituisce i `File` della busta. Il comando finto nel backend di prova lo aggiunge il test-author.
   - Apri c'è solo per le scansioni: le stampe tengono il loro pannello (Ristampa così, Cambia e stampa). Sulla Scrivania il pulsante dei recenti ha il nome accessibile "Modifica <nome>" al posto di "Apri <nome>".
   - test modificabili: e2e/archive.spec.ts, e2e/documents.spec.ts, e2e/documents-prints.spec.ts, e2e/__screenshots__/**/scrivania-*.png, e2e/__screenshots__/**/documenti*.png
-- [ ] T6 — La scansione finita si apre nell'editor, con il ritaglio pronto | tipo: form | file: src/lib/useScanner.ts, src/screens/ScanScreen.tsx, src/screens/Shell.tsx, src/screens/editor/Editor.tsx, e2e/editor-scan.spec.ts | dipende da: T3, T5
+- [!] T6 — La scansione finita si apre nell'editor, con il ritaglio pronto | tipo: form | file: src/lib/useScanner.ts, src/screens/ScanScreen.tsx, src/screens/Shell.tsx, src/screens/editor/Editor.tsx, e2e/editor-scan.spec.ts | dipende da: T3, T5
+  - fallito: l'implementer chiede di cambiare dei test: e2e/editor-scan.spec.ts, e2e/__screenshots__/darwin/{chromium,webkit}/screens.spec.ts/alimentatore-vuoto.png (branch flow/20261217-0755/T6-failed)
   - AC1: QUANDO una scansione dal vetro finisce e viene salvata IL SISTEMA DEVE chiamare `read_document` con l'id della voce nuova, aprire l'editor con quel documento e il ritaglio già aperto sulla prima pagina, con la riga dei bordi, che comincia con "Bordi del foglio trovati" o con "Bordi non trovati" → verifica: e2e `scansione-apre-il-ritaglio`
   - AC2: QUANDO l'utente applica il ritaglio e preme Stampa IL SISTEMA DEVE mandare a `print_page` la pagina ritagliata → verifica: e2e `scansione-ritaglia-e-stampa`
   - AC3: QUANDO una scansione dall'alimentatore di più pagine finisce IL SISTEMA DEVE aprire l'editor con tutte le pagine, senza aprire il ritaglio → verifica: e2e `scansione-alimentatore-apre-l-editor`
   - AC4: QUANDO una scansione finisce IL SISTEMA DEVE non mostrare più la scheda "Ultima scansione" in Scansione → verifica: e2e `scansione-senza-scheda-del-risultato`
   - AC5: SE la scansione finisce ma il salvataggio nell'archivio fallisce IL SISTEMA DEVE restare in Scansione con l'errore di oggi, senza aprire l'editor → verifica: e2e `scansione-salvataggio-fallito-resta`
   - Lo stato "salvata" di `e2e/screens.spec.ts` ora mostra l'editor: lo spec e lo screenshot `scansione-salvata` si aggiornano.
-  - test modificabili: e2e/scan.spec.ts, e2e/archive.spec.ts, e2e/documents.spec.ts, e2e/screens.spec.ts, src/lib/useScanner.test.ts, e2e/__screenshots__/**/scansione-*.png
+  - Su una pagina già dritta la riga dei bordi è "Bordi del foglio trovati, già dritti: controlla e applica" (CropStage di T3), ed è il caso della scansione A4 del backend di prova. Il test di AC1 controlla solo l'inizio della riga, come dice il criterio, con lo stesso prefisso che usa `e2e/editor-save.spec.ts`.
+  - Anche gli stati di Scansione senza risultato di `e2e/screens.spec.ts` (per esempio `alimentatore-vuoto`) mostrano oggi la scheda "Ultima scansione": i loro screenshot cambiano.
+  - test modificabili: e2e/scan.spec.ts, e2e/archive.spec.ts, e2e/documents.spec.ts, e2e/screens.spec.ts, src/lib/useScanner.test.ts, e2e/__screenshots__/**/scansione-*.png, e2e/__screenshots__/**/alimentatore-*.png
 
 ## Autorizzazioni
 - commit su branch: sì
