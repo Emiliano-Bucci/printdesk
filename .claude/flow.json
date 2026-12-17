@@ -10,12 +10,19 @@
   ],
   "planAuditor": null,
   "tests": {
-    "lint": null,
+    "format": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+    "lint": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "typecheck": "pnpm exec panda codegen && pnpm exec tsc --noEmit",
     "unit": "pnpm test",
     "rust": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" pnpm test:rust",
     "e2e": "CI=1 pnpm test:e2e",
-    "build": null
+    "build": null,
+    "criteria": {
+      "test": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo test --manifest-path src-tauri/Cargo.toml {name}",
+      "unit": "pnpm exec vitest run --reporter=verbose -t {pattern}",
+      "e2e": "CI=1 pnpm exec playwright test --reporter=list -g {pattern}"
+    },
+    "timeoutMin": 9
   },
   "design": {
     "export": "node scripts/design-snap.mjs test-results/design 1120 720 design/proposte-ux/<board>.html",
