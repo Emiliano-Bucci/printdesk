@@ -56,6 +56,8 @@ export interface Call {
   at: number;
   /** Argomenti JSON; per print_page solo la lunghezza del corpo */
   args: unknown;
+  /** Quando il comando ha finito (risposto o fallito): manca finché è in corso */
+  doneAt?: number;
 }
 
 interface Job {
@@ -124,6 +126,12 @@ export interface E2EControl {
   scanSaveError: CommandError | null;
   /** Le scansioni partite, con le impostazioni ricevute */
   scans: { settings: ScanSettings; format: SaveFormat; name: string }[];
+  /**
+   * Le scansioni temporanee (start_scan con keep "temp", archive/temp.rs) non
+   * ancora lette, per id `temp-…`: fuori dall'archivio, read_document le legge
+   * una volta sola e poi le toglie
+   */
+  tempScans: Record<string, ArchiveEntry>;
   /** Gli avanzamenti mandati sul Channel di start_scan, nell'ordine */
   scanEvents: ScanEvent[];
   /** id passati a open_scan, reveal_scan e delete_scan */
@@ -508,6 +516,7 @@ export function installMockBackend() {
     scanSaveError: null,
     scans: [],
     scanEvents: [],
+    tempScans: {},
     opened: [],
     revealed: [],
     deleted: [],
@@ -601,6 +610,26 @@ export function installMockBackend() {
       // Come on_archive di commands/scan.rs: un errore dell'archivio non lascia voci nuove
       if (control.scanSaveError) throw control.scanSaveError;
       const createdAt = Date.now();
+      // Come archive/temp.rs: con keep "temp" le pagine restano JPEG fuori
+      // dall'indice, con una voce `temp-<id>` che solo read_document conosce
+      if ((request as { keep?: unknown }).keep === "temp") {
+        const temp: ArchiveEntry = {
+          id: `temp-${createdAt}-${nextScanSeq++}`,
+          name: "Scansione",
+          files: Array.from({ length: pages }, (_, i) => `${i + 1}.jpg`),
+          format: "jpeg",
+          pages,
+          resolution: request.settings.resolution,
+          color: request.settings.color,
+          createdAt,
+          bytes,
+          kind: "scan",
+          copies: 1,
+        };
+        control.tempScans[temp.id] = temp;
+        const tempOutcome: ScanOutcome = { entry: temp, incomplete: stop ? { pages, reason: stop.reason } : null };
+        return tempOutcome;
+      }
       const entry: ArchiveEntry = {
         id: `${createdAt}-${nextScanSeq++}`,
         name: request.name,
@@ -824,6 +853,17 @@ export function installMockBackend() {
       // l'anteprima JPEG, una stampa la sua copia salvata. Una voce che non
       // c'è, o i cui file non ci sono più, è `not-found`.
       case "read_document": {
+        // Una scansione temporanea: "Scansione" con l'anteprima JPEG per ogni
+        // pagina, poi la sua cartella sparisce (una seconda lettura è not-found)
+        const temp = control.tempScans[String(a.id)];
+        if (temp) {
+          delete control.tempScans[temp.id];
+          const tempJpeg = new Uint8Array(await (await fetch(previewUrl)).arrayBuffer());
+          return documentEnvelope(
+            temp.name,
+            temp.files.map((f) => ({ fileName: f, mime: "image/jpeg", data: tempJpeg })),
+          );
+        }
         const entry = entryOf(a.id);
         if (control.missingFiles.includes(entry.id)) throw notFound();
         const print = control.prints[entry.id];
@@ -926,4 +966,19 @@ export function installMockBackend() {
         throw new Error(`comando sconosciuto nel finto backend: ${cmd}`);
     }
   });
+
+  // Il momento in cui ogni comando finisce, nel suo Call (`doneAt`): mockIPC
+  // chiama il gestore subito, quindi l'ultimo Call registrato è il suo
+  const ipc = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } })
+    .__TAURI_INTERNALS__;
+  const mockInvoke = ipc.invoke;
+  ipc.invoke = (...args: unknown[]) => {
+    const result = mockInvoke(...args);
+    const call = control.calls[control.calls.length - 1];
+    const done = () => {
+      if (call) call.doneAt = Date.now();
+    };
+    result.then(done, done);
+    return result;
+  };
 }
