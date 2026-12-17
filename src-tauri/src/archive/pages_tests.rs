@@ -634,3 +634,888 @@ fn save_pages_ritrovato_dopo_indice_perso() {
     assert_eq!(index::load(&dir).unwrap().entries.len(), 1);
     let _ = fs::remove_dir_all(&dir);
 }
+
+// ===========================================================================
+// Lotto 6, T1: salvare in JPEG, sostituire l'originale, esportare.
+//
+// - `save_pages` accetta `format: "jpeg"` nell'intestazione (senza `format`
+//   resta il PDF di sempre) e scrive un JPEG per pagina.
+// - `Archive::replace_pages(body)` (dietro il comando `replace_pages`)
+//   riceve la busta di `save_pages` con l'intestazione `{ id, dpi, pages }` e
+//   riscrive i file della scansione `id` allo stesso nome, tenendo id, nome,
+//   data e formato. Restituisce la voce aggiornata.
+// - `Archive::export_pages(destinazione, busta)` (dietro `export_document`)
+//   riceve l'intestazione `{ name, format, dpi, pages }` e scrive nella
+//   destinazione un PDF, il PDF originale così com'è, o i JPEG delle pagine.
+//   Restituisce i percorsi scritti.
+// - `Archive::suggested_file_name(name, format)` propone un nome di file
+//   semplice per la finestra Salva.
+
+use std::path::PathBuf;
+
+use super::ArchiveError;
+
+/// Ripiego finché i metodi nuovi non esistono: tiene compilabili le prove di
+/// questo file (gli invarianti devono passare già oggi) e fa fallire quelle
+/// nuove per la funzione assente. Quando `Archive` ha i suoi metodi con
+/// questi nomi, quelli hanno la precedenza e questo ripiego non si usa più.
+#[allow(dead_code)]
+trait NotYetImplemented {
+    fn replace_pages(&self, _body: &[u8]) -> Result<ArchiveEntry, ArchiveError> {
+        unimplemented!("Archive::replace_pages non esiste ancora")
+    }
+    fn export_pages(_destination: &Path, _body: &[u8]) -> Result<Vec<PathBuf>, ArchiveError> {
+        unimplemented!("Archive::export_pages non esiste ancora")
+    }
+    fn suggested_file_name(_name: &str, _format: SaveFormat) -> String {
+        unimplemented!("Archive::suggested_file_name non esiste ancora")
+    }
+}
+
+impl NotYetImplemented for Archive {}
+
+// ---------------------------------------------------------------------------
+// Aiuti del lotto 6
+
+/// Il corpo di `save_pages` con `format` nell'intestazione.
+fn pages_body_as(name: &str, dpi: u32, format: &str, pages: &[&[u8]]) -> Vec<u8> {
+    let mut header = pages_header(name, dpi, pages);
+    header["format"] = json!(format);
+    framed(header.to_string().as_bytes(), pages)
+}
+
+/// L'intestazione di `replace_pages` con le lunghezze vere delle pagine.
+fn replace_header(id: &str, dpi: u32, pages: &[&[u8]]) -> Value {
+    let lengths: Vec<usize> = pages.iter().map(|p| p.len()).collect();
+    json!({ "id": id, "dpi": dpi, "pages": lengths })
+}
+
+/// Il corpo completo di `replace_pages`.
+fn replace_body(id: &str, dpi: u32, pages: &[&[u8]]) -> Vec<u8> {
+    framed(replace_header(id, dpi, pages).to_string().as_bytes(), pages)
+}
+
+/// L'intestazione dell'esportazione con le lunghezze vere delle parti.
+fn export_header(name: &str, format: &str, dpi: u32, parts: &[&[u8]]) -> Value {
+    let lengths: Vec<usize> = parts.iter().map(|p| p.len()).collect();
+    json!({ "name": name, "format": format, "dpi": dpi, "pages": lengths })
+}
+
+/// Il corpo completo dell'esportazione.
+fn export_body(name: &str, format: &str, dpi: u32, parts: &[&[u8]]) -> Vec<u8> {
+    framed(export_header(name, format, dpi, parts).to_string().as_bytes(), parts)
+}
+
+/// I file veri al primo livello della cartella, in ordine.
+fn top_files(dir: &Path) -> Vec<String> {
+    let mut out: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .filter(|i| i.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|i| i.file_name().into_string().ok())
+        .collect();
+    out.sort();
+    out
+}
+
+/// Il colore del pixel centrale di un JPEG.
+fn center_rgb(data: &[u8]) -> [u8; 3] {
+    let image = image::load_from_memory(data).expect("un JPEG leggibile").to_rgb8();
+    let (w, h) = image.dimensions();
+    image.get_pixel(w / 2, h / 2).0
+}
+
+/// Due colori vicini, a meno delle perdite del JPEG.
+fn near(got: [u8; 3], want: [u8; 3]) -> bool {
+    got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 24)
+}
+
+/// Un PDF vero, scritto dall'app in un archivio a parte.
+fn real_pdf(tag: &str, pages: &[&[u8]]) -> Vec<u8> {
+    let src_dir = temp_dir(tag);
+    let src = Archive::open(src_dir.clone());
+    let entry = scan(&src, pages, "Sorgente", SaveFormat::Pdf, 1);
+    let pdf = fs::read(src_dir.join(&entry.files[0])).unwrap();
+    let _ = fs::remove_dir_all(&src_dir);
+    pdf
+}
+
+/// Un JPEG con un'intestazione valida (misure leggibili) ma senza i dati
+/// dell'immagine: si accetta come pagina, ma non si decodifica, quindi la
+/// sua anteprima non si può fare.
+fn undecodable_jpeg() -> Vec<u8> {
+    let full = jpeg(600, 900, [30, 160, 60]);
+    let sos = full
+        .windows(2)
+        .position(|w| w == [0xFF, 0xDA])
+        .expect("un JPEG ha il marcatore SOS");
+    full[..sos].to_vec()
+}
+
+/// Rende un file immutabile (`chflags uchg`): non si riscrive e niente può
+/// prenderne il posto con una rinomina, ma si legge. Torna normale quando
+/// la guardia esce di scena, anche se la prova fallisce.
+#[cfg(target_os = "macos")]
+struct Immutable(PathBuf);
+
+#[cfg(target_os = "macos")]
+impl Immutable {
+    fn set(path: PathBuf) -> Self {
+        let status = std::process::Command::new("chflags")
+            .arg("uchg")
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(status.success(), "chflags uchg {}", path.display());
+        Immutable(path)
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Immutable {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("chflags")
+            .arg("nouchg")
+            .arg(&self.0)
+            .status();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// save_pages in JPEG
+
+/// T1/AC1 (lotto 6)
+#[test]
+fn salva_pagine_in_jpeg() {
+    let dir = temp_dir("pages-save-jpeg");
+    let archive = Archive::open(dir.clone());
+
+    // Una pagina: "<nome>.jpg"
+    let photo = jpeg(400, 300, [200, 30, 30]);
+    let one = archive
+        .save_pages(&pages_body_as("Foto", 300, "jpeg", &[&photo]), NOW)
+        .unwrap();
+    assert_eq!(one.files, ["Foto.jpg"], "{}", wire(&one));
+    assert_eq!(wire(&one)["kind"], "scan", "{}", wire(&one));
+    assert_eq!(wire(&one)["format"], "jpeg", "{}", wire(&one));
+    assert_eq!(one.format, SaveFormat::Jpeg);
+    assert_eq!(one.pages, 1);
+    assert_eq!(one.resolution, 300);
+    assert_eq!(fs::read(dir.join("Foto.jpg")).unwrap(), photo);
+    assert!(!dir.join("Foto.pdf").exists(), "niente PDF");
+
+    // Più pagine: "<nome> – N.jpg", con i byte ricevuti
+    let first = jpeg(600, 900, [10, 20, 30]);
+    let second = jpeg(900, 600, [200, 100, 50]);
+    let third = jpeg(300, 300, [0, 160, 90]);
+    let pages: [&[u8]; 3] = [&first, &second, &third];
+    let many = archive
+        .save_pages(&pages_body_as("Contratto", 150, "jpeg", &pages), NOW + 1)
+        .unwrap();
+    assert_eq!(
+        many.files,
+        ["Contratto – 1.jpg", "Contratto – 2.jpg", "Contratto – 3.jpg"],
+        "{}",
+        wire(&many)
+    );
+    assert_eq!(wire(&many)["kind"], "scan");
+    assert_eq!(wire(&many)["format"], "jpeg");
+    assert_eq!(many.pages, 3);
+    assert_eq!(many.resolution, 150);
+    for (file, page) in many.files.iter().zip(pages) {
+        assert_eq!(fs::read(dir.join(file)).unwrap(), page, "{file}");
+    }
+    assert!(!dir.join("Contratto.pdf").exists(), "niente PDF");
+
+    // Nell'indice tutte e due, come scansioni
+    let indexed = index::load(&dir).unwrap().entries;
+    assert!(indexed.contains(&one), "{indexed:?}");
+    assert!(indexed.contains(&many), "{indexed:?}");
+    assert_eq!(indexed.len(), 2);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// T1/INV1 (lotto 6)
+#[test]
+fn salva_pagine_senza_formato_in_pdf() {
+    let dir = temp_dir("pages-save-default-pdf");
+    let archive = Archive::open(dir.clone());
+    let first = jpeg(600, 900, [10, 20, 30]);
+    let second = jpeg(900, 600, [200, 100, 50]);
+
+    // Senza `format`: il PDF di sempre
+    let entry = archive
+        .save_pages(&pages_body("Ricevuta", 150, &[&first, &second]), NOW)
+        .unwrap();
+    assert_eq!(entry.files, ["Ricevuta.pdf"]);
+    assert_eq!(entry.format, SaveFormat::Pdf);
+    assert_eq!(wire(&entry)["format"], "pdf");
+    assert_eq!(entry.pages, 2);
+    let data = fs::read(dir.join("Ricevuta.pdf")).unwrap();
+    assert!(data.starts_with(b"%PDF-"));
+    let got = pdf_pages(&data);
+    assert_eq!(got.len(), 2);
+    assert_eq!(got[0].image, first);
+    assert_eq!(got[1].image, second);
+    assert!(!dir.join("Ricevuta.jpg").exists());
+    assert!(!dir.join("Ricevuta – 1.jpg").exists());
+
+    // Con `format: "pdf"` lo stesso
+    let explicit = archive
+        .save_pages(&pages_body_as("Bolletta", 150, "pdf", &[&first]), NOW + 1)
+        .unwrap();
+    assert_eq!(explicit.files, ["Bolletta.pdf"]);
+    assert_eq!(explicit.format, SaveFormat::Pdf);
+    assert!(fs::read(dir.join("Bolletta.pdf")).unwrap().starts_with(b"%PDF-"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------------------
+// replace_pages
+
+/// T1/AC2 (lotto 6)
+#[test]
+fn sostituisce_le_pagine_di_un_pdf() {
+    registered("replace_pages");
+
+    let dir = temp_dir("pages-replace-pdf");
+    let archive = Archive::open(dir.clone());
+    let original = scan(&archive, &[PAGE, PAGE], "Ricevuta", SaveFormat::Pdf, 1000);
+    let other = scan(&archive, &[PAGE], "Altro", SaveFormat::Jpeg, 2000);
+    let other_file = fs::read(dir.join(&other.files[0])).unwrap();
+    let old_preview = archive.preview(&original.id).unwrap();
+    let before_count = index::load(&dir).unwrap().entries.len();
+    let before_names: Vec<String> = tree(&dir).into_iter().map(|(n, _)| n).collect();
+
+    let red = jpeg(600, 900, [200, 30, 30]);
+    let blue = jpeg(900, 600, [30, 30, 200]);
+    let green = jpeg(300, 300, [30, 160, 60]);
+    let pages: [&[u8]; 3] = [&red, &blue, &green];
+    let updated = archive.replace_pages(&replace_body(&original.id, 150, &pages)).unwrap();
+
+    // Stesso id, nome, data, formato e nome di file; il resto aggiornato
+    assert_eq!(updated.id, original.id);
+    assert_eq!(updated.name, "Ricevuta");
+    assert_eq!(updated.created_at, original.created_at);
+    assert_eq!(updated.format, SaveFormat::Pdf);
+    assert_eq!(updated.files, ["Ricevuta.pdf"]);
+    assert_eq!(wire(&updated)["kind"], "scan");
+    assert_eq!(updated.pages, 3);
+    assert_eq!(updated.resolution, 150);
+    let data = fs::read(dir.join("Ricevuta.pdf")).unwrap();
+    assert!(data.starts_with(b"%PDF-"));
+    assert_eq!(updated.bytes, data.len() as u64);
+
+    // Il PDF ha le pagine nuove, nell'ordine dato e con le misure dai dpi
+    let got = pdf_pages(&data);
+    assert_eq!(got.len(), 3);
+    let want = [(600, 900), (900, 600), (300, 300)];
+    for (n, (page, (w, h))) in got.iter().zip(want).enumerate() {
+        assert!(close(page.size, points(w, h, 150)), "pagina {}: {:?}", n + 1, page.size);
+        assert_eq!(page.image, pages[n], "pagina {}", n + 1);
+    }
+
+    // L'anteprima è quella della prima pagina nuova
+    let new_preview = archive.preview(&original.id).unwrap();
+    assert_ne!(new_preview, old_preview, "l'anteprima va rifatta");
+    let rgb = center_rgb(&new_preview);
+    assert!(near(rgb, [200, 30, 30]), "anteprima {rgb:?}, attesa rossa");
+
+    // Indice con lo stesso numero di voci, la voce aggiornata e l'altra
+    // com'era
+    let indexed = index::load(&dir).unwrap().entries;
+    assert_eq!(indexed.len(), before_count);
+    assert!(indexed.contains(&updated), "{indexed:?}");
+    assert!(indexed.contains(&other), "{indexed:?}");
+    assert_eq!(archive.list().unwrap().len(), 2);
+    assert_eq!(fs::read(dir.join(&other.files[0])).unwrap(), other_file);
+    // Niente avanzi: copie, temporanei o file in più
+    let after_names: Vec<String> = tree(&dir).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(after_names, before_names);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// T1/AC3 (lotto 6)
+#[test]
+fn sostituisce_le_pagine_di_un_jpeg() {
+    let dir = temp_dir("pages-replace-jpeg");
+    let archive = Archive::open(dir.clone());
+    let original = scan(&archive, &[PAGE, PAGE, PAGE], "Contratto", SaveFormat::Jpeg, 1000);
+    assert_eq!(
+        original.files,
+        ["Contratto – 1.jpg", "Contratto – 2.jpg", "Contratto – 3.jpg"]
+    );
+    let other = scan(&archive, &[PAGE], "Ricevuta", SaveFormat::Pdf, 2000);
+    let old_preview = archive.preview(&original.id).unwrap();
+
+    let check = |updated: &ArchiveEntry, pages: &[&[u8]], dpi: u32, files: &[&str], color: [u8; 3]| {
+        assert_eq!(updated.id, original.id);
+        assert_eq!(updated.name, "Contratto");
+        assert_eq!(updated.created_at, original.created_at);
+        assert_eq!(updated.format, SaveFormat::Jpeg);
+        assert_eq!(wire(updated)["format"], "jpeg");
+        assert_eq!(updated.files, files, "{}", wire(updated));
+        assert_eq!(updated.pages as usize, pages.len());
+        assert_eq!(updated.resolution, dpi);
+        let total: usize = pages.iter().map(|p| p.len()).sum();
+        assert_eq!(updated.bytes, total as u64);
+        for (file, page) in files.iter().zip(pages) {
+            assert_eq!(&fs::read(dir.join(file)).unwrap(), page, "{file}");
+        }
+        // Al primo livello solo l'indice, i file della voce e quelli
+        // dell'altra: quelli vecchi che avanzano sono spariti
+        let mut want: Vec<String> = files.iter().map(|f| f.to_string()).collect();
+        want.extend(other.files.iter().cloned());
+        want.push(index::INDEX.to_string());
+        want.sort();
+        assert_eq!(top_files(&dir), want);
+        let indexed = index::load(&dir).unwrap().entries;
+        assert_eq!(indexed.len(), 2, "{indexed:?}");
+        assert!(indexed.contains(updated), "{indexed:?}");
+        assert!(indexed.contains(&other), "{indexed:?}");
+        let preview = archive.preview(&original.id).unwrap();
+        assert_ne!(preview, old_preview, "l'anteprima va rifatta");
+        let rgb = center_rgb(&preview);
+        assert!(near(rgb, color), "anteprima {rgb:?}, attesa {color:?}");
+    };
+
+    // Da 3 pagine a 2: "– 3" sparisce
+    let red = jpeg(600, 900, [200, 30, 30]);
+    let blue = jpeg(900, 600, [30, 30, 200]);
+    let two: [&[u8]; 2] = [&red, &blue];
+    let updated = archive.replace_pages(&replace_body(&original.id, 200, &two)).unwrap();
+    check(
+        &updated,
+        &two,
+        200,
+        &["Contratto – 1.jpg", "Contratto – 2.jpg"],
+        [200, 30, 30],
+    );
+
+    // Da 2 pagine a 1: "<nome>.jpg", e i numerati spariscono
+    let green = jpeg(300, 300, [30, 160, 60]);
+    let one: [&[u8]; 1] = [&green];
+    let updated = archive.replace_pages(&replace_body(&original.id, 300, &one)).unwrap();
+    check(&updated, &one, 300, &["Contratto.jpg"], [30, 160, 60]);
+
+    // Da 1 pagina a 3: di nuovo numerati, e "<nome>.jpg" sparisce
+    let three: [&[u8]; 3] = [&blue, &green, &red];
+    let updated = archive.replace_pages(&replace_body(&original.id, 150, &three)).unwrap();
+    check(
+        &updated,
+        &three,
+        150,
+        &["Contratto – 1.jpg", "Contratto – 2.jpg", "Contratto – 3.jpg"],
+        [30, 30, 200],
+    );
+    assert_eq!(archive.list().unwrap().len(), 2);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// T1/AC4 (lotto 6)
+#[test]
+fn sostituzione_rifiutata_lascia_l_originale() {
+    let dir = temp_dir("pages-replace-refused");
+    let archive = Archive::open(dir.clone());
+    let pdf_scan = scan(&archive, &[PAGE, PAGE], "Ricevuta", SaveFormat::Pdf, 1000);
+    let jpeg_scan = scan(&archive, &[PAGE, PAGE], "Contratto", SaveFormat::Jpeg, 2000);
+    let photo = print(&archive, "Foto", "foto.jpg", PAGE, 3000);
+    let docs = archive.list_documents().unwrap();
+    let previews: Vec<Vec<u8>> = [&pdf_scan, &jpeg_scan]
+        .iter()
+        .map(|e| archive.preview(&e.id).unwrap())
+        .collect();
+    let before = tree(&dir);
+    let page = jpeg(120, 160, [90, 140, 200]);
+
+    let unchanged = |label: &str| {
+        assert!(tree(&dir) == before, "{label}: file, anteprime e indice come prima");
+        assert_eq!(archive.preview(&pdf_scan.id).unwrap(), previews[0], "{label}");
+        assert_eq!(archive.preview(&jpeg_scan.id).unwrap(), previews[1], "{label}");
+    };
+
+    // Un id che l'archivio non conosce
+    for id in ["sconosciuto", "", "..", "../x", "stampe/x"] {
+        let err = archive.replace_pages(&replace_body(id, 150, &[&page])).expect_err(id);
+        assert_eq!(err.kind(), "not-found", "{id:?}: {err}");
+        unchanged(id);
+    }
+
+    // L'id di una stampa
+    let err = archive
+        .replace_pages(&replace_body(&photo.id, 150, &[&page]))
+        .expect_err("stampa");
+    assert_eq!(err.kind(), "invalid-pages", "stampa: {err}");
+    unchanged("stampa");
+
+    // Buste che non rispettano le regole di `save_pages`
+    let with_header = |h: Value, parts: &[&[u8]]| framed(h.to_string().as_bytes(), parts);
+    let without = |field: &str| {
+        let mut h = replace_header(&pdf_scan.id, 150, &[&page]);
+        h.as_object_mut().unwrap().remove(field);
+        with_header(h, &[&page])
+    };
+    let good = replace_body(&pdf_scan.id, 150, &[&page, &page]);
+    let mut lying_length = good.clone();
+    lying_length[..4].copy_from_slice(&u32::MAX.to_le_bytes());
+    let mut trailing = good.clone();
+    trailing.extend_from_slice(b"avanzo");
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    let many: Vec<&[u8]> = vec![page.as_slice(); 41];
+    let mut huge = page.clone();
+    huge.resize(30 * MB + 1, 0);
+    let mut short_page = replace_header(&pdf_scan.id, 150, &[&page, &page]);
+    short_page["pages"][1] = json!(page.len() + 1);
+
+    for target in [&pdf_scan, &jpeg_scan] {
+        let id = target.id.as_str();
+        let cases: Vec<(&str, Vec<u8>)> = vec![
+            ("corpo vuoto", Vec::new()),
+            ("corpo troppo corto", vec![1, 0]),
+            ("lunghezza dell'intestazione assurda", lying_length.clone()),
+            ("JSON rotto", framed(b"{\"id\": tagliato", &[&page])),
+            ("JSON senza id", without("id")),
+            ("JSON senza dpi", without("dpi")),
+            ("JSON senza pages", without("pages")),
+            ("pagina PNG", replace_body(id, 150, &[&page, &png])),
+            ("nessuna pagina", replace_body(id, 150, &[])),
+            ("41 pagine", replace_body(id, 150, &many)),
+            ("pagina oltre 30 MB", replace_body(id, 150, &[&huge])),
+            ("dpi 71", replace_body(id, 71, &[&page])),
+            ("dpi 1201", replace_body(id, 1201, &[&page])),
+            (
+                "lunghezza di pagina che non torna",
+                with_header(short_page.clone(), &[&page, &page]),
+            ),
+            ("byte in più in coda", trailing.clone()),
+        ];
+        for (label, request) in cases {
+            let err = archive.replace_pages(&request).expect_err(label);
+            assert_eq!(err.kind(), "invalid-pages", "{id} {label}: {err}");
+            unchanged(label);
+        }
+    }
+    assert_eq!(archive.list_documents().unwrap(), docs);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// T1/AC5 (lotto 6). L'indice si rende impossibile da scrivere con il flag
+/// immutabile del Mac: si legge, ma niente può prendere il suo posto.
+#[cfg(target_os = "macos")]
+#[test]
+fn sostituzione_indice_non_scritto_rimette_l_originale() {
+    let dir = temp_dir("pages-replace-no-index");
+    let archive = Archive::open(dir.clone());
+    let pdf_scan = scan(&archive, &[PAGE, PAGE], "Ricevuta", SaveFormat::Pdf, 1000);
+    let jpeg_scan = scan(&archive, &[PAGE, PAGE, PAGE], "Contratto", SaveFormat::Jpeg, 2000);
+    let docs = archive.list_documents().unwrap();
+    let before = tree(&dir);
+    let red = jpeg(600, 900, [200, 30, 30]);
+    let blue = jpeg(900, 600, [30, 30, 200]);
+
+    let locked = Immutable::set(dir.join(index::INDEX));
+    let attempts: Vec<(&str, Vec<u8>)> = vec![
+        ("PDF", replace_body(&pdf_scan.id, 150, &[&red, &blue])),
+        ("JPEG da 3 a 2", replace_body(&jpeg_scan.id, 150, &[&red, &blue])),
+        ("JPEG da 3 a 1", replace_body(&jpeg_scan.id, 150, &[&red])),
+        (
+            "JPEG da 3 a 4",
+            replace_body(&jpeg_scan.id, 150, &[&red, &blue, &red, &blue]),
+        ),
+    ];
+    for (label, body) in &attempts {
+        let result = archive.replace_pages(body);
+        assert!(result.is_err(), "{label}: l'indice non si scrive, {result:?}");
+        assert!(
+            tree(&dir) == before,
+            "{label}: file, anteprime e indice identici a prima"
+        );
+    }
+    drop(locked);
+
+    // Tutto come prima: l'elenco e i file dell'originale
+    assert_eq!(archive.list_documents().unwrap(), docs);
+    let (_, files) = unframe(&archive.read_document(&jpeg_scan.id).unwrap());
+    assert_eq!(files, vec![PAGE.to_vec(), PAGE.to_vec(), PAGE.to_vec()]);
+    // E con l'indice di nuovo scrivibile la sostituzione riesce
+    let updated = archive
+        .replace_pages(&replace_body(&pdf_scan.id, 150, &[&red]))
+        .unwrap();
+    assert_eq!(updated.pages, 1);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// T1/AC6 (lotto 6). La prima pagina nuova si accetta ma non si decodifica:
+/// l'anteprima nuova non si può scrivere.
+#[test]
+fn sostituzione_senza_anteprima_nuova() {
+    let dir = temp_dir("pages-replace-no-preview");
+    let archive = Archive::open(dir.clone());
+    let pdf_scan = scan(&archive, &[PAGE], "Ricevuta", SaveFormat::Pdf, 1000);
+    let jpeg_scan = scan(&archive, &[PAGE, PAGE], "Contratto", SaveFormat::Jpeg, 2000);
+    let pdf_preview = archive.preview(&pdf_scan.id).unwrap();
+    let jpeg_preview = archive.preview(&jpeg_scan.id).unwrap();
+    let previews = dir.join(".previews");
+    assert!(previews.join(format!("{}.jpg", pdf_scan.id)).is_file());
+    assert!(previews.join(format!("{}.jpg", jpeg_scan.id)).is_file());
+
+    let broken = undecodable_jpeg();
+    assert!(crate::pdf::jpeg_info(&broken).is_some(), "le misure si leggono");
+    assert!(image::load_from_memory(&broken).is_err(), "l'immagine no");
+    let good = jpeg(300, 300, [30, 30, 200]);
+
+    // PDF: la voce è aggiornata e l'anteprima vecchia non c'è più
+    let updated = archive
+        .replace_pages(&replace_body(&pdf_scan.id, 150, &[&broken, &good]))
+        .unwrap();
+    assert_eq!(updated.id, pdf_scan.id);
+    assert_eq!(updated.pages, 2);
+    assert_eq!(updated.resolution, 150);
+    assert!(!previews.join(format!("{}.jpg", pdf_scan.id)).exists());
+    match archive.preview(&pdf_scan.id) {
+        Err(e) => assert_eq!(e.kind(), "not-found", "{e}"),
+        Ok(data) => {
+            assert_ne!(data, pdf_preview, "l'anteprima di prima");
+            panic!("nessuna anteprima per il PDF senza anteprima nuova");
+        }
+    }
+
+    // JPEG: senza anteprima vale la prima pagina nuova, non quella di prima
+    let updated = archive
+        .replace_pages(&replace_body(&jpeg_scan.id, 150, &[&broken, &good]))
+        .unwrap();
+    assert_eq!(updated.id, jpeg_scan.id);
+    assert_eq!(updated.pages, 2);
+    assert!(!previews.join(format!("{}.jpg", jpeg_scan.id)).exists());
+    let shown = archive.preview(&jpeg_scan.id).unwrap();
+    assert_ne!(shown, jpeg_preview, "l'anteprima di prima");
+    assert_eq!(shown, broken, "la prima pagina nuova");
+    let indexed = index::load(&dir).unwrap().entries;
+    assert!(indexed.contains(&updated), "{indexed:?}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------------------
+// export_pages
+
+/// T1/AC7 (lotto 6)
+#[test]
+fn esporta_pdf_dalle_pagine_con_spazi_e_accenti() {
+    registered("export_document");
+    assert!(
+        include_str!("../lib.rs").contains("tauri_plugin_dialog::init()"),
+        "il plugin della finestra Salva va registrato in lib.rs"
+    );
+
+    let base = temp_dir("pages-export-pdf");
+    let folder = base.join("Scrivania");
+    fs::create_dir_all(&folder).unwrap();
+    let destination = folder.join("Ricevuta è pronta.pdf");
+    let first = jpeg(600, 900, [10, 20, 30]);
+    let second = jpeg(900, 600, [200, 100, 50]);
+    let third = jpeg(300, 300, [0, 160, 90]);
+    let pages: [&[u8]; 3] = [&first, &second, &third];
+
+    let written = Archive::export_pages(&destination, &export_body("Ricevuta è pronta", "pdf", 150, &pages)).unwrap();
+    assert_eq!(written, vec![destination.clone()]);
+
+    let data = fs::read(&destination).unwrap();
+    assert!(data.starts_with(b"%PDF-"));
+    let got = pdf_pages(&data);
+    assert_eq!(got.len(), 3);
+    let want = [(600, 900), (900, 600), (300, 300)];
+    for (n, (page, (w, h))) in got.iter().zip(want).enumerate() {
+        assert!(close(page.size, points(w, h, 150)), "pagina {}: {:?}", n + 1, page.size);
+        assert_eq!(page.image, pages[n], "pagina {}", n + 1);
+    }
+    // Solo il PDF, niente temporanei
+    assert_eq!(top_files(&folder), ["Ricevuta è pronta.pdf"]);
+    assert_eq!(tree(&folder).len(), 1, "{:?}", tree(&folder));
+    let _ = fs::remove_dir_all(&base);
+}
+
+/// T1/AC8 (lotto 6)
+#[test]
+fn esporta_pdf_originale_cosi_com_e() {
+    let base = temp_dir("pages-export-original");
+    fs::create_dir_all(&base).unwrap();
+    let pdf = real_pdf("pages-export-original-src", &[PAGE, PAGE]);
+    let destination = base.join("Bolletta luce.pdf");
+
+    let written = Archive::export_pages(&destination, &export_body("Bolletta luce", "pdf", 300, &[&pdf])).unwrap();
+    assert_eq!(written, vec![destination.clone()]);
+    assert_eq!(fs::read(&destination).unwrap(), pdf, "i byte così come sono");
+    assert_eq!(top_files(&base), ["Bolletta luce.pdf"]);
+    assert_eq!(tree(&base).len(), 1, "{:?}", tree(&base));
+    let _ = fs::remove_dir_all(&base);
+}
+
+/// T1/AC9 (lotto 6)
+#[test]
+fn esporta_jpeg_di_piu_pagine() {
+    let base = temp_dir("pages-export-jpeg");
+    let folder = base.join("Documenti scansionati");
+    fs::create_dir_all(&folder).unwrap();
+    let first = jpeg(600, 900, [10, 20, 30]);
+    let second = jpeg(900, 600, [200, 100, 50]);
+    let pages: [&[u8]; 2] = [&first, &second];
+    let body = export_body("Contratto firmato", "jpeg", 150, &pages);
+    let destination = folder.join("Contratto firmato.jpg");
+
+    // "<nome> – N.jpg" accanto al nome scelto
+    let written = Archive::export_pages(&destination, &body).unwrap();
+    let want = vec![
+        folder.join("Contratto firmato – 1.jpg"),
+        folder.join("Contratto firmato – 2.jpg"),
+    ];
+    assert_eq!(written, want);
+    for (path, page) in want.iter().zip(pages) {
+        assert_eq!(fs::read(path).unwrap(), page, "{}", path.display());
+    }
+    assert!(!destination.exists(), "con più pagine il nome scelto resta libero");
+
+    // Di nuovo: quei nomi ci sono già, si passa a "(2)" senza sovrascrivere
+    let written = Archive::export_pages(&destination, &body).unwrap();
+    assert_eq!(
+        written,
+        vec![
+            folder.join("Contratto firmato (2) – 1.jpg"),
+            folder.join("Contratto firmato (2) – 2.jpg"),
+        ]
+    );
+    assert_eq!(fs::read(&want[0]).unwrap(), first);
+    assert_eq!(fs::read(&want[1]).unwrap(), second);
+
+    // Basta uno dei nomi già preso, anche da un file di qualcun altro
+    let other = folder.join("Verbale – 2.jpg");
+    fs::write(&other, b"di qualcun altro").unwrap();
+    let written = Archive::export_pages(
+        &folder.join("Verbale.jpg"),
+        &export_body("Verbale", "jpeg", 150, &pages),
+    )
+    .unwrap();
+    assert_eq!(
+        written,
+        vec![folder.join("Verbale (2) – 1.jpg"), folder.join("Verbale (2) – 2.jpg")]
+    );
+    assert_eq!(fs::read(&other).unwrap(), b"di qualcun altro");
+    assert!(!folder.join("Verbale – 1.jpg").exists());
+
+    // Una pagina sola: esattamente il percorso scelto
+    let single = folder.join("Foto è bella.jpg");
+    let written = Archive::export_pages(&single, &export_body("Foto", "jpeg", 300, &[&first])).unwrap();
+    assert_eq!(written, vec![single.clone()]);
+    assert_eq!(fs::read(&single).unwrap(), first);
+
+    let mut expected = vec![
+        "Contratto firmato (2) – 1.jpg",
+        "Contratto firmato (2) – 2.jpg",
+        "Contratto firmato – 1.jpg",
+        "Contratto firmato – 2.jpg",
+        "Foto è bella.jpg",
+        "Verbale (2) – 1.jpg",
+        "Verbale (2) – 2.jpg",
+        "Verbale – 2.jpg",
+    ];
+    expected.sort();
+    assert_eq!(top_files(&folder), expected);
+    assert_eq!(tree(&folder).len(), expected.len(), "{:?}", tree(&folder));
+    let _ = fs::remove_dir_all(&base);
+}
+
+/// T1/AC10 (lotto 6)
+#[test]
+fn esportazione_rifiutata_non_scrive_nulla() {
+    let base = temp_dir("pages-export-refused");
+    let folder = base.join("Scrivania");
+    fs::create_dir_all(&folder).unwrap();
+    let page = jpeg(120, 160, [90, 140, 200]);
+    let pdf = real_pdf("pages-export-refused-src", &[PAGE]);
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    let many: Vec<&[u8]> = vec![page.as_slice(); 41];
+    let mut huge = page.clone();
+    huge.resize(30 * MB + 1, 0);
+    let mut big = page.clone();
+    big.resize(29 * MB, 0);
+    let heavy: Vec<&[u8]> = vec![big.as_slice(); 7];
+    let good = export_body("Nuova", "pdf", 150, &[&page, &page]);
+    let mut lying_length = good.clone();
+    lying_length[..4].copy_from_slice(&u32::MAX.to_le_bytes());
+    let mut trailing = good.clone();
+    trailing.extend_from_slice(b"avanzo");
+    let mut short_page = export_header("Nuova", "pdf", 150, &[&page, &page]);
+    short_page["pages"][1] = json!(page.len() + 1);
+
+    let cases: Vec<(&str, &str, Vec<u8>)> = vec![
+        ("corpo vuoto", "Nuova.pdf", Vec::new()),
+        ("corpo troppo corto", "Nuova.pdf", vec![1, 0]),
+        ("lunghezza dell'intestazione assurda", "Nuova.pdf", lying_length),
+        ("JSON rotto", "Nuova.pdf", framed(b"{\"name\": tagliato", &[&page])),
+        ("JSON che non è un oggetto", "Nuova.pdf", framed(b"[1, 2]", &[&page])),
+        (
+            "formato sconosciuto",
+            "Nuova.png",
+            export_body("Nuova", "png", 150, &[&page]),
+        ),
+        (
+            "PDF tra pagine JPEG",
+            "Nuova.pdf",
+            export_body("Nuova", "pdf", 150, &[&page, &pdf]),
+        ),
+        ("due PDF", "Nuova.pdf", export_body("Nuova", "pdf", 150, &[&pdf, &pdf])),
+        (
+            "pagina PNG",
+            "Nuova.pdf",
+            export_body("Nuova", "pdf", 150, &[&page, &png]),
+        ),
+        (
+            "PNG in JPEG",
+            "Nuova.jpg",
+            export_body("Nuova", "jpeg", 150, &[&page, &png]),
+        ),
+        (
+            "un PDF come JPEG",
+            "Nuova.jpg",
+            export_body("Nuova", "jpeg", 150, &[&pdf]),
+        ),
+        (
+            "una parte sola PNG",
+            "Nuova.pdf",
+            export_body("Nuova", "pdf", 150, &[&png]),
+        ),
+        ("nessuna pagina", "Nuova.pdf", export_body("Nuova", "pdf", 150, &[])),
+        ("41 pagine", "Nuova.pdf", export_body("Nuova", "pdf", 150, &many)),
+        (
+            "pagina oltre 30 MB",
+            "Nuova.pdf",
+            export_body("Nuova", "pdf", 150, &[&huge]),
+        ),
+        (
+            "più di 200 MB in tutto",
+            "Nuova.pdf",
+            export_body("Nuova", "pdf", 150, &heavy),
+        ),
+        ("dpi 71", "Nuova.pdf", export_body("Nuova", "pdf", 71, &[&page])),
+        ("dpi 1201", "Nuova.pdf", export_body("Nuova", "pdf", 1201, &[&page])),
+        (
+            "lunghezza di pagina che non torna",
+            "Nuova.pdf",
+            framed(short_page.to_string().as_bytes(), &[&page, &page]),
+        ),
+        ("byte in più in coda", "Nuova.pdf", trailing),
+    ];
+    for (label, file_name, request) in cases {
+        let result = Archive::export_pages(&folder.join(file_name), &request);
+        let err = result.expect_err(label);
+        assert_eq!(err.kind(), "invalid-pages", "{label}: {err}");
+        assert!(
+            tree(&folder).is_empty(),
+            "{label}: niente nella cartella, {:?}",
+            tree(&folder)
+        );
+    }
+
+    // Una cartella che non c'è: l'errore del disco, e la cartella non nasce
+    let missing = base.join("Manca");
+    for (label, file_name, request) in [
+        ("PDF", "Nuova.pdf", good.clone()),
+        (
+            "JPEG di una pagina",
+            "Nuova.jpg",
+            export_body("Nuova", "jpeg", 150, &[&page]),
+        ),
+        (
+            "JPEG di più pagine",
+            "Nuova.jpg",
+            export_body("Nuova", "jpeg", 150, &[&page, &page]),
+        ),
+    ] {
+        let err = Archive::export_pages(&missing.join(file_name), &request).expect_err(label);
+        assert_eq!(err.kind(), "archive", "{label}: {err}");
+        assert!(!missing.exists(), "{label}: la cartella non va creata");
+    }
+    assert!(tree(&folder).is_empty());
+    let _ = fs::remove_dir_all(&base);
+}
+
+// ---------------------------------------------------------------------------
+// suggested_file_name
+
+/// Un nome proposto sicuro: semplice, senza separatori, `..` iniziale o
+/// caratteri di controllo, al massimo 200 byte più l'estensione.
+fn assert_safe_file_name(input: &str, got: &str, ext: &str) {
+    let stem = got
+        .strip_suffix(ext)
+        .unwrap_or_else(|| panic!("{input:?} → {got:?}: manca {ext}"));
+    assert!(!stem.is_empty(), "{input:?} → {got:?}: nome vuoto");
+    assert!(stem.len() <= 200, "{input:?} → {got:?}: {} byte", stem.len());
+    assert!(!got.contains(['/', '\\', '\0']), "{input:?} → {got:?}: separatori");
+    assert!(!got.chars().any(char::is_control), "{input:?} → {got:?}: controllo");
+    assert!(!got.starts_with(".."), "{input:?} → {got:?}: .. iniziale");
+    let path = Path::new(got);
+    assert_eq!(path.components().count(), 1, "{input:?} → {got:?}");
+    assert_eq!(
+        path.file_name().and_then(|n| n.to_str()),
+        Some(got),
+        "{input:?} → {got:?}"
+    );
+}
+
+/// T1/AC11 (lotto 6)
+#[test]
+fn nome_proposto_sicuro() {
+    // Un nome normale resta com'è, con la sua estensione
+    assert_eq!(
+        Archive::suggested_file_name("Ricevuta è pronta", SaveFormat::Pdf),
+        "Ricevuta è pronta.pdf"
+    );
+    assert_eq!(
+        Archive::suggested_file_name("Contratto", SaveFormat::Jpeg),
+        "Contratto.jpg"
+    );
+
+    // Niente che resti: "Documento"
+    for empty in ["", "   ", "\0", "\0\u{1}\u{1f}\u{7f}"] {
+        assert_eq!(
+            Archive::suggested_file_name(empty, SaveFormat::Pdf),
+            "Documento.pdf",
+            "{empty:?}"
+        );
+        assert_eq!(
+            Archive::suggested_file_name(empty, SaveFormat::Jpeg),
+            "Documento.jpg",
+            "{empty:?}"
+        );
+    }
+
+    let long_ascii = "a".repeat(300);
+    let long_accents = "è".repeat(150);
+    let long_emoji = "📄".repeat(100);
+    let inputs = [
+        "../../etc/passwd",
+        "../fuori",
+        "..\\fuori",
+        "..",
+        "/",
+        "/assoluto",
+        "a/b",
+        "a\\b",
+        "\\\\server\\share",
+        "nome\0nascosto",
+        "riga\nnuova\ttab\u{7}campanello",
+        "..nascosto",
+        ".",
+        long_ascii.as_str(),
+        long_accents.as_str(),
+        long_emoji.as_str(),
+    ];
+    for input in inputs {
+        let pdf = Archive::suggested_file_name(input, SaveFormat::Pdf);
+        assert_safe_file_name(input, &pdf, ".pdf");
+        let jpg = Archive::suggested_file_name(input, SaveFormat::Jpeg);
+        assert_safe_file_name(input, &jpg, ".jpg");
+    }
+    // Un nome lungo si accorcia, ma non sparisce
+    let long = Archive::suggested_file_name(&long_ascii, SaveFormat::Pdf);
+    assert!(long.starts_with("aaaa"), "{long}");
+}
