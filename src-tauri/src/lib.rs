@@ -15,10 +15,12 @@ mod jobs;
 mod ledm;
 mod maintenance;
 mod pdf;
+mod pdf_service;
 #[cfg(test)]
 mod pdf_service_tests;
 mod printer;
 mod queue;
+mod share;
 #[cfg(test)]
 mod share_tests;
 mod stall;
@@ -482,6 +484,10 @@ pub fn run() {
             app.manage(AppState::new(http::client()?, Some(ledm::LEDM.port)));
             let dir = app.path().app_data_dir()?.join("scans");
             app.manage(Arc::new(Archive::open(dir)));
+            // Le condivisioni di più di 24 ore fa, fuori dal thread
+            // principale: la finestra non aspetta il disco
+            let cache = app.path().app_cache_dir()?;
+            std::thread::spawn(move || share::clean(&cache));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -517,6 +523,10 @@ pub fn run() {
             commands::archive::replace_pages,
             commands::archive::export_document,
             commands::mac::take_opened_documents,
+            commands::mac::share_document,
+            commands::mac::share_archived,
+            commands::mac::install_pdf_service,
+            commands::mac::pdf_service_installed,
         ])
         .build(tauri::generate_context!());
     match result {

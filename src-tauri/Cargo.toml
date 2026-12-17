@@ -40,6 +40,13 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 # altri programmi, e scrive quello unito
 lopdf = "0.48.0"
 
+# Il pannello di condivisione del Mac (share.rs, NSSharingServicePicker):
+# le stesse versioni che usa Tauri, con le sole feature che servono
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSResponder", "NSView", "NSSharingService"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString", "NSURL", "objc2-core-foundation"] }
+
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
