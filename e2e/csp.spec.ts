@@ -22,7 +22,13 @@ interface CspWindow {
   __violations: string[];
   /** Le pagine ricevute: byte del JPEG e i suoi primi due */
   __pages: { bytes: number; soi: boolean; name: string }[];
-  __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+  __TAURI_INTERNALS__: {
+    invoke: (cmd: string, args: unknown) => Promise<unknown>;
+    /** Per `listen` di @tauri-apps/api/event: l'id della callback (l'evento qui non arriva mai) */
+    transformCallback: () => number;
+  };
+  /** Per l'`unlisten` di @tauri-apps/api/event */
+  __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => void };
 }
 
 async function openBuiltApp(page: Page) {
@@ -38,9 +44,22 @@ async function openBuiltApp(page: Page) {
       document.addEventListener("securitypolicyviolation", (e) => w.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
       localStorage.setItem("printdesk.printer", JSON.stringify(printer));
       let polls = 0;
+      let callbacks = 0;
+      w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
       w.__TAURI_INTERNALS__ = {
+        transformCallback: () => ++callbacks,
         invoke: async (cmd, args) => {
+          // Gli eventi (listen di `document-opened`, unlisten): nessuno arriva
+          if (cmd.startsWith("plugin:event|")) return cmd === "plugin:event|listen" ? ++callbacks : null;
           switch (cmd) {
+            // I file aperti dal Mac, letti all'avvio: la coda è vuota, una busta di zero file
+            case "take_opened_documents": {
+              const header = new TextEncoder().encode(JSON.stringify({ name: "", files: [] }));
+              const body = new Uint8Array(4 + header.length);
+              new DataView(body.buffer).setUint32(0, header.length, true);
+              body.set(header, 4);
+              return body.buffer;
+            }
             case "printer_status":
               return { ...status, checkedAt: Date.now() };
             case "printer_capabilities":

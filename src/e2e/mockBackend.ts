@@ -4,6 +4,7 @@
 //
 // Il test sceglie lo scenario prima dell'avvio con `window.__E2E_SCENARIO__`
 // (page.addInitScript) e lo cambia durante la prova con `window.__e2e`.
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type {
   ArchiveEntry,
@@ -238,10 +239,42 @@ export interface E2EControl {
   maintenance: MaintenanceCommand[];
   /** Per quanto un comando partito tiene occupata la stampante (di solito 150 s, come la pulizia) */
   maintenanceBusyMs: number;
+  /**
+   * La coda dei file aperti dal Mac (incoming.rs): "Apri con" o "Stampa con
+   * PrintDesk" li mette qui, take_opened_documents li prende tutti e la
+   * svuota. Di partenza `window.__E2E_INCOMING__`: i file arrivati prima della
+   * finestra.
+   */
+  incoming: IncomingFile[];
+  /**
+   * Come RunEvent::Opened di lib.rs: mette i file in coda e manda l'evento
+   * `document-opened`, senza dati. Torna quando l'evento è partito.
+   */
+  deliver: (files: IncomingFile[]) => Promise<void>;
+  /** Con un errore, take_opened_documents fallisce così e la coda resta com'è */
+  takeOpenedError: CommandError | null;
+  /**
+   * «Stampa con PrintDesk» nel menu PDF (pdf_service.rs): `installed` è la
+   * risposta di pdf_service_installed; con `error` install_pdf_service
+   * fallisce così, altrimenti riesce e `installed` diventa true.
+   */
+  pdfService: { installed: boolean; error: CommandError | null };
 }
+
+/** Un file nella coda di RunEvent::Opened: nome, tipo e byte in base64 (passano da Playwright) */
+export interface IncomingFile {
+  fileName: string;
+  mime: string;
+  base64: string;
+}
+
+/** L'evento che la parte Rust manda a ogni file aperto dal Mac (lib.rs) */
+const DOCUMENT_OPENED_EVENT = "document-opened";
 
 declare global {
   interface Window {
+    /** I file già in coda all'avvio, arrivati prima della finestra (vedi `incoming`) */
+    __E2E_INCOMING__?: IncomingFile[];
     __E2E_SCENARIO__?: string;
     __e2e: E2EControl;
   }
@@ -764,6 +797,13 @@ export function installMockBackend() {
     missingFiles: [],
     maintenance: [],
     maintenanceBusyMs: 150_000,
+    incoming: [...(window.__E2E_INCOMING__ ?? [])],
+    async deliver(files) {
+      control.incoming.push(...files);
+      await emit(DOCUMENT_OPENED_EVENT);
+    },
+    takeOpenedError: null,
+    pdfService: { installed: false, error: null },
   };
   window.__e2e = control;
 
@@ -1355,13 +1395,39 @@ export function installMockBackend() {
         });
       }
 
+      // Come take_opened_documents di commands/mac.rs: tutti i file in coda,
+      // nell'ordine di arrivo, nella busta di read_document con `name` vuoto
+      // (zero file se la coda è vuota); la coda si svuota.
+      case "take_opened_documents": {
+        await sleep(LATENCY_MS.job);
+        if (control.takeOpenedError) throw control.takeOpenedError;
+        const taken = control.incoming.splice(0);
+        return documentEnvelope(
+          "",
+          taken.map((f) => ({ fileName: f.fileName, mime: f.mime, data: Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0)) })),
+        );
+      }
+
+      // «Stampa con PrintDesk» nel menu PDF (commands/mac.rs, pdf_service.rs)
+      case "pdf_service_installed":
+        await sleep(LATENCY_MS.job);
+        return control.pdfService.installed;
+
+      case "install_pdf_service":
+        await sleep(LATENCY_MS.status);
+        if (control.pdfService.error) throw control.pdfService.error;
+        control.pdfService.installed = true;
+        return null;
+
       default:
         // Finestra ed eventi di Tauri: niente da fare in un browser
         if (cmd.startsWith("plugin:window|") || cmd.startsWith("plugin:event|")) return null;
         control.unknown.push(cmd);
         throw new Error(`comando sconosciuto nel finto backend: ${cmd}`);
     }
-  });
+    // Gli eventi (listen, emit) li gestisce mockIPC: emit arriva a listen come
+    // l'evento `document-opened` della parte Rust
+  }, { shouldMockEvents: true });
 
   // Il momento in cui ogni comando finisce, nel suo Call (`doneAt`): mockIPC
   // chiama il gestore subito, quindi l'ultimo Call registrato è il suo
@@ -1370,6 +1436,8 @@ export function installMockBackend() {
   const mockInvoke = ipc.invoke;
   ipc.invoke = (...args: unknown[]) => {
     const result = mockInvoke(...args);
+    // Gli eventi non passano dal gestore e non hanno un Call
+    if (String(args[0]).startsWith("plugin:event|")) return result;
     const call = control.calls[control.calls.length - 1];
     const done = () => {
       if (call) call.doneAt = Date.now();
