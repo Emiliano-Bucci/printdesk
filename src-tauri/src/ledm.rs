@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use crate::endpoint::{Defaults, Endpoint};
 use crate::http::{BodyError, GetError, get_text};
 use crate::queue::PrinterQueue;
+use crate::schedule::Schedule;
 use crate::stall::{Ask, Backoff};
 use crate::xml;
 
@@ -141,27 +142,25 @@ struct Reading {
     /// Dalla prima richiesta: senza valori, fino a `STALE_LIMIT` da qui il
     /// risparmio è "ancora da leggere"
     since: Instant,
-    /// Prima di allora i giri automatici non rileggono: valore fresco, LEDM
-    /// assente, pausa dopo un intoppo o dopo il risveglio
-    next_read: Instant,
-    /// L'ultimo tentativo (per la pausa del pulsante Riprova)
-    last_attempt: Instant,
-    /// Intoppi di fila
-    hitches: u32,
+    /// Quando rileggere (valore fresco, LEDM assente, pausa dopo un intoppo o
+    /// dopo il risveglio), intoppi di fila e ultimo tentativo
+    schedule: Schedule,
     /// Quante volte si è svegliata: una lettura partita prima del risveglio
     /// non vale più (vedi `finish`)
     wakes: u64,
 }
 
 impl Reading {
+    /// Una voce nuova: da leggere subito, con il tentativo segnato adesso (il
+    /// Riprova subito dopo un risveglio aspetta `manual_gap`).
     fn new(now: Instant) -> Self {
+        let mut schedule = Schedule::new(now);
+        schedule.attempt(now);
         Reading {
             last: None,
             missing: false,
             since: now,
-            next_read: now,
-            last_attempt: now,
-            hitches: 0,
+            schedule,
             wakes: 0,
         }
     }
@@ -215,8 +214,8 @@ impl Readings {
             return true;
         };
         match ask {
-            Ask::Auto => now >= r.next_read,
-            Ask::Retry | Ask::Cancel => now >= r.last_attempt + self.backoff.manual_gap,
+            Ask::Auto => r.schedule.due(now),
+            Ask::Retry | Ask::Cancel => r.schedule.manual_ok(now, self.backoff.manual_gap),
         }
     }
 
@@ -235,7 +234,7 @@ impl Readings {
             .by_printer
             .entry(key.to_owned())
             .or_insert_with(|| Reading::new(now));
-        reading.last_attempt = now;
+        reading.schedule.attempt(now);
         Some(Started { wakes: reading.wakes })
     }
 
@@ -246,27 +245,24 @@ impl Readings {
             return;
         };
         // Il Riprova conta la pausa dalla fine: con richieste lunghe ripartirebbe subito
-        r.last_attempt = now;
+        r.schedule.attempt(now);
         match read {
-            Ok(_) if r.wakes != started.wakes => r.hitches = 0,
+            Ok(_) if r.wakes != started.wakes => r.schedule.clear_hitches(),
             Ok(value) => {
                 r.last = Some((value, now));
                 r.missing = false;
-                r.hitches = 0;
-                r.next_read = now + FRESH;
+                r.schedule.answered(now, FRESH);
             }
             Err(Unread::Missing) => {
                 r.last = None;
                 r.missing = true;
-                r.hitches = 0;
-                r.next_read = now + MISSING_FRESH;
+                r.schedule.answered(now, MISSING_FRESH);
             }
             // Partita prima del risveglio: la stampante intanto lavora, non è un intoppo
             Err(Unread::Failed) if r.wakes != started.wakes => {}
+            // La pausa del risveglio, se più lunga, resta
             Err(Unread::Failed) => {
-                r.hitches += 1;
-                // La pausa del risveglio, se più lunga, resta
-                r.next_read = r.next_read.max(now + self.backoff.wait(r.hitches));
+                r.schedule.hitch(now, &self.backoff);
             }
         }
     }
@@ -284,7 +280,7 @@ impl Readings {
             return;
         }
         r.last = Some((false, now));
-        r.next_read = r.next_read.max(now + FRESH);
+        r.schedule.hold_until(now + FRESH);
     }
 }
 
@@ -643,10 +639,10 @@ mod tests {
         read(&mut r, "letta", t0, Ask::Auto, Ok(true));
         read(&mut r, "assente", t0, Ask::Auto, Err(Unread::Missing));
         for _ in 0..4 {
-            let now = r.by_printer.get("intoppo").map_or(t0, |i| i.next_read);
+            let now = r.by_printer.get("intoppo").map_or(t0, |i| i.schedule.due_at());
             read(&mut r, "intoppo", now, Ask::Auto, Err(Unread::Failed));
         }
-        let hitch_ends = r.by_printer["intoppo"].next_read;
+        let hitch_ends = r.by_printer["intoppo"].schedule.due_at();
         for key in ["letta", "assente", "intoppo", "mai-letta"] {
             r.woke(key, awake);
             assert_eq!(r.value(key, awake), Some(false), "{key}");
@@ -655,7 +651,7 @@ mod tests {
         assert!(r.due("letta", awake + FRESH, Ask::Auto));
         assert!(!r.due("mai-letta", awake + 59 * SEC, Ask::Auto));
         assert!(!r.due("assente", awake + FRESH, Ask::Auto), "LEDM non c'è");
-        assert_eq!(r.by_printer["intoppo"].next_read, hitch_ends.max(awake + FRESH));
+        assert_eq!(r.by_printer["intoppo"].schedule.due_at(), hitch_ends.max(awake + FRESH));
     }
 
     /// Una lettura partita prima del risveglio e finita dopo non riporta il
@@ -686,14 +682,18 @@ mod tests {
         let awake = t0 + FRESH + SEC;
         r.woke("hp", awake);
         r.finish("hp", awake + SEC, started, Err(Unread::Failed));
-        assert_eq!(r.by_printer["hp"].hitches, 0, "la lettura di prima non conta");
-        assert_eq!(r.by_printer["hp"].next_read, awake + FRESH);
+        assert_eq!(
+            r.by_printer["hp"].schedule.hitches(),
+            0,
+            "la lettura di prima non conta"
+        );
+        assert_eq!(r.by_printer["hp"].schedule.due_at(), awake + FRESH);
 
         // Il Riprova durante la pausa: l'intoppo conta, ma la pausa resta
         let retry = awake + SEC + QUICK.manual_gap;
         read(&mut r, "hp", retry, Ask::Retry, Err(Unread::Failed));
-        assert_eq!(r.by_printer["hp"].hitches, 1);
-        assert_eq!(r.by_printer["hp"].next_read, awake + FRESH);
+        assert_eq!(r.by_printer["hp"].schedule.hitches(), 1);
+        assert_eq!(r.by_printer["hp"].schedule.due_at(), awake + FRESH);
         assert_eq!(r.value("hp", retry), Some(false));
     }
 }

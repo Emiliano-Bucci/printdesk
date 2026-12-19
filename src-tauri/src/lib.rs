@@ -20,6 +20,7 @@ mod pdf_service;
 mod pdf_service_tests;
 mod printer;
 mod queue;
+mod schedule;
 #[cfg(test)]
 mod schedule_tests;
 mod share;

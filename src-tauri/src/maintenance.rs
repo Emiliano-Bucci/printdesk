@@ -26,6 +26,7 @@ use crate::endpoint::Endpoint;
 use crate::http::read_body;
 use crate::ledm::{self, LEDM, Unread};
 use crate::queue::PrinterQueue;
+use crate::schedule::Schedule;
 use crate::stall::{Ask, Backoff};
 use crate::xml::Node;
 
@@ -252,15 +253,22 @@ impl MaintenanceError {
 struct Known {
     /// L'ultima lettura, e fino a quando è fresca
     details: Option<(Details, Instant)>,
-    /// Giri falliti di fila
-    hitches: u32,
     /// L'ultimo giro non ha avuto nessuna risposta: durante la pausa lo si
     /// dice ancora, invece di rendere i valori vecchi come se fossero nuovi
     silent: bool,
-    /// Prima di allora un giro automatico non rilegge (pausa dopo un intoppo)
-    next_try: Instant,
-    /// L'ultimo tentativo finito (per la pausa del pulsante Aggiorna)
-    last_attempt: Option<Instant>,
+    /// Giri falliti di fila, pausa dopo un intoppo e ultimo tentativo finito
+    /// (per la pausa del pulsante Aggiorna)
+    schedule: Schedule,
+}
+
+impl Known {
+    fn new(now: Instant) -> Self {
+        Known {
+            details: None,
+            silent: false,
+            schedule: Schedule::new(now),
+        }
+    }
 }
 
 /// Dettagli e comandi di manutenzione, per stampante.
@@ -295,20 +303,19 @@ impl Maintenance {
             return Ok(None);
         };
         let fresh = k.details.as_ref().filter(|(_, until)| now < *until);
-        let manual_ok = k.last_attempt.is_none_or(|at| now >= at + self.backoff.manual_gap);
+        let gap = self.backoff.manual_gap;
         match ask {
-            Ask::Auto if now < k.next_try => match &k.details {
+            Ask::Auto if !k.schedule.due(now) => match &k.details {
                 Some((details, _)) if !k.silent => Ok(Some(details.clone())),
-                _ => Err(k.next_try - now),
+                // Qui la pausa c'è solo dopo un intoppo
+                _ => Err(k.schedule.pause(now).unwrap_or(Duration::ZERO)),
             },
             Ask::Auto => Ok(fresh.map(|(d, _)| d.clone())),
-            _ if manual_ok => Ok(None),
+            _ if k.schedule.manual_ok(now, gap) => Ok(None),
             // Un Aggiorna dopo l'altro: si tiene quello che si sa
             _ => match &k.details {
                 Some((details, _)) => Ok(Some(details.clone())),
-                None => Err(k
-                    .last_attempt
-                    .map_or(Duration::ZERO, |at| at + self.backoff.manual_gap - now)),
+                None => Err(k.schedule.manual_wait(now, gap)),
             },
         }
     }
@@ -318,18 +325,11 @@ impl Maintenance {
     /// il risultato non è fresco e si rilegge dopo la pausa.
     fn finish(&self, key: &str, now: Instant, mut details: Details) -> Result<Details, MaintenanceError> {
         let mut known = self.lock();
-        let k = known.entry(key.to_owned()).or_insert(Known {
-            details: None,
-            hitches: 0,
-            silent: false,
-            next_try: now,
-            last_attempt: None,
-        });
-        k.last_attempt = Some(now);
+        let k = known.entry(key.to_owned()).or_insert_with(|| Known::new(now));
+        k.schedule.attempt(now);
         if !details.any_failed() {
-            k.hitches = 0;
             k.silent = false;
-            k.next_try = now;
+            k.schedule.answered(now, Duration::ZERO);
             // Senza niente da leggere (non è una HP) si riprova di rado
             let fresh = if details == Details::unavailable() {
                 MISSING_FRESH
@@ -339,9 +339,7 @@ impl Maintenance {
             k.details = Some((details.clone(), now + fresh));
             return Ok(details);
         }
-        k.hitches += 1;
-        let retry_in = self.backoff.wait(k.hitches);
-        k.next_try = now + retry_in;
+        let retry_in = k.schedule.hitch(now, &self.backoff);
         let answered = details.answered();
         k.silent = !answered;
         if let Some((known, _)) = &k.details {
@@ -362,24 +360,15 @@ impl Maintenance {
     fn hitch(&self, key: &str) -> MaintenanceError {
         let now = Instant::now();
         let mut known = self.lock();
-        let k = known.entry(key.to_owned()).or_insert(Known {
-            details: None,
-            hitches: 0,
-            silent: false,
-            next_try: now,
-            last_attempt: None,
-        });
-        k.hitches += 1;
-        let retry_in = self.backoff.wait(k.hitches);
-        k.next_try = now + retry_in;
+        let k = known.entry(key.to_owned()).or_insert_with(|| Known::new(now));
+        let retry_in = k.schedule.hitch(now, &self.backoff);
         MaintenanceError::Waiting { retry_in }
     }
 
     /// La pausa che resta dopo un intoppo, se c'è.
     fn pause(&self, key: &str, now: Instant) -> Option<Duration> {
         let known = self.lock();
-        let k = known.get(key).filter(|k| k.hitches > 0 && now < k.next_try)?;
-        Some(k.next_try - now)
+        known.get(key)?.schedule.pause(now)
     }
 
     /// Dopo un comando le pagine stampate e le cartucce cambiano.
@@ -388,9 +377,8 @@ impl Maintenance {
     fn forget(&self, key: &str) {
         if let Some(k) = self.lock().get_mut(key) {
             k.details = None;
-            k.hitches = 0;
             k.silent = false;
-            k.next_try = Instant::now();
+            k.schedule.reset(Instant::now());
         }
     }
 
@@ -1027,7 +1015,8 @@ mod tests {
             .lock()
             .get_mut(&target.host_key())
             .unwrap()
-            .last_attempt = None;
+            .schedule
+            .forget_attempt();
         state.printer_details(&target, true).await.unwrap();
         assert_eq!(server.stats.requests(), 10);
     }
@@ -1123,14 +1112,15 @@ mod tests {
             .lock()
             .get_mut(&target.host_key())
             .unwrap()
-            .last_attempt = None;
+            .schedule
+            .forget_attempt();
         let partial = state.printer_details(&target, true).await.unwrap();
         assert_eq!(partial, good, "le pagine (e quello dopo) sono quelle di prima");
         assert_eq!(server.stats.requests(), 7, "dopo l'intoppo nessun'altra richiesta");
         {
             let known = state.maintenance.lock();
             let k = &known[&target.host_key()];
-            assert_eq!(k.hitches, 1);
+            assert_eq!(k.schedule.hitches(), 1);
             assert!(
                 k.details.as_ref().is_some_and(|(_, until)| *until <= Instant::now()),
                 "non fresca"
@@ -1142,10 +1132,16 @@ mod tests {
 
         // Finita la pausa, la rilettura automatica
         broken.store(false, Ordering::SeqCst);
-        state.maintenance.lock().get_mut(&target.host_key()).unwrap().next_try = Instant::now();
+        state
+            .maintenance
+            .lock()
+            .get_mut(&target.host_key())
+            .unwrap()
+            .schedule
+            .end_pause(Instant::now());
         assert_eq!(state.printer_details(&target, false).await.unwrap(), good);
         assert_eq!(server.stats.requests(), 12);
-        assert_eq!(state.maintenance.lock()[&target.host_key()].hitches, 0);
+        assert_eq!(state.maintenance.lock()[&target.host_key()].schedule.hitches(), 0);
     }
 
     /// Un giro senza nessuna risposta: anche i giri automatici della pausa
@@ -1182,7 +1178,8 @@ mod tests {
             .lock()
             .get_mut(&target.host_key())
             .unwrap()
-            .last_attempt = None;
+            .schedule
+            .forget_attempt();
         assert!(matches!(
             state.printer_details(&target, true).await,
             Err(MaintenanceError::Waiting { .. })
@@ -1197,7 +1194,13 @@ mod tests {
 
         // Finita la pausa, una risposta fa tornare i valori
         broken.store(false, Ordering::SeqCst);
-        state.maintenance.lock().get_mut(&target.host_key()).unwrap().next_try = Instant::now();
+        state
+            .maintenance
+            .lock()
+            .get_mut(&target.host_key())
+            .unwrap()
+            .schedule
+            .end_pause(Instant::now());
         assert_eq!(state.printer_details(&target, false).await.unwrap(), good);
     }
 
@@ -1209,11 +1212,17 @@ mod tests {
         let (state, target) = app(&server).await;
         let _ = state.maintenance.hitch(&target.host_key());
         let _ = state.maintenance.hitch(&target.host_key());
-        state.maintenance.lock().get_mut(&target.host_key()).unwrap().next_try = Instant::now();
+        state
+            .maintenance
+            .lock()
+            .get_mut(&target.host_key())
+            .unwrap()
+            .schedule
+            .end_pause(Instant::now());
         state.run_maintenance(&target, Command::Clean).await.unwrap();
         let known = state.maintenance.lock();
         let k = &known[&target.host_key()];
-        assert_eq!(k.hitches, 0);
+        assert_eq!(k.schedule.hitches(), 0);
         assert!(!k.silent);
     }
 
