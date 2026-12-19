@@ -10,18 +10,42 @@
   ],
   "planAuditor": null,
   "tests": {
-    "format": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo fmt --manifest-path src-tauri/Cargo.toml --check",
-    "lint": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
-    "typecheck": "pnpm exec panda codegen && pnpm exec tsc --noEmit",
-    "unit": "pnpm test",
-    "rust": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" pnpm test:rust",
-    "e2e": "CI=1 pnpm test:e2e",
-    "build": null,
-    "criteria": {
-      "test": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo test --manifest-path src-tauri/Cargo.toml {name}",
-      "unit": "pnpm exec vitest run --reporter=verbose -t {pattern}",
-      "e2e": "CI=1 pnpm exec playwright test --reporter=list -g {pattern}"
+    "suite": {
+      "format": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+      "lint": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
+      "typecheck": "pnpm exec panda codegen && pnpm exec tsc --noEmit",
+      "unit": "pnpm test",
+      "rust": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" pnpm test:rust",
+      "e2e": {
+        "command": "CI=1 pnpm test:e2e",
+        "lock": "e2e"
+      }
     },
+    "criteria": {
+      "unit": {
+        "command": "pnpm exec vitest run --reporter=verbose --reporter=junit --outputFile.junit={report} -t {pattern}",
+        "report": "junit"
+      },
+      "e2e": {
+        "command": "CI=1 PLAYWRIGHT_JUNIT_OUTPUT_FILE={report} pnpm exec playwright test --reporter=list,junit -g {pattern}",
+        "report": "junit",
+        "lock": "e2e"
+      },
+      "test": {
+        "command": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo test --manifest-path src-tauri/Cargo.toml {name}",
+        "runner": "cargo"
+      }
+    },
+    "fileRun": {
+      "command": "CI=1 pnpm exec playwright test --reporter=list {file}",
+      "lock": "e2e"
+    },
+    "snapshotUpdate": "--update-snapshots",
+    "formatFix": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo fmt --manifest-path src-tauri/Cargo.toml",
+    "ports": [
+      1430,
+      1431
+    ],
     "timeoutMin": 9
   },
   "design": {
@@ -46,7 +70,8 @@
   },
   "tracker": null,
   "locks": {
-    "command": "sh ~/.claude/scripts/agent-lock.sh"
+    "command": "sh ~/.claude/scripts/agent-lock.sh",
+    "waitMin": 120
   },
   "maxRounds": {
     "default": 3,
