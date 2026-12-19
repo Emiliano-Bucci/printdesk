@@ -3,7 +3,7 @@
 Il task del modo scuro, staccato da `docs/plans/lotto6.md` (dove era T7) perché deve coprire anche le schermate del lotto 4. Parte da `main` quando i lotti 4 e 6 ci sono entrambi. Il contesto completo, con i contrasti già noti e le regole sui file comuni, è in `docs/plans/lotto6.md`.
 
 ## Task
-- [ ] T1 — Il modo scuro | tipo: form | file: panda.config.ts, src/index.css, src/ui.tsx, src/lib/theme.test.ts, e2e/dark.spec.ts | dipende da: -
+- [x] T1 — Il modo scuro | tipo: form | file: panda.config.ts, src/index.css, src/ui.tsx, src/lib/theme.test.ts, e2e/dark.spec.ts | dipende da: -
   - AC1: QUANDO il Mac è in modo scuro (`colorScheme: "dark"`) e si apre la Scrivania IL SISTEMA DEVE avere, come colori calcolati: `body` con sfondo `#0F213D` e testo `#EAF1FA`; la barra laterale con sfondo `#0D2445` e le voci con testo `#EEF3FA`, `#C3D3EA` o `#A9BEDC`; nessun elemento visibile con sfondo `#FFFFFF` o `#E8F0F9` e nessun testo visibile di colore `#12305C` o `#4A6488`, fuori dagli elementi con le classi `bg_paper` e `bg_onPrimary` e dai loro discendenti → verifica: e2e `scuro-scrivania`
   - AC2: QUANDO il Mac è in modo scuro e si apre Documenti con una scansione scelta IL SISTEMA DEVE rispettare le stesse condizioni di AC1 → verifica: e2e `scuro-documenti`
   - AC3: QUANDO il Mac è in modo scuro e si apre la pagina Stampante IL SISTEMA DEVE rispettare le condizioni di AC1, con la sezione "La stampante" a sfondo `#172E52` → verifica: e2e `scuro-stampante`

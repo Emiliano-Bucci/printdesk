@@ -1,7 +1,8 @@
 import { defineConfig } from "@pandacss/dev";
 
 // Colori e regole da design/Sistema-Colori.dc.html (variante E · Blu).
-// Ogni ruolo ha un valore chiaro e uno scuro: la modalità scura arriva alla tappa 5.
+// Ogni ruolo ha un valore chiaro e uno scuro: il modo scuro segue il Mac
+// (prefers-color-scheme), senza attributi né preferenze nell'app.
 export default defineConfig({
   presets: ["@pandacss/preset-base"],
   preflight: true,
@@ -12,7 +13,7 @@ export default defineConfig({
 
   conditions: {
     extend: {
-      dark: "[data-theme=dark] &",
+      dark: "@media (prefers-color-scheme: dark)",
     },
   },
 
@@ -28,6 +29,8 @@ export default defineConfig({
 
   globalCss: {
     "html, body, #root": { height: "100%" },
+    // Campi e barre di scorrimento nativi seguono il modo del Mac
+    html: { colorScheme: "light dark" },
     body: {
       fontFamily: "body",
       color: "text",

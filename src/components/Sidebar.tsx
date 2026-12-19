@@ -34,7 +34,9 @@ export function Sidebar({ current, sub, go, documents, narrow, children }: Props
       className={css({
         position: "relative",
         overflow: "hidden",
-        backgroundImage: "token(gradients.printerZone)",
+        bg: "prussian",
+        // Al buio la barra è piena, senza la sfumatura del modo chiaro
+        backgroundImage: { base: "token(gradients.printerZone)", _dark: "none" },
         color: "onPrussian",
         display: "flex",
         flexDirection: "column",
