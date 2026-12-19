@@ -2,7 +2,9 @@
 // Documenti, Stampante e lo stato) e la pagina a destra. L'editor (un file
 // aperto, o in modalità scansione) si apre dai riquadri della Scrivania, il
 // foglio Fotocopia sopra di lei. Stato, stampa e scansione restano vivi
-// cambiando pagina.
+// cambiando pagina. I file che arrivano dal Mac ("Apri con", «Stampa con
+// PrintDesk») si aprono nell'editor come quelli scelti, oppure aspettano la
+// fine della stampa, della copia o del ritaglio non salvato.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
@@ -17,7 +19,8 @@ import { readEntry, useArchive } from "../lib/useArchive";
 import { useBorderless } from "../lib/useBorderless";
 import { useCapabilities } from "../lib/useCapabilities";
 import { COPY_NAME, useCopy } from "../lib/useCopy";
-import { usePrintDraft } from "../lib/usePrintDraft";
+import { useIncoming } from "../lib/useIncoming";
+import { usePrintDraft, type EditorDraft } from "../lib/usePrintDraft";
 import { usePrinterDetails } from "../lib/usePrinterDetails";
 import { usePrinterStatus } from "../lib/usePrinterStatus";
 import { usePrintRun, type PrintRequest } from "../lib/usePrintRun";
@@ -272,6 +275,32 @@ export function Shell(props: {
   }, [dismissRun, clearCopy]);
   // Finché la scansione della copia è aperta nell'editor, la sua stampa non va in Documenti
   const copyDoc = copyFile !== null && draft.files[0] === copyFile;
+
+  // I file arrivati dal Mac: si aprono subito se si può, altrimenti aspettano
+  // qui. Uno arrivato dopo prende il posto di quello che aspetta
+  const [arrived, setArrived] = useState<File[] | null>(null);
+  useIncoming(setArrived);
+  // I ritagli dell'ultimo salvataggio riuscito della scheda Salva: un
+  // ritaglio dopo quello non è salvato, e un documento arrivato non lo butta
+  const [savedCrops, setSavedCrops] = useState<EditorDraft["crops"] | null>(null);
+  const unsavedCrop = Object.keys(draft.crops).length > 0 && draft.crops !== savedCrops;
+  const scanPages = scanMode && (scanning || draft.files.length > 0);
+  // Una stampa, una copia, una scansione con le sue pagine o la ricerca della
+  // stampante (canChoose) non si interrompono; un ritaglio non salvato aspetta l'utente
+  const busyElsewhere = !canChoose || copyBusy || scanning || scanPages;
+  const arrivedWaits = busyElsewhere || unsavedCrop;
+  const { choose } = draft;
+  const openArrived = useCallback(() => {
+    if (!arrived) return;
+    runRef.current.dismiss();
+    setScanMode(false);
+    choose(arrived);
+    setArrived(null);
+    goInside("editor");
+  }, [arrived, choose, goInside]);
+  useEffect(() => {
+    if (arrived && !arrivedWaits) openArrived();
+  }, [arrived, arrivedWaits, openArrived]);
   const editorRun = copyDoc ? { ...run, start: (request: PrintRequest) => run.start({ ...request, archive: false }) } : run;
   const cropFirst = cropFile !== null && draft.files[0] === cropFile;
   const croppedFirst = useCallback(() => setCropFile(null), []);
@@ -370,6 +399,10 @@ export function Shell(props: {
           onSavePages={archive.savePages}
           onReplacePages={archive.replacePages}
           source={archived && draft.files[0] === archived.file ? archived : undefined}
+          onSaved={setSavedCrops}
+          // Solo il ritaglio non salvato fa aspettare il documento arrivato a
+          // editor aperto: lo si può aprire subito, lasciando il ritaglio
+          onOpenArrived={arrived && unsavedCrop && !busyElsewhere ? openArrived : undefined}
           cropFirst={cropFirst}
           onCropFirst={croppedFirst}
           scan={scanMode ? { scanner, blocked: printing ? "Non durante una stampa" : undefined, onSaved: leaveScanMode } : undefined}

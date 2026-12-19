@@ -7,10 +7,13 @@
 // un PDF in Documenti, e l'editor torna al pannello Stampa con quel documento.
 // Il pannello ha le schede Stampa, Salva e Condividi: con la scheda scelta
 // cambia solo il suo contenuto, e un altro documento riparte da Stampa.
+// Un documento arrivato dal Mac mentre c'è un ritaglio non salvato aspetta:
+// l'avviso sopra le schede lo dice, e lo apre a richiesta.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ArchiveEntry } from "../../api";
 import { css } from "../../../styled-system/css";
 import { MovedCard } from "../../components/MovedCard";
+import { textLink } from "../../ui";
 import { haltFor } from "../../lib/halt";
 import { chosenPages } from "../../lib/pageRange";
 import { effectiveFit, type PageDocument } from "../../lib/pages";
@@ -32,7 +35,7 @@ import { DocHead, firstIsPdf } from "./DocHead";
 import { DuplexCheck } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
 import { panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
-import { SavePanel, useDocSave, type DocSource, type ReplacePages, type SavePages } from "./panels/SavePanel";
+import { SavePanel, useDocSave, type DocSource, type OnSaved, type ReplacePages, type SavePages } from "./panels/SavePanel";
 import { SharePanel, useDocShare } from "./panels/SharePanel";
 import { SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
 import { Preview } from "./Preview";
@@ -65,6 +68,13 @@ interface Props {
   onReplacePages: ReplacePages;
   /** Il documento di Documenti aperto, finché i file dell'editor sono i suoi: si può sostituire */
   source?: DocSource;
+  /** Un salvataggio della scheda Salva è riuscito, con i ritagli salvati */
+  onSaved?: OnSaved;
+  /**
+   * Un documento arrivato dal Mac aspetta che il ritaglio sia salvato: c'è
+   * l'avviso, e questa funzione lo apre subito, lasciando il ritaglio
+   */
+  onOpenArrived?: () => void;
   /** Una scansione dal vetro appena salvata: aperto il documento, il ritaglio parte sulla prima pagina */
   cropFirst?: boolean;
   /** Il ritaglio della scansione è aperto (o non serve più) */
@@ -95,6 +105,8 @@ export function Editor({
   onSavePages,
   onReplacePages,
   source,
+  onSaved,
+  onOpenArrived,
   cropFirst,
   onCropFirst,
   scan,
@@ -170,7 +182,7 @@ export function Editor({
     onCropFirst?.();
   }, [cropFirst, docKey, firstPage, rs, onCropFirst]);
 
-  const save = useDocSave(draft, source, onSavePages, onReplacePages);
+  const save = useDocSave(draft, source, onSavePages, onReplacePages, onSaved);
   const share = useDocShare(draft);
   // La scheda scelta vale per il documento in cui è stata scelta: un altro riparte da Stampa
   const [tabPick, setTabPick] = useState<{ doc: PageDocument | null; tab: EditorTab } | null>(null);
@@ -354,6 +366,7 @@ export function Editor({
           </aside>
         ) : (
           <aside aria-label="Pannello" className={panelStyle}>
+            {onOpenArrived && <ArrivedNotice onOpen={onOpenArrived} />}
             <PanelTabs current={tab} onChange={(t) => setTabPick({ doc: docKey, tab: t })} />
             {tab === "Salva" && <SavePanel save={save} />}
             {tab === "Condividi" && <SharePanel share={share} />}
@@ -401,6 +414,25 @@ export function Editor({
         )}
       </div>
     </main>
+  );
+}
+
+const ARRIVED = "È arrivato un documento dal Mac. Salva il ritaglio o chiudi questo documento per aprirlo.";
+
+/**
+ * L'avviso del documento arrivato, sopra le schede. role status e non
+ * aria-live: l'ultimo [aria-live] del pannello è il riepilogo dei fogli
+ */
+function ArrivedNotice({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div className={css({ display: "flex", flexDirection: "column", gap: "10px", m: "16px", mb: 0, p: "12px 14px", bg: "zone", borderRadius: "12px" })}>
+      <p role="status" className={css({ m: 0, fontSize: "13px", lineHeight: 1.4, color: "text" })}>
+        {ARRIVED}
+      </p>
+      <button type="button" className={css(textLink.raw(), { alignSelf: "flex-start" })} onClick={onOpen}>
+        Apri il documento arrivato
+      </button>
+    </div>
   );
 }
 

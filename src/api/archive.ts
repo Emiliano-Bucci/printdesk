@@ -142,19 +142,25 @@ export interface DocumentFiles {
  * lunghezza dell'intestazione (u32 little endian), l'intestazione JSON
  * `{ name, files: [{ fileName, mime, bytes }] }`, poi i byte di ogni file
  * nell'ordine. Lancia un errore se non torna.
+ *
+ * `incoming`: la stessa busta di take_opened_documents (incoming.rs), dove
+ * zero file vuol dire coda vuota e il tipo è quello dell'estensione del file
+ * arrivato, qualunque sia: l'editor dice se si apre.
  */
-export function unframeDocument(body: ArrayBuffer): DocumentFiles {
+export function unframeDocument(body: ArrayBuffer, { incoming = false }: { incoming?: boolean } = {}): DocumentFiles {
   const incomplete = () => new Error("i file del documento sono incompleti");
   if (body.byteLength < 4) throw incomplete();
   const length = new DataView(body).getUint32(0, true);
   if (length > body.byteLength - 4) throw incomplete();
   const header: unknown = JSON.parse(new TextDecoder().decode(new Uint8Array(body, 4, length)));
   const { name, files } = (typeof header === "object" && header !== null ? header : {}) as Record<string, unknown>;
-  if (typeof name !== "string" || !Array.isArray(files) || files.length === 0) throw new Error("i file del documento non dicono cosa sono");
+  if (typeof name !== "string" || !Array.isArray(files) || (files.length === 0 && !incoming)) {
+    throw new Error("i file del documento non dicono cosa sono");
+  }
   let at = 4 + length;
   const out = files.map((f: unknown) => {
     const { fileName, mime, bytes } = (typeof f === "object" && f !== null ? f : {}) as Record<string, unknown>;
-    if (typeof fileName !== "string" || !fileName || typeof mime !== "string" || !ARCHIVED_TYPES.includes(mime)) {
+    if (typeof fileName !== "string" || !fileName || typeof mime !== "string" || (!incoming && !ARCHIVED_TYPES.includes(mime))) {
       throw new Error("i file del documento non dicono cosa sono");
     }
     if (typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 0 || bytes > body.byteLength - at) throw incomplete();

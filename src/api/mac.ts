@@ -1,8 +1,9 @@
-// Quello che si manda al Mac fuori dall'archivio: il documento dell'editor
-// salvato dove l'utente sceglie, e il pannello di condivisione. I comandi di
+// Quello che passa tra l'app e il Mac fuori dall'archivio: il documento
+// dell'editor salvato dove l'utente sceglie, il pannello di condivisione, i
+// file aperti dal Mac e «Stampa con PrintDesk» nel menu PDF. I comandi di
 // src-tauri/src/commands/archive.rs (export_document) e commands/mac.rs.
 import { invoke } from "@tauri-apps/api/core";
-import { pagesEnvelope } from "./archive";
+import { pagesEnvelope, unframeDocument } from "./archive";
 import type { SaveFormat } from "./scan";
 
 /** Il documento salvato fuori dall'archivio: i percorsi scritti e il nome della loro cartella */
@@ -56,3 +57,24 @@ export async function shareDocument({ name, format, dpi, parts }: OutDocument, a
 
 /** Apre il pannello di condivisione del Mac sui file di un documento dell'archivio, così come sono */
 export const shareArchived = (id: string, anchor: ShareAnchor) => invoke<void>("share_archived", { id, anchor });
+
+/**
+ * L'evento che la parte Rust manda, senza dati, a ogni file aperto dal Mac
+ * ("Apri con" nel Finder, «Stampa con PrintDesk» nel menu PDF): i file sono
+ * in coda, si prendono con takeOpenedDocuments.
+ */
+export const DOCUMENT_OPENED = "document-opened";
+
+/**
+ * Prende i file aperti dal Mac e svuota la coda (incoming.rs): la busta di
+ * read_document con `name` vuoto, nell'ordine di arrivo. Zero file se la coda
+ * è vuota.
+ */
+export const takeOpenedDocuments = async (): Promise<File[]> =>
+  unframeDocument(await invoke<ArrayBuffer>("take_opened_documents"), { incoming: true }).files;
+
+/** Aggiunge «Stampa con PrintDesk» al menu PDF della finestra di stampa del Mac (pdf_service.rs) */
+export const installPdfService = () => invoke<void>("install_pdf_service");
+
+/** «Stampa con PrintDesk» c'è nel menu PDF e porta a questa app */
+export const pdfServiceInstalled = () => invoke<boolean>("pdf_service_installed");

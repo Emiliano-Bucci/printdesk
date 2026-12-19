@@ -2,6 +2,7 @@
 // scheda chiara, gli inchiostri con la cartuccia, la manutenzione e il
 // collegamento. I dettagli tecnici sono chiusi di partenza. Pagine stampate,
 // software, rete e cartucce arrivano da maintenance.rs (usePrinterDetails).
+// In fondo «Stampa con PrintDesk», il servizio del menu PDF del Mac.
 import { ChevronDown, ExternalLink, Moon, RotateCw, Wrench } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { css } from "../../styled-system/css";
@@ -16,6 +17,7 @@ import { webPanelUrl } from "../lib/webPanel";
 import type { StatusView } from "../lib/statusView";
 import { buttonSoft, card, label, LevelBar, Pill, sectionMain, Spinner, textLink, titleRaw, TricolorDots } from "../ui";
 import { Maintenance } from "./printer/Maintenance";
+import { PdfService } from "./printer/PdfService";
 import { PowerSettings } from "./printer/PowerSettings";
 import { hasTrouble, lowInkAlerts, shownStatus, Trouble } from "./Trouble";
 
@@ -123,6 +125,7 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
               details.refresh();
             }}
           />
+          <PdfService />
         </div>
       </div>
     </main>

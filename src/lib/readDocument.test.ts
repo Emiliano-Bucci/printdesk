@@ -38,6 +38,21 @@ describe("unframeDocument", () => {
     expect(() => unframeDocument(frame({ name: "a", files: [] }, []))).toThrow();
     expect(() => unframeDocument(frame({ files: [jpg("a.jpg", 1)] }, [1]))).toThrow();
   });
+
+  it("con incoming (take_opened_documents) accetta la coda vuota e il tipo dell'estensione, con le stesse lunghezze", async () => {
+    expect(unframeDocument(frame({ name: "", files: [] }, []), { incoming: true }).files).toEqual([]);
+    const doc = unframeDocument(
+      frame({ name: "", files: [{ fileName: "Ricevuta è pronta.pdf", mime: "application/pdf", bytes: 2 }, { fileName: "foto.png", mime: "image/png", bytes: 1 }] }, [7, 8, 9]),
+      { incoming: true },
+    );
+    expect(doc.files.map((f) => [f.name, f.type])).toEqual([
+      ["Ricevuta è pronta.pdf", "application/pdf"],
+      ["foto.png", "image/png"],
+    ]);
+    expect([...new Uint8Array(await doc.files[0].arrayBuffer())]).toEqual([7, 8]);
+    expect(() => unframeDocument(frame({ name: "", files: [{ fileName: "a.pdf", mime: "application/pdf", bytes: 5 }] }, [1]), { incoming: true })).toThrow();
+    expect(() => unframeDocument(frame({ name: "", files: [{ fileName: "", mime: "application/pdf", bytes: 1 }] }, [1]), { incoming: true })).toThrow();
+  });
 });
 
 describe("croppedName con il nome dell'archivio", () => {

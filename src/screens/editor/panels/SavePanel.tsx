@@ -37,6 +37,13 @@ export interface DocSource {
   format: SaveFormat;
 }
 
+/**
+ * Un salvataggio della scheda Salva è riuscito (in Documenti, sostituendo
+ * l'originale o in una cartella): i ritagli del documento salvato, quelli del
+ * momento del clic. Da lì in poi quei ritagli non vanno persi.
+ */
+export type OnSaved = (crops: EditorDraft["crops"]) => void;
+
 /** Dove va il documento salvato */
 export type SaveWhere = "documents" | "folder";
 
@@ -126,6 +133,7 @@ export function useDocSave(
   source: DocSource | undefined,
   onSavePages: SavePages,
   onReplacePages: ReplacePages,
+  onSaved?: OnSaved,
 ): DocSave {
   const key = draft.docKey;
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -144,22 +152,25 @@ export function useDocSave(
   const choose = (next: Partial<Omit<Choice, "doc">>) =>
     setChoice({ doc: key, where, format: mine?.format ?? "pdf", replace: mine?.replace ?? false, ...next });
 
-  const { files, name: docName, pages, pageJpegs } = draft;
+  const { files, name: docName, pages, pageJpegs, crops } = draft;
   const finish = (text: string | null, error = false) => setResult(text === null ? null : { doc: key, text, error });
 
-  const toDocuments = async () => {
+  const toDocuments = async (saved: () => void) => {
     const target = replace && source ? source.id : null;
-    // Con una pagina ritagliata il documento nuovo è "<nome> ritagliato"
-    const name = cropped ? croppedName(files, docName) : saveName(files, docName);
-    const saved = await pageJpegs().then(
+    // Un documento di Documenti ritagliato (scansione, PDF, foto) diventa
+    // "<nome> ritagliato", accanto all'originale con lo stesso nome. Un file
+    // dal Mac non ha un originale in Documenti: tiene il suo nome
+    const name = cropped && source ? croppedName(files, docName) : saveName(files, docName);
+    const entry = await pageJpegs().then(
       (jpegs) => (target ? onReplacePages(target, CROP_DPI, jpegs) : onSavePages(name, CROP_DPI, jpegs, format)),
       (e: unknown) => saveFailure(e),
     );
-    if (typeof saved === "string") finish(saved, true);
-    else finish(target ? `Originale sostituito: ${saved.name}` : `Salvato in Documenti: ${saved.name}`);
+    if (typeof entry === "string") return finish(entry, true);
+    finish(target ? `Originale sostituito: ${entry.name}` : `Salvato in Documenti: ${entry.name}`);
+    saved();
   };
 
-  const toFolder = async () => {
+  const toFolder = async (saved: () => void) => {
     let parts: Blob[] | null;
     try {
       parts = await outParts(draft, format);
@@ -169,6 +180,7 @@ export function useDocSave(
     if (!parts) return finish(TOO_MANY, true);
     const done = await saveToFolder({ name: saveName(files, docName), format, dpi: CROP_DPI, parts });
     finish(done && done.text, done?.error);
+    if (done && !done.error) saved();
   };
 
   const onSave = () => {
@@ -180,7 +192,9 @@ export function useDocSave(
     busy.current = true;
     setSaving(key);
     setResult(null);
-    void (where === "folder" ? toFolder() : toDocuments()).finally(() => {
+    // I ritagli di questo clic: quelli fatti mentre si salva non sono salvati
+    const saved = () => onSaved?.(crops);
+    void (where === "folder" ? toFolder(saved) : toDocuments(saved)).finally(() => {
       busy.current = false;
       setSaving(null);
     });
