@@ -30,6 +30,7 @@ mod recover;
 mod rename_tests;
 mod spool;
 mod temp;
+mod usage;
 #[cfg(test)]
 mod usage_tests;
 
@@ -46,6 +47,7 @@ use crate::escl::ScanColor;
 use crate::pdf::{self, PageFile};
 
 pub(crate) use spool::Spool;
+pub(crate) use usage::{ArchiveUsage, PruneResult};
 
 const PREVIEWS: &str = ".previews";
 /// Un'anteprima vera pesa qualche decina di KB
@@ -149,6 +151,10 @@ pub(crate) enum ArchiveError {
     /// è per l'utente; l'archivio resta com'era
     #[error("{0}")]
     NotMergeable(&'static str),
+    /// Pulizia delle stampe: giorni fuori da 1…36500. L'archivio resta
+    /// com'era
+    #[error("Numero di giorni non valido")]
+    InvalidDays,
 }
 
 impl ArchiveError {
@@ -162,6 +168,7 @@ impl ArchiveError {
             ArchiveError::InvalidPages(_) => "invalid-pages",
             ArchiveError::NotPrint => "not-print",
             ArchiveError::NotMergeable(_) => "not-mergeable",
+            ArchiveError::InvalidDays => "invalid-days",
             _ => "archive",
         }
     }
@@ -466,6 +473,14 @@ impl Archive {
         let mut entries = self.entries()?;
         let pos = entries.iter().position(|e| e.id == id).ok_or(ArchiveError::NotFound)?;
         let entry = entries.remove(pos);
+        self.remove_files(&entry)?;
+        Ok(index::write(&self.dir, &entries)?)
+    }
+
+    /// I file del documento, sotto il lucchetto: quelli della scansione, o
+    /// tutta la cartella della stampa, e l'anteprima. Un file già sparito
+    /// non è un errore; l'elenco lo riscrive chi chiama.
+    fn remove_files(&self, entry: &ArchiveEntry) -> Result<(), ArchiveError> {
         let removals: Vec<io::Result<()>> = match entry.kind {
             DocumentKind::Print => self.print_dir(&entry.id).map(fs::remove_dir_all).into_iter().collect(),
             DocumentKind::Scan => entry
@@ -482,7 +497,7 @@ impl Archive {
             }
         }
         self.remove_preview(&entry.id);
-        Ok(index::write(&self.dir, &entries)?)
+        Ok(())
     }
 
     /// Dà un nome nuovo al documento: ai suoi file (con il numero della

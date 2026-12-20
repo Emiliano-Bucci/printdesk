@@ -9,7 +9,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use super::{CommandError, internal};
-use crate::archive::{self, Archive, ArchiveEntry, SaveFormat};
+use crate::archive::{self, Archive, ArchiveEntry, ArchiveUsage, PruneResult, SaveFormat};
 
 /// Il lavoro sull'archivio (disco, PDF) fuori dai thread dell'interfaccia
 /// e da quelli asincroni.
@@ -33,6 +33,24 @@ pub(crate) async fn list_scans(archive: State<'_, Arc<Archive>>) -> Result<Vec<A
 #[tauri::command]
 pub(crate) async fn list_documents(archive: State<'_, Arc<Archive>>) -> Result<Vec<ArchiveEntry>, CommandError> {
     on_archive(&archive, |a| a.list_documents()).await
+}
+
+/// Quanto occupano le stampe archiviate: `{ bytes, prints }`.
+#[tauri::command]
+pub(crate) async fn archive_usage(archive: State<'_, Arc<Archive>>) -> Result<ArchiveUsage, CommandError> {
+    on_archive(&archive, |a| a.usage()).await
+}
+
+/// Toglie le stampe archiviate da più di `older_than_days` giorni (1…36500,
+/// altrimenti l'errore `invalid-days`); le scansioni restano. Restituisce
+/// `{ removed, bytes }`.
+#[tauri::command]
+pub(crate) async fn prune_prints(
+    archive: State<'_, Arc<Archive>>,
+    older_than_days: u32,
+) -> Result<PruneResult, CommandError> {
+    let now = crate::printer::now_ms();
+    on_archive(&archive, move |a| a.prune_prints(older_than_days, now)).await
 }
 
 /// Archivia una stampa: copia del file, impostazioni e miniatura. Il corpo
