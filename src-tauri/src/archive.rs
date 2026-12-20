@@ -30,6 +30,8 @@ mod recover;
 mod rename_tests;
 mod spool;
 mod temp;
+#[cfg(test)]
+mod usage_tests;
 
 use std::fs;
 use std::io::{self, BufWriter, Read};
