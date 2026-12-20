@@ -261,6 +261,12 @@ export interface E2EControl {
    * fallisce così, altrimenti riesce e `installed` diventa true.
    */
   pdfService: { installed: boolean; error: CommandError | null };
+  /** Con un errore, prune_prints fallisce così e non toglie niente (di partenza `pruneError` dello scenario) */
+  pruneError: CommandError | null;
+  /** Con un errore, archive_usage fallisce così (di partenza `usageError` dello scenario) */
+  usageError: CommandError | null;
+  /** Con true prune_prints resta in sospeso finché non torna false (di partenza `pruneHeld` dello scenario) */
+  pruneHeld: boolean;
 }
 
 /** Un file nella coda di RunEvent::Opened: nome, tipo e byte in base64 (passano da Playwright) */
@@ -807,6 +813,9 @@ export function installMockBackend() {
     },
     takeOpenedError: null,
     pdfService: { installed: false, error: null },
+    pruneError: scenario.pruneError ?? null,
+    usageError: scenario.usageError ?? null,
+    pruneHeld: scenario.pruneHeld ?? false,
   };
   window.__e2e = control;
 
@@ -1422,6 +1431,36 @@ export function installMockBackend() {
         if (control.pdfService.error) throw control.pdfService.error;
         control.pdfService.installed = true;
         return null;
+
+      // Lo spazio delle copie delle stampe (lotto 5, T2): la somma dei byte
+      // delle stampe nell'archivio, e quante sono
+      case "archive_usage": {
+        await sleep(LATENCY_MS.job);
+        if (control.usageError) throw control.usageError;
+        const prints = control.archive.filter((e) => e.kind === "print");
+        return { bytes: prints.reduce((sum, e) => sum + e.bytes, 0), prints: prints.length };
+      }
+
+      // Toglie le stampe salvate più di `olderThanDays` giorni fa rispetto a
+      // Date.now() (l'ora fissa della prova); le scansioni restano. Risponde
+      // quante ne ha tolte e quanti byte. Ogni chiamata resta in `calls`,
+      // nell'ordine insieme a list_documents.
+      case "prune_prints": {
+        const days = a.olderThanDays;
+        if (typeof days !== "number" || !Number.isInteger(days) || days < 1) {
+          throw { kind: "invalid-request", message: "olderThanDays non valido" };
+        }
+        while (control.pruneHeld) await sleep(50);
+        await sleep(LATENCY_MS.job);
+        if (control.pruneError) throw control.pruneError;
+        const limit = Date.now() - days * 24 * 3_600_000;
+        const old = control.archive.filter((e) => e.kind === "print" && e.createdAt < limit);
+        for (const entry of old) {
+          control.archive.splice(control.archive.indexOf(entry), 1);
+          delete control.prints[entry.id];
+        }
+        return { removed: old.length, bytes: old.reduce((sum, e) => sum + e.bytes, 0) };
+      }
 
       default:
         // Finestra ed eventi di Tauri: niente da fare in un browser

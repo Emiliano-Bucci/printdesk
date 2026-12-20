@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
 import { DUPLEX_GUESS, loadCopyPreview, loadDuplex, loadPrinter, printerKey, saveCopyPreview, saveDuplex, type SavedPrinter } from "./storage";
+import { loadKeepPrints, saveKeepPrints } from "./storage";
 
 const save = (host: string, uuid: string | null = null) =>
   localStorage.setItem("printdesk.printer", JSON.stringify({ target: { host }, label: "OfficeJet 3830", uuid }));
@@ -84,5 +85,27 @@ describe("loadCopyPreview", () => {
     expect(loadCopyPreview()).toBe(true);
     saveCopyPreview(false);
     expect(loadCopyPreview()).toBe(false);
+  });
+});
+
+describe("Tieni le stampe per… (printdesk.keepPrints)", () => {
+  it("keepPrints-valori-non-validi: assente, testo, 0, 45 o JSON rotto valgono «Sempre» (null)", () => {
+    expect(loadKeepPrints()).toBeNull();
+    for (const raw of ["", "trenta", "sempre", "0", "45", "-30", "30.5", "{non è json", "[30]", '{"days":30}', "null", "true"]) {
+      localStorage.setItem("printdesk.keepPrints", raw);
+      expect(loadKeepPrints(), JSON.stringify(raw)).toBeNull();
+    }
+  });
+
+  it("keepPrints-valori-non-validi: 30 e 90 salvati si rileggono così", () => {
+    localStorage.setItem("printdesk.keepPrints", "30");
+    expect(loadKeepPrints()).toBe(30);
+    localStorage.setItem("printdesk.keepPrints", "90");
+    expect(loadKeepPrints()).toBe(90);
+    saveKeepPrints(30);
+    expect(localStorage.getItem("printdesk.keepPrints")).toBe("30");
+    expect(loadKeepPrints()).toBe(30);
+    saveKeepPrints(90);
+    expect(loadKeepPrints()).toBe(90);
   });
 });

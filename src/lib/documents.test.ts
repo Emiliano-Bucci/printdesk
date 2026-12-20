@@ -3,6 +3,7 @@ import type { ArchiveEntry } from "../api";
 import { daysAgo, dayGroup, filterCounts, groupByDay, matchesName, visibleDocuments } from "./documents";
 import { isValidDocumentName } from "./documents";
 import { copiesOf, documentTitle, formatPrinted, isScan, printedLine, printSettingsRows, recentLine } from "./documents";
+import { usageText } from "./documents";
 import type { PrintRecord } from "./printRecord";
 
 // Martedì 15 dicembre 2026, 10.12 in ora locale (come SCAN_NOW delle prove e2e)
@@ -271,5 +272,26 @@ suite("impostazioni usate da una stampa", () => {
     expect(printSettingsRows(null)).toBeNull();
     expect(printSettingsRows({})).toBeNull();
     expect(printSettingsRows({ pages: 3, order: [1] })).toBeNull();
+  });
+});
+
+suite("lo spazio delle copie delle stampe", () => {
+  const MB = 1_048_576;
+
+  it("testo-dello-spazio: nessuna stampa, sotto 1 MB, poi i MB interi arrotondati con il punto delle migliaia", () => {
+    expect(usageText({ bytes: 0, prints: 0 })).toBe("Nessuna copia di stampa salvata");
+    expect(usageText({ bytes: 0, prints: 1 })).toBe("Le copie delle stampe occupano meno di 1 MB");
+    expect(usageText({ bytes: 1, prints: 1 })).toBe("Le copie delle stampe occupano meno di 1 MB");
+    expect(usageText({ bytes: 1_048_575, prints: 2 })).toBe("Le copie delle stampe occupano meno di 1 MB");
+    expect(usageText({ bytes: 1_048_576, prints: 1 })).toBe("Le copie delle stampe occupano 1 MB");
+    // 1,5 MB: si arrotonda all'intero più vicino
+    expect(usageText({ bytes: 1_572_864, prints: 1 })).toBe("Le copie delle stampe occupano 2 MB");
+    expect(usageText({ bytes: 1_572_863, prints: 1 })).toBe("Le copie delle stampe occupano 1 MB");
+    expect(usageText({ bytes: 3 * MB, prints: 3 })).toBe("Le copie delle stampe occupano 3 MB");
+    expect(usageText({ bytes: 999 * MB, prints: 40 })).toBe("Le copie delle stampe occupano 999 MB");
+    // Il punto ogni tre cifre anche con 4 cifre (Intl it-IT non lo mette)
+    expect(usageText({ bytes: 1_293_942_784, prints: 80 })).toBe("Le copie delle stampe occupano 1.234 MB");
+    expect(usageText({ bytes: 1000 * MB, prints: 80 })).toBe("Le copie delle stampe occupano 1.000 MB");
+    expect(usageText({ bytes: 1_234_567 * MB, prints: 900 })).toBe("Le copie delle stampe occupano 1.234.567 MB");
   });
 });

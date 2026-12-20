@@ -178,7 +178,80 @@ export const PRINTS = [
   ),
 ];
 
+const DAY = 24 * HOUR;
+/** 1 MB come lo conta il testo dello spazio (1.048.576 byte) */
+export const MB = 1_048_576;
+
+/** Una stampa PDF di una pagina da 1 MB, salvata `days` giorni prima di SCAN_NOW */
+function agedPrint(n: number, name: string, days: number) {
+  const createdAt = SCAN_NOW - days * DAY;
+  const id = `${createdAt}-${n}`;
+  const entry: ArchiveEntry = {
+    id,
+    name,
+    files: [`stampe/${id}/${name}.pdf`],
+    format: "pdf",
+    pages: 1,
+    resolution: 0,
+    color: "gray",
+    createdAt,
+    bytes: MB,
+    kind: "print",
+    copies: 1,
+  };
+  const record: PrintRecord = {
+    version: 1,
+    settings: { ...A4, color: false, copies: 1, duplex: false },
+    pages: 1,
+    order: [1],
+    fit: "fit",
+    turns: {},
+    duplex: null,
+  };
+  return { entry, record };
+}
+
+/**
+ * Lo scenario "documenti-spazio" (lotto 5, T2): tre stampe da 1 MB di 10, 45
+ * e 100 giorni fa e una scansione di 200 giorni fa, rispetto a SCAN_NOW. Le
+ * copie delle stampe occupano 3 MB.
+ */
+export const SPACE_PRINTS = [
+  agedPrint(43, "ricevuta-recente", 10),
+  agedPrint(42, "biglietto-concerto", 45),
+  agedPrint(41, "vecchio-modulo", 100),
+];
+export const SPACE_SCAN: ArchiveEntry = {
+  id: `${SCAN_NOW - 200 * DAY}-40`,
+  name: "Atto notarile",
+  files: ["Atto notarile.pdf"],
+  format: "pdf",
+  pages: 3,
+  resolution: 300,
+  color: "gray",
+  createdAt: SCAN_NOW - 200 * DAY,
+  bytes: 2_600_000,
+};
+const SPACE_ARCHIVE = { archive: [...SPACE_PRINTS.map((p) => p.entry), SPACE_SCAN], prints: Object.fromEntries(SPACE_PRINTS.map((p) => [p.entry.id, p.record])) };
+
 export const ARCHIVE_SCENARIOS = {
+  /** Lo spazio delle copie delle stampe e `Tieni le stampe per…` (lotto 5, T2) */
+  "documenti-spazio": { ...ready, ...SPACE_ARCHIVE },
+  /** Come "documenti-spazio", ma prune_prints fallisce */
+  "documenti-spazio-pulizia-errore": {
+    ...ready,
+    ...SPACE_ARCHIVE,
+    pruneError: { kind: "archive", message: "permesso negato (os error 13)" },
+  },
+  /** Come "documenti-spazio", ma prune_prints resta in sospeso finché la prova non lo libera */
+  "documenti-spazio-pulizia-ferma": { ...ready, ...SPACE_ARCHIVE, pruneHeld: true },
+  /** Come "documenti-spazio", ma archive_usage fallisce */
+  "documenti-spazio-spazio-errore": {
+    ...ready,
+    ...SPACE_ARCHIVE,
+    usageError: { kind: "archive", message: "cartella stampe illeggibile" },
+  },
+
   archivio: { ...ready, archive: ARCHIVE },
   /** La pagina Documenti piena: gruppi, ricerca e filtri */
   documenti: { ...ready, archive: ARCHIVE_24 },

@@ -56,4 +56,10 @@ export interface Scenario {
   details?: PrinterDetails;
   /** run_maintenance risponde con questo errore; senza, il comando parte */
   maintenanceError?: CommandError;
+  /** prune_prints risponde con questo errore e non toglie niente (lotto 5, T2) */
+  pruneError?: CommandError;
+  /** archive_usage risponde con questo errore (lotto 5, T2) */
+  usageError?: CommandError;
+  /** prune_prints resta in sospeso finché `window.__e2e.pruneHeld` non torna false (lotto 5, T2) */
+  pruneHeld?: boolean;
 }
