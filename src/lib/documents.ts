@@ -182,6 +182,20 @@ function pagesWords(order: readonly number[], pages: number): string {
   return pages === 1 ? "1 di 1" : `Tutte e ${pages}`;
 }
 
+const MB = 1_048_576;
+
+/**
+ * La riga dello spazio sotto l'elenco (archive_usage): i MB interi
+ * arrotondati, con il punto ogni tre cifre messo a mano (Intl it-IT non
+ * raggruppa i numeri di quattro cifre).
+ */
+export function usageText({ bytes, prints }: { bytes: number; prints: number }): string {
+  if (prints === 0) return "Nessuna copia di stampa salvata";
+  if (bytes < MB) return "Le copie delle stampe occupano meno di 1 MB";
+  const mb = String(Math.round(bytes / MB)).replace(/\B(?=(\d{3})+$)/g, ".");
+  return `Le copie delle stampe occupano ${mb} MB`;
+}
+
 /**
  * Le impostazioni usate da una stampa, riga per riga, dal record riletto con
  * parsePrintRecord (print_settings). null se non ci sono: il testo non è

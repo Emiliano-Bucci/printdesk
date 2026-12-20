@@ -27,6 +27,7 @@ const CAPABILITIES_KEY = "printdesk.capabilities";
 const SETTINGS_KEY = "printdesk.printSettings";
 const DUPLEX_KEY = "printdesk.duplex";
 const COPY_PREVIEW_KEY = "printdesk.copyPreview";
+const KEEP_PRINTS_KEY = "printdesk.keepPrints";
 
 function read<T>(key: string): T | null {
   try {
@@ -143,3 +144,15 @@ export const saveScanPrefs = (p: ScanPrefs) => localStorage.setItem(SCAN_PREFS_K
 /** "Fammela vedere prima" del foglio Fotocopia: spento se non c'è niente di salvato */
 export const loadCopyPreview = () => read<unknown>(COPY_PREVIEW_KEY) === true;
 export const saveCopyPreview = (on: boolean) => localStorage.setItem(COPY_PREVIEW_KEY, JSON.stringify(on));
+
+/** I giorni di `Tieni le stampe per…`; null è «Sempre» */
+export type KeepPrints = 30 | 90 | null;
+
+/** Solo 30 o 90 salvati valgono: qualunque altra cosa è «Sempre» */
+export function loadKeepPrints(): KeepPrints {
+  const days = read<unknown>(KEEP_PRINTS_KEY);
+  return days === 30 || days === 90 ? days : null;
+}
+/** «Sempre» (null) toglie la scelta salvata */
+export const saveKeepPrints = (days: KeepPrints) =>
+  days === null ? localStorage.removeItem(KEEP_PRINTS_KEY) : localStorage.setItem(KEEP_PRINTS_KEY, JSON.stringify(days));

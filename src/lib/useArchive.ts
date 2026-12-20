@@ -1,6 +1,6 @@
 // I documenti salvati su questo Mac, scansioni e stampe. Vive sopra le
 // schermate: Scansione mostra l'ultima, Archivio le elenca tutte.
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   archivePrint,
   asCommandError,
@@ -9,6 +9,7 @@ import {
   listDocuments,
   openScan,
   printSettings,
+  prunePrints,
   readDocument,
   renameDocument,
   replacePages,
@@ -21,6 +22,7 @@ import {
   type ShareAnchor,
 } from "../api";
 import { MAX_NAME_BYTES } from "./documents";
+import { loadKeepPrints, saveKeepPrints, type KeepPrints } from "./storage";
 import { parsePrintRecord, toPrintRecord, type PrintRecord } from "./printRecord";
 import { withCause } from "./scan";
 import { documentName, type PrintRequest } from "./usePrintRun";
@@ -57,6 +59,12 @@ export interface ArchiveState {
   /** Dà un nome nuovo al documento. Si risolve con il testo dell'errore, da
    *  mostrare sotto il campo, o null se è andata bene (la lista è aggiornata) */
   rename: (id: string, name: string) => Promise<string | null>;
+  /** `Tieni le stampe per…`: 30 o 90 giorni, null è «Sempre» */
+  keepPrints: KeepPrints;
+  /** Salva la scelta e, con un numero di giorni, toglie le stampe più vecchie e rilegge l'elenco */
+  setKeepPrints: (days: KeepPrints) => Promise<void>;
+  /** prune_prints in corso: la scelta resta spenta */
+  pruning: boolean;
 }
 
 const failure = (what: string, e: unknown) => withCause(what, asCommandError(e).message);
@@ -157,16 +165,58 @@ export const croppedName = (files: readonly File[], name?: string | null) => sav
 export function useArchive(): ArchiveState {
   const [entries, setEntries] = useState<ArchiveEntry[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [keepPrints, setKeep] = useState<KeepPrints>(loadKeepPrints);
+  const [pruning, setPruning] = useState(false);
+  /** La pulizia dell'avvio: la aspetta ogni lettura dell'elenco */
+  const startup = useRef<Promise<unknown> | null>(null);
+
+  /** Toglie le stampe più vecchie di `days` giorni; false se non è riuscito (il motivo va nella riga) */
+  const prune = useCallback(async (days: number) => {
+    setPruning(true);
+    try {
+      await prunePrints(days);
+      return true;
+    } catch (e) {
+      setMessage(failure("Non ho tolto le stampe vecchie", e));
+      return false;
+    } finally {
+      setPruning(false);
+    }
+  }, []);
 
   const refresh = useCallback(async () => {
     setMessage(null);
+    // Alla prima lettura, con una scelta salvata, prima si tolgono le stampe
+    // vecchie; se non riesce l'elenco si legge lo stesso
+    if (!startup.current) {
+      const days = loadKeepPrints();
+      startup.current = days ? prune(days) : Promise.resolve();
+    }
+    await startup.current;
     try {
       setEntries(await listDocuments());
     } catch (e) {
       setEntries((prev) => prev ?? []);
       setMessage(failure("Non riesco a leggere l'archivio", e));
     }
-  }, []);
+  }, [prune]);
+
+  const setKeepPrints = useCallback(
+    async (days: KeepPrints) => {
+      saveKeepPrints(days);
+      setKeep(days);
+      if (days === null) return;
+      setMessage(null);
+      // Non riuscita: l'elenco resta com'era
+      if (!(await prune(days))) return;
+      try {
+        setEntries(await listDocuments());
+      } catch (e) {
+        setMessage(failure("Non riesco a leggere l'archivio", e));
+      }
+    },
+    [prune],
+  );
 
   // Letto subito (è una cartella locale): la prima apertura dell'Archivio
   // trova già l'elenco e non passa da "Leggo l'archivio…" all'elenco.
@@ -236,5 +286,19 @@ export function useArchive(): ArchiveState {
     }
   }, []);
 
-  return { entries, message, report: setMessage, refresh, add, addPrint, savePages: save, replacePages: replace, remove, rename };
+  return {
+    entries,
+    message,
+    report: setMessage,
+    refresh,
+    add,
+    addPrint,
+    savePages: save,
+    replacePages: replace,
+    remove,
+    rename,
+    keepPrints,
+    setKeepPrints,
+    pruning,
+  };
 }

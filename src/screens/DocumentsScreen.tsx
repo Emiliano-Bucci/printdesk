@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { MessageLine } from "../components/MessageLine";
 import { css, cx } from "../../styled-system/css";
-import { anchorOf, printSettings, type ArchiveEntry } from "../api";
+import { anchorOf, archiveUsage, printSettings, type ArchiveEntry, type ArchiveUsage } from "../api";
 import {
   copiesOf,
   documentTitle,
@@ -33,6 +33,7 @@ import {
   isValidDocumentName,
   printedLine,
   printSettingsRows,
+  usageText,
   visibleDocuments,
   type DocumentFilter,
 } from "../lib/documents";
@@ -116,7 +117,8 @@ export function DocumentsScreen({ archive, onScan, onReprint, onOpen, reprintOff
               }
             />
           )}
-          <div className={css({ mt: "auto" })}>
+          <div className={css({ mt: "auto", display: "flex", flexDirection: "column", gap: "14px" })}>
+            {entries !== null && <SpaceRow archive={archive} />}
             <MessageLine error={archive.message} />
           </div>
         </section>
@@ -186,6 +188,7 @@ export function DocumentsScreen({ archive, onScan, onReprint, onOpen, reprintOff
           ))}
         </div>
 
+        <SpaceRow archive={archive} />
         <MessageLine error={archive.message} />
       </section>
 
@@ -199,6 +202,61 @@ export function DocumentsScreen({ archive, onScan, onReprint, onOpen, reprintOff
         <Invite />
       )}
     </main>
+  );
+}
+
+/** Le voci di `Tieni le stampe per…`: il valore vuoto è «Sempre» */
+const KEEP_CHOICES: { value: string; label: string }[] = [
+  { value: "30", label: "30 giorni" },
+  { value: "90", label: "90 giorni" },
+  { value: "", label: "Sempre" },
+];
+
+/**
+ * In fondo all'elenco: quanto occupano le copie delle stampe (archive_usage,
+ * riletto a ogni cambio dell'elenco) e la scelta `Tieni le stampe per…`. Il
+ * testo non è una riga di stato: quella resta MessageLine. Se lo spazio non
+ * si legge la riga del testo non c'è, e la scelta resta.
+ */
+function SpaceRow({ archive }: { archive: ArchiveState }) {
+  const { entries, keepPrints, setKeepPrints, pruning } = archive;
+  const [usage, setUsage] = useState<ArchiveUsage | null>(null);
+  const selectId = useId();
+
+  useEffect(() => {
+    if (entries === null) return;
+    let current = true;
+    archiveUsage().then(
+      (u) => current && setUsage(u),
+      () => current && setUsage(null),
+    );
+    return () => {
+      current = false;
+    };
+  }, [entries]);
+
+  return (
+    <div className={css({ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0, minH: "32px" })}>
+      {usage && <p className={css({ m: 0, fontSize: "13px", color: "muted", truncate: true, minW: 0 })}>{usageText(usage)}</p>}
+      <span className={css({ ml: "auto", display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 })}>
+        <label htmlFor={selectId} className={css({ fontSize: "13px", color: "muted" })}>
+          Tieni le stampe per…
+        </label>
+        <select
+          id={selectId}
+          className={keepSelect}
+          value={keepPrints === null ? "" : String(keepPrints)}
+          disabled={pruning}
+          onChange={(e) => void setKeepPrints(e.target.value === "30" ? 30 : e.target.value === "90" ? 90 : null)}
+        >
+          {KEEP_CHOICES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </span>
+    </div>
   );
 }
 
@@ -734,6 +792,20 @@ const listRaw = css.raw({
   pb: "18px",
 });
 const list = css(listRaw);
+
+/** La scelta `Tieni le stampe per…`: come un campo, ma della misura della riga di 13 px */
+const keepSelect = css({
+  h: "32px",
+  border: "1.5px solid",
+  borderColor: "fieldBorder",
+  borderRadius: "field",
+  bg: "card",
+  color: "text",
+  fontSize: "13px",
+  px: "8px",
+  _disabled: { opacity: 0.6 },
+  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "1px" },
+});
 
 /** Titolo e ricerca: la parte confrontata con l'artboard (e2e/design/T1.spec.ts) */
 const bar = css({ display: "flex", alignItems: "center", gap: "10px", minH: "40px", flexShrink: 0 });

@@ -30,6 +30,25 @@ export const listScans = () => invoke<ArchiveEntry[]>("list_scans");
 /** Scansioni e stampe, dalla più recente */
 export const listDocuments = () => invoke<ArchiveEntry[]>("list_documents");
 
+/** Lo spazio occupato dalle copie delle stampe (archive_usage) */
+export interface ArchiveUsage {
+  bytes: number;
+  /** Quante stampe sono salvate */
+  prints: number;
+}
+
+/** Quanto occupano le copie delle stampe */
+export const archiveUsage = () => invoke<ArchiveUsage>("archive_usage");
+
+/** Le stampe tolte da prune_prints, e quanti byte occupavano */
+export interface PruneResult {
+  removed: number;
+  bytes: number;
+}
+
+/** Toglie le copie delle stampe salvate più di `olderThanDays` giorni fa; le scansioni restano */
+export const prunePrints = (olderThanDays: number) => invoke<PruneResult>("prune_prints", { olderThanDays });
+
 /** Il file stampato più grande che l'archivio tiene (MAX_FILE di archive/prints.rs) */
 export const MAX_ARCHIVED_FILE_BYTES = 100 * 1024 * 1024;
 
