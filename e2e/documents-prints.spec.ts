@@ -3,7 +3,7 @@
 // scansioni di "documenti" più 4 stampe, alle 11.00 del 15 dicembre 2026.
 import type { Page } from "@playwright/test";
 import { ARCHIVE_24, PRINTS } from "../src/e2e/scenarios";
-import { backend, docCard, docCards, docPanel, editorTitle, expect, expectNoLayoutShift, openApp, openSection, test, zoneWord } from "./fixtures";
+import { backend, docCard, docCards, docPanel, editorTitle, expect, expectNoLayoutShift, openSection, test } from "./fixtures";
 
 /** Le stampe dello scenario, per nome del file copiato */
 const RELAZIONE = PRINTS[0].entry;
@@ -152,14 +152,4 @@ test("documenti-pannello-scansione-invariato: una scansione ha Apri, Mostra nel 
   const read = (await backend(page, "calls")).filter((c) => c.cmd === "read_document").map((c) => (c.args as { id?: unknown }).id);
   expect(read).toEqual([ARCHIVE_24[1].id]);
   expect(await backend(page, "opened")).toEqual([]);
-});
-
-test("scrivania-recenti-solo-scansioni: con le stampe in archivio, i recenti sono le ultime 4 scansioni", async ({ page }) => {
-  await openApp(page, { scenario: "documenti-stampe" });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
-  const recent = page.getByRole("region", { name: "Recenti" }).getByRole("button", { name: /^Modifica / });
-  // relazione.pdf (oggi alle 10.40) e modulo-firmato.pdf (ieri) sono più recenti di alcune scansioni, ma non ci sono
-  await expect(recent).toHaveText([/^Scansione 2026-12-15 09\.40/, /^Bolletta luce/, /^Modulo iscrizione/, /^Ricetta nonna/]);
-  const names = ["Scansione 2026-12-15 09.40.pdf", "Bolletta luce.pdf", "Modulo iscrizione.pdf", "Ricetta nonna (2 JPG)"];
-  for (const [i, name] of names.entries()) await expect(recent.nth(i)).toHaveAccessibleName(`Modifica ${name}`);
 });

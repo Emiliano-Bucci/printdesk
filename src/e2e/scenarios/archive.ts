@@ -189,4 +189,17 @@ export const ARCHIVE_SCENARIOS = {
     prints: Object.fromEntries(PRINTS.map((p) => [p.entry.id, p.record])),
     now: PRINTS_NOW,
   },
+  /**
+   * Scansioni e stampe come in "documenti-stampe", ma fino al 14 dicembre
+   * 2026 alle 15.00 e con l'ora alle 16.00: il recente più nuovo è
+   * modulo-firmato.pdf, una stampa di una copia sola, di un'ora prima
+   */
+  "scrivania-stampa-una-copia": {
+    ...ready,
+    archive: [...ARCHIVE_24, ...PRINTS.map((p) => p.entry)]
+      .filter((e) => e.createdAt <= rome("2026-12-14T15:00"))
+      .sort((a, b) => b.createdAt - a.createdAt),
+    prints: Object.fromEntries(PRINTS.map((p) => [p.entry.id, p.record])),
+    now: rome("2026-12-14T16:00"),
+  },
 } satisfies Record<string, Scenario>;
