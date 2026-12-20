@@ -110,12 +110,13 @@ export const buttonPrimary = css(buttonPrimaryRaw);
 /** Il comando principale di un pannello, a tutta larghezza: "Apri" in Documenti */
 export const buttonPrimaryBig = css(buttonPrimaryRaw, { w: "100%", minH: "48px", fontSize: "16px" });
 
-export const buttonSoft = css({
+export const buttonSoftRaw = css.raw({
   ...buttonBase,
   bg: "soft",
   color: "primary",
   _hover: { _enabled: { bg: "softHover" } },
 });
+export const buttonSoft = css(buttonSoftRaw);
 
 export const field = css({
   boxSizing: "border-box",

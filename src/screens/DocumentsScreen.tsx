@@ -38,13 +38,11 @@ import {
 } from "../lib/documents";
 import { parsePrintRecord } from "../lib/printRecord";
 import { fileLabel, formatBytes, formatWhen } from "../lib/scan";
-import { reopenPrint, revealEntry, shareEntry, type ArchiveState, type ReopenedPrint } from "../lib/useArchive";
+import { revealEntry, shareEntry, type ArchiveState } from "../lib/useArchive";
+import { useReprint, type OnReprint } from "../lib/useReprint";
 import { createPreviewCache, useCachedPreview } from "../lib/usePreview";
 import { plural } from "../lib/words";
 import { buttonPrimary, buttonPrimaryBig, buttonSoft, field, iconTile, Spinner, titleRaw } from "../ui";
-
-/** Apre nell'editor una stampa riaperta; `auto`: parte da sola (Ristampa così). false se ora non si può */
-export type OnReprint = (print: ReopenedPrint, auto: boolean) => boolean;
 
 /**
  * Apre nell'editor il documento `id` (read_document). `openedBy`: il
@@ -425,35 +423,6 @@ function usePrintSettingsRows(id: string): [string, string][] | null | undefined
 }
 
 /**
- * Ristampa così e Cambia e stampa: rileggono file e impostazioni e passano
- * all'editor. Un clic alla volta; se non si rileggono, l'errore resta qui.
- */
-function useReprint(id: string, onReprint: OnReprint) {
-  const [busy, setBusy] = useState<"auto" | "edit" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // Scelto un altro documento mentre si rilegge: non si apre più niente
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  const reprint = async (auto: boolean) => {
-    if (busy) return;
-    setBusy(auto ? "auto" : "edit");
-    setError(null);
-    const print = await reopenPrint(id);
-    if (!alive.current) return;
-    if (typeof print === "string") setError(print);
-    // Aperta, si passa all'editor e il pannello se ne va
-    else if (onReprint(print, auto)) return;
-    setBusy(null);
-  };
-  return { busy, error, reprint };
-}
-
-/**
  * Il pannello a destra con la stampa scelta (08-documenti): la copia del
  * file, le impostazioni usate e i comandi. Ristampa così e Cambia e stampa
  * sono spenti durante una stampa. Condividi apre il pannello del Mac sui
@@ -475,7 +444,9 @@ function PrintDetails({
   const remove = useDelete(entry, archive);
   const rows = usePrintSettingsRows(entry.id);
   const title = documentTitle(entry);
-  const { busy, error, reprint } = useReprint(entry.id, onReprint);
+  // Ristampa così e Cambia e stampa: se la stampa non si rilegge, l'errore resta nel pannello
+  const [error, setError] = useState<string | null>(null);
+  const { busy, reprint } = useReprint(onReprint, setError);
   const off = !!reprintOff || !!busy || remove.deleting;
   return (
     <section aria-label="Documento scelto" className={panel}>
@@ -509,12 +480,12 @@ function PrintDetails({
             {error}
           </p>
         )}
-        <button type="button" className={buttonPrimaryBig} disabled={off} title={reprintOff} onClick={() => void reprint(true)}>
-          {busy === "auto" ? <Spinner size={18} /> : <Printer size={18} strokeWidth={2} aria-hidden="true" />}
+        <button type="button" className={buttonPrimaryBig} disabled={off} title={reprintOff} onClick={() => void reprint(entry.id, true)}>
+          {busy?.auto ? <Spinner size={18} /> : <Printer size={18} strokeWidth={2} aria-hidden="true" />}
           Ristampa così
         </button>
-        <button type="button" className={cx(buttonSoft, css({ w: "100%" }))} disabled={off} title={reprintOff} onClick={() => void reprint(false)}>
-          {busy === "edit" ? <Spinner size={16} /> : <SlidersHorizontal size={16} strokeWidth={2} aria-hidden="true" />}
+        <button type="button" className={cx(buttonSoft, css({ w: "100%" }))} disabled={off} title={reprintOff} onClick={() => void reprint(entry.id, false)}>
+          {busy && !busy.auto ? <Spinner size={16} /> : <SlidersHorizontal size={16} strokeWidth={2} aria-hidden="true" />}
           Cambia e stampa
         </button>
         <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" })}>

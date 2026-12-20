@@ -27,7 +27,8 @@ import { usePrintRun, type PrintRequest } from "../lib/usePrintRun";
 import { useScanner } from "../lib/useScanner";
 import { CopySheet } from "./CopySheet";
 import { COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
-import { DocumentsScreen, type OnOpenDocument, type OnReprint } from "./DocumentsScreen";
+import { DocumentsScreen, type OnOpenDocument } from "./DocumentsScreen";
+import type { OnReprint } from "../lib/useReprint";
 import { PrinterScreen } from "./PrinterScreen";
 import { Editor } from "./editor/Editor";
 import type { DocSource } from "./editor/panels/SavePanel";
@@ -169,12 +170,12 @@ export function Shell(props: {
   const [autoFile, setAutoFile] = useState<File | null>(null);
   const { open: openReprint } = draft;
   const reprint = useCallback<OnReprint>(
-    ({ file, record }, auto) => {
+    ({ file, record }, auto, openedBy) => {
       if (!canChooseRef.current) return false;
       runRef.current.dismiss();
       openReprint(file, record);
       setAutoFile(auto ? file : null);
-      goInside("editor");
+      goInside("editor", openedBy);
       return true;
     },
     [openReprint, goInside],
@@ -188,6 +189,8 @@ export function Shell(props: {
   // pagina resta com'è. Una lettura alla volta
   const { openArchived } = draft;
   const { report } = archive;
+  // La stampante ne fa una alla volta: la porta di stampa non regge due lavori
+  const reprintOff = printing ? "Non durante una stampa" : undefined;
   const reading = useRef(false);
   // La scansione dal vetro della fotocopia da aprire nel ritaglio: il suo
   // primo file, finché l'editor non apre il ritaglio o non si va altrove
@@ -416,8 +419,7 @@ export function Shell(props: {
           onScan={toScan}
           onReprint={reprint}
           onOpen={openDocument}
-          // La stampante ne fa una alla volta: la porta di stampa non regge due lavori
-          reprintOff={printing ? "Non durante una stampa" : undefined}
+          reprintOff={reprintOff}
         />
       );
       break;
@@ -447,6 +449,8 @@ export function Shell(props: {
           onScan={toScan}
           onDocuments={() => goInside("documenti")}
           onEdit={openDocument}
+          onReprint={reprint}
+          reprintOff={reprintOff}
           // Con una stampa in corso il suo avviso è nell'editor
           onTrouble={() => goInside(printing ? "editor" : "stampante")}
           resumable={resumable && run.state ? { name: run.info?.fileName ?? "", outcome: outcomeText(run.state) } : null}
