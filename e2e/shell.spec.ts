@@ -111,7 +111,7 @@ test("durante una stampa ⌘O e il trascinamento non fanno niente; il riquadro r
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
 });
 
-test("la pagina in stampa non ha risposta, lo stato sì: Cosa fare porta all'editor, senza Ultimo contatto", async ({ page }) => {
+test("la pagina in stampa non ha risposta, lo stato sì: Cosa controllare porta all'editor, senza Ultimo contatto", async ({ page }) => {
   await openPrint(page);
   await holdJobs(page, true);
   await printButton(page).click();
@@ -126,9 +126,9 @@ test("la pagina in stampa non ha risposta, lo stato sì: Cosa fare porta all'edi
   });
   const card = page.getByRole("region", { name: "La stampante non risponde" });
   await expect(card).toBeVisible({ timeout: 3_000 });
-  await expect(card).toContainText("Controlla che sia accesa e sul Wi‑Fi.");
+  await expect(card).toContainText("È spenta, o non è sulla stessa rete Wi‑Fi del Mac.");
   await expect(card.getByText(/Ultimo contatto/)).toHaveCount(0);
-  await card.getByRole("button", { name: "Cosa fare" }).click();
+  await card.getByRole("button", { name: "Cosa controllare" }).click();
   // La stampa in pausa nell'editor, con il suo avviso: il titolo dell'avviso prende il focus
   await expect(page.getByRole("main").getByRole("heading", { name: "Non risponde", level: 2 })).toBeFocused();
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();

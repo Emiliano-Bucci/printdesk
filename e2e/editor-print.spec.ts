@@ -229,7 +229,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
 
     await setScenario(page, "pronta");
     await holdJobs(page, false);
-    await panel.getByRole("button", { name: "Fatto, controlla" }).click();
+    await panel.getByRole("button", { name: "Ho messo la carta" }).click();
     await finished(page);
     await expectRows(page, ["1 · stampata", "2 · stampata", "3 · stampata"]);
     expect(await sentPages(page)).toHaveLength(3);

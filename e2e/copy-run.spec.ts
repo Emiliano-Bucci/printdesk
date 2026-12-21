@@ -271,7 +271,7 @@ test("fotocopia-carta-finita-in-stampa: la carta finita durante la copia mostra 
 
   await setScenario(page, "carta-finita-in-stampa");
   await expect(sheet(page).getByRole("heading", { name: "Carica la carta" })).toBeVisible({ timeout: 5_000 });
-  const done = sheet(page).getByRole("button", { name: "Fatto, controlla" });
+  const done = sheet(page).getByRole("button", { name: "Ho messo la carta" });
   await expect(done).toBeVisible();
 
   await setScenario(page, "pronta");

@@ -8,11 +8,8 @@ import { ChevronDown, ExternalLink, FileText } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { css, cva, cx } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
-import { inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
+import { CARTRIDGES_URL, inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import type { StatusView } from "../lib/statusView";
-
-/** Dove si comprano le cartucce della OfficeJet 3833 */
-const CARTRIDGES_URL = "https://www.hp.com/it-it/shop/cartucce-inchiostro-hp-302";
 
 interface Props {
   view: StatusView;

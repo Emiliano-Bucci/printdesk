@@ -107,6 +107,16 @@ export default defineConfig({
         errorSoft: { value: { base: "#FFF4EE", _dark: "#2A1A14" } },
         warning: { value: { base: "#B7791F", _dark: "#E0A84A" } },
         success: { value: { base: "#2F855A", _dark: "#5FC08E" } },
+        // La fascia comune (tavola Sistema, .band): blocco, avviso e domanda
+        band: {
+          rosso: { value: { base: "#FFF4EE", _dark: "#2A1A14" } },
+          rossoBorder: { value: { base: "#F1C5AE", _dark: "#7A3A22" } },
+          ambra: { value: { base: "#FFF8E8", _dark: "#2A2212" } },
+          ambraBorder: { value: { base: "#ECD49C", _dark: "#7A5D20" } },
+          blu: { value: { base: "#EFF3FF", _dark: "#162249" } },
+          bluBorder: { value: { base: "#CBD7F5", _dark: "#2034B3" } },
+          text: { value: { base: "#484B52", _dark: "#AAAEB8" } },
+        },
         // La barra del titolo, in cima alla finestra
         titleBar: { value: { base: "#F8F9FC", _dark: "#141B2F" } },
         // Sopra la barra laterale

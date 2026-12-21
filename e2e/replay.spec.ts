@@ -72,11 +72,14 @@ test("vassoio vuoto a riposo (media-empty report), poi ferma (media-empty error)
   await page.getByRole("button", { name: "Aggiorna ora" }).click();
 
   await expect(zoneWord(page)).toHaveText("Serve carta");
-  await expect(page.getByText("Metti fogli A4 nel vassoio prima di stampare.")).toBeVisible();
+  // La fascia della carta finita, con il suo testo, da ferma e da bloccata
+  const band = page.locator("[data-band]");
+  await expect(band.locator("[data-part=text]")).toHaveText("Metti fogli A4 nel vassoio.");
 
   await moment(page, "stopped");
   await page.getByRole("button", { name: "Aggiorna ora" }).click();
-  await expect(page.getByText("Metti fogli A4 nel vassoio, poi la stampa riparte.")).toBeVisible();
+  await expect(band.locator("[data-part=title]")).toHaveText("Carta finita");
+  await expect(band.locator("[data-part=text]")).toHaveText("Metti fogli A4 nel vassoio.");
   await expect(zoneWord(page)).toHaveText("Serve carta");
 });
 

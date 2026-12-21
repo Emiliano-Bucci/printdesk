@@ -7,6 +7,7 @@ import {
   goTo,
   navItem,
   openApp,
+  pill,
   printTile,
   restartLayoutWatch,
   sections,
@@ -30,16 +31,17 @@ test("avvio con la stampante salvata: nessuno spostamento finché arrivano i dat
 
 // Ogni problema si legge a parole, non solo dal colore
 const PROBLEMS = [
-  { scenario: "carta-finita", word: "Serve carta", title: "Carta finita", heading: "Carica la carta" },
-  { scenario: "coperchio-aperto", word: "In pausa", title: "Sportello aperto", heading: "Chiudi lo sportello" },
-  { scenario: "carta-inceppata", word: "In pausa", title: "Carta inceppata", heading: "Togli il foglio" },
+  { scenario: "carta-finita", word: "Serve carta", title: "Carta finita" },
+  { scenario: "coperchio-aperto", word: "In pausa", title: "Sportello aperto" },
+  { scenario: "carta-inceppata", word: "In pausa", title: "Carta inceppata" },
 ] as const;
 
 for (const p of PROBLEMS) {
   test(`${p.scenario}: avviso a parole`, async ({ page }) => {
     await openApp(page, { scenario: p.scenario });
     await expect(zoneWord(page)).toHaveText(p.word);
-    await expect(page.getByRole("heading", { name: p.heading })).toBeVisible();
+    // Il titolo della fascia in cima alla Scrivania
+    await expect(page.locator("[data-band] [data-part=title]")).toHaveText(p.title);
     await expect(page.getByText(p.title).first()).toBeVisible();
     await expectNoLayoutShift(page);
   });
@@ -48,7 +50,7 @@ for (const p of PROBLEMS) {
 test("inchiostro basso: avviso che non ferma la stampa", async ({ page }) => {
   await openApp(page, { scenario: "inchiostro-basso" });
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await expect(page.getByText("Inchiostro in esaurimento")).toBeVisible();
+  await expect(page.getByText("Colore quasi finito")).toBeVisible();
   await expect(page.getByText(/12%/).first()).toBeVisible();
   await expectNoLayoutShift(page);
 });
@@ -82,16 +84,16 @@ test("risparmio energetico: quando stampa, l'etichetta sparisce", async ({ page 
 test("non risponde, poi torna", async ({ page }) => {
   await openApp(page, { scenario: "non-risponde", savedStatus: "pronta" });
   await expect(zoneWord(page)).toHaveText("Non risponde");
-  // Sulla Scrivania una scheda corta, che dice a parole quale dei due casi è.
-  // Niente role="alert": lo annuncia già la parola del blocco
+  // Sulla Scrivania la fascia, che dice a parole quale dei due casi è.
+  // Niente role="alert": lo annuncia già la parola del blocco. L'ultimo contatto sta nella pillola
   const short = page.getByRole("region", { name: "La stampante non risponde" });
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(short).toContainText(/Ultimo contatto/);
-  await expect(short.getByRole("button", { name: "Riprova" })).toBeEnabled();
+  await expect(pill(page)).toContainText(/ultimo contatto/);
+  await expect(short.getByRole("button", { name: "Riprova ora" })).toBeEnabled();
   // I riquadri restano cliccabili: il motivo lo dice la pagina dove si arriva
   await expect(printTile(page)).toBeEnabled();
-  // Cosa fare porta alla pagina Stampante, con i passi
-  await short.getByRole("button", { name: "Cosa fare" }).click();
+  // Cosa controllare porta alla pagina Stampante, con i passi
+  await short.getByRole("button", { name: "Cosa controllare" }).click();
   await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("È accesa?")).toBeVisible();
 
@@ -109,9 +111,9 @@ test("la stampa si blocca: lo dice, non insiste, e il Riprova chiede subito", as
   await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non stampa");
   const short = page.getByRole("region", { name: "La stampante non stampa" });
   await expect(short).toContainText("lo scanner risponde");
-  await short.getByRole("button", { name: "Cosa fare" }).click();
+  await short.getByRole("button", { name: "Cosa controllare" }).click();
   await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
-  // Lo stesso titolo della scheda corta
+  // Lo stesso titolo della fascia
   const card = page.getByRole("alert", { name: "La stampante non stampa" });
   await expect(card).toContainText("Non serve staccare il cavo.");
   await expect(card.getByRole("button", { name: "Scansiona" })).toBeVisible();
@@ -148,7 +150,7 @@ test("la carta finisce mentre guardo lo stato: cambia schermata, poi resta ferma
   await expect(zoneWord(page)).toHaveText("Pronta");
   await setScenario(page, "carta-finita");
   await expect(zoneWord(page)).toHaveText("Serve carta", { timeout: 3_000 });
-  await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible();
+  await expect(page.locator("[data-band] [data-part=title]")).toHaveText("Carta finita");
   await restartLayoutWatch(page);
   await waitForCalls(page, "printer_status", 2);
   await expectNoLayoutShift(page);
@@ -202,17 +204,25 @@ for (const b of BLOCKS) {
   });
 }
 
-test("Scrivania con il coperchio aperto: la scheda dell'avviso sopra i riquadri, con Fatto, controlla", async ({ page }) => {
+test("Scrivania con il coperchio aperto: la fascia dell'avviso sopra i riquadri, senza pulsante (basta chiudere)", async ({ page }) => {
   await openApp(page, { scenario: "coperchio-aperto" });
   await expect(zoneWord(page)).toHaveText("In pausa");
   const card = page.getByRole("main").getByRole("alert");
   await expect(card).toHaveCount(1);
-  await expect(card.getByRole("button", { name: "Fatto, controlla" })).toBeEnabled();
+  await expect(card.getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toHaveCount(0);
-  // I riquadri restano cliccabili, e sotto la scheda
+  // I riquadri restano cliccabili, e sotto la fascia
   const tile = printTile(page);
   await expect(tile).toBeEnabled();
   expect((await tile.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y);
+});
+
+test("Scrivania con la carta inceppata: Fatto, controlla chiede subito lo stato", async ({ page }) => {
+  await openApp(page, { scenario: "carta-inceppata" });
+  await expect(zoneWord(page)).toHaveText("In pausa");
+  const card = page.getByRole("main").getByRole("alert");
+  await expect(card).toHaveCount(1);
+  await expect(card.getByRole("button", { name: "Fatto, controlla" })).toBeEnabled();
 
   const before = await page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "printer_status").length);
   await card.getByRole("button", { name: "Fatto, controlla" }).click();

@@ -1,16 +1,12 @@
-// Gli avvisi della stampante come righe: icona, titolo e cosa fare.
-import {
-  CircleAlert,
-  DoorOpen,
-  Droplet,
-  FileWarning,
-  Info,
-  StickyNote,
-  type LucideIcon,
-} from "lucide-react";
-import { css } from "../../styled-system/css";
-import type { Alert, AlertIcon } from "../lib/describe";
-import { cardRaw, iconTile } from "../ui";
+// Gli avvisi della stampante come fascia (Band): il blocco rosso con il suo
+// rimedio, l'inchiostro basso ambra. Un problema alla volta: chi li mostra
+// sceglie quale (il primo blocco, e l'inchiostro solo se niente blocca).
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { CircleAlert, DoorOpen, Droplet, ExternalLink, FileWarning, Info, RotateCw, StickyNote, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { CARTRIDGES_URL, lowInkNotice, type Alert, type AlertIcon, type Ink } from "../lib/describe";
+import type { PrinterStatusState } from "../lib/usePrinterStatus";
+import { Band, type BandAction } from "./Band";
 
 const ALERT_ICONS: Record<AlertIcon, LucideIcon> = {
   paper: StickyNote,
@@ -21,47 +17,69 @@ const ALERT_ICONS: Record<AlertIcon, LucideIcon> = {
   info: Info,
 };
 
-export function AlertRow({ alert, large }: { alert: Alert; large?: boolean }) {
-  const Icon = ALERT_ICONS[alert.icon];
+const buyCartridges = (primary: boolean): BandAction => ({
+  label: "Compra cartucce",
+  icon: primary ? undefined : ExternalLink,
+  onClick: () => void openUrl(CARTRIDGES_URL),
+});
+
+/**
+ * Il rimedio di un blocco (catalogo, docs/design/catalogo/scrivania.md): carta
+ * e foglio inceppato si controllano di nuovo, la cartuccia si compra, chi non
+ * risponde si riprova. Lo sportello basta chiuderlo: nessun pulsante.
+ */
+function remedy(alert: Alert, state: Pick<PrinterStatusState, "refresh" | "refreshing">): BandAction | null {
+  const check = (label: string, icon?: LucideIcon): BandAction => ({ label, icon, onClick: state.refresh, busy: state.refreshing });
+  switch (alert.id) {
+    case "door":
+      return null;
+    case "paper":
+      return check("Ho messo la carta");
+    case "cartridge":
+    case "empty":
+      return buyCartridges(true);
+    case "unreachable":
+    case "stalled":
+      return check("Riprova ora", RotateCw);
+    default:
+      return check("Fatto, controlla");
+  }
+}
+
+/**
+ * Un blocco come fascia rossa: titolo e testo dell'avviso (o `text`, quando la
+ * vista ha qualcosa da aggiungere), il rimedio come pulsante principale e prima
+ * gli altri pulsanti della vista (Annulla, Cosa controllare).
+ */
+export function AlertBand({
+  alert,
+  state,
+  text,
+  secondary,
+  announce,
+}: {
+  alert: Alert;
+  state: Pick<PrinterStatusState, "refresh" | "refreshing">;
+  text?: ReactNode;
+  secondary?: BandAction[];
+  /** Spento quando lo annuncia già la pillola di stato (non risponde, non stampa) */
+  announce?: boolean;
+}) {
   return (
-    <div className={css({ display: "flex", gap: "12px", alignItems: "flex-start" })}>
-      <span
-        className={iconTile}
-        style={
-          large
-            ? alert.stops
-              ? { background: "var(--colors-error-soft)", color: "var(--colors-error)" }
-              : undefined
-            : { width: 34, height: 34, borderRadius: 10 }
-        }
-      >
-        <Icon size={large ? 20 : 17} strokeWidth={2} aria-hidden="true" />
-      </span>
-      <div className={css({ display: "flex", flexDirection: "column", gap: large ? "4px" : "2px" })}>
-        <strong className={css({ fontWeight: "semibold" })} style={{ fontSize: large ? 19 : 15 }}>
-          {alert.title}
-        </strong>
-        <span className={css({ color: "muted", lineHeight: 1.45 })} style={{ fontSize: large ? 15 : 13 }}>
-          {alert.action}
-        </span>
-      </div>
-    </div>
+    <Band
+      tone="rosso"
+      announce={announce}
+      icon={ALERT_ICONS[alert.icon]}
+      title={alert.title}
+      text={text ?? alert.action}
+      primary={remedy(alert, state)}
+      secondary={secondary}
+    />
   );
 }
 
-export function AlertList({ alerts }: { alerts: Alert[] }) {
-  return (
-    <section className={css(cardRaw, { gap: 0, py: "8px" })} aria-label="Avvisi">
-      <ul className={css({ m: 0, p: 0, listStyle: "none" })}>
-        {alerts.map((a) => (
-          <li
-            key={a.id}
-            className={css({ py: "12px", borderTop: "1px solid {colors.divider}", _first: { borderTop: 0 } })}
-          >
-            <AlertRow alert={a} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
+/** L'inchiostro basso come fascia ambra: la cartuccia, le pagine rimaste e «Compra cartucce» */
+export function LowInkBand({ inks, onClose }: { inks: Ink[]; onClose?: () => void }) {
+  const { title, text } = lowInkNotice(inks);
+  return <Band tone="ambra" title={title} text={text} secondary={[buyCartridges(false)]} onClose={onClose} />;
 }

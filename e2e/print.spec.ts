@@ -366,7 +366,7 @@ test("carta finita segnalata come avviso leggero durante una pagina: pausa subit
 
   await setScenario(page, "carta-finita-in-stampa");
   await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible({ timeout: 3_000 });
-  await expect(page.getByText(/poi la stampa riparte/).first()).toBeVisible();
+  await expect(page.locator("[data-band] [data-part=text]").first()).toHaveText("Metti fogli A4 nel vassoio.");
 
   await setScenario(page, "pronta");
   await holdJobs(page, false);

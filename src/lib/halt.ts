@@ -7,7 +7,7 @@ import type { RunState } from "./printRun";
 export const UNREACHABLE: Alert = {
   id: "unreachable",
   title: "La stampante non risponde",
-  action: "Controlla che sia accesa e sul Wi‑Fi. Continuo a riprovare da solo.",
+  action: "È spenta, o non è sulla stessa rete Wi‑Fi del Mac. Riprovo da solo ogni 30 secondi.",
   icon: "info",
   stops: true,
   heading: ["Non", "risponde"],
@@ -16,7 +16,7 @@ export const UNREACHABLE: Alert = {
 export const STALLED: Alert = {
   id: "stalled",
   title: "La stampante non stampa",
-  action: "La stampante è accesa ma non risponde alla stampa. Aspetta qualche minuto: se resta così, spegnila con il suo tasto e riaccendila. Non serve staccare il cavo.",
+  action: "È accesa e lo scanner risponde, ma la stampa non parte.",
   icon: "info",
   stops: true,
   heading: ["Non", "stampa"],

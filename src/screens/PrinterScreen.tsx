@@ -7,8 +7,8 @@ import { ChevronDown, ExternalLink, Moon, RotateCw, Wrench } from "lucide-react"
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { css } from "../../styled-system/css";
 import type { Endpoint, PrinterStatus } from "../api";
-import { AlertList } from "../components/Alerts";
-import { formatContact, type Ink } from "../lib/describe";
+import { LowInkBand } from "../components/Alerts";
+import { describeInks, formatContact, type Ink } from "../lib/describe";
 import { cartridgeNumber, networkText, pagesText, readText } from "../lib/details";
 import type { SavedPrinter } from "../lib/storage";
 import type { PrinterDetailsState } from "../lib/usePrinterDetails";
@@ -36,7 +36,8 @@ interface Props {
 
 export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual, locked, details }: Props) {
   const shown = shownStatus(state);
-  const lowInk = hasTrouble(state) ? [] : lowInkAlerts(state);
+  // L'inchiostro basso solo se niente blocca: un problema alla volta
+  const lowInk = shown && !hasTrouble(state) && lowInkAlerts(state).length > 0 ? describeInks(shown.markers) : null;
   const d = details.details;
   const pages = readText(d?.pages, pagesText);
   const firmware = readText(d?.firmware, (f) => f.version);
@@ -110,7 +111,7 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
 
         <div className={css({ display: "flex", flexDirection: "column", gap: "16px", minW: 0 })}>
           <Trouble state={state} onScan={onScan} onSearch={onSearch} onManual={onManual} locked={locked} titled={false} />
-          {lowInk.length > 0 && <AlertList alerts={lowInk} />}
+          {lowInk && <LowInkBand inks={lowInk} />}
           <Maintenance details={details} locked={locked}>
             <PowerSettings details={d} failed={details.failed} webPanel={webPanel} />
           </Maintenance>

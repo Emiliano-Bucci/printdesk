@@ -7,6 +7,8 @@ export const LOW_INK_PERCENT = 20;
 
 /** La cartuccia della OfficeJet 3833: HP 302, nera e tricromia */
 const CARTRIDGE = "302";
+/** Dove si comprano le cartucce della OfficeJet 3833 */
+export const CARTRIDGES_URL = "https://www.hp.com/it-it/shop/cartucce-inchiostro-hp-302";
 /** Pagine ISO di una HP 302 piena, per stimare quante ne restano dal livello */
 const HP302_YIELD = { black: 190, color: 165 } as const;
 
@@ -82,12 +84,14 @@ export function describe(status: PrinterStatus): Description {
   const stopped = state === "stopped";
   const alerts: Alert[] = [];
 
+  // Titoli e testi della tavola Sistema e del catalogo (docs/design/catalogo/scrivania.md):
+  // i titoli senza il punto finale
   const paper = find(reasons, "media-empty", "media-needed");
   if (paper) {
     alerts.push({
       id: "paper",
       title: "Carta finita",
-      action: `Metti fogli ${media} nel vassoio${stopped || state === "processing" ? ", poi la stampa riparte" : " prima di stampare"}.`,
+      action: `Metti fogli ${media} nel vassoio.`,
       icon: "paper",
       stops: stopped || paper.severity === "error",
       heading: ["Carica", "la carta"],
@@ -97,7 +101,7 @@ export function describe(status: PrinterStatus): Description {
     alerts.push({
       id: "jam",
       title: "Carta inceppata",
-      action: "Apri lo sportello e togli il foglio tirandolo piano verso di te.",
+      action: "Apri lo sportello, togli il foglio con delicatezza e richiudi.",
       icon: "jam",
       stops: true,
       heading: ["Togli", "il foglio"],
@@ -107,27 +111,31 @@ export function describe(status: PrinterStatus): Description {
     alerts.push({
       id: "door",
       title: "Sportello aperto",
-      action: "Chiudi lo sportello delle cartucce per continuare.",
+      action: "Chiudi lo sportello delle cartucce: la stampa riparte da sola.",
       icon: "door",
       stops: true,
       heading: ["Chiudi", "lo sportello"],
     });
   }
   if (has(reasons, "marker-supply-missing", "cartridge-missing", "marker-supply-not-recognized")) {
+    // La cartuccia che la stampante non elenca più: senza saperlo, "una"
+    const kinds = new Set(status.markers.map((m) => m.kind));
+    const missing = !kinds.has("color") && kinds.has("black") ? "a colori" : !kinds.has("black") && kinds.has("color") ? "nera" : null;
     alerts.push({
       id: "cartridge",
-      title: "Cartuccia mancante o non riconosciuta",
-      action: "Togli la cartuccia e rimettila finché scatta.",
+      title: missing ? `Manca la cartuccia ${missing}` : "Manca una cartuccia",
+      action: "Mettila al suo posto: senza non stampa.",
       icon: "cartridge",
       stops: true,
       heading: ["Controlla", "la cartuccia"],
     });
   }
   if (has(reasons, "marker-supply-empty", "toner-empty")) {
+    const empty = status.markers.find((m) => m.level !== null && m.level <= 0 && m.kind !== "other")?.kind;
     alerts.push({
       id: "empty",
-      title: "Cartuccia vuota",
-      action: "Sostituisci la cartuccia HP 302 vuota per continuare a stampare.",
+      title: empty === "color" ? "La cartuccia a colori è vuota" : empty === "black" ? "La cartuccia nera è vuota" : "Una cartuccia è vuota",
+      action: empty === "color" ? "Cambiala per stampare a colori." : "Cambiala per continuare a stampare.",
       icon: "cartridge",
       stops: true,
       heading: ["Cambia", "la cartuccia"],
@@ -171,6 +179,28 @@ export function describe(status: PrinterStatus): Description {
 
 /** Avvisi che cambiano la schermata (tutti tranne l'inchiostro basso). */
 export const blockingAlerts = (d: Description) => d.alerts.filter((a) => a.id !== "low-ink");
+
+/** "circa 20 pagine", "meno di 10 pagine": quante ne restano a questo livello */
+function pagesLeft(ink: Ink): string | null {
+  const pages = inkPages(ink);
+  if (pages === null) return null;
+  return pages < 10 ? "meno di 10 pagine" : `circa ${pages} pagine`;
+}
+
+/**
+ * La fascia ambra dell'inchiostro basso (cp/scrivania-inchiostro.html):
+ * «Colore quasi finito» con «Restano circa 20 pagine a colori. Stampa pure: …».
+ */
+export function lowInkNotice(inks: Ink[]): { title: string; text: string } {
+  const low = inks.filter((i) => i.low && i.kind !== "other");
+  const color = low.find((i) => i.kind === "color");
+  const black = low.find((i) => i.kind === "black");
+  const title = color && black ? "Inchiostro quasi finito" : color ? "Colore quasi finito" : black ? "Nero quasi finito" : "Inchiostro quasi finito";
+  const parts = [black && pagesLeft(black) && `${pagesLeft(black)} in nero`, color && pagesLeft(color) && `${pagesLeft(color)} a colori`].filter(Boolean);
+  const left = parts.length > 0 ? `Restano ${parts.join(" e ")}.` : "Una cartuccia sta finendo.";
+  const next = low.length > 1 ? "cambiarle" : "cambiarla";
+  return { title, text: `${left} Stampa pure: ti avvisiamo di nuovo quando serve ${next}.` };
+}
 
 /** "9:41" oppure "ieri alle 9:41" */
 export function formatContact(ms: number, now = Date.now()): string {

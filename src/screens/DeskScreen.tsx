@@ -1,15 +1,15 @@
 // Scrivania (design/proposte-ux/b1-scrivania.html): i tre riquadri, i
 // documenti recenti e la striscia per trascinare un file. Se la stampante ha un
-// problema, sopra i riquadri c'è cosa fare.
+// problema, in cima c'è la fascia con il rimedio (un problema alla volta).
 import type { ReactNode } from "react";
 import { ArrowRight, Copy, FileUp, Printer, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { ArchiveEntry } from "../api";
-import { AlertList } from "../components/Alerts";
+import { AlertBand, LowInkBand } from "../components/Alerts";
 import { MovedCard } from "../components/MovedCard";
 import { MessageLine } from "../components/MessageLine";
-import { formatContact } from "../lib/describe";
+import { blockingAlerts, describe } from "../lib/describe";
 import { documentTitle, isPrint, recentLine } from "../lib/documents";
 import { STALLED, UNREACHABLE } from "../lib/halt";
 import { fileLabel } from "../lib/scan";
@@ -19,7 +19,7 @@ import { usePreview } from "../lib/usePreview";
 import { useReprint, type OnReprint, type ReprintBusy } from "../lib/useReprint";
 import type { StatusView } from "../lib/statusView";
 import { accent, buttonPrimaryRaw, buttonSoft, buttonSoftRaw, card, h2, label, sectionMain, Spinner, textLink } from "../ui";
-import { AlertTrouble, hasAlerts, lowInkAlerts, RetryButton } from "./Trouble";
+import { shownStatus } from "./Trouble";
 
 /** Quanti documenti recenti: una riga */
 const RECENT = 4;
@@ -72,11 +72,14 @@ export function DeskScreen({
   resumable,
   onResume,
 }: Props) {
-  // La scheda corta segue il blocco (view.silent); la scheda degli avvisi lo stato mostrato
-  const alerting = !view.silent && hasAlerts(state);
-  const trouble = !!view.silent || alerting;
-  // L'inchiostro basso non ferma niente: sotto i riquadri. Con un problema è già nell'elenco degli avvisi
-  const lowInk = trouble ? [] : lowInkAlerts(state);
+  // Un problema alla volta, in una fascia in cima: la domanda del nuovo
+  // indirizzo, se no il blocco (non risponde e non stampa seguono il blocco di
+  // stato, view.silent; gli altri lo stato mostrato), se no l'inchiostro basso
+  const shown = shownStatus(state);
+  const described = shown ? describe(shown) : null;
+  const block = view.silent ? (view.silent === "stalled" ? STALLED : UNREACHABLE) : described ? blockingAlerts(described)[0] : undefined;
+  const lowInk = !block && described?.alerts.some((a) => a.id === "low-ink") ? described.inks : null;
+  const moved = !!state.moved;
   // Scansioni e stampe insieme, dalla più recente
   const recent = archive.entries?.slice(0, RECENT) ?? [];
   // Ristampa così e Modifica delle stampe: una alla volta per tutti i recenti;
@@ -86,13 +89,22 @@ export function DeskScreen({
 
   return (
     <main className={sectionMain}>
-      {/* Non risponde o non stampa: una scheda corta, il resto è nella pagina Stampante.
-          I riquadri restano cliccabili: il motivo lo dice la pagina dove si arriva */}
-      {view.silent ? (
-        <Silent kind={view.silent} state={state} onTrouble={onTrouble} />
-      ) : alerting ? (
-        <AlertTrouble state={state} />
+      {/* Non risponde o non stampa: la fascia con Riprova ora e Cosa controllare, il resto è
+          nella pagina Stampante. I riquadri restano cliccabili: il motivo lo dice la pagina dove si arriva */}
+      {moved ? (
+        <MovedCard state={state} />
+      ) : block ? (
+        <AlertBand
+          alert={block}
+          state={state}
+          secondary={view.silent ? [{ label: "Cosa controllare", onClick: onTrouble }] : undefined}
+          // Niente role="alert" per non risponde e non stampa: lo annuncia già la pillola (aria-live)
+          announce={!view.silent}
+        />
       ) : (
+        lowInk && <LowInkBand inks={lowInk} />
+      )}
+      {!moved && !block && (
         <h2 className={h2}>
           Cosa facciamo <span className={accent}>oggi?</span>
         </h2>
@@ -103,7 +115,6 @@ export function DeskScreen({
         <Tile icon={ScanLine} title="Scansiona" text="In PDF, anche più pagine" onClick={onScan} />
       </div>
       {resumable && onResume && <ResumeCard {...resumable} onResume={onResume} />}
-      {lowInk.length > 0 && <AlertList alerts={lowInk} />}
 
       {recent.length > 0 && (
         <section aria-labelledby="recenti" className={css({ display: "flex", flexDirection: "column", gap: "12px", mt: "8px" })}>
@@ -428,40 +439,5 @@ function ResumeCard({ name, outcome, onResume }: { name: string; outcome: string
         </button>
       </div>
     </section>
-  );
-}
-
-/** La stampante non risponde, o risponde ma non stampa: lo dice a parole, Riprova e Cosa fare. */
-function Silent({ kind, state, onTrouble }: { kind: "unreachable" | "stalled"; state: PrinterStatusState; onTrouble: () => void }) {
-  const stalled = kind === "stalled";
-  // Gli stessi titoli della pagina Stampante e della stampa in pausa
-  const heading = stalled ? STALLED.title : UNREACHABLE.title;
-  // Con lo stato che risponde (è la pagina in stampa a non avere risposta)
-  // l'ultimo contatto è adesso: dirlo contraddirebbe il titolo
-  const text = stalled
-    ? "È accesa e lo scanner risponde, ma la stampa non parte."
-    : state.status
-      ? UNREACHABLE.action
-      : state.lastGood
-        ? `Ultimo contatto ${formatContact(state.lastGood.checkedAt)}. Forse è spenta o fuori dal Wi‑Fi.`
-        : "Forse è spenta o fuori dal Wi‑Fi.";
-  // Niente role="alert": lo annuncia già la parola del blocco di stato (aria-live)
-  return (
-    <>
-      <MovedCard state={state} />
-      <section className={card} aria-labelledby="scheda-corta">
-        <h2 id="scheda-corta" className={css({ m: 0, fontSize: "22px", fontWeight: "semibold", letterSpacing: "title" })}>
-          {heading}
-        </h2>
-        <p className={css({ m: 0, fontSize: "14px", color: "muted", lineHeight: 1.45 })}>{text}</p>
-        <div className={css({ display: "flex", gap: "10px", flexWrap: "wrap" })}>
-          <RetryButton state={state} />
-          <button type="button" className={buttonSoft} onClick={onTrouble}>
-            Cosa fare
-            <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </div>
-      </section>
-    </>
   );
 }

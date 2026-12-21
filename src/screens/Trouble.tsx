@@ -3,12 +3,11 @@
 import { RotateCw, ScanLine } from "lucide-react";
 import { css, cx } from "../../styled-system/css";
 import type { Endpoint, PrinterStatus } from "../api";
-import { AlertList, AlertRow } from "../components/Alerts";
+import { AlertBand } from "../components/Alerts";
 import { ManualAddress } from "../components/ManualAddress";
 import { MovedCard } from "../components/MovedCard";
 import { blockingAlerts, describe } from "../lib/describe";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
-import { token } from "../../styled-system/tokens";
 import { accent, buttonPrimary, buttonSoft, card, label, sectionTitle, Spinner, title } from "../ui";
 
 interface Props {
@@ -164,17 +163,15 @@ function TroubleBody({ state, onScan, onSearch, onManual, locked, titled = true 
 }
 
 /**
- * La stampante chiede qualcosa (carta, sportello, foglio inceppato): la scheda
- * con "Fatto, controlla", e sotto gli altri avvisi. La Scrivania mostra solo
- * questa: per "non risponde" ha la sua scheda corta.
+ * La stampante chiede qualcosa (carta, sportello, foglio inceppato): la fascia
+ * rossa del primo blocco con il suo rimedio. Un problema alla volta: gli altri
+ * si vedono quando questo è risolto.
  */
 export function AlertTrouble({ state, titled = true }: { state: PrinterStatusState; titled?: boolean }) {
   const shown = shownStatus(state);
   if (!shown) return null;
-  const [main, ...rest] = blockingAlerts(describe(shown));
+  const main = blockingAlerts(describe(shown))[0];
   if (!main) return null;
-  // Un avviso che chiede di fare qualcosa, e sotto gli altri
-  const others = [...rest, ...lowInkAlerts(state)];
   const [first, highlighted] = main.heading ?? ["Controlla", "la stampante"];
   return (
     <>
@@ -183,20 +180,7 @@ export function AlertTrouble({ state, titled = true }: { state: PrinterStatusSta
           {first} <span className={accent}>{highlighted}</span>
         </h2>
       )}
-      <section
-        className={card}
-        role="alert"
-        style={main.stops ? { boxShadow: `inset 0 0 0 2px ${token.var("colors.error")}` } : undefined}
-      >
-        <AlertRow alert={main} large />
-        <div className={css({ display: "flex", gap: "10px", pt: "4px" })}>
-          <button type="button" className={buttonPrimary} onClick={state.refresh} disabled={state.refreshing}>
-            {state.refreshing && <Spinner />}
-            Fatto, controlla
-          </button>
-        </div>
-      </section>
-      {others.length > 0 && <AlertList alerts={others} />}
+      <AlertBand alert={main} state={state} />
     </>
   );
 }
