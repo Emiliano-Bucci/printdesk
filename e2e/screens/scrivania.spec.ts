@@ -1,0 +1,41 @@
+// Screenshot di confronto della Scrivania.
+import { expect, openApp, SCAN_NOW, test, zoneWord } from "../fixtures";
+import { snap } from "./aiuti";
+
+test.describe("schermate", () => {
+  test("scrivania: pronta, con i recenti", async ({ page }) => {
+    await page.clock.setFixedTime(SCAN_NOW);
+    await openApp(page, { scenario: "archivio" });
+    await expect(zoneWord(page)).toHaveText("Pronta.");
+    const thumbs = page.getByRole("region", { name: "Recenti" }).locator("img");
+    await expect(thumbs).toHaveCount(3);
+    for (const img of await thumbs.all()) {
+      await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
+    }
+    await snap(page, "scrivania-pronta");
+  });
+
+  test("scrivania: carta finita", async ({ page }) => {
+    await openApp(page, { scenario: "carta-finita" });
+    await expect(zoneWord(page)).toHaveText("Serve carta.");
+    await snap(page, "scrivania-carta-finita");
+  });
+
+  test("scrivania: non risponde", async ({ page }) => {
+    await openApp(page, { scenario: "non-risponde", savedStatus: "pronta" });
+    await expect(zoneWord(page)).toHaveText("Non risponde.");
+    await snap(page, "scrivania-non-risponde");
+  });
+
+  test("scrivania: stampa bloccata", async ({ page }) => {
+    await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
+    await expect(zoneWord(page)).toHaveText("Non stampa.");
+    await snap(page, "scrivania-stampa-bloccata");
+  });
+
+  test("barra stretta: serve carta", async ({ page }) => {
+    await openApp(page, { scenario: "carta-finita", path: "/?barra-stretta" });
+    await expect(zoneWord(page)).toHaveText("Serve carta.");
+    await snap(page, "barra-stretta-serve-carta");
+  });
+});

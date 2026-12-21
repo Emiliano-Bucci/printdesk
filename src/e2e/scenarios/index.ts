@@ -1,6 +1,14 @@
 // Scenari del finto backend: come si presenta la stampante in ogni prova.
 // Divisi per area: stampante, stampa, scansione, archivio, manutenzione.
 import { ARCHIVE_SCENARIOS } from "./archive";
+import { CP_DOCUMENTI_SCENARIOS } from "./cp-documenti";
+import { CP_EDITOR_SCENARIOS } from "./cp-editor";
+import { CP_FOTOCOPIA_SCENARIOS } from "./cp-fotocopia";
+import { CP_RICERCA_SCENARIOS } from "./cp-ricerca";
+import { CP_SCANSIONE_SCENARIOS } from "./cp-scansione";
+import { CP_SCRIVANIA_SCENARIOS } from "./cp-scrivania";
+import { CP_STAMPA_SCENARIOS } from "./cp-stampa";
+import { CP_STAMPANTE_SCENARIOS } from "./cp-stampante";
 import { MAINTENANCE_SCENARIOS } from "./maintenance";
 import { EDITOR_SCENARIOS } from "./editor";
 import { PRINT_SCENARIOS } from "./print";
@@ -22,6 +30,15 @@ export const SCENARIOS = {
   ...ARCHIVE_SCENARIOS,
   ...MAINTENANCE_SCENARIOS,
   ...EDITOR_SCENARIOS,
+  // Le corsie della contro-proposta, una per area
+  ...CP_SCRIVANIA_SCENARIOS,
+  ...CP_RICERCA_SCENARIOS,
+  ...CP_FOTOCOPIA_SCENARIOS,
+  ...CP_EDITOR_SCENARIOS,
+  ...CP_STAMPA_SCENARIOS,
+  ...CP_SCANSIONE_SCENARIOS,
+  ...CP_DOCUMENTI_SCENARIOS,
+  ...CP_STAMPANTE_SCENARIOS,
 } satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

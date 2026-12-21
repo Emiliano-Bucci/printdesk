@@ -1,0 +1,22 @@
+// Gli aiuti comuni agli screenshot di confronto di e2e/screens/<area>.spec.ts.
+//
+// Aggiornare i riferimenti dopo un cambio voluto: pnpm test:e2e:update
+import type { Page } from "@playwright/test";
+import { expect } from "../fixtures";
+
+/** Ora e tempi relativi cambiano a ogni giro: si coprono */
+// Solo il testo visibile (non quello nei dettagli chiusi) e non l'etichetta fissa "Ultimo contatto"
+const moving = (page: Page) =>
+  [page.getByText(/^Aggiornato alle/), page.getByText(/^Ultimo contatto /)].map((l) => l.filter({ visible: true }));
+
+export const snap = (page: Page, name: string) => expect(page).toHaveScreenshot(`${name}.png`, { mask: moving(page) });
+
+/** Le immagini dell'editor (miniature, più l'anteprima se c'è) tutte disegnate: pdf.js arriva dopo il conteggio */
+export async function pagesDrawn(page: Page, images: number) {
+  const drawn = () =>
+    page
+      .getByRole("main")
+      .locator("img")
+      .evaluateAll((els) => els.map((e) => (e as HTMLImageElement).complete && (e as HTMLImageElement).naturalWidth > 0));
+  await expect.poll(drawn, { timeout: 10_000 }).toEqual(Array(images).fill(true));
+}

@@ -41,7 +41,7 @@ né pagine sovrapposte. I test importano `test` ed `expect` da `./fixtures`, non
 `@playwright/test`. La misura degli spostamenti del layout usa `layout-shift` in Chromium.
 In tutti e due i browser segue anche le posizioni, fotogramma per fotogramma, e riconosce
 titoli e pulsanti rimontati da React. Ogni test vuole zero spostamenti, e la misura ha le
-sue prove in `screens.spec.ts`. Niente attese fisse: `settle` aspetta la fine delle
+sue prove in `e2e/screens/misura.spec.ts`. Niente attese fisse: `settle` aspetta la fine delle
 animazioni, `waitForCalls` un certo numero di richieste al finto backend.
 Gli screenshot di riferimento stanno in `e2e/__screenshots__/<sistema>/<motore>/` e vanno
 nel repo. Quelli di oggi sono di macOS (`darwin`): su un altro sistema vanno generati con
