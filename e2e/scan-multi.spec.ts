@@ -312,7 +312,7 @@ test("scansione-dal-riquadro: il riquadro Scansiona della Scrivania apre l'edito
   page,
 }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
 
   await scanTile(page).click();
@@ -328,7 +328,7 @@ test("scansione-dal-riquadro: il riquadro Scansiona della Scrivania apre l'edito
 
 test("scansione-da-documenti-vuoti: in Documenti vuoti, Vai a Scansione apre l'editor in modalità scansione", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await goTo(page, "Documenti");
   const main = page.getByRole("main");
   await expect(main.getByText("Ancora nessun documento.")).toBeVisible();
@@ -344,7 +344,7 @@ test("scansione-dalla-pagina-stampante: con la stampa bloccata, Scansiona nella 
   page,
 }) => {
   await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non stampa.");
+  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non stampa");
   await goTo(page, "Stampante");
   const card = page.getByRole("main").getByRole("alert", { name: "La stampante non stampa" });
   await expect(card).toBeVisible();
@@ -387,11 +387,11 @@ test("scansione-durante-una-stampa: con una stampa in corso il riquadro Scansion
 test("scansione-parametro-di-prova-tolto: con ?modalita-scansione l'app si apre sulla Scrivania, come senza il parametro", async ({ page }) => {
   // L'app già aperta una volta, poi con il parametro di prova di T5
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await page.goto("/?modalita-scansione");
 
   await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible({ timeout: 10_000 });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
   await expect(scanTile(page)).toBeVisible();
   await expect(printTile(page)).toBeVisible();
@@ -573,18 +573,18 @@ test("scansione-stato-nella-barra: durante una scansione nell'editor la barra st
   page,
 }) => {
   await openScanMode(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
 
   await holdJobs(page, true);
   await scanButton(page).click();
   await expect(inProgressRow(page)).toHaveText("1 · in corso");
   await expect(zoneWord(page)).toHaveText("Scansione in corso");
-  await expect(zone(page).getByText("In scansione.")).toHaveCount(0);
+  await expect(zone(page).getByText("In scansione")).toHaveCount(0);
 
   // Arrivata la pagina, la barra torna come prima
   await holdJobs(page, false);
   await expect(pageLabels(page)).toHaveText(["1"], { timeout: 10_000 });
-  await expect(zoneWord(page)).toHaveText("Pronta.", { timeout: 10_000 });
+  await expect(zoneWord(page)).toHaveText("Pronta", { timeout: 10_000 });
 
   // Anche con Un'altra pagina
   await expect(anotherButton(page)).toBeEnabled({ timeout: 10_000 });

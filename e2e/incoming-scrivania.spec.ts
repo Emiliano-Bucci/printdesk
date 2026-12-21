@@ -66,7 +66,7 @@ const HOLD_MS = 800;
 // T6/AC1
 test("arrivo-apre-l-editor: all'evento document-opened l'app chiama take_opened_documents e apre l'editor con il PDF arrivato", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   // Da un'altra pagina: l'editor si apre da dovunque, come la scelta dal Mac
   await goTo(page, "Documenti");
   const before = await callsOf(page, "take_opened_documents");
@@ -99,7 +99,7 @@ test("arrivo-prima-dell-avvio: un file già in coda all'avvio si apre nell'edito
 // T6/AC5
 test("arrivo-errore-ignorato: se take_opened_documents fallisce l'app resta sulla pagina in cui era, senza avvisi", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await goTo(page, "Documenti");
   const before = await doneCallsOf(page, "take_opened_documents");
   const failure: CommandError = { kind: "internal", message: "la coda dei file non si legge" };
@@ -136,12 +136,12 @@ const addedLine = (page: Page) => main(page).getByText(ADDED, { exact: true });
 /** La pagina Stampante, con la risposta di pdf_service_installed e l'errore di install_pdf_service */
 async function openPrinterPage(page: Page, service: { installed: boolean; error?: CommandError }) {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await page.evaluate((s) => {
     window.__e2e.pdfService = { installed: s.installed, error: s.error ?? null };
   }, service);
   await goTo(page, "Stampante");
-  await expect(main(page).getByRole("heading", { level: 2 })).toHaveText("Pronta.");
+  await expect(main(page).getByRole("heading", { level: 2 })).toHaveText("Pronta");
 }
 
 // T6/AC8
@@ -157,7 +157,7 @@ test("menu-pdf-da-aggiungere: senza il servizio la pagina Stampante ha la scheda
   await expect(addedLine(page)).toHaveCount(0);
   expect(await callsOf(page, "pdf_service_installed"), "chiesto all'apertura della pagina").toBeGreaterThanOrEqual(1);
   expect(await callsOf(page, "install_pdf_service"), "niente si installa da solo").toBe(0);
-  // Un solo titolo di livello 2 nella pagina, "Pronta." (e2e/status.spec.ts)
+  // Un solo titolo di livello 2 nella pagina, "Pronta" (e2e/status.spec.ts)
   await expect(main(page).getByRole("heading", { level: 2 })).toHaveCount(1);
 });
 

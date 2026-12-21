@@ -11,7 +11,7 @@ const layoutError = (page: Page) => expectNoLayoutShift(page).then(
 test.describe("la misura degli spostamenti", () => {
   test.beforeEach(async ({ page }) => {
     await openApp(page);
-    await expect(zoneWord(page)).toHaveText("Pronta.");
+    await expect(zoneWord(page)).toHaveText("Pronta");
     await restartLayoutWatch(page);
   });
 

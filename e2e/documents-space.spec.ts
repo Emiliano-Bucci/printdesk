@@ -183,7 +183,7 @@ test("scelta-sempre-e-riavvio: «Sempre» toglie la scelta salvata, e dopo un ri
   // Un avvio nuovo con «90 giorni» salvato
   await page.evaluate((k) => localStorage.setItem(k, "90"), KEEP_KEY);
   await page.reload();
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await goTo(page, "Documenti");
   await expect(keepChoice(page)).toHaveText("90 giorni");
   await expect.poll(() => pruneArgs(page)).toEqual([{ olderThanDays: 90 }]);

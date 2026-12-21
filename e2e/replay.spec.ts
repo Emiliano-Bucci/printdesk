@@ -64,25 +64,25 @@ const moment = (page: Page, m: Moment) =>
 
 test("vassoio vuoto a riposo (media-empty report), poi ferma (media-empty error)", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await replay(page);
   // "Aggiorna ora" è nei dettagli tecnici della pagina Stampante
   await goTo(page, "Stampante");
   await page.getByText("Dettagli tecnici").click();
   await page.getByRole("button", { name: "Aggiorna ora" }).click();
 
-  await expect(zoneWord(page)).toHaveText("Serve carta.");
+  await expect(zoneWord(page)).toHaveText("Serve carta");
   await expect(page.getByText("Metti fogli A4 nel vassoio prima di stampare.")).toBeVisible();
 
   await moment(page, "stopped");
   await page.getByRole("button", { name: "Aggiorna ora" }).click();
   await expect(page.getByText("Metti fogli A4 nel vassoio, poi la stampa riparte.")).toBeVisible();
-  await expect(zoneWord(page)).toHaveText("Serve carta.");
+  await expect(zoneWord(page)).toHaveText("Serve carta");
 });
 
 test("in stampa con il vassoio vuoto: pausa subito, poi annulla", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await replay(page);
   await printTile(page).click();
   await chooseFiles(page, { name: "prova.pdf", mimeType: "application/pdf", buffer: makePdf(1) });
@@ -94,7 +94,7 @@ test("in stampa con il vassoio vuoto: pausa subito, poi annulla", async ({ page 
   // La stampante dice "processing" con media-empty solo come avviso: la pagina
   // non uscirà finché non c'è carta, quindi la pausa si mostra subito
   await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible({ timeout: 5_000 });
-  await expect(zoneWord(page)).toHaveText("Serve carta.");
+  await expect(zoneWord(page)).toHaveText("Serve carta");
 
   await moment(page, "stopped");
   await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible();

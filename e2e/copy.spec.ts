@@ -35,7 +35,7 @@ const focusInSheet = (page: Page) =>
 /** L'app sulla Scrivania, pronta */
 async function openDesk(page: Page, scenario: ScenarioName = "pronta") {
   await openApp(page, { scenario });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
 }
 
 /** Preme il riquadro Fotocopia e aspetta il foglio */
@@ -163,7 +163,7 @@ test("fotocopia-ricorda-fammela-vedere-prima: acceso l'interruttore, chiuso il f
   await expect(sheet(page)).toHaveCount(0);
 
   await page.reload();
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await openSheet(page);
   await expect(preview(page)).toBeChecked();
   // Si ricorda solo l'interruttore: il resto riparte dai valori di sempre
@@ -175,7 +175,7 @@ test("fotocopia-ricorda-fammela-vedere-prima: acceso l'interruttore, chiuso il f
   await page.keyboard.press("Escape");
   await expect(sheet(page)).toHaveCount(0);
   await page.reload();
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await openSheet(page);
   await expect(preview(page)).not.toBeChecked();
 });

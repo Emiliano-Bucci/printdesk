@@ -81,7 +81,7 @@ test.describe("fronte/retro guidato", () => {
     await printButton(page).click();
 
     await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
-    await expect(zoneWord(page)).toHaveText("Gira i fogli.");
+    await expect(zoneWord(page)).toHaveText("Gira i fogli");
     expect(await sentNames(page)).toEqual(["pagina 1 di 3", "pagina 3 di 3"]);
     await page.getByRole("button", { name: "Ho rimesso i fogli, stampa i retro" }).click();
     await finished(page);

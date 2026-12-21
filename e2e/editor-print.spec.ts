@@ -159,7 +159,7 @@ test.describe("fronte e retro", () => {
     await printButton(page).click();
 
     await expect(page.getByRole("main").getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
-    await expect(zoneWord(page)).toHaveText("Gira i fogli.");
+    await expect(zoneWord(page)).toHaveText("Gira i fogli");
     await expect(sheetImage(page)).toHaveCount(0);
     // Tornando all'editor il focus va sui fogli da girare, prima del pannello
     await goTo(page, "Scrivania");
@@ -264,7 +264,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
 
     await page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
-    await expect(zoneWord(page)).toHaveText("In stampa.");
+    await expect(zoneWord(page)).toHaveText("In stampa");
     await expect(zone(page).getByText(/^relazione\.pdf/)).toBeVisible();
     expect(await page.evaluate(() => window.__e2e.canceled)).toEqual([]);
 
@@ -316,7 +316,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
 
   test("scenario pronta: il focus va sul nome del file aprendo, e torna sul riquadro chiudendo", async ({ page }) => {
     await openApp(page);
-    await expect(zoneWord(page)).not.toHaveText("Un attimo.");
+    await expect(zoneWord(page)).not.toHaveText("Un attimo");
     // Con la tastiera: il riquadro resta a fuoco mentre si sceglie il file
     const tile = printTile(page);
     await tile.focus();

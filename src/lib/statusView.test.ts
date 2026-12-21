@@ -51,7 +51,7 @@ function run(over: Partial<RunState> = {}) {
 describe("statusView", () => {
   it("pronta: parola, inchiostri, nessun avviso", () => {
     const v = statusView({ status: ready, lastGood: ready, error: null }, idle, null);
-    expect(v.word).toBe("Pronta.");
+    expect(v.word).toBe("Pronta");
     expect(v.alert).toBe(false);
     expect(v.powerSave).toBe(false);
     expect(v.inks.map((i) => i.label)).toEqual(["Nero", "Tricromia"]);
@@ -67,21 +67,21 @@ describe("statusView", () => {
   it("carta finita: avviso, senza Ferma", () => {
     const empty = { ...ready, reasons: [{ keyword: "media-empty", severity: "report" as const }] };
     const v = statusView({ status: empty, lastGood: empty, error: null }, idle, null);
-    expect(v.word).toBe("Serve carta.");
+    expect(v.word).toBe("Serve carta");
     expect(v.alert).toBe(true);
     expect(v.stopped).toBe(false);
   });
 
   it("prima lettura: lo stato salvato, con Un attimo.", () => {
     const v = statusView({ status: null, lastGood: ready, error: null }, idle, null);
-    expect(v.word).toBe("Un attimo.");
+    expect(v.word).toBe("Un attimo");
     expect(v.inks).toHaveLength(2);
     expect(v.stale).toBe(false);
   });
 
   it("non risponde: livelli dell'ultimo contatto, più tenui", () => {
     const v = statusView({ status: null, lastGood: ready, error: { kind: "unreachable", message: "timeout" } }, idle, null);
-    expect(v.word).toBe("Non risponde.");
+    expect(v.word).toBe("Non risponde");
     expect(v.detail).toMatch(/^Ultimo contatto /);
     expect(v.alert).toBe(true);
     expect(v.stale).toBe(true);
@@ -89,7 +89,7 @@ describe("statusView", () => {
 
   it("scansione in corso: rotella e avanzamento", () => {
     const v = statusView({ status: ready, lastGood: ready, error: null }, idle, { step: "scanning", page: 1 });
-    expect(v.word).toBe("In scansione.");
+    expect(v.word).toBe("In scansione");
     expect(v.busy).toBe(true);
   });
 
@@ -98,7 +98,7 @@ describe("statusView", () => {
 
     it("in stampa: rotella, file e foglio", () => {
       const v = statusView(ok, run(), null);
-      expect(v).toMatchObject({ word: "In stampa.", busy: true, alert: false, stopped: false, silent: null });
+      expect(v).toMatchObject({ word: "In stampa", busy: true, alert: false, stopped: false, silent: null });
       expect(v.detail).toBe("relazione.pdf · pagina 1 di 3.");
     });
 
@@ -108,38 +108,96 @@ describe("statusView", () => {
 
     it("aspetta la stampante occupata: lo dice, e riprova da solo", () => {
       const v = statusView(ok, run({ busy: "busy" }), null);
-      expect(v.word).toBe("In stampa.");
+      expect(v.word).toBe("In stampa");
       expect(v.detail).toBe("La stampante sta finendo un altro lavoro: riprovo da solo.");
     });
 
     it("ferma dalla stampante (sportello aperto): la sua parola, Ferma e l'avviso", () => {
       const door = { ...ready, state: "stopped" as const, reasons: [{ keyword: "door-open", severity: "error" as const }] };
       const v = statusView({ status: door, lastGood: door, error: null }, run(), null);
-      expect(v).toMatchObject({ word: "In pausa.", stopped: true, alert: true, busy: false, silent: null });
+      expect(v).toMatchObject({ word: "In pausa", stopped: true, alert: true, busy: false, silent: null });
       expect(v.detail).toBe("relazione.pdf · in pausa alla pagina 1 di 3.");
     });
 
     it("fogli da girare: il vassoio vuoto non è un avviso", () => {
       const empty = { ...ready, reasons: [{ keyword: "media-empty", severity: "error" as const }] };
       const v = statusView({ status: empty, lastGood: empty, error: null }, run({ phase: "turn", turnAt: 2 }), null);
-      expect(v).toMatchObject({ word: "Gira i fogli.", alert: false, stopped: false, busy: false });
+      expect(v).toMatchObject({ word: "Gira i fogli", alert: false, stopped: false, busy: false });
     });
 
     it("l'invio non ha risposta anche se lo stato risponde: Non risponde, come la scheda corta", () => {
       const v = statusView(ok, run({ unreachable: true }), null);
-      expect(v).toMatchObject({ word: "Non risponde.", alert: true, stopped: false, silent: "unreachable" });
+      expect(v).toMatchObject({ word: "Non risponde", alert: true, stopped: false, silent: "unreachable" });
     });
   });
 
   it("stampa bloccata: Non stampa., e la scheda corta lo sa", () => {
     const v = statusView({ status: null, lastGood: ready, error: { kind: "stalled", message: "nessuna risposta alla stampa" } }, idle, null);
-    expect(v).toMatchObject({ word: "Non stampa.", alert: true, stale: true, silent: "stalled" });
+    expect(v).toMatchObject({ word: "Non stampa", alert: true, stale: true, silent: "stalled" });
+  });
+
+  // La pillola della barra del titolo (T5, tavola Sistema): parola, dettaglio
+  // e tono del pallino (ok verde, busy mirtillo, warn ambra, block rosso, idle grigio)
+  it("parole della pillola", () => {
+    const ok = { status: ready, lastGood: ready, error: null };
+    const low: PrinterStatus = {
+      ...ready,
+      markers: [
+        { name: "black ink", kind: "black", colors: ["#000000"], level: 30, lowLevel: 1 },
+        { name: "tri-color ink", kind: "color", colors: ["#00FFFF", "#FF00FF", "#FFFF00"], level: 12, lowLevel: 1 },
+      ],
+      reasons: [{ keyword: "marker-supply-low", severity: "warning" }],
+    };
+    const sleeping = { ...ready, powerSave: true };
+    const empty = { ...ready, reasons: [{ keyword: "media-empty", severity: "report" as const }] };
+    const emptyInRun = { ...ready, reasons: [{ keyword: "media-empty", severity: "error" as const }] };
+
+    const views = {
+      pronta: statusView(ok, idle, null),
+      inchiostroBasso: statusView({ status: low, lastGood: low, error: null }, idle, null),
+      riposo: statusView({ status: sleeping, lastGood: sleeping, error: null }, idle, null),
+      cartaFinita: statusView({ status: empty, lastGood: empty, error: null }, idle, null),
+      nonRisponde: statusView({ status: null, lastGood: ready, error: { kind: "unreachable", message: "timeout" } }, idle, null),
+      nonStampa: statusView({ status: null, lastGood: ready, error: { kind: "stalled", message: "nessuna risposta" } }, idle, null),
+      unAttimo: statusView({ status: null, lastGood: ready, error: null }, idle, null),
+      scansione: statusView(ok, idle, { step: "scanning", page: 1 }),
+      stampa: statusView(ok, run(), null),
+      giraFogli: statusView({ status: emptyInRun, lastGood: emptyInRun, error: null }, run({ phase: "turn", turnAt: 2 }), null),
+      pausa: statusView(
+        {
+          status: { ...ready, state: "stopped", reasons: [{ keyword: "door-open", severity: "error" }] },
+          lastGood: ready,
+          error: null,
+        },
+        run(),
+        null,
+      ),
+    };
+
+    expect(views.pronta.pill).toEqual({ word: "Pronta", detail: "A4 nel vassoio", tone: "ok" });
+    expect(views.inchiostroBasso.pill).toEqual({ word: "Pronta", detail: "colore al 12%", tone: "warn" });
+    expect(views.riposo.pill).toEqual({ word: "A riposo", detail: "si sveglia da sola", tone: "idle" });
+    expect(views.cartaFinita.pill).toMatchObject({ word: "Serve carta", tone: "block" });
+    expect(views.nonRisponde.pill).toMatchObject({ word: "Non risponde", tone: "idle" });
+    expect(views.nonRisponde.pill.detail).toMatch(/^ultimo contatto /);
+    expect(views.nonStampa.pill).toMatchObject({ word: "Non stampa" });
+    expect(views.unAttimo.pill).toMatchObject({ word: "Un attimo" });
+    expect(views.scansione.pill).toMatchObject({ word: "In scansione", tone: "busy" });
+    expect(views.stampa.pill).toEqual({ word: "Stampa relazione.pdf", detail: "foglio 1 di 3", tone: "busy" });
+    expect(views.giraFogli.pill).toMatchObject({ word: "Gira i fogli", tone: "warn" });
+
+    // Niente punto finale: né nelle parole del blocco né in quelle della pillola
+    for (const [name, v] of Object.entries(views)) {
+      expect(v.word, `${name}: parola del blocco`).not.toMatch(/\.$/);
+      expect(v.pill.word, `${name}: parola della pillola`).not.toMatch(/\.$/);
+      expect(v.pill.detail, `${name}: dettaglio della pillola`).not.toMatch(/\.$/);
+    }
   });
 
   it("risparmio energetico già alla prima lettura, dallo stato salvato", () => {
     const sleeping = { ...ready, powerSave: true };
     const v = statusView({ status: null, lastGood: sleeping, error: null }, idle, null);
-    expect(v.word).toBe("Un attimo.");
+    expect(v.word).toBe("Un attimo");
     expect(v.powerSave).toBe(true);
   });
 });

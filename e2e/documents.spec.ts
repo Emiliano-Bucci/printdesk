@@ -114,7 +114,7 @@ test("documenti-molti: una miniatura che non si legge lascia il foglio disegnato
   await page.clock.setFixedTime(SCAN_NOW);
   await openApp(page, { scenario: "documenti" });
   // Il finto backend c'è quando l'app ha letto la stampante: prima window.__e2e può mancare
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await page.evaluate((id) => window.__e2e.brokenPreviews.push(id), byName("Lettera banca").id);
   await goTo(page, "Documenti");
   await restartLayoutWatch(page);

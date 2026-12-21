@@ -5,7 +5,7 @@ import { snap } from "./aiuti";
 test.describe("schermate", () => {
   test("fotocopia", async ({ page }) => {
     await openApp(page);
-    await expect(zoneWord(page)).toHaveText("Pronta.");
+    await expect(zoneWord(page)).toHaveText("Pronta");
     await copyTile(page).click();
     const sheet = page.getByRole("dialog", { name: "Fotocopia" });
     // I valori di partenza: vetro, 1 copia, bianco e nero, l'interruttore spento

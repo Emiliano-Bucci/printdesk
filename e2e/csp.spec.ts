@@ -89,7 +89,7 @@ async function openBuiltApp(page: Page) {
     { printer: PRINTER, status: SCENARIOS.pronta.status, caps: load("capabilities") },
   );
   await page.goto("/");
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await printTile(page).click();
   return console;
 }

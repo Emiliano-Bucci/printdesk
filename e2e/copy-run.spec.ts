@@ -87,7 +87,7 @@ async function expectDocumentsUnchanged(page: Page, before: Awaited<ReturnType<t
 /** L'app sulla Scrivania, pronta, con il foglio Fotocopia aperto */
 async function openSheet(page: Page, scenario: ScenarioName = "pronta") {
   await openApp(page, { scenario });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await copyTile(page).click();
   await expect(sheet(page)).toBeVisible();
 }

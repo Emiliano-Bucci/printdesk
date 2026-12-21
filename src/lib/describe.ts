@@ -53,6 +53,12 @@ const has = (reasons: Reason[], ...keywords: string[]) =>
 const find = (reasons: Reason[], ...keywords: string[]) =>
   reasons.find((r) => keywords.includes(r.keyword));
 
+/** Le pagine che restano in una HP 302 a questo livello, arrotondate a 5 (stima sulla resa dichiarata) */
+export function inkPages(ink: Pick<Ink, "kind" | "level">): number | null {
+  if (ink.level === null || ink.kind === "other") return null;
+  return Math.round((HP302_YIELD[ink.kind] * ink.level) / 100 / 5) * 5;
+}
+
 export function describeInks(markers: Marker[]): Ink[] {
   const order = { black: 0, color: 1, other: 2 };
   return [...markers]

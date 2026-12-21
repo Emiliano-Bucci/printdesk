@@ -30,9 +30,9 @@ const result = (page: Page) => maintenance(page).getByRole("status");
 
 async function openPrinter(page: Page, scenario: ScenarioName = "stampante-dettagli") {
   await openApp(page, { scenario });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await zone(page).getByRole("button", { name: "Dettagli e manutenzione" }).click();
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText("Pronta.");
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText("Pronta");
 }
 
 test("i dettagli: pagine, software, cartucce, rete, stand-by", async ({ page }) => {

@@ -99,7 +99,7 @@ test("documenti-apri-e-stampa: Stampa nell'editor aperto da Documenti manda a pr
 
 test("scrivania-modifica-nell-editor: Modifica <nome> di un recente chiama read_document con il suo id e apre l'editor con quel documento", async ({ page }) => {
   await openApp(page, { scenario: "archivio" });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   const recent = page.getByRole("region", { name: "Recenti" });
   await expect(recent.locator("img")).toHaveCount(3);
   // "Modifica" al posto di "Apri"

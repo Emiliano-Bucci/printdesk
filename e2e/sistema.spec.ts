@@ -53,7 +53,7 @@ const recentThumbs = (page: Page) => page.getByRole("region", { name: "Recenti" 
 async function openDesk(page: Page) {
   await page.clock.setFixedTime(SCAN_NOW);
   await openApp(page, { scenario: "archivio" });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   const thumbs = recentThumbs(page);
   await expect(thumbs).toHaveCount(3);
   for (const img of await thumbs.all()) {

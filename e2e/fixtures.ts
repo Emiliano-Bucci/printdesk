@@ -97,8 +97,45 @@ async function openScanModeShim(page: Page) {
 export const sidebar = (page: Page) => page.getByRole("complementary");
 /** Il blocco di stato, in fondo alla barra laterale */
 export const zone = (page: Page) => page.getByRole("region", { name: "Stato della stampante" });
-/** La parola grande del blocco di stato ("Pronta.", "In scansione.") */
+/** La parola grande del blocco di stato ("Pronta", "In scansione") */
 export const zoneWord = (page: Page) => zone(page).getByRole("heading", { level: 1 });
+
+/**
+ * La pillola di stato al centro della barra del titolo (T5): un pulsante con
+ * il nome che comincia per "Stato della stampante" (per esempio "Stato della
+ * stampante: Pronta, A4 nel vassoio"), che apre il riquadro dello stato. Le
+ * sue parti si riconoscono da `data-part`: `dot` (il pallino colorato),
+ * `word` (la parola in grassetto), `detail` (il dettaglio), `cartridge` (le
+ * due cartucce piccole), `arrow` (la freccia), `progress` (la barra di
+ * avanzamento della stampa in corso).
+ */
+export const pill = (page: Page) => page.getByRole("button", { name: /^Stato della stampante\b/ });
+/** La parola della pillola ("Pronta", "Serve carta", "Stampa relazione.pdf") */
+export const pillWord = (page: Page) => pillPart(page, "word");
+/** Il dettaglio della pillola ("A4 nel vassoio", "foglio 1 di 3") */
+export const pillDetail = (page: Page) => pillPart(page, "detail");
+export type PillPart = "dot" | "word" | "detail" | "cartridge" | "arrow" | "progress";
+export const pillPart = (page: Page, part: PillPart) => pill(page).locator(`[data-part="${part}"]`);
+/** Il riquadro che la pillola apre: inchiostro, stampa in corso, collegamenti */
+export const pillPanel = (page: Page) => page.getByRole("dialog", { name: "Stato della stampante" });
+
+/** I colori del pallino della pillola, dalla tavola Sistema (tema chiaro) */
+export const PILL_DOT = {
+  /** Verde: pronta */
+  ok: "rgb(47, 158, 107)",
+  /** Mirtillo: un lavoro in corso (stampa, scansione, fotocopia, manutenzione) */
+  busy: "rgb(60, 93, 222)",
+  /** Ambra: da fare o da guardare (gira i fogli, inchiostro basso) */
+  warn: "rgb(214, 158, 46)",
+  /** Rosso: un blocco (serve carta) */
+  block: "rgb(194, 65, 12)",
+  /** Grigio: a riposo o senza risposta */
+  idle: "rgb(150, 152, 159)",
+} as const;
+
+/** Il colore di sfondo del pallino della pillola, come lo disegna il browser */
+export const pillDotColor = (page: Page) =>
+  pillPart(page, "dot").evaluate((el) => getComputedStyle(el).backgroundColor);
 
 /** Il campo file principale (il secondo, "Aggiungi un file", aggiunge al documento aperto) */
 export const fileInput = (page: Page) => page.locator('input[type="file"]:not([aria-label])');
@@ -143,7 +180,7 @@ export async function openSection(page: Page, section: "Scansione" | "Documenti"
   const scenario: Scenario | undefined = opts.scenario && SCENARIOS[opts.scenario];
   await page.clock.setFixedTime(scenario?.now ?? SCAN_NOW);
   await openApp(page, opts);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await goTo(page, section);
   await restartLayoutWatch(page);
 }
@@ -176,7 +213,7 @@ export async function setScenario(page: Page, name: ScenarioName) {
 export async function openPrint(page: Page, opts: OpenOptions & { file?: FilePayload } = {}) {
   await openApp(page, opts);
   // La prima lettura dello stato è arrivata (lo scenario può non essere "pronta")
-  await expect(zoneWord(page)).not.toHaveText("Un attimo.");
+  await expect(zoneWord(page)).not.toHaveText("Un attimo");
   const chooser = page.waitForEvent("filechooser");
   await printTile(page).click();
   const file = opts.file ?? { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) };

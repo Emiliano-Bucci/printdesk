@@ -73,7 +73,7 @@ async function storePrint(page: Page, id: string, settings: object, file: Buffer
 async function openDesk(page: Page, scenario: "documenti-stampe" | "scrivania-stampa-una-copia" = "documenti-stampe") {
   await page.clock.setFixedTime(SCENARIOS[scenario].now);
   await openApp(page, { scenario });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await expect(recentItems(page)).toHaveCount(4);
 }
 

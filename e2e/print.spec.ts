@@ -53,7 +53,7 @@ test("PDF di 3 pagine in 2 copie: 6 JPEG A4 a 300 dpi, uno alla volta, nell'ordi
   await printButton(page).click();
 
   await expect(page.getByRole("heading", { name: "Stampa in corso" })).toBeVisible();
-  await expect(zoneWord(page)).toHaveText("In stampa.");
+  await expect(zoneWord(page)).toHaveText("In stampa");
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Sono usciti tutti i 6 fogli.")).toBeVisible();
 
@@ -140,7 +140,7 @@ test("la carta finisce durante la stampa: pausa a parole, poi riparte da sola", 
   await setScenario(page, "carta-finita");
   await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible({ timeout: 3_000 });
   await expect(page.getByText("Carta finita").first()).toBeVisible();
-  await expect(zoneWord(page)).toHaveText("Serve carta.");
+  await expect(zoneWord(page)).toHaveText("Serve carta");
   // La stampa è sospesa, non fallita: si può ancora annullare
   await expect(cancelRun(page)).toBeVisible();
 
@@ -168,7 +168,7 @@ test("la stampante smette di rispondere durante la stampa: lo dice, poi riprende
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
 
   await setScenario(page, "non-risponde");
-  await expect(zoneWord(page)).toHaveText("Non risponde.", { timeout: 5_000 });
+  await expect(zoneWord(page)).toHaveText("Non risponde", { timeout: 5_000 });
   await expect(page.getByText("La stampante non risponde").first()).toBeVisible();
 
   await setScenario(page, "pronta");
@@ -416,7 +416,7 @@ test("durante una stampa l'IP a mano resta al suo posto, spento, con il motivo",
 
   await setScenario(page, "non-risponde");
   await goTo(page, "Stampante");
-  await expect(zoneWord(page)).toHaveText("Non risponde.", { timeout: 5_000 });
+  await expect(zoneWord(page)).toHaveText("Non risponde", { timeout: 5_000 });
   const manual = page.locator("form").filter({ hasText: "Inserisci IP a mano" });
   await expect(manual).toContainText("Non durante una stampa");
   await expect(manual.getByLabel("Indirizzo IP o nome della stampante")).toBeDisabled();

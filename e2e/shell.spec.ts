@@ -33,7 +33,7 @@ const current = (page: Page) => sections(page).locator('[aria-current="page"]').
 
 test("la barra laterale: una voce alla volta, segnata con aria-current", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   expect(await current(page)).toEqual(["Scrivania"]);
   await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
 
@@ -58,7 +58,7 @@ const PDF3 = { name: "relazione.pdf", mimeType: "application/pdf", buffer: makeP
 for (const from of ["Documenti", "Stampante"] as const) {
   test(`⌘O da ${from}: prima la scelta dei file, poi l'editor col file`, async ({ page }) => {
     await openApp(page);
-    await expect(zoneWord(page)).toHaveText("Pronta.");
+    await expect(zoneWord(page)).toHaveText("Pronta");
     await goTo(page, from);
 
     const chooser = page.waitForEvent("filechooser");
@@ -80,7 +80,7 @@ for (const from of ["Documenti", "Stampante"] as const) {
 
 test("il riquadro Stampa un file apre la scelta del file; annullata, si resta sulla Scrivania", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   const chooser = page.waitForEvent("filechooser");
   await printTile(page).click();
   const picker = await chooser;
@@ -93,7 +93,7 @@ test("durante una stampa ⌘O e il trascinamento non fanno niente; il riquadro r
   await openPrint(page);
   await holdJobs(page, true);
   await printButton(page).click();
-  await expect(zoneWord(page)).toHaveText("In stampa.");
+  await expect(zoneWord(page)).toHaveText("In stampa");
   await goTo(page, "Documenti");
 
   const choosers = countChoosers(page);
@@ -115,7 +115,7 @@ test("la pagina in stampa non ha risposta, lo stato sì: Cosa fare porta all'edi
   await openPrint(page);
   await holdJobs(page, true);
   await printButton(page).click();
-  await expect(zoneWord(page)).toHaveText("In stampa.");
+  await expect(zoneWord(page)).toHaveText("In stampa");
   await goTo(page, "Scrivania");
 
   // Senza risposta per un minuto (6 secondi in e2e) la stampa si arrende:
@@ -140,7 +140,7 @@ test("la pagina in stampa non ha risposta, lo stato sì: Cosa fare porta all'edi
 
 test("un pulsante che cambia pagina porta il focus sul titolo della nuova", async ({ page }) => {
   await openApp(page, { scenario: "archivio" });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await page.getByRole("button", { name: "Tutti i documenti" }).click();
   await expect(navItem(page, "Documenti")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Documenti", level: 2 })).toBeFocused();
@@ -153,7 +153,7 @@ test("un pulsante che cambia pagina porta il focus sul titolo della nuova", asyn
 
 test("il riquadro Fotocopia apre il foglio Fotocopia sopra la Scrivania", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   // I testi dei riquadri: la fotocopia vera e la scansione di più pagine in PDF
   await expect(copyTile(page)).toBeVisible();
   await expect(copyTile(page)).toHaveAccessibleName(TILE_NAMES.copy);
@@ -172,7 +172,7 @@ test("il riquadro Fotocopia apre il foglio Fotocopia sopra la Scrivania", async 
 
 test("un PDF trascinato su un'altra pagina apre l'editor, pronto", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await goTo(page, "Stampante");
   await dropPdf(page, "bolletta.pdf", 2);
   await expect(editorTitle(page, "bolletta.pdf")).toBeVisible();
@@ -182,7 +182,7 @@ test("un PDF trascinato su un'altra pagina apre l'editor, pronto", async ({ page
 
 test("la barra a icone: le stesse voci e lo stato in breve", async ({ page }) => {
   await openApp(page, { scenario: "carta-finita", path: "/?barra-stretta" });
-  await expect(zoneWord(page)).toHaveText("Serve carta.");
+  await expect(zoneWord(page)).toHaveText("Serve carta");
   const bar = page.getByRole("complementary");
   expect((await bar.boundingBox())!.width).toBe(84);
   for (const place of PLACES) await expect(navItem(page, place)).toBeVisible();

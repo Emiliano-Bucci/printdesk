@@ -419,7 +419,7 @@ test("salva-ritaglio-come-nuovo: una scansione aperta dalla Scrivania (Modifica)
   page,
 }) => {
   await openApp(page, { scenario: "archivio" });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await page.getByRole("region", { name: "Recenti" }).getByRole("button", { name: /^Modifica Bolletta luce/ }).click();
   await expect(editorTitle(page, /^Bolletta luce(\.pdf)?$/)).toBeVisible();
   await expect(printButton(page)).toHaveText("Stampa 2 pagine", { timeout: 10_000 });
@@ -555,7 +555,7 @@ test("salva-sostituisci-solo-scansioni: una scansione di Documenti senza pagine 
 // T4/AC7
 test("salva-sostituisci-solo-scansioni: una stampa archiviata riaperta (Cambia e stampa), ritagliata, non ha Con il ritaglio", async ({ page }) => {
   await openApp(page, { scenario: "documenti-stampe" });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   const record: PrintRecord = {
     version: 1,
     settings: { media: "iso_a4_210x297mm", mediaType: "stationery", quality: "normal", color: true, copies: 1, borderless: false, duplex: false },

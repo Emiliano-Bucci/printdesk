@@ -11,6 +11,7 @@ import { token } from "../../styled-system/tokens";
 import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
 import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusBlock } from "../components/StatusBlock";
+import { StatusPill } from "../components/StatusPill";
 import { IMAGE_ACCEPT } from "../lib/imageSize";
 import { choicesFor } from "../lib/printOptions";
 import { isRunning } from "../lib/printRun";
@@ -363,7 +364,12 @@ export function Shell(props: {
     return () => window.removeEventListener("keydown", onKey);
   }, [pick]);
 
-  const view = statusView(state, { state: run.state, fileName: run.info?.fileName ?? "" }, scanner.phase);
+  const runName = run.info?.fileName ?? "";
+  const maintenance = details.run && (details.run.phase === "running" || details.run.phase === "unsure") ? details.run.command : null;
+  const view = statusView(state, { state: run.state, fileName: runName, copy: runName === COPY_NAME }, scanner.phase, {
+    copyScan: copyBusy,
+    maintenance,
+  });
   // Il riquadro Scansiona, "Vai a Scansione" di Documenti e "Scansiona" della
   // scheda della stampante: l'editor in modalità scansione, con un documento
   // nuovo. Durante una stampa porta all'editor con la stampa, come "Stampa un file"
@@ -379,6 +385,7 @@ export function Shell(props: {
   const place: Place = sub ? "scrivania" : page;
   // Con il documento aperto la barra lascia il posto all'editor
   const narrow = NARROW || page === "editor";
+  const side = token.var(narrow ? "sizes.rail" : "sizes.sidebar");
 
   if (props.search) return props.search;
 
@@ -462,7 +469,7 @@ export function Shell(props: {
   return (
     <div
       className={css({ display: "grid", h: "100vh", overflow: "hidden" })}
-      style={{ gridTemplateColumns: `${token.var(narrow ? "sizes.rail" : "sizes.sidebar")} minmax(0, 1fr)` }}
+      style={{ gridTemplateColumns: `${side} minmax(0, 1fr)` }}
     >
       <input
         ref={input}
@@ -504,6 +511,15 @@ export function Shell(props: {
           onDetails={page === "scrivania" ? () => goInside("stampante") : undefined}
         />
       </Sidebar>
+      {/* Al centro dello spazio accanto alla barra laterale, nella barra del titolo */}
+      <StatusPill
+        view={view}
+        onPrinter={() => goInside("stampante")}
+        onOpenJob={() => goInside("editor")}
+        // Metà finestra più metà barra: lo spostamento con la barra a icone
+        // dell'editor è una trasformazione, che arriva con il cambio di pagina
+        style={{ left: "50%", transform: `translateX(calc(-50% + ${side} / 2))` }}
+      />
       {content}
       {copyOpen && page === "scrivania" && (
         <CopySheet scanner={scanner} copy={copy} run={run} state={state} onClose={closeCopy} onAnother={anotherCopy} />

@@ -128,6 +128,15 @@ export default defineConfig({
           okHalo: { value: { base: "rgba(47,133,90,.25)", _dark: "rgba(95,192,142,.25)" } },
           alertHalo: { value: { base: "rgba(194,65,12,.25)", _dark: "rgba(240,138,93,.3)" } },
         },
+        // Il pallino della pillola di stato (tavola Sistema): pronta, un lavoro
+        // in corso, da fare o da guardare, un blocco, a riposo o senza risposta
+        pillDot: {
+          ok: { value: { base: "#2F9E6B", _dark: "#5FC08E" } },
+          busy: { value: { base: "#3C5DDE", _dark: "#80A1FE" } },
+          warn: { value: { base: "#D69E2E", _dark: "#E0A84A" } },
+          block: { value: { base: "#C2410C", _dark: "#F08A5D" } },
+          idle: { value: { base: "#96989F", _dark: "#6B7591" } },
+        },
         // Sopra il blu primario (pulsanti, scelte attive, la scheda in evidenza della schermata Stato)
         onPrimary: {
           DEFAULT: { value: "#FFFFFF" },

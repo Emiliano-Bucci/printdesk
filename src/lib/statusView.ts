@@ -1,15 +1,40 @@
-// Lo stato della stampante in parole, uguale su ogni pagina: lo mostra il
-// blocco di stato in fondo alla barra laterale. Mette insieme la stampa in
-// corso, la scansione in corso e l'ultima lettura dello stato.
-import { blockingAlerts, describe, formatContact, type Ink } from "./describe";
+// Lo stato della stampante in parole, uguale su ogni pagina: lo mostrano il
+// blocco di stato in fondo alla barra laterale e la pillola al centro della
+// barra del titolo. Mette insieme la stampa in corso, la scansione in corso,
+// la fotocopia, la manutenzione e l'ultima lettura dello stato.
+import type { MaintenanceCommand } from "../api";
+import { blockingAlerts, describe, formatContact, type Description, type Ink } from "./describe";
 import { isRunning, type RunState } from "./printRun";
 import { progressText, type ScanPhase } from "./scan";
 import type { PrinterStatusState } from "./usePrinterStatus";
 import { haltFor, JOB_STOPPED, STALLED, UNREACHABLE } from "./halt";
 import { pausedAt, sheetText, waitText } from "./runText";
 
+/**
+ * Il colore del pallino della pillola (tavola Sistema): verde pronta, mirtillo
+ * un lavoro in corso, ambra da fare o da guardare, rosso un blocco, grigio a
+ * riposo o senza risposta
+ */
+export type PillTone = "ok" | "busy" | "warn" | "block" | "idle";
+
+/** Le parole della pillola: "Pronta · A4 nel vassoio", senza punto finale */
+export interface PillView {
+  word: string;
+  detail: string;
+  tone: PillTone;
+}
+
+/** La stampa in corso nel riquadro della pillola */
+export interface PillJob {
+  name: string;
+  /** "Foglio 1 di 3", "Copia 1 di 2", "Preparo le pagine" */
+  text: string;
+  /** "Apri" riporta all'editor sui passi della stampa (non per la fotocopia) */
+  open: boolean;
+}
+
 export interface StatusView {
-  /** "Pronta.", "In stampa.", "Serve carta."… */
+  /** "Pronta", "In stampa", "Serve carta"… */
   word: string;
   /**
    * La parola della barra stretta (l'editor), quando è un'altra: durante una
@@ -34,19 +59,95 @@ export interface StatusView {
    * la sua scheda corta da qui, così dice la stessa cosa del blocco
    */
   silent: "unreachable" | "stalled" | null;
+  /** La pillola della barra del titolo */
+  pill: PillView;
+  /** Avanzamento della stampa in corso, da 0 a 1; null senza stampa */
+  progress: number | null;
+  /** La stampa in corso, per il riquadro della pillola */
+  job: PillJob | null;
 }
 
 type Shown = Pick<PrinterStatusState, "status" | "lastGood" | "error">;
 
+/** Lavori dell'app che la pillola racconta, oltre a stampa e scansione */
+export interface Activity {
+  /** La scansione in corso è quella di una fotocopia */
+  copyScan?: boolean;
+  /** Il comando di manutenzione su cui la stampante sta lavorando */
+  maintenance?: MaintenanceCommand | null;
+}
+
+/** Le parole della pillola mentre la stampante fa la manutenzione */
+const MAINTENANCE_WORD: Record<MaintenanceCommand, string> = {
+  clean: "Pulisce le testine",
+  align: "Allinea le cartucce",
+  "test-page": "Stampa la prova",
+};
+
+/** Le parole di oggi senza il punto finale */
+const bare = (s: string) => s.replace(/\.$/, "");
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "Nero" → "nero", "Tricromia" → "colore" */
+const inkName = (ink: Ink) => (ink.kind === "black" ? "nero" : ink.kind === "color" ? "colore" : ink.label);
+
+/** Il foglio in lavorazione, contato da 1 su tutti i fogli della stampa */
+function sheetNumber(rs: RunState): number {
+  const n = rs.phase === "sending" ? rs.sent + 1 : rs.sent;
+  return Math.min(Math.max(n, 1), Math.max(rs.total, 1));
+}
+
+/** La pillola da ferma, dall'ultima lettura dello stato */
+function idlePill(d: Description, powerSave: boolean): PillView {
+  const blocking = blockingAlerts(d);
+  if (blocking.some((a) => a.id === "paper")) return { word: "Serve carta", detail: `metti fogli ${d.media}`, tone: "block" };
+  if (blocking.length > 0) {
+    return { word: blocking[0].title, detail: d.stopped ? "la stampa è ferma" : "prima di stampare", tone: "block" };
+  }
+  if (d.word === "In stampa.") return { word: "In stampa", detail: "sta stampando", tone: "busy" };
+  if (d.word === "In pausa.") return { word: "In pausa", detail: "la stampante si è fermata", tone: "block" };
+  if (powerSave) return { word: "A riposo", detail: "si sveglia da sola", tone: "idle" };
+  if (d.alerts.some((a) => a.id === "low-ink")) {
+    const low = d.inks.filter((i) => i.low);
+    const detail = low.length > 0 ? low.map((i) => `${inkName(i)} al ${i.level}%`).join(", ") : "inchiostro in esaurimento";
+    return { word: "Pronta", detail, tone: "warn" };
+  }
+  return { word: "Pronta", detail: `${d.media} nel vassoio`, tone: "ok" };
+}
+
+/** "pagina 2", "preparo lo scanner": la scansione in poche parole */
+function scanDetail(phase: ScanPhase): string {
+  switch (phase.step) {
+    case "starting":
+      return "preparo lo scanner";
+    case "scanning":
+    case "received":
+      return `pagina ${phase.page}`;
+    case "saving":
+      return "salvo le pagine";
+  }
+}
+
 export function statusView(
   state: Shown,
-  run: { state: RunState | null; fileName: string },
+  run: { state: RunState | null; fileName: string; copy?: boolean },
   phase: ScanPhase | null,
+  activity: Activity = {},
 ): StatusView {
   const { status, lastGood, error } = state;
   const silent = !status && !!error;
   const d = status ? describe(status) : lastGood ? describe(lastGood) : null;
-  const base = { busy: false, stopped: false, powerSave: false, alert: false, inks: d?.inks ?? [], stale: silent, silent: null };
+  const base = {
+    busy: false,
+    stopped: false,
+    powerSave: false,
+    alert: false,
+    inks: d?.inks ?? [],
+    stale: silent,
+    silent: null,
+    progress: null,
+    job: null,
+  };
 
   const rs = run.state;
   if (rs && isRunning(rs)) {
@@ -56,12 +157,15 @@ export function statusView(
     if (halt) {
       const word =
         halt === UNREACHABLE
-          ? "Non risponde."
+          ? "Non risponde"
           : halt === STALLED
-            ? "Non stampa."
+            ? "Non stampa"
             : halt === JOB_STOPPED
-              ? "In pausa."
-              : (d?.word ?? "In pausa.");
+              ? "In pausa"
+              : bare(d?.word ?? "In pausa");
+      // L'avviso della stampante dice cosa la ferma ("Carta inceppata")
+      const cause = halt !== UNREACHABLE && halt !== STALLED && d ? blockingAlerts(d)[0] : undefined;
+      const pillWord = cause ? (cause.id === "paper" ? "Serve carta" : cause.title) : word;
       return {
         ...base,
         word,
@@ -69,10 +173,18 @@ export function statusView(
         stopped: halt !== UNREACHABLE && halt !== STALLED,
         alert: true,
         silent: halt === UNREACHABLE ? "unreachable" : halt === STALLED ? "stalled" : null,
+        pill: { word: pillWord, detail: pausedAt(rs), tone: halt === UNREACHABLE ? "idle" : "block" },
+        job: { name: fileName, text: capital(pausedAt(rs)), open: !run.copy },
       };
     }
     if (rs.phase === "turn") {
-      return { ...base, word: "Gira i fogli.", detail: `${fileName} · fronti stampati, aspetto i fogli girati.` };
+      return {
+        ...base,
+        word: "Gira i fogli",
+        detail: `${fileName} · fronti stampati, aspetto i fogli girati.`,
+        pill: { word: "Gira i fogli", detail: "fronti stampati", tone: "warn" },
+        job: { name: fileName, text: "Fronti stampati, aspetto i fogli girati", open: !run.copy },
+      };
     }
     const detail =
       rs.phase === "preparing"
@@ -80,35 +192,73 @@ export function statusView(
         : rs.busy
           ? `${waitText(rs.busy)}: riprovo da solo.`
           : `${fileName} · ${sheetText(rs.current, rs)}.`;
-    return { ...base, word: "In stampa.", detail, busy: true };
-  }
-
-  if (phase) return { ...base, word: "In scansione.", railWord: "Scansione in corso", detail: progressText(phase), busy: true };
-
-  if (silent) {
+    const n = sheetNumber(rs);
+    const where = run.copy ? `copia ${rs.current?.copy ?? 1} di ${rs.copies}` : `foglio ${n} di ${rs.total}`;
+    const pillDetail = rs.phase === "preparing" ? "preparo le pagine" : rs.busy ? "aspetto la stampante" : where;
     return {
       ...base,
-      word: error.kind === "stalled" ? "Non stampa." : "Non risponde.",
-      silent: error.kind === "stalled" ? "stalled" : "unreachable",
+      word: "In stampa",
+      detail,
+      busy: true,
+      pill: { word: run.copy ? "Fotocopia" : `Stampa ${fileName}`, detail: pillDetail, tone: "busy" },
+      progress: rs.phase === "preparing" ? 0 : n / Math.max(rs.total, 1),
+      job: { name: fileName, text: capital(pillDetail), open: !run.copy },
+    };
+  }
+
+  if (phase) {
+    return {
+      ...base,
+      word: "In scansione",
+      railWord: "Scansione in corso",
+      detail: progressText(phase),
+      busy: true,
+      pill: activity.copyScan
+        ? { word: "Fotocopia", detail: "leggo l'originale", tone: "busy" }
+        : { word: "In scansione", detail: scanDetail(phase), tone: "busy" },
+    };
+  }
+
+  if (silent) {
+    const stalled = error.kind === "stalled";
+    return {
+      ...base,
+      word: stalled ? "Non stampa" : "Non risponde",
+      silent: stalled ? "stalled" : "unreachable",
       detail: lastGood
         ? `Ultimo contatto ${formatContact(lastGood.checkedAt)}. I livelli sono di quel momento.`
         : "Non riesco a leggere lo stato della stampante.",
       alert: true,
+      pill: stalled
+        ? { word: "Non stampa", detail: "la stampa non parte", tone: "block" }
+        : {
+            word: "Non risponde",
+            detail: lastGood ? `ultimo contatto ${formatContact(lastGood.checkedAt)}` : "nessuna risposta",
+            tone: "idle",
+          },
     };
   }
 
-  // Prima lettura in corso: l'ultimo stato salvato, con la parola "Un attimo."
+  // Prima lettura in corso: l'ultimo stato salvato, con la parola "Un attimo"
   const shown = status ?? lastGood;
-  if (!shown || !d) return { ...base, word: "Un attimo.", detail: "Leggo lo stato della stampante." };
+  const waiting: PillView = { word: "Un attimo", detail: "leggo lo stato", tone: "idle" };
+  if (!shown || !d) return { ...base, word: "Un attimo", detail: "Leggo lo stato della stampante.", pill: waiting };
   const reading = !status;
+  const powerSave = !!shown.powerSave && shown.state === "idle";
+  const maintenance = activity.maintenance && !reading ? activity.maintenance : null;
   return {
     ...base,
-    word: reading ? "Un attimo." : d.word,
+    word: reading ? "Un attimo" : bare(d.word),
     detail: reading ? "Leggo lo stato della stampante." : d.detail,
     // "Ferma" segue lo stato salvato, come gli avvisi della pagina: se comparisse
     // solo dopo la lettura, spingerebbe giù il testo
     stopped: d.stopped,
-    powerSave: !!shown.powerSave && shown.state === "idle",
+    powerSave,
     alert: blockingAlerts(d).length > 0,
+    pill: reading
+      ? waiting
+      : maintenance
+        ? { word: MAINTENANCE_WORD[maintenance], detail: "dura qualche minuto", tone: "busy" }
+        : idlePill(d, powerSave),
   };
 }

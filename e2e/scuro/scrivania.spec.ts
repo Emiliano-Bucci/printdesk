@@ -6,7 +6,7 @@ import { darkBody, expectDark, snap } from "./aiuti";
 async function openDesk(page: Page) {
   await page.clock.setFixedTime(SCAN_NOW);
   await openApp(page, { scenario: "archivio" });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   const thumbs = page.getByRole("region", { name: "Recenti" }).locator("img");
   await expect(thumbs).toHaveCount(3);
   for (const img of await thumbs.all()) {

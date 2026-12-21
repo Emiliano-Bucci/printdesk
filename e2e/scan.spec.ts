@@ -64,7 +64,7 @@ test("dal vetro: Scansiona, avanzamento, la pagina nella colonna, niente in Docu
   await expect(column(page).getByRole("button", { name: "Mostra la pagina 1" })).toBeVisible();
   await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
   await expect(anotherButton(page)).toBeEnabled();
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
 
   // Una scansione temporanea a 300 dpi a colori, letta una volta: l'archivio non cambia
   const scans = await backend(page, "scans");
@@ -149,7 +149,7 @@ test("lasciare l'editor durante una scansione la ferma, e la stampante torna lib
   await goTo(page, "Documenti");
   await expect.poll(() => callsOf(page, "cancel_scan")).toBe(1);
   await holdJobs(page, false);
-  await expect(zoneWord(page)).toHaveText("Pronta.", { timeout: 10_000 });
+  await expect(zoneWord(page)).toHaveText("Pronta", { timeout: 10_000 });
   const change = page.getByRole("button", { name: "Cambia stampante" });
   await expect(change).toBeEnabled({ timeout: 5_000 });
   await expect(change).not.toHaveAttribute("title");

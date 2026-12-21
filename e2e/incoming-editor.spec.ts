@@ -175,7 +175,7 @@ async function expectArrivedOpened(page: Page) {
 // T6/AC2
 test("arrivo-e-stampa: Stampa sul documento arrivato manda a print_page le sue 3 pagine", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await deliver(page, [ricevuta()]);
   await expectOpened(page, RICEVUTA, 3);
 

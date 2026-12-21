@@ -24,7 +24,7 @@ test("primo avvio: ricerca, scelta della stampante, stato", async ({ page }) => 
   await expectNoLayoutShift(page);
 
   await page.getByRole("button", { name: "Usa questa" }).click();
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
   await expect(zone(page)).toContainText("80%");
   await expectBackendHealthy(page);
@@ -39,7 +39,7 @@ test("salvata con un fe80:: da una versione vecchia: si dimentica e si riparte d
 
   await expect(page.getByText("Ricerca finita.")).toBeVisible();
   await page.getByRole("button", { name: "Usa questa" }).click();
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("printdesk.printer") ?? "null"));
   expect(saved.target.host).toBe("192.168.1.20");
   await expectBackendHealthy(page);
@@ -55,7 +55,7 @@ test("nessuna stampante in rete: lo dice a parole e propone l'indirizzo", async 
 
 test("con la ricerca aperta ⌘O e il trascinamento non fanno niente", async ({ page }) => {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await zone(page).getByRole("button", { name: "Cambia stampante" }).click();
   await expect(sections(page)).toHaveCount(0);
 

@@ -100,7 +100,7 @@ async function storePrint(page: Page, id: string, settings: object, file: Buffer
 /** L'app nello scenario con le stampe, la stampante pronta, in Documenti */
 async function openDocuments(page: Page) {
   await openApp(page, { scenario: "documenti-stampe" });
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await goTo(page, "Documenti");
 }
 
@@ -270,7 +270,7 @@ test("ristampa-non-parte-da-sola: con la stampante che non risponde l'editor si 
   await choosePrint(page, "relazione.pdf");
 
   await setScenario(page, "non-risponde");
-  await expect(zoneWord(page)).toHaveText("Non risponde.", { timeout: 15_000 });
+  await expect(zoneWord(page)).toHaveText("Non risponde", { timeout: 15_000 });
 
   await expect(panelButton(page, "Ristampa così")).toBeEnabled();
   await panelButton(page, "Ristampa così").click();

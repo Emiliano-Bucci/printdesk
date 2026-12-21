@@ -7,7 +7,7 @@ const printerSection = (page: Page) => page.getByRole("region", { name: "La stam
 
 async function openPrinter(page: Page) {
   await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
+  await expect(zoneWord(page)).toHaveText("Pronta");
   await goTo(page, "Stampante");
   await expect(page.getByRole("main")).toContainText("1.284 in tutto");
   await expect(printerSection(page)).toBeVisible();

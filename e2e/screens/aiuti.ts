@@ -5,9 +5,10 @@ import type { Page } from "@playwright/test";
 import { expect } from "../fixtures";
 
 /** Ora e tempi relativi cambiano a ogni giro: si coprono */
-// Solo il testo visibile (non quello nei dettagli chiusi) e non l'etichetta fissa "Ultimo contatto"
+// Solo il testo visibile (non quello nei dettagli chiusi) e non l'etichetta fissa "Ultimo contatto".
+// Anche il dettaglio della pillola ("ultimo contatto oggi alle 23:19"), minuscolo
 const moving = (page: Page) =>
-  [page.getByText(/^Aggiornato alle/), page.getByText(/^Ultimo contatto /)].map((l) => l.filter({ visible: true }));
+  [page.getByText(/^Aggiornato alle/), page.getByText(/^Ultimo contatto /i)].map((l) => l.filter({ visible: true }));
 
 export const snap = (page: Page, name: string) => expect(page).toHaveScreenshot(`${name}.png`, { mask: moving(page) });
 

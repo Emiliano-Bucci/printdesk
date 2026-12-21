@@ -45,7 +45,7 @@ const block = sva({
     size: {
       big: {
         root: { h: "410px" },
-        // Due righe sempre: "Serve carta." va a capo, "Pronta." no, e il resto non si sposta
+        // Due righe sempre: "Serve carta" va a capo, "Pronta" no, e il resto non si sposta
         word: { fontSize: "46px", minH: "2.04em" },
         detail: { mt: "12px", h: "calc(4 * 1.45em)", lineClamp: 4 },
         ink: { mt: "14px" },
@@ -75,7 +75,12 @@ export function StatusBlock({ size, caption, view, onChangePrinter, locked, onDe
       <span data-selectable className={css({ fontSize: "12px", color: "onPrussian.muted", letterSpacing: ".02em" })}>
         {caption}
       </span>
-      <h1 aria-live="polite" className={cx(c.word, css({ color: view.alert ? "onPrussian.alert" : "onPrussian" }))}>
+      <h1
+        aria-live="polite"
+        // Il nome dice di chi è la parola: "Gira i fogli" come titolo è quello dell'editor
+        aria-label={`Stato: ${view.word}`}
+        className={cx(c.word, css({ color: view.alert ? "onPrussian.alert" : "onPrussian" }))}
+      >
         {view.word}
         {/* Dopo la parola: quando sparisce, la parola non si sposta */}
         {view.busy && (
@@ -184,6 +189,7 @@ function RailStatus({ caption, view }: { caption: string; view: StatusView }) {
       />
       <h1
         aria-live="polite"
+        aria-label={`Stato: ${word}`}
         className={css({
           // Tutta la larghezza della colonna: una parola più corta non sposta la scatola
           alignSelf: "stretch",
