@@ -46,7 +46,7 @@ Regole perché i task paralleli non tocchino gli stessi file:
 
 ## Task
 - [env] T1 — Catalogo delle schermate con la tavola di riferimento | tipo: catalogo | file: docs/design/catalogo/, src/lib/catalogo.test.ts | dipende da: -
-  - guasto d'ambiente: lock "e2e" occupato per oltre 120 min (proprietario nel dettaglio: .claude/flow-runs/20261221-115626/log/T1-0-e2e.json) (ref refs/flow/20261221-115626/T1-failed)
+  - guasto d'ambiente: lock "e2e" occupato per oltre 120 min (proprietario nel dettaglio: .claude/flow-runs/20261221-140020/log/T1-0-e2e.json) (ref refs/flow/20261221-140020/T1-failed)
   - AC1: QUANDO si leggono i file di `docs/design/catalogo/` IL SISTEMA DEVE avere una voce per ogni test che fa uno screenshot in `e2e/screens.spec.ts`, in `e2e/screens/*.spec.ts`, in `e2e/dark.spec.ts` e in `e2e/scuro/*.spec.ts`, con il nome del test nella riga `Test:` → verifica: unit `catalogo: ogni screenshot ha la sua voce`
   - AC2: QUANDO si legge il catalogo IL SISTEMA DEVE nominare ogni file `design/proposte-ux/cp/*.html` in almeno una riga `Tavola:` o `Tavola scura:` → verifica: unit `catalogo: ogni tavola ha la sua voce`
   - AC3: QUANDO una voce ha una tavola IL SISTEMA DEVE avere le righe `Tavola:`, `Tavola scura:`, `Scenario:`, `Passi:`, `Regione:`, `Task:`, `Task scuro:`, `Dati:`, `Testi:`, `Layout:`, `Componenti:`, `Stati:`; QUANDO non ha una tavola IL SISTEMA DEVE avere `Tavola: nessuna`, `Perché:`, `Scenario:`, `Task:`, `Testi:`, `Layout:`, `Componenti:`, `Stati:` → verifica: unit `catalogo: ogni voce ha i suoi campi`
