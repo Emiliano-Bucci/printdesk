@@ -2,13 +2,13 @@
 // (prefers-color-scheme) i ruoli dei colori prendono i valori `_dark` di
 // panda.config.ts, senza attributi né preferenze nell'app.
 //
-// Cosa si controlla, come colori calcolati dal browser:
-// - `body`: sfondo #0F213D (zone scuro) e testo #EAF1FA (text scuro);
+// Cosa si controlla, come colori calcolati dal browser (palette Mirtillo):
+// - `body`: sfondo #0F1629 (zone scuro) e testo #E8ECF7 (text scuro);
 // - la barra laterale (l'<aside> con la navigazione "Sezioni"): sfondo pieno
-//   #0D2445 (prussian scuro), senza la sfumatura del modo chiaro sopra; le
-//   voci con testo #EEF3FA, #C3D3EA o #A9BEDC;
-// - nessun elemento visibile con sfondo pieno #FFFFFF o #E8F0F9 (card e zone
-//   del modo chiaro) e nessun testo visibile #12305C o #4A6488 (text e muted
+//   #080E21 (prussian scuro), senza sfumature sopra; le voci con testo
+//   #CED4E2, #FFFFFF o #9CA4B8;
+// - nessun elemento visibile con sfondo pieno #FFFFFF o #F0F1F4 (card e zone
+//   del modo chiaro) e nessun testo visibile #212328 o #676A71 (text e muted
 //   del modo chiaro), fuori dal foglio (`bg_paper`, bianco anche al buio) e
 //   dalla manopola degli interruttori (`bg_onPrimary`) e dai loro discendenti.
 //
@@ -19,21 +19,34 @@
 // un riferimento chiaro non si scrive per sbaglio.
 import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
+import config from "../panda.config";
 import { docCard, docPanel, editorTitle, expect, goTo, openApp, openPrint, openSection, SCAN_NOW, sidebar, test, zoneWord } from "./fixtures";
 
 const DARK = {
-  zone: "#0F213D",
-  text: "#EAF1FA",
-  card: "#172E52",
-  prussian: "#0D2445",
+  zone: "#0F1629",
+  text: "#E8ECF7",
+  card: "#171E32",
+  prussian: "#080E21",
 };
-const LIGHT_ZONE = "#E8F0F9";
-/** I colori delle voci della barra laterale (onPrussian, onPrussian.soft, onPrussian.muted) */
-const NAV_TEXT = ["#EEF3FA", "#C3D3EA", "#A9BEDC"];
+const LIGHT_ZONE = "#F0F1F4";
+/** I colori delle voci della barra laterale scura (testo, voce scelta, conteggi) */
+const NAV_TEXT = ["#CED4E2", "#FFFFFF", "#9CA4B8"];
 /** Sfondi del modo chiaro che al buio non devono restare (card, zone) */
 const FORBIDDEN_BG = ["#FFFFFF", LIGHT_ZONE];
 /** Testi del modo chiaro che al buio non devono restare (text, muted) */
-const FORBIDDEN_TEXT = ["#12305C", "#4A6488"];
+const FORBIDDEN_TEXT = ["#212328", "#676A71"];
+
+/**
+ * Il valore chiaro e scuro di `zone` com'è scritto in panda.config.ts: il
+ * passaggio da chiaro a scuro si prova con i valori della configurazione,
+ * qualunque palette ci sia.
+ */
+function zoneOf(mode: "base" | "_dark"): string {
+  const colors = config.theme?.semanticTokens?.colors as Record<string, { value?: Record<string, string> }> | undefined;
+  const hex = colors?.zone?.value?.[mode];
+  if (!hex) throw new Error(`zone (${mode}) non c'è in panda.config.ts`);
+  return hex.toUpperCase();
+}
 /** Il foglio e la manopola degli interruttori: restano chiari anche al buio */
 const EXEMPT = ".bg_paper, .bg_onPrimary";
 
@@ -232,14 +245,15 @@ test("scuro-segue-il-sistema: il Mac passa da chiaro a scuro con un documento ap
 }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await openPrint(page);
-  await expect.poll(() => bgOf(page.locator("body"))).toBe(LIGHT_ZONE);
+  expect(zoneOf("base"), "zone chiaro e scuro sono diversi").not.toBe(zoneOf("_dark"));
+  await expect.poll(() => bgOf(page.locator("body"))).toBe(zoneOf("base"));
   // Un segno sulla pagina: se si ricarica, sparisce
   await page.evaluate(() => {
     (window as unknown as { __senzaRicaricare: boolean }).__senzaRicaricare = true;
   });
 
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect.poll(() => bgOf(page.locator("body")), { message: "body al buio, subito", timeout: 2_000 }).toBe(DARK.zone);
+  await expect.poll(() => bgOf(page.locator("body")), { message: "body al buio, subito", timeout: 2_000 }).toBe(zoneOf("_dark"));
   expect(await page.evaluate(() => (window as unknown as { __senzaRicaricare?: boolean }).__senzaRicaricare), "la pagina non si è ricaricata").toBe(true);
   await expect(editorTitle(page, "relazione.pdf"), "lo stesso documento è ancora aperto").toBeVisible();
 });
@@ -250,7 +264,7 @@ test("il controllo dei colori chiari li trova in modo chiaro, fuori dal foglio",
   await expect(previewSheet(page)).toBeVisible();
   const problems = await lightLeftovers(page);
   expect(problems.some((p) => p.startsWith("sfondo #FFFFFF")), "vede le card bianche").toBe(true);
-  expect(problems.some((p) => p.startsWith("testo #12305C")), "vede il testo text chiaro").toBe(true);
+  expect(problems.some((p) => p.startsWith("testo #212328")), "vede il testo text chiaro").toBe(true);
   expect(problems.some((p) => p.includes("bg_paper")), "salta il foglio").toBe(false);
 });
 

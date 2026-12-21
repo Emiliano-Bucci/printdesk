@@ -61,3 +61,88 @@ describe("contrasto dei colori", () => {
     }
   }
 });
+
+// I token della contro-proposta (T3): i valori delle tavole Sistema e Sistema
+// scuro, palette Mirtillo. I nomi dei token restano quelli che i componenti
+// usano; `error` è il blocco, `warning` l'avviso e `success` il fatto.
+
+/** Un token di colore (anche annidato, "onPrussian.DEFAULT") così com'è scritto nella configurazione */
+function token(path: string): unknown {
+  let node: unknown = config.theme?.semanticTokens?.colors;
+  for (const key of path.split(".")) node = (node as Record<string, unknown> | undefined)?.[key];
+  return (node as { value?: unknown } | undefined)?.value;
+}
+
+/** Il valore di un token in un modo: un valore unico vale per tutti e due */
+function tokenIn(path: string, mode: Mode): string | undefined {
+  const value = token(path);
+  const hex = typeof value === "string" ? value : (value as Record<string, unknown> | undefined)?.[mode];
+  return typeof hex === "string" ? hex.toUpperCase() : undefined;
+}
+
+/** [token, chiaro, scuro] */
+const SYSTEM: [string, string, string][] = [
+  ["zone", "#F0F1F4", "#0F1629"],
+  ["card", "#FFFFFF", "#171E32"],
+  ["text", "#212328", "#E8ECF7"],
+  ["muted", "#676A71", "#AAAEB8"],
+  ["divider", "#E4E5E9", "#293147"],
+  ["primary", "#3C5DDE", "#3C5DDE"],
+  ["prussian", "#EFF3FF", "#080E21"],
+  ["onPrussian.DEFAULT", "#33353B", "#CED4E2"],
+  ["error", "#C2410C", "#F08A5D"],
+  ["warning", "#B7791F", "#E0A84A"],
+  ["success", "#2F855A", "#5FC08E"],
+  ["ink.cyan", "#1EA7D6", "#1EA7D6"],
+  ["ink.magenta", "#D94A92", "#D94A92"],
+  ["ink.yellow", "#F0C330", "#F0C330"],
+];
+
+describe("token della contro-proposta", () => {
+  for (const [name, light, dark] of SYSTEM) {
+    it(`${name}: ${light} in chiaro e ${dark} in scuro`, () => {
+      expect({ base: tokenIn(name, "base"), _dark: tokenIn(name, "_dark") }).toEqual({ base: light, _dark: dark });
+    });
+  }
+
+  it("il pulsante sotto il puntatore è #3250D0 in chiaro", () => {
+    expect(tokenIn("primaryHover", "base")).toBe("#3250D0");
+  });
+
+  it("i raggi 2, 8 e 14 px ci sono", () => {
+    const radii = Object.values(config.theme?.tokens?.radii ?? {}).map((r) => (r as { value?: unknown }).value);
+    expect(radii).toEqual(expect.arrayContaining(["2px", "8px", "14px"]));
+  });
+
+  it("il font del testo è Bricolage Grotesque, senza Fredoka", () => {
+    const body = String((config.theme?.tokens?.fonts as Record<string, { value?: unknown }> | undefined)?.body?.value);
+    expect(body.split(",")[0].trim().replace(/["']/g, "")).toBe("Bricolage Grotesque");
+    expect(JSON.stringify(config)).not.toContain("Fredoka");
+  });
+});
+
+// I colori fissi (T3/AC5): il blocco si legge come testo su `card` e su
+// `zone`; il fatto come testo su `card` e come pallino o icona (3:1) su
+// `zone`; l'avviso come pallino, bordo o icona (3:1) su tutti e due. Il
+// testo delle fasce ambra usa `text`.
+
+/** [token, sfondo, minimo] */
+const FIXED: [string, string, number][] = [
+  ["error", "card", 4.5],
+  ["error", "zone", 4.5],
+  ["success", "card", 4.5],
+  ["success", "zone", 3],
+  ["warning", "card", 3],
+  ["warning", "zone", 3],
+];
+
+describe("colori fissi: contrasto", () => {
+  for (const mode of MODES) {
+    for (const [fg, bg, min] of FIXED) {
+      it(`${mode === "base" ? "chiaro" : "scuro"}: ${fg} su ${bg} almeno ${String(min).replace(".", ",")}:1`, () => {
+        const ratio = contrast(role(fg, mode), role(bg, mode));
+        expect(ratio, `${fg} ${role(fg, mode)} su ${bg} ${role(bg, mode)}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(min);
+      });
+    }
+  }
+});
