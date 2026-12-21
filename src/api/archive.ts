@@ -203,5 +203,8 @@ export const revealScan = (id: string) => invoke<void>("reveal_scan", { id });
 
 export const deleteScan = (id: string) => invoke<void>("delete_scan", { id });
 
+/** Sposta il documento nel Cestino del Mac (file della scansione o cartella della stampa) e lo toglie dall'elenco */
+export const trashDocument = (id: string) => invoke<void>("trash_document", { id });
+
 /** Dà un nome nuovo al documento (file e voce dell'elenco); restituisce la voce aggiornata */
 export const renameDocument = (id: string, name: string) => invoke<ArchiveEntry>("rename_document", { id, name });

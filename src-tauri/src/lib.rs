@@ -519,6 +519,7 @@ pub fn run() {
             commands::archive::open_scan,
             commands::archive::reveal_scan,
             commands::archive::delete_scan,
+            commands::archive::trash_document,
             commands::archive::rename_document,
             commands::archive::print_settings,
             commands::archive::document_file,

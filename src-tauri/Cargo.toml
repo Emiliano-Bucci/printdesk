@@ -39,6 +39,9 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 # Unisci (archive/merge.rs): legge i PDF da unire, anche quelli fatti da
 # altri programmi, e scrive quello unito
 lopdf = "0.48.0"
+# Documenti nel Cestino del Mac (archive.rs, trash_document): si rimettono
+# con «Ripristina» del Finder
+trash = "5"
 
 # Il pannello di condivisione del Mac (share.rs, NSSharingServicePicker):
 # le stesse versioni che usa Tauri, con le sole feature che servono

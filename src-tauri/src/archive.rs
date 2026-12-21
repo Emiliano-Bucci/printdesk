@@ -479,6 +479,29 @@ impl Archive {
         Ok(index::write(&self.dir, &entries)?)
     }
 
+    /// Sposta il documento nel Cestino del Mac (i file della scansione, o la
+    /// cartella della stampa) e lo toglie dall'elenco. Dal Cestino lo si
+    /// rimette con «Ripristina» del Finder.
+    pub(crate) fn trash(&self, id: &str) -> Result<(), ArchiveError> {
+        self.trash_with(id, &mut MacTrash)
+    }
+
+    /// Come `trash`, con un Cestino dato. Se lo spostamento non riesce la
+    /// voce resta nell'elenco e l'errore torna a chi chiama.
+    fn trash_with(&self, id: &str, ops: &mut impl TrashOps) -> Result<(), ArchiveError> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut entries = self.entries()?;
+        let pos = entries.iter().position(|e| e.id == id).ok_or(ArchiveError::NotFound)?;
+        let paths = match entries[pos].kind {
+            DocumentKind::Print => vec![self.print_dir(id).ok_or(ArchiveError::NotFound)?],
+            DocumentKind::Scan => self.present_paths(&entries[pos])?,
+        };
+        ops.trash(&paths)?;
+        let entry = entries.remove(pos);
+        self.remove_preview(&entry.id);
+        Ok(index::write(&self.dir, &entries)?)
+    }
+
     /// I file del documento, sotto il lucchetto: quelli della scansione, o
     /// tutta la cartella della stampa, e l'anteprima. Un file già sparito
     /// non è un errore; l'elenco lo riscrive chi chiama.
@@ -541,6 +564,21 @@ impl Archive {
         if is_dir(&self.dir.join(PREVIEWS)) && is_regular(&path) {
             let _ = fs::remove_file(path);
         }
+    }
+}
+
+/// Lo spostamento nel Cestino. Le prove lo sostituiscono con un cestino
+/// finto, per non toccare quello vero.
+trait TrashOps {
+    fn trash(&mut self, paths: &[PathBuf]) -> io::Result<()>;
+}
+
+/// Il Cestino vero, con il crate `trash`.
+struct MacTrash;
+
+impl TrashOps for MacTrash {
+    fn trash(&mut self, paths: &[PathBuf]) -> io::Result<()> {
+        trash::delete_all(paths).map_err(io::Error::other)
     }
 }
 

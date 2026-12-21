@@ -228,6 +228,13 @@ pub(crate) async fn delete_scan(archive: State<'_, Arc<Archive>>, id: String) ->
     on_archive(&archive, move |a| a.delete(&id)).await
 }
 
+/// Sposta il documento nel Cestino del Mac: i file della scansione, o la
+/// cartella della stampa. Se non riesce resta nell'archivio.
+#[tauri::command]
+pub(crate) async fn trash_document(archive: State<'_, Arc<Archive>>, id: String) -> Result<(), CommandError> {
+    on_archive(&archive, move |a| a.trash(&id)).await
+}
+
 /// Dà un nome nuovo al documento: ai file della scansione, o alla copia
 /// dentro la cartella della stampa, e alla voce dell'elenco. Restituisce la
 /// voce aggiornata.

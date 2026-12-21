@@ -1,6 +1,6 @@
 // I documenti salvati su questo Mac, scansioni e stampe. Vive sopra le
 // schermate: Scansione mostra l'ultima, Archivio le elenca tutte.
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   archivePrint,
   asCommandError,
@@ -16,6 +16,7 @@ import {
   revealScan,
   savePages,
   shareArchived,
+  trashDocument,
   type ArchiveEntry,
   type DocumentFiles,
   type SaveFormat,
@@ -56,6 +57,15 @@ export interface ArchiveState {
   replacePages: (id: string, dpi: number, pages: readonly Blob[]) => Promise<ArchiveEntry | string>;
   /** false se non è riuscito: il motivo va nella riga dell'Archivio */
   remove: (id: string) => Promise<boolean>;
+  /**
+   * Toglie subito il documento da tutto quello che l'archivio restituisce e
+   * lo sposta nel Cestino del Mac dopo TRASH_DELAY_MS. Se l'archivio si
+   * smonta prima, resta sul disco; se il Cestino non riesce, ricompare con il
+   * motivo nella riga dell'Archivio.
+   */
+  trash: (id: string) => void;
+  /** Entro TRASH_DELAY_MS rimette il documento, senza chiamare il backend */
+  undoTrash: (id: string) => void;
   /** Dà un nome nuovo al documento. Si risolve con il testo dell'errore, da
    *  mostrare sotto il campo, o null se è andata bene (la lista è aggiornata) */
   rename: (id: string, name: string) => Promise<string | null>;
@@ -66,6 +76,9 @@ export interface ArchiveState {
   /** prune_prints in corso: la scelta resta spenta */
   pruning: boolean;
 }
+
+/** Il tempo per Annulla prima che il documento vada nel Cestino */
+export const TRASH_DELAY_MS = 6_000;
 
 const failure = (what: string, e: unknown) => withCause(what, asCommandError(e).message);
 
@@ -272,6 +285,68 @@ export function useArchive(): ArchiveState {
     }
   }, []);
 
+  /** Le eliminazioni che aspettano il Cestino: per id, il loro timer */
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
+
+  const unpend = useCallback((id: string) => {
+    setPending((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
+  const trash = useCallback(
+    (id: string) => {
+      clearTimeout(timers.current.get(id));
+      setPending((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
+      const timer = setTimeout(() => {
+        timers.current.delete(id);
+        trashDocument(id).then(
+          () => {
+            setEntries((prev) => prev?.filter((x) => x.id !== id) ?? prev);
+            unpend(id);
+          },
+          (e: unknown) => {
+            // Resta sul disco: ricompare, con il motivo
+            unpend(id);
+            setMessage(failure("Non riesco a spostare il documento nel Cestino", e));
+          },
+        );
+      }, TRASH_DELAY_MS);
+      timers.current.set(id, timer);
+    },
+    [unpend],
+  );
+
+  const undoTrash = useCallback(
+    (id: string) => {
+      const timer = timers.current.get(id);
+      // Già partito verso il Cestino: troppo tardi
+      if (timer === undefined) return;
+      clearTimeout(timer);
+      timers.current.delete(id);
+      unpend(id);
+    },
+    [unpend],
+  );
+
+  // App chiusa prima del Cestino: il documento resta e ricompare al riavvio
+  useEffect(() => {
+    const map = timers.current;
+    return () => {
+      for (const timer of map.values()) clearTimeout(timer);
+      map.clear();
+    };
+  }, []);
+
+  const visible = useMemo(
+    () => (entries && pending.size > 0 ? entries.filter((x) => !pending.has(x.id)) : entries),
+    [entries, pending],
+  );
+
   const rename = useCallback(async (id: string, name: string) => {
     try {
       const entry = await renameDocument(id, name);
@@ -287,7 +362,7 @@ export function useArchive(): ArchiveState {
   }, []);
 
   return {
-    entries,
+    entries: visible,
     message,
     report: setMessage,
     refresh,
@@ -296,6 +371,8 @@ export function useArchive(): ArchiveState {
     savePages: save,
     replacePages: replace,
     remove,
+    trash,
+    undoTrash,
     rename,
     keepPrints,
     setKeepPrints,
