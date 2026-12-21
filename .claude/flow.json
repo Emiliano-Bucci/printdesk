@@ -46,7 +46,7 @@
       1430,
       1431
     ],
-    "timeoutMin": 20
+    "timeoutMin": 9
   },
   "design": {
     "export": "node scripts/design-snap.mjs test-results/design 1120 720 design/proposte-ux/<board>.html",
