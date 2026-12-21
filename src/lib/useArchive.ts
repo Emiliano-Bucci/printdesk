@@ -1,6 +1,6 @@
 // I documenti salvati su questo Mac, scansioni e stampe. Vive sopra le
 // schermate: Scansione mostra l'ultima, Archivio le elenca tutte.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import {
   archivePrint,
   asCommandError,
@@ -30,7 +30,8 @@ export interface ArchiveState {
   entries: ArchiveEntry[] | null;
   /** Errore da mostrare nella riga dell'Archivio */
   message: string | null;
-  report: (message: string | null) => void;
+  /** Cambia la riga dell'Archivio; con una funzione, a partire dal messaggio di adesso */
+  report: Dispatch<SetStateAction<string | null>>;
   /** Rilegge la cartella (file cancellati dal Finder) */
   refresh: () => Promise<void>;
   /** Una scansione appena salvata va in cima */

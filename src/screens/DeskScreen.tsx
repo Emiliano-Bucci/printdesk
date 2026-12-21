@@ -289,7 +289,10 @@ const previewBox = css({
 /**
  * Il velo sopra l'anteprima di una stampa (b1-scrivania.html, .doc .acts):
  * compare al passaggio del mouse sulla scheda e quando uno dei suoi pulsanti
- * ha il focus
+ * ha il focus. Finché non si vede non prende i clic: un clic senza il mouse
+ * sopra (il primo su una finestra non attiva) farebbe partire Ristampa così
+ * da un pulsante invisibile. Da tastiera resta raggiungibile (niente
+ * visibility: hidden), e col focus si vede e si clicca.
  */
 const veil = css({
   position: "absolute",
@@ -302,9 +305,10 @@ const veil = css({
   alignItems: "center",
   justifyContent: "center",
   opacity: 0,
+  pointerEvents: "none",
   transition: "opacity .15s",
-  _groupHover: { opacity: 1 },
-  _focusWithin: { opacity: 1 },
+  _groupHover: { opacity: 1, pointerEvents: "auto" },
+  _focusWithin: { opacity: 1, pointerEvents: "auto" },
 });
 
 const veilButton = { minH: "38px", fontSize: "14px", px: "14px", w: "130px", maxW: "calc(100% - 16px)" } as const;
