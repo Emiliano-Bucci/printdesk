@@ -233,6 +233,8 @@ export interface E2EControl {
   brokenPrintSettings: string[];
   /** id delle stampe la cui copia del file non si legge (document_file risponde con un errore) */
   brokenDocumentFiles: string[];
+  /** Quanto document_file tiene in attesa prima di rispondere (di solito 0): una stampa che si rilegge piano */
+  documentFileDelayMs: number;
   /** id dei documenti i cui file non ci sono più, cancellati dal Finder: read_document risponde `not-found` */
   missingFiles: string[];
   /** I comandi di manutenzione partiti (run_maintenance) */
@@ -794,6 +796,7 @@ export function installMockBackend() {
     brokenPreviews: [],
     brokenPrintSettings: [],
     brokenDocumentFiles: [],
+    documentFileDelayMs: 0,
     missingFiles: [],
     maintenance: [],
     maintenanceBusyMs: 150_000,
@@ -1266,6 +1269,7 @@ export function installMockBackend() {
       }
 
       case "document_file": {
+        if (control.documentFileDelayMs > 0) await sleep(control.documentFileDelayMs);
         const entry = entryOf(a.id);
         const print = control.prints[entry.id];
         if (entry.kind !== "print" || !print) throw archiveError("not-print", "non è una stampa");

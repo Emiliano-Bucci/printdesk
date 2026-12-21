@@ -304,3 +304,93 @@ test("scrivania-modifica-nell-editor: con le stampe nei Recenti, Modifica di una
   expect(await callsOf(page, "document_file")).toEqual([]);
   expect(await backend(page, "opened")).toEqual([]);
 });
+
+/**
+ * Il pulsante che riceverebbe un clic al centro di "Ristampa così <nome>",
+ * senza passare il mouse sopra (il primo clic su una finestra non attiva):
+ * il nome accessibile, o null se lì non c'è un pulsante
+ */
+async function buttonAtReprint(page: Page, name: string) {
+  const box = await reprintButton(page, name).boundingBox();
+  if (!box) throw new Error(`Ristampa così ${name} non ha una posizione`);
+  return page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label") ?? null,
+    [box.x + box.width / 2, box.y + box.height / 2] as const,
+  );
+}
+
+test("scrivania-velo-nascosto-non-si-clicca: col velo invisibile un clic sull'anteprima di una stampa non la ristampa", async ({ page }) => {
+  await openDesk(page);
+  await storePrint(page, RELAZIONE.id, record({}), PDF);
+  await page.mouse.move(0, 0);
+  await allDocuments(page).focus();
+  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(0);
+
+  // Il velo non si vede: un clic lì (hit-test senza hover) arriva all'anteprima, non a Ristampa così
+  expect(await buttonAtReprint(page, "relazione.pdf")).toBeNull();
+
+  // Da tastiera il velo si vede e i suoi pulsanti si cliccano
+  await page.keyboard.press("Tab");
+  await expect(reprintButton(page, "relazione.pdf")).toBeFocused();
+  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(1);
+  expect(await buttonAtReprint(page, "relazione.pdf")).toBe("Ristampa così relazione.pdf");
+
+  // E col mouse sopra la scheda
+  await allDocuments(page).focus();
+  await recentItems(page).nth(0).hover();
+  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(1);
+  expect(await buttonAtReprint(page, "relazione.pdf")).toBe("Ristampa così relazione.pdf");
+});
+
+test("scrivania-ristampa-non-cancella-altri-messaggi: mentre si rilegge una stampa resta il messaggio di Modifica di una scansione", async ({ page }) => {
+  await openDesk(page);
+  await storePrint(page, RELAZIONE.id, record({}), PDF);
+  // Bolletta luce cancellata dal Finder: Modifica dice che non c'è più
+  await page.evaluate((id) => window.__e2e.missingFiles.push(id), ARCHIVE_24[1].id);
+  await editButton(page, "Bolletta luce.pdf").click();
+  const message = recents(page).getByRole("status");
+  await expect(message).toHaveText(/non c'è più/, { timeout: 10_000 });
+
+  // Ristampa così di relazione.pdf, che si rilegge piano: il messaggio non è suo e resta
+  await page.evaluate(() => (window.__e2e.documentFileDelayMs = 3_000));
+  await recentItems(page).nth(0).hover();
+  await reprintButton(page, "relazione.pdf").click();
+  await expect.poll(async () => (await callsOf(page, "document_file")).length).toBe(1);
+  await expect(message).toHaveText(/non c'è più/, { timeout: 1_000 });
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible({ timeout: 10_000 });
+});
+
+test("scrivania-ristampa-errore-poi-riuscita: l'errore di Ristampa così se ne va al clic successivo", async ({ page }) => {
+  await openDesk(page);
+  await storePrint(page, RELAZIONE.id, record({}), PDF);
+  await page.evaluate((id) => window.__e2e.brokenDocumentFiles.push(id), RELAZIONE.id);
+  await recentItems(page).nth(0).hover();
+  await reprintButton(page, "relazione.pdf").click();
+  const message = recents(page).getByRole("status");
+  await expect(message).toContainText(REOPEN_ERROR, { timeout: 10_000 });
+
+  // La copia torna leggibile, piano: il nuovo tentativo toglie il suo errore subito
+  await page.evaluate(() => {
+    window.__e2e.brokenDocumentFiles.length = 0;
+    window.__e2e.documentFileDelayMs = 3_000;
+  });
+  await reprintButton(page, "relazione.pdf").click();
+  await expect(message).toHaveCount(0, { timeout: 1_000 });
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible({ timeout: 10_000 });
+});
+
+test("scrivania-ristampa-errore-se-ne-va-con-la-pagina: lasciata la Scrivania, al ritorno l'errore di Ristampa così non c'è più", async ({ page }) => {
+  await openDesk(page);
+  await storePrint(page, RELAZIONE.id, record({}), PDF);
+  await page.evaluate((id) => window.__e2e.brokenDocumentFiles.push(id), RELAZIONE.id);
+  await recentItems(page).nth(0).hover();
+  await reprintButton(page, "relazione.pdf").click();
+  await expect(recents(page).getByRole("status")).toContainText(REOPEN_ERROR, { timeout: 10_000 });
+
+  // Stampante non rilegge l'archivio: la riga la toglie la Scrivania andandosene
+  await navItem(page, "Stampante").click();
+  await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  await navItem(page, "Scrivania").click();
+  await expect(recentItems(page)).toHaveCount(4);
+  await expect(main(page).getByText(REOPEN_ERROR)).toHaveCount(0);
+});
