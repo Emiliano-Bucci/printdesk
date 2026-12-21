@@ -12,10 +12,20 @@
 // quando il comando ha finito (`doneAt`), per l'ordine start_scan,
 // read_document, print_page.
 import type { Page } from "@playwright/test";
-import { backend, editorTitle, expect, openApp, printButton, sentPages, setScenario, test, zoneWord, type ScenarioName } from "./fixtures";
+import {
+  backend,
+  copyTile,
+  editorTitle,
+  expect,
+  openApp,
+  printButton,
+  sentPages,
+  setScenario,
+  test,
+  zoneWord,
+  type ScenarioName,
+} from "./fixtures";
 
-/** Il riquadro Fotocopia della Scrivania */
-const copyTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Fotocopia/ });
 /** Il foglio Fotocopia */
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Fotocopia" });
 const source = (page: Page, name: "Dal vetro" | "Dall'alimentatore") =>

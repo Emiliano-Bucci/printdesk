@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import {
+  cancelRun,
   docCards,
   editorTitle,
   expect,
@@ -22,6 +23,7 @@ import {
   openPrint,
   optionSwitch,
   printButton,
+  resumeRun,
   setScenario,
   test,
 } from "./fixtures";
@@ -227,7 +229,7 @@ test("stampa-ripresa-archiviata-una-volta: ferma alla pagina 2, ripresa e finita
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
   await expectNotArchived(page);
 
-  await resultButton(page, "Riprendi da pagina 2").click();
+  await resumeRun(page, "Riprendi da pagina 2").click();
   await finished(page);
   await expectArchivedOnce(page);
   const [sent] = await envelopes(page);
@@ -243,7 +245,7 @@ test.describe("stampa-non-archiviata", () => {
     await holdJobs(page, true);
     await printButton(page).click();
     await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
-    await page.getByRole("button", { name: "Annulla stampa" }).click();
+    await cancelRun(page).click();
     await expect(page.getByRole("heading", { name: "Stampa annullata" })).toBeVisible();
     await expectNotArchived(page);
 

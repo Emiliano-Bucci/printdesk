@@ -13,7 +13,7 @@
 //   #080E21, la barra del titolo (la striscia `data-tauri-drag-region` in
 //   cima alla finestra) #141B2F, e i fogli delle miniature dei Recenti bianchi.
 import type { Locator, Page } from "@playwright/test";
-import { expect, openApp, SCAN_NOW, sidebar, test, zoneWord } from "./fixtures";
+import { expect, openApp, SCAN_NOW, sections, sidebar, test, zoneWord } from "./fixtures";
 
 const FONT = "Bricolage Grotesque";
 const FONT_URL = "/fonts/bricolage-grotesque.woff2";
@@ -42,9 +42,9 @@ async function colorsOf(el: Locator) {
 }
 
 /** La barra laterale: l'<aside> con la navigazione "Sezioni" */
-const bar = (page: Page) => sidebar(page).filter({ has: page.getByRole("navigation", { name: "Sezioni" }) });
+const bar = (page: Page) => sidebar(page).filter({ has: sections(page) });
 /** Le voci della barra laterale che non sono la pagina scelta */
-const otherNavButtons = (page: Page) => page.getByRole("navigation", { name: "Sezioni" }).locator("button:not([aria-current])");
+const otherNavButtons = (page: Page) => sections(page).locator("button:not([aria-current])");
 /** La barra del titolo: la striscia in cima alla finestra da cui si trascina */
 const titleBar = (page: Page) => page.locator("[data-tauri-drag-region]").first();
 const recentThumbs = (page: Page) => page.getByRole("region", { name: "Recenti" }).locator("img");

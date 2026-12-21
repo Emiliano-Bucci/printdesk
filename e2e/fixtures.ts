@@ -5,12 +5,23 @@ import { test as base, expect, type Page } from "@playwright/test";
 import type { E2EControl, SentPage } from "../src/e2e/mockBackend";
 import type { Scenario, ScenarioName } from "../src/e2e/scenarios";
 import { FOUND, SCAN_NOW, SCENARIOS } from "../src/e2e/scenarios";
+import { editorTitle } from "./aiuti/editor";
+import { scanPanelTitle } from "./aiuti/scansione";
+import { goTo, printTile, scanTile } from "./aiuti/scrivania";
 
 /** Un file per la finestra di scelta: nome, tipo e contenuto */
 type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 
 export type { ScenarioName };
 export { expect, SCAN_NOW };
+
+// Gli aiuti che cercano gli elementi di un'area stanno in aiuti/<area>.ts:
+// qui si riesportano con lo stesso nome, così gli spec importano tutto da qui
+export { copyTile, goTo, printTile, scanTile, TILE_NAMES } from "./aiuti/scrivania";
+export { scanButton, scanPanel, scanPanelTitle, statusLine } from "./aiuti/scansione";
+export { choosePages, editorClose, editorTitle, openMoreOptions, optionSwitch, printButton, sheetsBox } from "./aiuti/editor";
+export { cancelRun, resumeRun, runPanel, runSteps } from "./aiuti/stampa";
+export { docCard, docCards, docPanel } from "./aiuti/documenti";
 
 /**
  * Il `test` di Playwright con un controllo in più alla fine di ogni prova:
@@ -71,12 +82,6 @@ export async function openApp(page: Page, opts: OpenOptions = {}) {
   if (new URL(path, "http://localhost").searchParams.has("modalita-scansione")) await openScanModeShim(page);
 }
 
-/** Il pannello dell'editor in modalità scansione, con il titolo "Scansiona più pagine" */
-export const scanPanelTitle = (page: Page) => page.getByRole("heading", { name: "Scansiona più pagine" });
-export const scanPanel = (page: Page) => page.getByRole("complementary").filter({ has: scanPanelTitle(page) });
-/** Il riquadro Scansiona della Scrivania ("Scansiona In PDF, anche più pagine") */
-export const scanTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Scansiona In PDF/ });
-
 /**
  * Dopo `?modalita-scansione`: l'editor in modalità scansione, già aperto dal
  * parametro (T5) o dal riquadro Scansiona della Scrivania (da T6 il
@@ -95,40 +100,36 @@ export const zone = (page: Page) => page.getByRole("region", { name: "Stato dell
 /** La parola grande del blocco di stato ("Pronta.", "In scansione.") */
 export const zoneWord = (page: Page) => zone(page).getByRole("heading", { level: 1 });
 
-/** Il pulsante che stampa, in fondo al pannello dell'editor: "Stampa 3 pagine", "Stampa 3 pagine × 2", "Stampa i fronti (1° giro)" */
-export const printButton = (page: Page) =>
-  page.getByRole("main").getByRole("button", { name: /^Stampa( 1 pagina| \d+ pagine)?( × \d+)?$|^Stampa i fronti \(1° giro\)$/ });
-/** Il riquadro sopra il pulsante: i fogli che escono, o perché non si stampa */
-export const sheetsBox = (page: Page) => page.getByRole("complementary", { name: "Pannello" }).locator("[aria-live]").last();
 /** Il campo file principale (il secondo, "Aggiungi un file", aggiunge al documento aperto) */
 export const fileInput = (page: Page) => page.locator('input[type="file"]:not([aria-label])');
 /** Sceglie i file come dal campo principale: si apre l'editor con questi */
 export const chooseFiles = (page: Page, files: FilePayload | FilePayload[]) => fileInput(page).setInputFiles(files);
-/** Il titolo dell'editor: il nome del documento */
-export const editorTitle = (page: Page, name: string | RegExp) => page.getByRole("main").getByRole("heading", { level: 2, name });
 
-/** Apre «Altre opzioni» nel pannello Stampa, se è chiuso */
-export async function openMoreOptions(page: Page) {
-  const fold = page.getByRole("main").getByRole("button", { name: /^Altre opzioni/ });
-  if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-  await expect(fold).toHaveAttribute("aria-expanded", "true");
+/** Trascina un PDF sulla finestra e lo lascia cadere, come dal Finder */
+export async function dropPdf(page: Page, name: string, pages: number) {
+  const bytes = [...makePdf(pages)];
+  await page.evaluate(
+    ({ name, bytes }) => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(bytes)], name, { type: "application/pdf" }));
+      const target = document.querySelector("main") ?? document.body;
+      for (const type of ["dragenter", "dragover", "drop"]) {
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+      }
+    },
+    { name, bytes },
+  );
 }
-/** Un interruttore di «Altre opzioni»: "Fronte e retro", "Senza bordi" */
+
+/** Conta le finestre di scelta del file aperte da qui in poi */
+export function countChoosers(page: Page) {
+  const seen = { n: 0 };
+  page.on("filechooser", () => seen.n++);
+  return seen;
+}
+
 /** La spiegazione sotto l'interruttore Senza bordi spento */
 export const BORDERLESS_NO = "Solo su carta fotografica. Con buste e Legal non si può.";
-
-export const optionSwitch = (page: Page, name: string) => page.getByRole("main").getByRole("switch", { name });
-/** Le pagine da stampare scritte a mano: «Altre opzioni» → Pagine → Scegli */
-export async function choosePages(page: Page, range: string) {
-  await openMoreOptions(page);
-  const field = page.getByRole("textbox", { name: "Quali pagine" });
-  if (!(await field.count())) await page.getByRole("group", { name: "Pagine" }).getByRole("button", { name: "Scegli" }).click();
-  await field.fill(range);
-}
-/** Il pulsante Scansiona del pannello "Scansiona più pagine" (la schermata Scansione non c'è più, T6) */
-export const scanButton = (page: Page) => scanPanel(page).getByRole("button", { name: "Scansiona", exact: true });
-/** Nel pannello "Scansiona più pagine", il riquadro dei consigli: il consiglio, il motivo per non scansionare o l'errore */
-export const statusLine = (page: Page) => scanPanel(page).getByRole("status");
 
 /**
  * Apre l'app all'ora fissa SCAN_NOW, o a quella dello scenario (nomi e date
@@ -149,36 +150,15 @@ export async function openSection(page: Page, section: "Scansione" | "Documenti"
 
 export type Place = "Scrivania" | "Documenti" | "Stampante";
 /** Le voci della barra laterale ("Documenti 3" quando ci sono documenti) */
-export const navItem = (page: Page, place: Place) =>
-  page.getByRole("navigation", { name: "Sezioni" }).getByRole("button", { name: new RegExp(`^${place}\\b`) });
-
 /**
- * Va a una pagina: Scrivania, Documenti e Stampante con la barra laterale,
- * Stampa e Scansione con i riquadri della Scrivania (come l'utente). Stampa
- * solo durante una stampa, che il riquadro riporta all'editor: altrimenti apre
- * la scelta del file (openPrint, o il campo file). Scansione apre l'editor in
- * modalità scansione, o durante una stampa l'editor con la stampa (T6): chi
- * chiama controlla quale dei due.
+ * Le voci della barra laterale, il blocco "Sezioni" (la barra è del tronco,
+ * T6: le sue voci si cercano solo da qui). Con includeHidden anche quando è
+ * nascosta dietro un foglio.
  */
-export async function goTo(page: Page, where: Place | "Stampa" | "Scansione") {
-  if (where === "Stampa" || where === "Scansione") {
-    await goTo(page, "Scrivania");
-    const tile = where === "Stampa" ? page.getByRole("main").getByRole("button", { name: /^Stampa un file/ }) : scanTile(page);
-    await tile.click();
-    await expect(tile).toHaveCount(0);
-    return;
-  }
-  await navItem(page, where).click();
-  await expect(navItem(page, where)).toHaveAttribute("aria-current", "page");
-}
-
-/** In Documenti, le schede della griglia (una per documento) */
-export const docCards = (page: Page) => page.getByRole("main").getByRole("listitem");
-/** In Documenti, la scheda di un documento: il pulsante che la sceglie */
-export const docCard = (page: Page, name: string) =>
-  docCards(page).filter({ has: page.getByText(name, { exact: true }) }).getByRole("button");
-/** In Documenti, il pannello a destra: la scansione scelta, o l'invito a sceglierne una */
-export const docPanel = (page: Page) => page.getByRole("region", { name: "Documento scelto" });
+export const sections = (page: Page, opts: { includeHidden?: boolean } = {}) =>
+  page.getByRole("navigation", { name: "Sezioni", ...opts });
+export const navItem = (page: Page, place: Place) =>
+  sections(page).getByRole("button", { name: new RegExp(`^${place}\\b`) });
 
 /** Lo stato del finto backend: archivio, scansioni partite, file aperti… */
 export const backend = <K extends keyof E2EControl>(page: Page, key: K) =>
@@ -198,7 +178,7 @@ export async function openPrint(page: Page, opts: OpenOptions & { file?: FilePay
   // La prima lettura dello stato è arrivata (lo scenario può non essere "pronta")
   await expect(zoneWord(page)).not.toHaveText("Un attimo.");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("main").getByRole("button", { name: /^Stampa un file/ }).click();
+  await printTile(page).click();
   const file = opts.file ?? { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) };
   await (await chooser).setFiles(file);
   await expect(editorTitle(page, file.name)).toBeVisible();

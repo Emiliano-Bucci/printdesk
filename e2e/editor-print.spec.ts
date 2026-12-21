@@ -20,6 +20,8 @@ import {
   openPrint,
   optionSwitch,
   printButton,
+  printTile,
+  resumeRun,
   sentPages,
   setScenario,
   sheetsBox,
@@ -290,7 +292,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
     await page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true }).click();
     await expect(card.getByRole("button", { name: "Torna alla stampa" })).toBeFocused();
     await card.getByRole("button", { name: "Torna alla stampa" }).click();
-    await panel.getByRole("button", { name: "Riprendi da pagina 2" }).click();
+    await resumeRun(page, "Riprendi da pagina 2").click();
     await finished(page);
     expect(await sentNames(page)).toEqual(["pagina 1 di 3", "pagina 2 di 3", "pagina 3 di 3"]);
   });
@@ -306,7 +308,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
     await chooseFiles(page, { name: "lettera.pdf", mimeType: "application/pdf", buffer: makePdf(2) });
     await expect(editorTitle(page, "lettera.pdf")).toBeVisible();
     await expectRows(page, ["1", "2"]);
-    await expect(page.getByRole("button", { name: /^Riprendi/ })).toHaveCount(0);
+    await expect(resumeRun(page)).toHaveCount(0);
     await expect(printButton(page)).toBeEnabled();
     await goTo(page, "Scrivania");
     await expect(page.getByRole("region", { name: /non è finita$/ })).toHaveCount(0);
@@ -316,7 +318,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
     await openApp(page);
     await expect(zoneWord(page)).not.toHaveText("Un attimo.");
     // Con la tastiera: il riquadro resta a fuoco mentre si sceglie il file
-    const tile = page.getByRole("main").getByRole("button", { name: /^Stampa un file/ });
+    const tile = printTile(page);
     await tile.focus();
     const chooser = page.waitForEvent("filechooser");
     await page.keyboard.press("Enter");

@@ -2,6 +2,10 @@
 // trascinamento di un file da ogni pagina, la barra a icone.
 import type { Page } from "@playwright/test";
 import {
+  copyTile,
+  countChoosers,
+  dropPdf,
+  editorClose,
   editorTitle,
   expect,
   expectBackendHealthy,
@@ -12,7 +16,11 @@ import {
   openApp,
   openPrint,
   printButton,
+  printTile,
+  scanTile,
+  sections,
   test,
+  TILE_NAMES,
   zone,
   zoneWord,
   type Place,
@@ -21,24 +29,7 @@ import {
 const PLACES: Place[] = ["Scrivania", "Documenti", "Stampante"];
 
 /** Le voci con aria-current="page": sempre al più una */
-const current = (page: Page) =>
-  page.getByRole("navigation", { name: "Sezioni" }).locator('[aria-current="page"]').allTextContents();
-
-/** Trascina un PDF sulla finestra e lo lascia cadere, come dal Finder */
-async function dropPdf(page: Page, name: string, pages: number) {
-  const bytes = [...makePdf(pages)];
-  await page.evaluate(
-    ({ name, bytes }) => {
-      const data = new DataTransfer();
-      data.items.add(new File([new Uint8Array(bytes)], name, { type: "application/pdf" }));
-      const target = document.querySelector("main") ?? document.body;
-      for (const type of ["dragenter", "dragover", "drop"]) {
-        target.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
-      }
-    },
-    { name, bytes },
-  );
-}
+const current = (page: Page) => sections(page).locator('[aria-current="page"]').allTextContents();
 
 test("la barra laterale: una voce alla volta, segnata con aria-current", async ({ page }) => {
   await openApp(page);
@@ -62,16 +53,7 @@ test("la barra laterale: una voce alla volta, segnata con aria-current", async (
   await expectBackendHealthy(page);
 });
 
-/** Conta le finestre di scelta del file aperte da qui in poi */
-function countChoosers(page: Page) {
-  const seen = { n: 0 };
-  page.on("filechooser", () => seen.n++);
-  return seen;
-}
-
 const PDF3 = { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) };
-/** L'editor è aperto: il suo pulsante Chiudi, in alto */
-const editorClose = (page: Page) => page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true });
 
 for (const from of ["Documenti", "Stampante"] as const) {
   test(`⌘O da ${from}: prima la scelta dei file, poi l'editor col file`, async ({ page }) => {
@@ -100,7 +82,7 @@ test("il riquadro Stampa un file apre la scelta del file; annullata, si resta su
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta.");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("main").getByRole("button", { name: /^Stampa un file/ }).click();
+  await printTile(page).click();
   const picker = await chooser;
   await picker.setFiles([]);
   await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
@@ -156,21 +138,6 @@ test("la pagina in stampa non ha risposta, lo stato sì: Cosa fare porta all'edi
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
 });
 
-test("con la ricerca aperta ⌘O e il trascinamento non fanno niente", async ({ page }) => {
-  await openApp(page);
-  await expect(zoneWord(page)).toHaveText("Pronta.");
-  await zone(page).getByRole("button", { name: "Cambia stampante" }).click();
-  await expect(page.getByRole("navigation", { name: "Sezioni" })).toHaveCount(0);
-
-  const choosers = countChoosers(page);
-  await page.keyboard.press("Meta+O");
-  await dropPdf(page, "bolletta.pdf", 2);
-  await page.waitForTimeout(300);
-  expect(choosers.n).toBe(0);
-  await expect(editorClose(page)).toHaveCount(0);
-  await expect(page.getByText("bolletta.pdf")).toHaveCount(0);
-});
-
 test("un pulsante che cambia pagina porta il focus sul titolo della nuova", async ({ page }) => {
   await openApp(page, { scenario: "archivio" });
   await expect(zoneWord(page)).toHaveText("Pronta.");
@@ -188,19 +155,18 @@ test("il riquadro Fotocopia apre il foglio Fotocopia sopra la Scrivania", async 
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta.");
   // I testi dei riquadri: la fotocopia vera e la scansione di più pagine in PDF
-  const main = page.getByRole("main");
-  await expect(main.getByRole("button", { name: "Fotocopia Copie dal vetro o dall'alimentatore" })).toBeVisible();
-  await expect(main.getByRole("button", { name: "Scansiona In PDF, anche più pagine" })).toBeVisible();
+  await expect(copyTile(page)).toBeVisible();
+  await expect(copyTile(page)).toHaveAccessibleName(TILE_NAMES.copy);
+  await expect(scanTile(page)).toBeVisible();
+  await expect(scanTile(page)).toHaveAccessibleName(TILE_NAMES.scan);
 
-  await main.getByRole("button", { name: /^Fotocopia/ }).click();
+  await copyTile(page).click();
   await expect(page.getByRole("dialog", { name: "Fotocopia" })).toBeVisible();
   // Si resta sulla Scrivania: niente schermata Scansione, la voce resta quella della pagina
   await expect(page.getByRole("heading", { name: "Scansione", exact: true, level: 2 })).toHaveCount(0);
   await expect(page.getByText(/^Cosa facciamo oggi\?$/)).toBeVisible();
   await expect(
-    page
-      .getByRole("navigation", { name: "Sezioni", includeHidden: true })
-      .getByRole("button", { name: /^Scrivania\b/, includeHidden: true }),
+    sections(page, { includeHidden: true }).getByRole("button", { name: /^Scrivania\b/, includeHidden: true }),
   ).toHaveAttribute("aria-current", "page");
 });
 

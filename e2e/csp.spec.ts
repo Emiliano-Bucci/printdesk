@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { readdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { FOUND, SCENARIOS } from "../src/e2e/scenarios";
-import { chooseFiles, makePdf, makePng, printButton, sheetsBox, zoneWord } from "./fixtures";
+import { chooseFiles, makePdf, makePng, printButton, printTile, sheetsBox, zoneWord } from "./fixtures";
 
 const load = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`./replay/officejet/${name}.json`, import.meta.url), "utf8"));
@@ -90,7 +90,7 @@ async function openBuiltApp(page: Page) {
   );
   await page.goto("/");
   await expect(zoneWord(page)).toHaveText("Pronta.");
-  await page.getByText("Stampa un file").click();
+  await printTile(page).click();
   return console;
 }
 

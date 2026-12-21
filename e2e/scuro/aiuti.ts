@@ -20,7 +20,7 @@
 // riferimento chiaro non si scrive per sbaglio.
 import type { Locator, Page } from "@playwright/test";
 import config from "../../panda.config";
-import { expect, sidebar } from "../fixtures";
+import { expect, sections, sidebar } from "../fixtures";
 
 export const DARK = {
   zone: "#0F1629",
@@ -113,8 +113,8 @@ export async function lightLeftovers(page: Page): Promise<string[]> {
 }
 
 /** La barra laterale: l'<aside> con la navigazione "Sezioni" */
-const bar = (page: Page) => sidebar(page).filter({ has: page.getByRole("navigation", { name: "Sezioni" }) });
-const navButtons = (page: Page) => page.getByRole("navigation", { name: "Sezioni" }).getByRole("button");
+const bar = (page: Page) => sidebar(page).filter({ has: sections(page) });
+const navButtons = (page: Page) => sections(page).getByRole("button");
 
 /** Le condizioni comuni di AC1: body, barra laterale e voci, niente colori chiari rimasti */
 export async function expectDark(page: Page) {

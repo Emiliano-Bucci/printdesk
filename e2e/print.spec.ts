@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import {
   A4_300DPI,
+  cancelRun,
   chooseFiles,
   editorTitle,
   expect,
@@ -15,7 +16,9 @@ import {
   openMoreOptions,
   openPrint,
   printButton,
+  resumeRun,
   scanButton,
+  scanPanelTitle,
   sentPages,
   setScenario,
   sheetsBox,
@@ -118,7 +121,7 @@ test("annulla: il lavoro in corso si annulla e le altre pagine non partono", asy
   await printButton(page).click();
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
 
-  await page.getByRole("button", { name: "Annulla stampa" }).click();
+  await cancelRun(page).click();
   await expect(page.getByRole("heading", { name: "Stampa annullata" })).toBeVisible();
   await expect(page.getByText("Non è uscito nessun foglio.")).toBeVisible();
 
@@ -139,7 +142,7 @@ test("la carta finisce durante la stampa: pausa a parole, poi riparte da sola", 
   await expect(page.getByText("Carta finita").first()).toBeVisible();
   await expect(zoneWord(page)).toHaveText("Serve carta.");
   // La stampa è sospesa, non fallita: si può ancora annullare
-  await expect(page.getByRole("button", { name: "Annulla stampa" })).toBeVisible();
+  await expect(cancelRun(page)).toBeVisible();
 
   await setScenario(page, "pronta");
   await holdJobs(page, false);
@@ -232,7 +235,7 @@ test("pagina 2 di 3 rifiutata: Riprendi da pagina 2 manda solo la 2 e la 3", asy
   await expect(page.getByText("È uscito 1 foglio su 3.")).toBeVisible();
   await expect(page.getByText("La pagina 2 non è partita: documento non valido")).toBeVisible();
   await expect(resultButton(page, "Torna alle opzioni")).toBeVisible();
-  await resultButton(page, "Riprendi da pagina 2").click();
+  await resumeRun(page, "Riprendi da pagina 2").click();
 
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Sono usciti tutti i 3 fogli.")).toBeVisible();
@@ -255,7 +258,7 @@ test("la stampante interrompe la pagina 2 (aborted): si ferma e si riprende da l
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/La stampante ha interrotto la pagina 2: errore interno della stampante/)).toBeVisible();
   expect(await sentPages(page)).toHaveLength(2);
-  await resultButton(page, "Riprendi da pagina 2").click();
+  await resumeRun(page, "Riprendi da pagina 2").click();
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 15_000 });
   expect((await sentPages(page)).map((p) => untagged(p.jobName))).toEqual([
     "relazione.pdf · pagina 1 di 3",
@@ -296,7 +299,7 @@ test("pagina senza risposta e non ritrovata: dice che potrebbe essere partita", 
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/^La pagina 2 potrebbe essere partita/)).toBeVisible();
   await expect(page.getByText(/non è partita/)).toHaveCount(0);
-  await expect(resultButton(page, "Riprendi da pagina 2")).toBeVisible();
+  await expect(resumeRun(page, "Riprendi da pagina 2")).toBeVisible();
 });
 
 test("dopo una pagina senza risposta la scansione aspetta la stampante, e lo dice", async ({ page }) => {
@@ -392,7 +395,7 @@ test("durante una stampa non si scansiona: Scansiona porta alla stampa; finita, 
   await goTo(page, "Scansione");
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
   await expect(firstPageWaiting(page)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Scansiona più pagine" })).toHaveCount(0);
+  await expect(scanPanelTitle(page)).toHaveCount(0);
 
   // Finita la stampa, il riquadro apre la modalità scansione: Scansiona acceso, senza motivo
   await holdJobs(page, false);

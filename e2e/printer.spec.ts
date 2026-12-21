@@ -12,6 +12,7 @@ import {
   openApp,
   openPrint,
   printButton,
+  printTile,
   scanButton,
   sentPages,
   statusLine,
@@ -132,7 +133,7 @@ test("stampa durante la pulizia: la stampa aspetta che finisca, poi parte da sol
 
   await goTo(page, "Scrivania");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("main").getByRole("button", { name: /^Stampa un file/ }).click();
+  await printTile(page).click();
   await (await chooser).setFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
   await printButton(page).click();
   await expect(page.getByText("La stampante sta finendo un altro lavoro: riprovo da solo").first()).toBeVisible({ timeout: 5_000 });

@@ -1,4 +1,5 @@
-// Ricerca della stampante, blocco di stato e pagina Stampante, in ogni scenario.
+// Blocco di stato e pagina Stampante, in ogni scenario (la Ricerca della
+// stampante sta in ricerca.spec.ts).
 import {
   expect,
   expectBackendHealthy,
@@ -6,7 +7,9 @@ import {
   goTo,
   navItem,
   openApp,
+  printTile,
   restartLayoutWatch,
+  sections,
   setScenario,
   type ScenarioName,
   test,
@@ -14,44 +17,6 @@ import {
   zone,
   zoneWord,
 } from "./fixtures";
-
-test("primo avvio: ricerca, scelta della stampante, stato", async ({ page }) => {
-  await openApp(page, { savedPrinter: false });
-
-  await expect(page.getByText("Cerco la tua stampante sulla rete Wi‑Fi.")).toBeVisible();
-  await expect(page.getByText("Ricerca finita.")).toBeVisible();
-  await expect(page.getByText("HP OfficeJet 3830 series").first()).toBeVisible();
-  await expectNoLayoutShift(page);
-
-  await page.getByRole("button", { name: "Usa questa" }).click();
-  await expect(zoneWord(page)).toHaveText("Pronta.");
-  await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
-  await expect(zone(page)).toContainText("80%");
-  await expectBackendHealthy(page);
-});
-
-test("salvata con un fe80:: da una versione vecchia: si dimentica e si riparte dalla ricerca", async ({ page }) => {
-  await page.addInitScript(() => {
-    const target = { host: "fe80::10%en0", port: 631, path: "ipp/print" };
-    localStorage.setItem("printdesk.printer", JSON.stringify({ target, label: "OfficeJet 3830", uuid: null }));
-  });
-  await openApp(page, { savedPrinter: false });
-
-  await expect(page.getByText("Ricerca finita.")).toBeVisible();
-  await page.getByRole("button", { name: "Usa questa" }).click();
-  await expect(zoneWord(page)).toHaveText("Pronta.");
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("printdesk.printer") ?? "null"));
-  expect(saved.target.host).toBe("192.168.1.20");
-  await expectBackendHealthy(page);
-});
-
-test("nessuna stampante in rete: lo dice a parole e propone l'indirizzo", async ({ page }) => {
-  await openApp(page, { scenario: "nessuna-stampante", savedPrinter: false });
-  await expect(page.getByText("Nessuna stampante trovata.")).toBeVisible();
-  await expect(page.getByText("Non ho trovato stampanti.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: /Indirizzo IP/ })).toBeVisible();
-  await expectNoLayoutShift(page);
-});
 
 test("avvio con la stampante salvata: nessuno spostamento finché arrivano i dati", async ({ page }) => {
   await openApp(page);
@@ -124,7 +89,7 @@ test("non risponde, poi torna", async ({ page }) => {
   await expect(short).toContainText(/Ultimo contatto/);
   await expect(short.getByRole("button", { name: "Riprova" })).toBeEnabled();
   // I riquadri restano cliccabili: il motivo lo dice la pagina dove si arriva
-  await expect(page.getByRole("main").getByRole("button", { name: /^Stampa un file/ })).toBeEnabled();
+  await expect(printTile(page)).toBeEnabled();
   // Cosa fare porta alla pagina Stampante, con i passi
   await short.getByRole("button", { name: "Cosa fare" }).click();
   await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
@@ -245,7 +210,7 @@ test("Scrivania con il coperchio aperto: la scheda dell'avviso sopra i riquadri,
   await expect(card.getByRole("button", { name: "Fatto, controlla" })).toBeEnabled();
   await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toHaveCount(0);
   // I riquadri restano cliccabili, e sotto la scheda
-  const tile = page.getByRole("main").getByRole("button", { name: /^Stampa un file/ });
+  const tile = printTile(page);
   await expect(tile).toBeEnabled();
   expect((await tile.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y);
 
@@ -270,10 +235,7 @@ test("pagina Stampante: stato, cartucce, collegamento; dettagli tecnici chiusi",
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta.");
   await zone(page).getByRole("button", { name: "Dettagli e manutenzione" }).click();
-  await expect(page.getByRole("navigation", { name: "Sezioni" }).getByRole("button", { name: "Stampante" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(sections(page).getByRole("button", { name: "Stampante" })).toHaveAttribute("aria-current", "page");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 2 })).toHaveText("Pronta.");
   await expect(main.getByText("Nero · cartuccia 302")).toBeVisible();

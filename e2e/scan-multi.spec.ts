@@ -35,6 +35,9 @@ import {
   openApp,
   openPrint,
   printButton,
+  printTile,
+  scanTile,
+  sections,
   test,
   zone,
   zoneWord,
@@ -72,8 +75,6 @@ const scanRequests = async (page: Page) => JSON.parse(JSON.stringify(await backe
 /** Quante volte l'app ha chiamato un comando */
 const callsOf = (page: Page, cmd: string) => page.evaluate((c) => window.__e2e.calls.filter((call) => call.cmd === c).length, cmd);
 
-/** Il riquadro Scansiona della Scrivania */
-const scanTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Scansiona In PDF/ });
 /** Il titolo h2 della schermata Scansione di prima (tolta da T6) */
 const oldScanHeading = (page: Page) => page.getByRole("heading", { name: "Scansione", exact: true, level: 2 });
 
@@ -319,7 +320,7 @@ test("scansione-dal-riquadro: il riquadro Scansiona della Scrivania apre l'edito
   await expect(detail(page, "Dal vetro")).toBeVisible();
   // L'editor è una sottopagina della Scrivania: la sua voce resta accesa, come sezione
   await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("navigation", { name: "Sezioni" }).locator('[aria-current="page"]')).toHaveCount(0);
+  await expect(sections(page).locator('[aria-current="page"]')).toHaveCount(0);
   // Non è il pannello Stampa, e nessuna scansione parte da sola
   await expect(printButton(page)).toHaveCount(0);
   expect(await callsOf(page, "start_scan")).toBe(0);
@@ -393,7 +394,7 @@ test("scansione-parametro-di-prova-tolto: con ?modalita-scansione l'app si apre 
   await expect(zoneWord(page)).toHaveText("Pronta.");
   await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
   await expect(scanTile(page)).toBeVisible();
-  await expect(page.getByRole("main").getByRole("button", { name: /^Stampa un file/ })).toBeVisible();
+  await expect(printTile(page)).toBeVisible();
   // Niente editor in modalità scansione
   await expect(editorTitle(page, "Nuova scansione")).toHaveCount(0);
   await expect(panelTitle(page)).toHaveCount(0);

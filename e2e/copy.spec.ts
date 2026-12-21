@@ -11,10 +11,8 @@
 //
 // In T3 "Fai N copie" non fa ancora niente: la copia vera è di T4.
 import type { Page } from "@playwright/test";
-import { backend, expect, openApp, test, zoneWord, type ScenarioName } from "./fixtures";
+import { backend, copyTile, expect, openApp, sections, test, zoneWord, type ScenarioName } from "./fixtures";
 
-/** Il riquadro Fotocopia della Scrivania */
-const copyTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Fotocopia/ });
 /** Il foglio Fotocopia */
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Fotocopia" });
 const source = (page: Page, name: "Dal vetro" | "Dall'alimentatore") =>
@@ -82,9 +80,7 @@ test("fotocopia-foglio-si-apre: il riquadro Fotocopia apre sopra la Scrivania il
   await expect(page.getByText(/^Cosa facciamo oggi\?$/)).toBeVisible();
   // (anche se il foglio nasconde il resto ai lettori di schermo, come vuole aria-modal)
   await expect(
-    page
-      .getByRole("navigation", { name: "Sezioni", includeHidden: true })
-      .getByRole("button", { name: /^Scrivania\b/, includeHidden: true }),
+    sections(page, { includeHidden: true }).getByRole("button", { name: /^Scrivania\b/, includeHidden: true }),
   ).toHaveAttribute("aria-current", "page");
 
   // All'apertura il foglio cerca lo scanner (scanner.ensureLoaded())
