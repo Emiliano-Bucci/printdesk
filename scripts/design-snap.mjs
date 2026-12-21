@@ -1,5 +1,5 @@
-// Esporta in PNG le board HTML del design (design/proposte-ux/*.html,
-// design/*.dc.html), come riferimento per il confronto con l'app.
+// Esporta in PNG le board HTML del design (design/proposte-ux/*.html),
+// come riferimento per il confronto con l'app.
 // Uso: node scripts/design-snap.mjs <cartella> <larghezza> <altezza> <file.html...> [--scale N]
 // Con larghezza 1120 fotografa la finestra (.win) alle dimensioni dell'app;
 // altrimenti la pagina intera. --scale vale 1 come l'e2e (deviceScaleFactor).

@@ -1,6 +1,6 @@
 import { defineConfig } from "@pandacss/dev";
 
-// Colori e regole da design/Sistema-Colori.dc.html (variante E · Blu).
+// Colori e regole della variante E · Blu (docs/PIANO.md, «Stile grafico»).
 // Ogni ruolo ha un valore chiaro e uno scuro: il modo scuro segue il Mac
 // (prefers-color-scheme), senza attributi né preferenze nell'app.
 export default defineConfig({

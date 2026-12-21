@@ -3,23 +3,21 @@
 Il punto di partenza è quello che hai detto tu: la divisione delle schermate non convince, e mancano il ritaglio, l'anteprima e la stampa di una scansione. Qui trovi:
 
 - le **decisioni** che hai preso il 15 dicembre e come le ho messe nei mockup;
-- che cosa non va nell'app di oggi;
 - le funzioni che mancano, con quanto costano;
 - la **proposta grafica finale**, schermata per schermata, in ordine di percorso;
 - come cambiano le tappe del piano;
-- le scelte, ormai fatte;
-- in appendice, le due direzioni scartate.
+- le scelte, ormai fatte.
 
 Il piano di lavoro a lotti, che parte da queste decisioni, è in `PIANO-LOTTI.md`.
 
-**Come guardarlo.** Apri `index.html` in questa cartella: è la galleria di tutti i mockup, e ogni immagine apre il suo file HTML. Le foto dell'app di oggi sono in `oggi/`, le schermate finali in `screenshot/finale/`. I mockup sono disegni statici: i pulsanti non fanno niente.
+**Come guardarlo.** Apri `index.html` in questa cartella: è la galleria di tutti i mockup, e ogni immagine apre il suo file HTML. Le schermate finali sono in `screenshot/finale/`. I mockup sono disegni statici: i pulsanti non fanno niente.
 
 ---
 
 ## In breve
 
 - Oggi l'app è divisa per **funzione della stampante**: Stato, Stampa, Scansione, Archivio. Chi la usa invece pensa a un **foglio**: "stampo questo", "copio questo", "ristampo quello di ieri". Per questo un documento non passa da una sezione all'altra: una scansione non si stampa, un file non si vede prima di stamparlo, l'archivio è un elenco di nomi.
-- La direzione scelta è la **B, "Scrivania e documento al centro"**, con la barra laterale della A (le alternative A e C sono in appendice). Le sezioni diventano tre: Scrivania, Documenti e Stampante. Tutto quello che si apre (un file, una scansione, un documento dell'archivio, un PDF condiviso da un'altra app) finisce in **un solo editor**, con le pagine, l'anteprima vera, gli strumenti (ritaglia, ruota, raddrizza) e tre uscite: **Stampa · Salva · Condividi**.
+- La direzione scelta è la **B, "Scrivania e documento al centro"**, con la barra laterale della A. Le sezioni diventano tre: Scrivania, Documenti e Stampante. Tutto quello che si apre (un file, una scansione, un documento dell'archivio, un PDF condiviso da un'altra app) finisce in **un solo editor**, con le pagine, l'anteprima vera, gli strumenti (ritaglia, ruota, raddrizza) e tre uscite: **Stampa · Salva · Condividi**.
 - Anteprima, ritaglio e rotazione si fanno quasi tutte nell'interfaccia: pdfjs per leggere i PDF c'è già. Dal lato della stampante e di Rust servono poche cose nuove e piccole. La più importante è un comando che legga un documento dell'archivio per poterlo stampare.
 
 ---
@@ -40,7 +38,7 @@ Hai scelto così, e i mockup della B sono stati rifatti di conseguenza:
 - **Larghezza 232 px, piena, sul blu di Prussia con i cerchi.**
   - È la stessa della A, e sotto i 240 px "Documenti" con il conteggio sta su una riga.
   - Lascia al contenuto 888 px, quanto basta per tre riquadri affiancati sulla Scrivania e cinque colonne di miniature in Documenti.
-  - Il blu che oggi occupa la colonna di sinistra resta dov'era: chi usa l'app oggi ritrova lo stato nello stesso punto.
+  - Il blu che nella versione di prima occupava la colonna di sinistra resta dov'era: chi la usava ritrova lo stato nello stesso punto.
 - **Nella barra solo tre voci, nessuna azione.**
   - "Stampa un file", "Fotocopia" e "Scansiona" stanno nei riquadri della Scrivania. Ripeterli nella barra raddoppierebbe i pulsanti senza togliere un passaggio.
   - ⌘O e il trascinamento di un file funzionano da qualunque pagina.
@@ -59,51 +57,7 @@ Hai scelto così, e i mockup della B sono stati rifatti di conseguenza:
 
 ---
 
-## 1. L'app di oggi
-
-Le foto vengono dal server di prova (stampante simulata), a 1120 × 720 come la finestra vera.
-
-### Come è divisa
-
-- **La colonna blu occupa tanto spazio.** Sono 500 px su Stato (`oggi/01-stato-pronta.png`) e 340 px nelle altre sezioni (`oggi/07-stampa-pdf.png`, `oggi/13-scansione-pronta.png`), cioè dal 30 al 45% della finestra. In ogni sezione ripete la stessa cosa: "Pronta." e i due inchiostri. Mentre si lavora su un file, quello spazio non aiuta.
-- **Navigazione e stato sono mescolati.** Le voci Stato · Stampa · Scansione · Archivio stanno nella stessa zona dello stato della stampante, scritte piccole. Si capisce poco che sono il menu dell'app.
-- **Stato fa due mestieri.** È insieme la pagina iniziale, con le due tessere Stampa e Scansiona, e la pagina tecnica. La scheda dettagli mostra parole da tecnico come "Stato IPP idle" e "marker-supply-low-warning" (`oggi/02-stato-inchiostro-basso.png`).
-
-### Quanti passaggi servono
-
-| Cosa vuoi fare | Oggi | Con la proposta B |
-|---|---|---|
-| Stampare un PDF | Stampa → Scegli file → scegli nel Finder → Stampa: **4 passaggi**, senza vedere le pagine | Trascini il file nella finestra (o ⌘O) → Stampa: **2–3 passaggi**, con l'anteprima |
-| Fotocopia | **Non c'è.** Scansione → Scansiona → aspetti → Stampa → Scegli file → cerchi la cartella di PrintDesk → Stampa: **circa 8 passaggi** | Fotocopia → Fai 2 copie: **2 passaggi** |
-| Scansione e ritaglio | Scansiona → Apri (si apre Anteprima del Mac) → ritagli lì → salvi lì: **si esce dall'app** | Scansiona → l'editor si apre con i bordi già trovati → Applica → Salva: **tutto dentro** |
-| Ristampare una scansione | Archivio non stampa: vai in Stampa → Scegli file → trovi la cartella → Stampa: **circa 5 passaggi**, e devi sapere dov'è la cartella | Scrivania → Ristampa sul recente → Stampa: **2 passaggi** |
-
-### Cosa manca
-
-- **Anteprima.** Un PDF compare come icona e nome tagliato ("relazione…", `oggi/07-stampa-pdf.png`), e una foto come un'icona generica (`oggi/08-stampa-foto.png`). Non si vede che cosa uscirà, né come sta sul foglio.
-- **Ritaglio, rotazione, raddrizzamento.** Non ci sono da nessuna parte.
-- **Stampa da scansione o dall'archivio.** La scheda "Ultima scansione" ha solo Apri e Mostra nel Finder (`oggi/15-scansione-salvata.png`), e l'Archivio ha Apri, Finder ed Elimina (`oggi/17-archivio.png`).
-- **Fotocopia**, cioè scansione e stampa in un colpo.
-- **Più pagine dal vetro in un solo PDF.** Oggi un PDF di più pagine si fa solo con l'alimentatore.
-- **Pagine:** scegliere quali stampare (in arrivo con la tappa 3), riordinarle, unire due documenti.
-- **Archivio:** miniature, ricerca, filtri, rinomina, selezione di più documenti. Le stampe non lasciano traccia.
-- **Condividi** (Mail, Messaggi, AirDrop) e **trascina** dentro e fuori la finestra.
-
-### Incoerenze, gerarchia, accessibilità
-
-- **Scansione:** le impostazioni pesano quanto il risultato. Il messaggio "Salvata nell'archivio: Scansione 2026-12-15 10.12.pdf" va a capo (`oggi/15-scansione-salvata.png`).
-- **Stampa:** le opzioni sono divise in due schede. Il pulsante dice "Stampa" e non quante pagine, mentre il riepilogo le dice in piccolo sopra.
-- **Archivio:** le azioni sono solo icone (Apri, Finder, Elimina), da indovinare o leggere nel suggerimento. Elimina chiede conferma con un secondo clic sullo stesso punto, che è facile fare per sbaglio.
-- **Inchiostro basso:** l'avviso sta solo su Stato (`oggi/02-stato-inchiostro-basso.png`) e il riepilogo di stampa non ne parla.
-- **Cosa va bene, e si tiene:**
-  - gli errori durante la stampa, con i passi da fare (`oggi/11-stampa-pausa.png`);
-  - lo stato "stampa bloccata" spiegato in parole semplici (`oggi/05-stato-stampa-bloccata.png`);
-  - i contrasti sul blu, che superano il minimo AA;
-  - lo stato detto sempre a parole e non solo col colore.
-
----
-
-## 2. Le funzioni che mancano
+## 1. Le funzioni che mancano
 
 Costo: **S** = qualche giorno o meno, **M** = una settimana circa, **L** = di più. "Sotto" vuol dire Rust, protocollo o permessi di sistema.
 
@@ -128,12 +82,12 @@ Costo: **S** = qualche giorno o meno, **M** = una settimana circa, **L** = di pi
 
 ---
 
-## 3. La proposta grafica finale
+## 2. La proposta grafica finale
 
 Tre posti e un editor. Si passa da un posto all'altro con la barra laterale (vedi le Decisioni in cima); nell'editor la barra si stringe a icone. Le immagini sono in `screenshot/finale/`, numerate nell'ordine in cui si incontrano usando l'app.
 
 1. **Scrivania** (`01-scrivania.png`):
-   - a sinistra, la barra laterale con lo stato della stampante in grande e gli inchiostri, nello stesso punto di oggi;
+   - a sinistra, la barra laterale con lo stato della stampante in grande e gli inchiostri, nello stesso punto della versione di prima;
    - a destra, tre azioni (Stampa un file, Fotocopia, Scansiona) e i documenti recenti. Su una stampa compaiono **Ristampa così** e **Modifica**;
    - qualunque file trascinato nella finestra si apre pronto da stampare.
 2. **Editor, pronto da stampare** (`02-editor-stampa.png`). Ci arrivano un file, una scansione appena fatta, un documento, o un PDF da un'altra app:
@@ -202,7 +156,7 @@ Tre posti e un editor. Si passa da un posto all'altro con la barra laterale (ved
 
 ---
 
-## 4. Cosa cambia nelle tappe del piano
+## 3. Cosa cambia nelle tappe del piano
 
 - **Tappa 3, stampa completa (in corso).**
   - Le opzioni in lavorazione (intervallo di pagine, senza bordi, fronte-retro guidato, copie come pagine JPEG) vanno bene così e si spostano nel pannello Stampa dell'editor, sotto "Altre opzioni" (`03-altre-opzioni`). **Conviene non investire nell'impaginazione della schermata Stampa di oggi**, che con B sparisce.
@@ -225,7 +179,7 @@ Tre posti e un editor. Si passa da un posto all'altro con la barra laterale (ved
 
 ---
 
-## 5. In che ordine lavorare
+## 4. In che ordine lavorare
 
 Ogni blocco si prova da solo sulla stampante vera. La versione dettagliata, con file, comandi Rust, test e lotti che si possono fare in parallelo, è in `PIANO-LOTTI.md`.
 
@@ -263,72 +217,16 @@ I blocchi 1 e 2 sono il minimo perché la nuova struttura stia in piedi. Dal 3 i
 
 ---
 
-## 6. Le scelte
+## 5. Le scelte
 
 Sono fatte: le trovi in cima, nella sezione Decisioni. Ognuna è quella che avevo consigliato, tranne la prima, dove alla B si aggiunge la barra laterale della A, e la seconda, dove lo stato piccolo sta in fondo alla barra invece che in alto.
 
 ---
 
-## Appendice · le alternative scartate
-
-Le altre due direzioni della prima proposta, tenute solo per riferimento. Della A è rimasta la barra laterale verticale, della C niente: le schermate della proposta finale sono quelle della sezione 3.
-
-### A · Hub con azioni rapide (`screenshot/a-hub.png`)
-
-**Com'è.** Si tengono le sezioni di oggi, si aggiunge Fotocopia, e la colonna blu diventa un menu verticale chiaro con lo stato in basso. Ogni sezione viene completata: Stampa con l'anteprima, Archivio con miniature e Stampa, Scansione con Ritaglia.
-
-**I flussi.**
-- PDF: Stampa → file → anteprima → Stampa.
-- Copia: Fotocopia → Copia.
-- Scansione e ritaglio: Scansione → Scansiona → Ritaglia (si apre un editor) → Salva.
-- Ristampa: Archivio → Stampa.
-
-**Pro.** È il cambiamento più piccolo: si tiene quasi tutto il codice delle schermate.
-
-**Contro.**
-- Il ritaglio va rifatto in due posti: in Stampa e in Scansione.
-- Ogni sezione resta un'isola, e il documento continua a non passare da una all'altra.
-- La colonna resta larga.
-
-**Telefono.** Le sezioni diventano cinque schede in basso: sono tante, e Fotocopia e Scansione si somigliano.
-
-### C · Barra laterale (`screenshot/c-barra-laterale.png`)
-
-**Com'è.** Come le app del Mac (Mail, Note): una barra a sinistra chiara, con tre gruppi e lo stato della stampante in un riquadro in basso.
-
-- Fai: Stampa, Fotocopia, Scansiona.
-- Libreria: Recenti, Documenti.
-- Stampante: Stato, Manutenzione.
-
-**I flussi.** Come A, ma ogni voce è a un clic.
-
-**Pro.** È familiare su Mac, con molto spazio per il contenuto e tutto a vista.
-
-**Contro.**
-- È la più "da computer" e perde il carattere attuale: la grande parola "Pronta." sul blu diventa un riquadro.
-- Ha tante voci per un'app che fa tre cose.
-- Su telefono va ripensata da capo.
-- Ha lo stesso limite di A: ogni sezione è un'isola, se non si aggiunge comunque l'editor di B.
-
-**Telefono.** La barra diventa un menu a scomparsa o 4–5 schede: funziona, ma è un'altra app.
-
-### Perché avevo consigliato la B
-
-1. **Risponde esattamente a quello che manca.** Ritaglio, anteprima e stampa da scansione sono tre facce della stessa cosa: un documento che si può guardare, sistemare e mandare dove vuoi. B lo fa una volta per tutte; A e C lo ripetono in ogni sezione.
-2. **Accorcia i flussi che si fanno davvero.** Fotocopia e ristampa passano da 5–8 passaggi a 2.
-3. **Tiene quello che funziona già.** Lo stato grande sul blu resta a sinistra sulla Scrivania, e gli avvisi con i passi da fare restano uguali.
-4. **Prepara le tappe 5, 6 e 7.** Ogni modo di arrivare a PrintDesk (trascinare, ⌘O, "Stampa con PrintDesk", Condividi dai telefoni) entra dalla stessa porta.
-5. **Sul telefono funziona naturalmente.** Le schede sono tre e l'editor sta a tutto schermo.
-
----
-
 ## File in questa cartella
 
-- `index.html`: la galleria, con le schermate finali in ordine di percorso e le alternative in appendice.
+- `index.html`: la galleria, con le schermate finali in ordine di percorso.
 - `b1-scrivania.html` … `b10-altre-opzioni.html`: i mockup HTML della proposta finale (la galleria li mette in ordine di percorso).
 - `PIANO-LOTTI.md`: il piano di lavoro a lotti.
-- `a-hub.html`, `c-barra-laterale.html`: gli abbozzi delle alternative, in appendice.
 - `screenshot/finale/`: le dieci schermate finali, da `01-scrivania.png` a `10-telefono.png` (a doppia risoluzione).
-- `screenshot/`: le due alternative scartate dell'appendice, `a-hub.png` e `c-barra-laterale.png`.
-- `oggi/`: le foto dell'app attuale, dal server di prova.
 - `stile.css`, `icone.js`, `img/`: lo stile e le icone comuni dei mockup. Colori, font Fredoka e logo sono quelli del piano.

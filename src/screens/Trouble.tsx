@@ -1,7 +1,5 @@
 // Quando la stampante ha un problema: cosa fare, a passi. Lo mostrano la
 // Scrivania, sopra i riquadri, e la pagina Stampante, sotto la scheda.
-// (Erano le viste di avviso della vecchia schermata Stato: Mac-Errore.dc.html
-// e Mac-NonTrovata.dc.html.)
 import { RotateCw, ScanLine } from "lucide-react";
 import { css, cx } from "../../styled-system/css";
 import type { Endpoint, PrinterStatus } from "../api";

@@ -1,4 +1,4 @@
-// Ricerca della stampante in rete (design/Mac-Ricerca.dc.html).
+// Ricerca della stampante in rete, al primo avvio.
 import { useCallback, useEffect, useState } from "react";
 import { Printer, RotateCw } from "lucide-react";
 import { css } from "../../styled-system/css";

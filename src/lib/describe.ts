@@ -1,5 +1,5 @@
-// Traduce lo stato IPP nelle parole dell'interfaccia (design/Main.dc.html,
-// Mac-Errore.dc.html, Mac-NonTrovata.dc.html).
+// Traduce lo stato IPP nelle parole dell'interfaccia (barra laterale, avvisi
+// della Scrivania e pagina Stampante: design/proposte-ux/b1, b7, b8).
 import type { Marker, PrinterStatus, Reason } from "../api";
 
 /** Sotto questa percentuale l'inchiostro è "basso" (docs/PIANO.md). */

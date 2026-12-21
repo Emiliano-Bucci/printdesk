@@ -17,7 +17,7 @@ export interface MediaChoice extends MediaSize {
 
 /** Le scelte da offrire, calcolate una volta dalle capacità della stampante. */
 export interface PrintChoices {
-  /** Formati con un nome noto, nell'ordine di design/Main.dc.html */
+  /** Formati con un nome noto, nell'ordine del pannello Stampa */
   media: MediaChoice[];
   /** Gli altri formati dichiarati dalla stampante */
   otherMedia: MediaChoice[];

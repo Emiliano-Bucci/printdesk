@@ -1,4 +1,4 @@
-// La stampa in corso (design/Mac-StampaInCorso.dc.html).
+// La stampa in corso (design/proposte-ux/b7-stampa-avviso.html).
 import { css } from "../../../styled-system/css";
 import type { RunState } from "../../lib/printRun";
 import { accent, cardRaw, panelTitle } from "../../ui";

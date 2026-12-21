@@ -17,10 +17,9 @@ Piano approvato dall'utente il 2026-12-15.
 ## Stile grafico
 
 - **Variante:** E · Blu, carattere Fredoka. Spessori 400, 500 e 600; titoli e numeri grandi a 600; niente 700.
-- **Disegni di riferimento:** in `design/`, file `.dc.html` della tela Claude Design, più `canvas.json` e `fredoka.woff2`.
-  - Tela online: https://claude.ai/artifact/BL3D8P2sUkY7xevFUWMztF
-  - Punti di partenza: `design/Main.dc.html` (Mac) e `design/Mobile-Stato.dc.html` (telefono).
-  - Colori e regole: `design/Sistema-Colori.dc.html`.
+- **Disegni di riferimento:** i mockup del redesign in `design/proposte-ux/` (galleria in `index.html`), il logo in `design/logo/`, il font in `design/fredoka.woff2`.
+  - Tela online, divisa in pagine (Scrivania, Editor, Documenti, Stampante, Telefono, Logo e colori): https://claude.ai/artifact/DA1viS14EcPBd4mxsidj74
+  - Colori e regole: la palette qui sotto, in codice `panda.config.ts`.
 - **Palette chiara:**
   - zona `#E8F0F9`, testo `#12305C`, testo secondario `#4A6488`
   - bordo dei campi `#6F87AB`, colore principale `#1F4F96`, errore `#B4432F`

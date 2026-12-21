@@ -1,4 +1,4 @@
-// Scelta tra poche opzioni affiancate (classe .seg di design/Main.dc.html).
+// Scelta tra poche opzioni affiancate (classe .seg di design/proposte-ux/stile.css).
 import { css } from "../../styled-system/css";
 import { label as labelStyle } from "../ui";
 

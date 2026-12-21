@@ -1,4 +1,4 @@
-// La stampa ferma per un avviso della stampante (design/Mac-Errore.dc.html).
+// La stampa ferma per un avviso della stampante (design/proposte-ux/b7-stampa-avviso.html).
 // Nel pannello dell'editor le due schede vanno una sotto l'altra.
 import { RotateCw } from "lucide-react";
 import { css } from "../../../styled-system/css";
