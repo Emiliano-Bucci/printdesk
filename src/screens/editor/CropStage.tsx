@@ -273,7 +273,7 @@ function Stage({ crop, position }: { crop: CropView; position: string }) {
           </>
         ) : (
           crop.phase === "loading" && (
-            <span className={css({ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "onPrussian.soft" })}>
+            <span className={css({ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "onStage" })}>
               <Spinner size={22} />
             </span>
           )
@@ -512,7 +512,7 @@ const stage = css({
   flexDirection: "column",
   minW: 0,
   minH: 0,
-  bg: "prussian",
+  bg: "stage",
   overflow: "hidden",
 });
 
@@ -528,8 +528,8 @@ const hint = css({
   px: "14px",
   py: "8px",
   borderRadius: "pill",
-  bg: "prussian/82",
-  color: "onPrussian",
+  bg: "stage/82",
+  color: "onStage",
   fontSize: "13px",
   whiteSpace: "nowrap",
   maxW: "calc(100% - 32px)",
@@ -541,9 +541,9 @@ const frame = css({
   position: "absolute",
   zIndex: 1,
   outline: "2px solid",
-  outlineColor: "onPrussian.bar",
+  outlineColor: "onStage.bar",
   // Fuori dal rettangolo la pagina si vela
-  boxShadow: "0 0 0 9999px color-mix(in srgb, {colors.prussian} 55%, transparent)",
+  boxShadow: "0 0 0 9999px color-mix(in srgb, {colors.stage} 55%, transparent)",
   cursor: "move",
   touchAction: "none",
   transformOrigin: "center",
@@ -560,14 +560,14 @@ const corner = css({
   borderColor: "paper",
   touchAction: "none",
   zIndex: 2,
-  filter: "drop-shadow(0 0 2px color-mix(in srgb, {colors.prussian} 80%, transparent))",
+  filter: "drop-shadow(0 0 2px color-mix(in srgb, {colors.stage} 80%, transparent))",
   // Più facile da prendere: l'area attiva è più grande del disegno
   _after: { content: '""', position: "absolute", inset: "-14px" },
   "&[data-corner=top-left]": { left: "-5px", top: "-5px", borderRightWidth: 0, borderBottomWidth: 0, cursor: "nwse-resize" },
   "&[data-corner=top-right]": { right: "-5px", top: "-5px", borderLeftWidth: 0, borderBottomWidth: 0, cursor: "nesw-resize" },
   "&[data-corner=bottom-left]": { left: "-5px", bottom: "-5px", borderRightWidth: 0, borderTopWidth: 0, cursor: "nesw-resize" },
   "&[data-corner=bottom-right]": { right: "-5px", bottom: "-5px", borderLeftWidth: 0, borderTopWidth: 0, cursor: "nwse-resize" },
-  _focusVisible: { outline: "2px solid", outlineColor: "onPrussian.sky", outlineOffset: "4px" },
+  _focusVisible: { outline: "2px solid", outlineColor: "onStage.sky", outlineOffset: "4px" },
 });
 
 const side = css({
@@ -576,13 +576,13 @@ const side = css({
   borderRadius: "3px",
   touchAction: "none",
   zIndex: 2,
-  boxShadow: "0 0 0 1.5px color-mix(in srgb, {colors.prussian} 70%, transparent)",
+  boxShadow: "0 0 0 1.5px color-mix(in srgb, {colors.stage} 70%, transparent)",
   _after: { content: '""', position: "absolute", inset: "-14px" },
   "&[data-side=top]": { w: "34px", h: "5px", left: "calc(50% - 17px)", top: "-4px", cursor: "ns-resize" },
   "&[data-side=bottom]": { w: "34px", h: "5px", left: "calc(50% - 17px)", bottom: "-4px", cursor: "ns-resize" },
   "&[data-side=left]": { h: "34px", w: "5px", top: "calc(50% - 17px)", left: "-4px", cursor: "ew-resize" },
   "&[data-side=right]": { h: "34px", w: "5px", top: "calc(50% - 17px)", right: "-4px", cursor: "ew-resize" },
-  _focusVisible: { outline: "2px solid", outlineColor: "onPrussian.sky", outlineOffset: "4px" },
+  _focusVisible: { outline: "2px solid", outlineColor: "onStage.sky", outlineOffset: "4px" },
 });
 
 const sizeTag = css({
@@ -607,13 +607,13 @@ const bottom = css({
   px: "18px",
   py: "12px",
   flexShrink: 0,
-  bg: "prussian/60",
-  color: "onPrussian.soft",
+  bg: "stage/60",
+  color: "onStage",
   fontSize: "13px",
   zIndex: 2,
 });
 
-const keyName = css({ color: "onPrussian", fontWeight: "semibold" });
+const keyName = css({ color: "onStage", fontWeight: "semibold" });
 
 const panel = css({
   display: "flex",

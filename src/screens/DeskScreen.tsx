@@ -298,7 +298,7 @@ const veil = css({
   position: "absolute",
   inset: 0,
   borderRadius: "12px",
-  bg: "prussian/55",
+  bg: "stage/55",
   display: "flex",
   flexDirection: "column",
   gap: "8px",

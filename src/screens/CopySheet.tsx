@@ -251,7 +251,7 @@ export function CopySheet({ scanner, copy, run, state, onClose, onAnother }: Pro
 
   return (
     <div
-      className={css({ position: "fixed", inset: 0, zIndex: 10, bg: "prussian/48" })}
+      className={css({ position: "fixed", inset: 0, zIndex: 10, bg: "stage/48" })}
       // Un clic sul velo non toglie il focus al foglio
       onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
     >

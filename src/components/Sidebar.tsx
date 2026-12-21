@@ -35,8 +35,8 @@ export function Sidebar({ current, sub, go, documents, narrow, children }: Props
         position: "relative",
         overflow: "hidden",
         bg: "prussian",
-        // Al buio la barra è piena, senza la sfumatura del modo chiaro
-        backgroundImage: { base: "token(gradients.printerZone)", _dark: "none" },
+        // Il filo che la separa dal tavolo
+        boxShadow: "inset -1px 0 0 {colors.divider}",
         color: "onPrussian",
         display: "flex",
         flexDirection: "column",

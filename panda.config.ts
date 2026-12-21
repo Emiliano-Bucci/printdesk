@@ -1,6 +1,7 @@
 import { defineConfig } from "@pandacss/dev";
 
-// Colori e regole della variante E · Blu (docs/PIANO.md, «Stile grafico»).
+// Colori e regole della contro-proposta, palette Mirtillo (tavole Sistema e
+// Sistema scuro, design/proposte-ux/cp/sistema.html e sistema-scuro.html).
 // Ogni ruolo ha un valore chiaro e uno scuro: il modo scuro segue il Mac
 // (prefers-color-scheme), senza attributi né preferenze nell'app.
 export default defineConfig({
@@ -18,10 +19,10 @@ export default defineConfig({
   },
 
   globalFontface: {
-    Fredoka: {
-      src: 'url("/fonts/fredoka.woff2") format("woff2")',
-      // Solo 400–600: il 700 non esiste nell'app
-      fontWeight: "400 600",
+    // Variabile (asse wght 200–800), latino: @fontsource-variable/bricolage-grotesque, licenza OFL
+    "Bricolage Grotesque": {
+      src: 'url("/fonts/bricolage-grotesque.woff2") format("woff2")',
+      fontWeight: "200 800",
       fontStyle: "normal",
       fontDisplay: "block",
     },
@@ -58,7 +59,7 @@ export default defineConfig({
     },
     tokens: {
       fonts: {
-        body: { value: '"Fredoka", system-ui, sans-serif' },
+        body: { value: '"Bricolage Grotesque", system-ui, sans-serif' },
       },
       fontWeights: {
         normal: { value: "400" },
@@ -71,10 +72,12 @@ export default defineConfig({
         label: { value: "0.08em" },
       },
       radii: {
-        field: { value: "12px" },
-        button: { value: "14px" },
-        card: { value: "20px" },
-        tile: { value: "22px" },
+        // Lo spigolo dei fogli e delle barrette di livello
+        sheet: { value: "2px" },
+        field: { value: "8px" },
+        button: { value: "8px" },
+        card: { value: "14px" },
+        tile: { value: "14px" },
         pill: { value: "999px" },
       },
       sizes: {
@@ -86,41 +89,49 @@ export default defineConfig({
     },
     semanticTokens: {
       colors: {
-        prussian: { value: { base: "#12305C", _dark: "#0D2445" } },
-        primary: { value: { base: "#1F4F96", _dark: "#2F6CC7" } },
-        primaryHover: { value: { base: "#1A4483", _dark: "#3F7AD0" } },
-        zone: { value: { base: "#E8F0F9", _dark: "#0F213D" } },
-        card: { value: { base: "#FFFFFF", _dark: "#172E52" } },
-        text: { value: { base: "#12305C", _dark: "#EAF1FA" } },
-        muted: { value: { base: "#4A6488", _dark: "#A3B7D3" } },
-        fieldBorder: { value: { base: "#6F87AB", _dark: "#6F8DB8" } },
-        divider: { value: { base: "#E1EAF5", _dark: "#22406B" } },
-        soft: { value: { base: "#DCE8F5", _dark: "#22406B" } },
-        softHover: { value: { base: "#CFDFF1", _dark: "#2A4B7C" } },
-        error: { value: { base: "#B4432F", _dark: "#F4A48E" } },
-        errorSoft: { value: { base: "#FBEAE5", _dark: "#3A1E1A" } },
-        // Sopra il blu di Prussia
+        // La barra laterale (il nome resta quello del blu di Prussia di prima)
+        prussian: { value: { base: "#EFF3FF", _dark: "#080E21" } },
+        primary: { value: { base: "#3C5DDE", _dark: "#3C5DDE" } },
+        primaryHover: { value: { base: "#3250D0", _dark: "#3350D0" } },
+        zone: { value: { base: "#F0F1F4", _dark: "#0F1629" } },
+        card: { value: { base: "#FFFFFF", _dark: "#171E32" } },
+        text: { value: { base: "#212328", _dark: "#E8ECF7" } },
+        muted: { value: { base: "#676A71", _dark: "#AAAEB8" } },
+        fieldBorder: { value: { base: "#8B8D94", _dark: "#6B7591" } },
+        divider: { value: { base: "#E4E5E9", _dark: "#293147" } },
+        soft: { value: { base: "#E9EAEE", _dark: "#1F273B" } },
+        softHover: { value: { base: "#DFE1E6", _dark: "#252D42" } },
+        // Il blocco (Segnale), l'avviso (Ambra) e il fatto (Verde). Avviso e
+        // fatto come testo stanno solo su card: sul tavolo sono pallini, bordi e icone
+        error: { value: { base: "#C2410C", _dark: "#F08A5D" } },
+        errorSoft: { value: { base: "#FFF4EE", _dark: "#2A1A14" } },
+        warning: { value: { base: "#B7791F", _dark: "#E0A84A" } },
+        success: { value: { base: "#2F855A", _dark: "#5FC08E" } },
+        // La barra del titolo, in cima alla finestra
+        titleBar: { value: { base: "#F8F9FC", _dark: "#141B2F" } },
+        // Sopra la barra laterale
         onPrussian: {
-          DEFAULT: { value: "#EEF3FA" },
-          sky: { value: "#CFE0F5" },
-          soft: { value: "#C3D3EA" },
-          muted: { value: "#A9BEDC" },
-          bar: { value: "#7FB2E5" },
-          track: { value: "rgba(207,224,245,.16)" },
-          // Il velo di una voce della barra sotto il puntatore (metà di track)
-          hover: { value: "rgba(207,224,245,.08)" },
-          alert: { value: "#F4A48E" },
-          alertText: { value: "#3A1208" },
+          DEFAULT: { value: { base: "#33353B", _dark: "#CED4E2" } },
+          sky: { value: { base: "#3C5DDE", _dark: "#80A1FE" } },
+          soft: { value: { base: "#33353B", _dark: "#CED4E2" } },
+          muted: { value: { base: "#5B5D65", _dark: "#9CA4B8" } },
+          bar: { value: { base: "#B7791F", _dark: "#E0A84A" } },
+          // La voce scelta e la guida delle barrette di livello
+          track: { value: { base: "#D1DEFE", _dark: "#263873" } },
+          // Una voce della barra sotto il puntatore
+          hover: { value: { base: "#E1E9FE", _dark: "#171E32" } },
+          alert: { value: { base: "#C2410C", _dark: "#F08A5D" } },
+          alertText: { value: { base: "#FFFFFF", _dark: "#2A1208" } },
           // Il punto della barra a icone quando è tutto a posto
-          ok: { value: "#7FD39B" },
+          ok: { value: { base: "#2F855A", _dark: "#5FC08E" } },
           // Gli aloni del punto della barra a icone, dello stesso colore più chiari
-          okHalo: { value: "rgba(127,211,155,.25)" },
-          alertHalo: { value: "rgba(244,164,142,.3)" },
+          okHalo: { value: { base: "rgba(47,133,90,.25)", _dark: "rgba(95,192,142,.25)" } },
+          alertHalo: { value: { base: "rgba(194,65,12,.25)", _dark: "rgba(240,138,93,.3)" } },
         },
         // Sopra il blu primario (pulsanti, scelte attive, la scheda in evidenza della schermata Stato)
         onPrimary: {
           DEFAULT: { value: "#FFFFFF" },
-          muted: { value: "{colors.onPrussian.sky}" },
+          muted: { value: "#E3E9FC" },
           // Veli bianchi: il cerchio dell'icona e l'etichetta "Prossimamente"
           tint: { value: "rgba(255,255,255,.14)" },
           badge: { value: "rgba(255,255,255,.18)" },
@@ -134,33 +145,46 @@ export default defineConfig({
           edge: { value: "#CFDDEE" },
           tint: { value: "#9CC3E4" },
         },
+        // Il fondo scuro del ritaglio e i veli sopra la Scrivania: restano scuri
+        // anche in modo chiaro, ora che la barra laterale (prussian) è chiara
+        // (scritto con base e _dark uguali: tutti i ruoli di primo livello hanno la stessa forma)
+        stage: { value: { base: "#080E21", _dark: "#080E21" } },
+        // Sopra il fondo scuro del ritaglio: i valori scuri della barra laterale
+        onStage: {
+          DEFAULT: { value: "#CED4E2" },
+          sky: { value: "#80A1FE" },
+          bar: { value: "#E0A84A" },
+        },
         // Ciano, magenta e giallo solo nei puntini della tricromia
         ink: {
-          cyan: { value: "#3FA9D6" },
-          magenta: { value: "#D8589A" },
-          yellow: { value: "#E9C443" },
+          cyan: { value: "#1EA7D6" },
+          magenta: { value: "#D94A92" },
+          yellow: { value: "#F0C330" },
         },
       },
       shadows: {
         // Il foglio sollevato sul riquadro dell'anteprima
-        paper: { value: "0 10px 24px -14px rgba(18,48,92,.6)" },
+        paper: { value: { base: "0 10px 24px -14px rgba(33,35,40,.45)", _dark: "0 16px 32px -14px rgba(0,0,0,.85)" } },
         // Il bordo sottile del foglietto dell'archivio
         paperEdge: { value: "0 0 0 1px {colors.paper.edge}" },
         // Una scheda della schermata Stato sollevata al passaggio
-        tileHover: { value: "0 16px 30px -18px rgba(18,48,92,.55)" },
+        tileHover: { value: { base: "0 16px 30px -18px rgba(33,35,40,.4)", _dark: "0 16px 30px -18px rgba(0,0,0,.8)" } },
         // La manopola dell'interruttore sopra la sua guida
-        knob: { value: "0 1px 3px rgba(18,48,92,.35)" },
+        knob: { value: "0 1px 2px rgba(0,0,0,.2)" },
         // L'alone della riga di luce durante la scansione
-        scanLight: { value: "0 0 14px 4px rgba(31,79,150,.35)" },
+        scanLight: { value: "0 0 14px 4px rgba(60,93,222,.35)" },
       },
       dropShadows: {
         // L'anteprima vera segue la forma della pagina: drop-shadow, non box-shadow
-        preview: { value: "drop-shadow(0 10px 14px rgba(18,48,92,.28))" },
+        preview: { value: { base: "drop-shadow(0 10px 14px rgba(33,35,40,.22))", _dark: "drop-shadow(0 10px 14px rgba(0,0,0,.6))" } },
       },
       gradients: {
+        // Il pannello della ricerca: la barra laterale, appena più profonda in basso
         printerZone: {
-          value:
-            "radial-gradient(120% 80% at 0% 0%, #1E4A86 0%, #12305C 55%, #0E2749 100%)",
+          value: {
+            base: "linear-gradient(180deg, #EFF3FF 0%, #E4EBFE 100%)",
+            _dark: "linear-gradient(180deg, #080E21 0%, #0A1124 100%)",
+          },
         },
       },
     },

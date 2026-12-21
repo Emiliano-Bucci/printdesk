@@ -24,7 +24,11 @@ export function DocHead({
   const Icon = pdf ? FileText : ImageIcon;
   return (
     <header
+      // Sopra la barra del titolo (App.tsx), che copre i primi 38px: da qui si trascina la finestra
+      data-tauri-drag-region
       className={css({
+        position: "relative",
+        zIndex: 11,
         gridColumn: "1 / -1",
         display: "flex",
         alignItems: "center",

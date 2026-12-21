@@ -65,8 +65,7 @@ Regole perché i task paralleli non tocchino gli stessi file:
   - Nel catalogo T2 cambia solo le righe `Dati:` e `Scenario:`.
   - Se nessuno scenario esistente ha i dati di una tavola, la voce resta `Scenario: nuovo: <nome>` e la tavola non si tocca: lo scenario lo crea la corsia di quell'area, con i dati della tavola.
   - screenshot toccati: nessuno
-- [env] T3 — Token Mirtillo chiari e scuri, font Bricolage Grotesque e via le vecchie tavole di confronto | tipo: form | file: panda.config.ts, index.html, public/fonts/, package.json, pnpm-lock.yaml, src/index.css, src/lib/theme.test.ts, e2e/design/, e2e/sistema.spec.ts, e2e/dark.spec.ts | dipende da: T1
-  - guasto d'ambiente: e2e: comando oltre il tetto di tempo (tests.timeoutMin) (dettaglio: .claude/flow-runs/20261221-195159/log/T3-2-e2e.json) (ref refs/flow/20261221-195159/T3-failed)
+- [x] T3 — Token Mirtillo chiari e scuri, font Bricolage Grotesque e via le vecchie tavole di confronto | tipo: form | file: panda.config.ts, index.html, public/fonts/, package.json, pnpm-lock.yaml, src/index.css, src/lib/theme.test.ts, e2e/design/, e2e/sistema.spec.ts, e2e/dark.spec.ts | dipende da: T1
   - AC1: QUANDO si apre la Scrivania IL SISTEMA DEVE avere su `body` la famiglia `"Bricolage Grotesque"` caricata (`document.fonts.check('15px "Bricolage Grotesque"')` vero) e servita da `/fonts/bricolage-grotesque.woff2` → verifica: e2e `sistema: font Bricolage Grotesque`
   - AC2: QUANDO si apre la Scrivania in modo chiaro IL SISTEMA DEVE dare a `body` sfondo `#F0F1F4` e testo `#212328`, e alla barra laterale sfondo `#EFF3FF` con le voci in `#33353B` → verifica: e2e `sistema: colori di base`
   - AC3: QUANDO si leggono i token di `panda.config.ts` IL SISTEMA DEVE avere i colori delle tavole Sistema e Sistema scuro con i valori chiari e scuri del contesto di questo piano e i raggi 2, 8 e 14 px → verifica: unit `token della contro-proposta`
