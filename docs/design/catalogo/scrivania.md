@@ -27,7 +27,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Regione: 0,0,1120,376
 - Task: T7
 - Task scuro: T26
-- Dati: nessun documento: lo scenario pronta non ha `archive`
+- Dati: nessun documento: lo scenario pronta non ha archive
 - Testi: al posto dei recenti «Qui ritrovi quello che stampi e scansioni» e «Le stampe si ristampano con un clic, uguali, anche se sposti il file originale.»; oggi la sezione Recenti non c'è
 - Layout: la sezione Recenti resta al suo posto con il messaggio e i recenti d'esempio sbiaditi
 - Componenti: messaggio vuoto della sezione Recenti

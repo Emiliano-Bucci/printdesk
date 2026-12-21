@@ -43,7 +43,7 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Regione: 800,0,320,720
 - Task: T13
 - Task scuro: T30
-- Dati: la carta `om_small-photo_100x150mm` su `photographic-glossy`, la foto di `makePng`
+- Dati: la carta om_small-photo_100x150mm su photographic-glossy, la foto di `makePng`
 - Testi: barra «foto-mare.jpg · 1 foto, 4032 × 3024»; «Carta: 10×15, fotografica lucida»; sotto Margini «La foto riempie il foglio: i bordi si tagliano un poco»; «Una foto sola: niente scelta di pagine né fronte e retro.»; scontrino «1 foglio 10×15 · a colori, alta qualità»; pulsante «Stampa la foto»
 - Layout: niente colonna delle pagine con una foto sola; le righe Pagine e Fronte e retro non ci sono
 - Componenti: preset Foto scelto, Senza bordi scelto, Qualità Alta scelta
@@ -70,7 +70,7 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Scenario: senza-bordi-busta
 - Passi: aprire una foto, scegliere 10×15 con Senza bordi, poi la busta
 - Task: T13
-- Dati: la carta `om_small-photo_100x150mm`
+- Dati: la carta om_small-photo_100x150mm
 - Testi: la spiegazione sotto Margini, al posto del testo di oggi in «Altre opzioni»
 - Layout: Margini resta una riga con il solo «Normali»
 - Componenti: nota sotto la riga

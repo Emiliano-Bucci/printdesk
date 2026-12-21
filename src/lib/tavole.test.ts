@@ -3,7 +3,7 @@
 // src/lib/__fixtures__/tavole-struttura.json prima del task. Il confronto dei
 // dati con il catalogo sta in src/lib/__fixtures__/dati-tavole.ts.
 import { describe, expect, it } from "vitest";
-import { BOARDS } from "./__fixtures__/dati-tavole";
+import { BOARDS, problemiDatiTavole } from "./__fixtures__/dati-tavole";
 import fixture from "./__fixtures__/tavole-struttura.json";
 import { impronta, strutturaTavola } from "./__fixtures__/struttura";
 
@@ -22,5 +22,11 @@ describe("tavole della contro-proposta", () => {
         : [];
     });
     expect(changed).toEqual([]);
+  });
+
+  it("catalogo: dati delle tavole uguali agli scenari", () => {
+    const { controllati, problemi } = problemiDatiTavole();
+    expect(controllati).toBeGreaterThan(0);
+    expect(problemi).toEqual([]);
   });
 });

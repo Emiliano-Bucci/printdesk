@@ -85,7 +85,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Regione: 0,0,1120,720
 - Task: T19
 - Task scuro: T33
-- Dati: nessun documento: lo scenario pronta non ha `archive`
+- Dati: nessun documento: lo scenario pronta non ha archive
 - Testi: «Qui finisce tutto quello che fai con PrintDesk» con «Le scansioni restano finché non le elimini. Le stampe si tengono per 90 giorni, così le ristampi uguali con un clic.», «Stampa un file» e «Scansiona un foglio»; oggi «Ancora nessun documento.» e «Quello che scansioni con PrintDesk compare qui, dal più recente.»
 - Layout: messaggio centrato con due pulsanti al posto dell'elenco; niente pannello a destra
 - Componenti: stato vuoto con pulsante primario e secondario

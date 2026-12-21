@@ -55,7 +55,7 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Regione: 800,0,320,720
 - Task: T17
 - Task scuro: T32
-- Dati: l'inceppamento dopo `pages: 2` con «`un foglio si è inceppato nell'alimentatore`»
+- Dati: l'inceppamento dopo `pages: 2` con «un foglio si è inceppato nell'alimentatore»
 - Testi: barra «Dall'alimentatore, 2 pagine»; pillola «alimentatore inceppato»; fascia «Sono arrivate 2 pagine su 5» con «Il foglio 3 si è inceppato. Toglilo, rimetti i fogli che mancano e continua: le pagine si aggiungono in fondo.»; «Continua dall'alimentatore» e «Fatto: 2 pagine in un PDF»; oggi «Scansione incompleta: un foglio si è inceppato nell'alimentatore…»
 - Layout: la fascia ambra sta nel pannello sopra i pulsanti
 - Componenti: fascia ambra, pulsante secondario e primario

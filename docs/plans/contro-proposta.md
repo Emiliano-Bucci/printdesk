@@ -56,7 +56,7 @@ Regole perché i task paralleli non tocchino gli stessi file:
   - La regione di confronto lascia fuori solo le anteprime che l'app rende dai file e che nella tavola sono disegni (miniature dei documenti, foglio dell'anteprima, foto): il resto della finestra, barra del titolo compresa, sta dentro.
   - Il catalogo dice anche cosa sparisce (il blocco di stato, la barra stretta, il titolo «Cosa facciamo oggi?», il filtro «Questa settimana», il doppio clic sul cestino, la riga «Altre opzioni») e dove resta raggiungibile ogni funzione.
   - screenshot toccati: nessuno
-- [ ] T2 — Dati di esempio delle tavole uguali agli scenari | tipo: catalogo | file: design/proposte-ux/cp/, docs/design/catalogo/, src/lib/tavole.test.ts | dipende da: T1
+- [x] T2 — Dati di esempio delle tavole uguali agli scenari | tipo: catalogo | file: design/proposte-ux/cp/, docs/design/catalogo/, src/lib/tavole.test.ts | dipende da: T1
   - AC1: QUANDO una voce del catalogo con uno scenario esistente elenca nei `Dati:` dei nomi mostrati IL SISTEMA DEVE leggerli tutti nel testo della sua tavola e della sua tavola scura → verifica: unit `catalogo: dati delle tavole uguali agli scenari`
   - AC2: QUANDO si confronta la struttura di ogni tavola (elementi, attributi e classi, senza i nodi di testo) con `src/lib/__fixtures__/tavole-struttura.json` IL SISTEMA DEVE trovarla uguale → verifica: unit `tavole cambiate solo nei dati`
   - Si cambiano solo i dati di esempio (nomi dei file, date, orari, conteggi, percentuali d'inchiostro, indirizzi) per farli uguali agli scenari, allo stesso modo nella tavola chiara e nella sua tavola scura: struttura, stili, testi d'interfaccia e misure restano.
