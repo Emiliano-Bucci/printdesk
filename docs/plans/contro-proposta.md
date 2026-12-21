@@ -103,7 +103,7 @@ Regole perché i task paralleli non tocchino gli stessi file:
   - screenshot toccati: nessuno
   - test modificabili: e2e/*.spec.ts, e2e/screens/**, e2e/scuro/**, e2e/fixtures.ts, e2e/aiuti/**
 - [!] T5 — La pillola di stato nella barra del titolo e il suo riquadro | tipo: form | file: src/components/StatusPill.tsx, src/lib/statusView.ts, src/lib/statusView.test.ts, src/screens/Shell.tsx, e2e/pillola.spec.ts, e2e/fixtures.ts, docs/design/catalogo/sistema.md | dipende da: T38, T2
-  - fallito: il test-author ha cambiato file che non può toccare: e2e/fixtures.ts: test esistente modificato senza autorizzazione nel piano (ref refs/flow/20261221-213530/T5-failed)
+  - fallito: test indeboliti: src/e2e/scenarios/maintenance.ts: test esistente modificato senza autorizzazione nel piano (ref refs/flow/20261221-222737/T5-failed)
   - AC1: QUANDO la stampante è pronta IL SISTEMA DEVE mostrare al centro della barra del titolo un pulsante con il pallino verde, la parola `Pronta`, il dettaglio `A4 nel vassoio`, le due cartucce piccole e la freccia → verifica: e2e `pillola: pronta`
   - AC2: QUANDO si preme la pillola IL SISTEMA DEVE aprire un riquadro con Nero e Colore in percentuale, le pagine stimate, la nota sulla soglia del 20% e i collegamenti `Stampante e manutenzione` e `Cartucce HP 302`; Esc o un clic fuori lo chiudono e il fuoco torna alla pillola → verifica: e2e `pillola: riquadro dell'inchiostro`
   - AC3: MENTRE una stampa è in corso IL SISTEMA DEVE mostrare nella pillola `Stampa <file>`, `foglio N di M` e la barra di avanzamento, e nel riquadro la stampa con `Apri`, che riporta all'editor sui passi della stampa da qualsiasi pagina → verifica: e2e `pillola: stampa in corso`
@@ -111,7 +111,7 @@ Regole perché i task paralleli non tocchino gli stessi file:
   - AC5: QUANDO si calcola la vista di uno stato IL SISTEMA DEVE dare parola, dettaglio e tono della pillola senza il punto finale delle parole di oggi → verifica: unit `parole della pillola`
   - In questo task la pillola si aggiunge accanto al blocco di stato di oggi: il blocco lo toglie T6. Il blocco usa le stesse parole di `statusView`, quindi perde anche lui il punto finale, e qui gli spec che controllano `Pronta.` o le altre parole col punto passano alle parole senza punto, senza cambiare cosa provano. `e2e/fixtures.ts` guadagna `pill(page)` e `pillWord(page)`; `zone` e `zoneWord` restano fino a T6.
   - La pillola cambia la barra del titolo di ogni schermata, quindi gli screenshot di regressione si rigenerano qui, quando gli AC sono verdi.
-  - test modificabili: src/lib/statusView.test.ts, e2e/*.spec.ts, e2e/screens/**, e2e/scuro/**, e2e/aiuti/**, e2e/__screenshots__/**
+  - test modificabili: src/lib/statusView.test.ts, e2e/fixtures.ts, e2e/*.spec.ts, e2e/screens/**, e2e/scuro/**, e2e/aiuti/**, e2e/__screenshots__/**
 - [ ] T24 — La fascia comune: blocchi, avvisi e domande | tipo: form | file: src/components/Band.tsx, src/components/Alerts.tsx, src/components/MovedCard.tsx, src/lib/halt.ts, src/lib/halt.test.ts, e2e/fascia.spec.ts | dipende da: T5
   - AC1: QUANDO c'è un blocco (carta finita, inceppata, sportello aperto, cartuccia mancante o vuota, non risponde, non stampa) IL SISTEMA DEVE mostrare in alto la fascia rossa con il titolo e il testo del catalogo e un solo pulsante principale con il rimedio → verifica: e2e `fascia: i blocchi`
   - AC2: QUANDO l'inchiostro è sotto il 20% e niente blocca IL SISTEMA DEVE mostrare la fascia ambra con la cartuccia, le pagine rimaste e `Compra cartucce` → verifica: e2e `fascia: inchiostro basso`
