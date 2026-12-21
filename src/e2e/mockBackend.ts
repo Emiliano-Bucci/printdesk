@@ -227,6 +227,10 @@ export interface E2EControl {
   opened: string[];
   revealed: string[];
   deleted: string[];
+  /** id spostati nel Cestino del Mac da trash_document (T18), nell'ordine */
+  trashed: string[];
+  /** Con un errore, trash_document fallisce così e il documento resta nell'archivio */
+  trashError: CommandError | null;
   /** id delle scansioni la cui anteprima non si legge (scan_preview risponde con un errore) */
   brokenPreviews: string[];
   /** id delle stampe il cui impostazioni.json non si legge (print_settings risponde con un errore) */
@@ -799,6 +803,8 @@ export function installMockBackend() {
     opened: [],
     revealed: [],
     deleted: [],
+    trashed: [],
+    trashError: null,
     brokenPreviews: [],
     brokenPrintSettings: [],
     brokenDocumentFiles: [],
@@ -1348,6 +1354,15 @@ export function installMockBackend() {
         const entry = entryOf(a.id);
         control.archive.splice(control.archive.indexOf(entry), 1);
         control.deleted.push(entry.id);
+        return null;
+      }
+
+      // Il Cestino del Mac (T18): con trashError il documento resta
+      case "trash_document": {
+        const entry = entryOf(a.id);
+        if (control.trashError) throw control.trashError;
+        control.archive.splice(control.archive.indexOf(entry), 1);
+        control.trashed.push(entry.id);
         return null;
       }
 

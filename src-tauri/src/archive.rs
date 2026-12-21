@@ -30,6 +30,8 @@ mod recover;
 mod rename_tests;
 mod spool;
 mod temp;
+#[cfg(test)]
+mod trash_tests;
 mod usage;
 #[cfg(test)]
 mod usage_tests;
