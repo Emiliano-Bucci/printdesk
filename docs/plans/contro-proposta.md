@@ -498,6 +498,8 @@ Tutti i task sono fatti. Quelli dopo T36 li ha fatti il coordinatore fuori dal m
 - **T17.** AC4 vale senza «su M» quando lo scanner non dice quanti fogli ci sono. La pillola non dice «alimentatore inceppato» come la tavola: lo dice la fascia del pannello.
 - **T13, T14.** Una riga con una spiegazione su più righe ha 8 px sopra e sotto: tavole `editor`, `editor-pagine`, `editor-foto` ed `editor-salva` aggiornate, chiare e scure.
 - **T42.** Il tema scelto si applica con l'attributo `data-theme` sulla pagina, non con `setTheme` di Tauri: menu nativi e barra della finestra vanno guardati nell'app vera.
+- **T43.** Nel tema scuro i pulsanti testuali diventano bianchi al passaggio e verde spento da premuti, invece che sempre più chiari: prima il cambio si vedeva poco (scelta dell'utente). La regola vale anche per il pulsante con la X.
+- **T13, T30.** La colonna delle pagine resta anche con una foto sola: tavole `editor-foto` aggiornate, chiara e scura. Le misure del ritaglio restano solo testo, senza icona.
 - **T41.** Durata e curva stanno in `durations.ctl` ed `easings.ctl`. Tre comparse non sono animate, perché ridisegnerebbero l'anteprima: «Torna ai bordi trovati», «Salvata in Documenti» e la fascia del file che non si può stampare.
 - **T23.** Gli stati senza tavola hanno uno screenshot. Un file che non si può stampare ha la fascia rossa con «Scegli un altro file».
 
