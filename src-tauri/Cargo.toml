@@ -24,7 +24,8 @@ tauri-plugin-opener = "2"
 # non riceve permessi `dialog:`
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# `float_roundtrip`: le misure di una composizione si rileggono identiche
+serde_json = { version = "1", features = ["float_roundtrip"] }
 mdns-sd = "0.23.0"
 # Gli indirizzi di questo Mac, per non mandargli mai richieste (endpoint.rs);
 # "link-local" li elenca tutti, anche fe80::. Stessa versione di quella che

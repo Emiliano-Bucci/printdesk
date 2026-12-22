@@ -42,7 +42,7 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
   - AC2: anteprima e stampa dello stesso foglio danno gli stessi angoli entro un pixel dell'anteprima → e2e `componi resa: anteprima uguale alla stampa`
   - AC3: un foglio orizzontale e uno con margini diversi rispettano la stessa tolleranza → e2e `componi resa: verso e margini`
   - AC4: con quattro foto da 48 megapixel è aperta al massimo una foto intera per volta, il foglio resta entro `MAX_SHEET_PIXELS` e il JPEG entro 12 MB → e2e `componi resa: foto grandi`
-- [ ] T6 — Archivio delle composizioni | file: src-tauri/src/archive/compositions.rs, src-tauri/src/archive.rs, src-tauri/src/commands/archive.rs, src-tauri/src/lib.rs, src/api/archive.ts, src/e2e/mockBackend.ts | dipende da: T1
+- [x] T6 — Archivio delle composizioni | file: src-tauri/src/archive/compositions.rs, src-tauri/src/archive.rs, src-tauri/src/commands/archive.rs, src-tauri/src/lib.rs, src/api/archive.ts, src/e2e/mockBackend.ts | dipende da: T1
   - AC1: salvata e riletta, la composizione ha gli stessi dati e le sorgenti byte per byte → Rust `composition_round_trip`
   - AC2: un salvataggio interrotto lascia intera la versione di prima → Rust `composition_save_is_atomic`
   - AC3: percorsi, collegamenti simbolici e dati troppo grandi o malformati sono rifiutati → Rust `composition_rejects_bad_input`
@@ -85,10 +85,14 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 
 ## Stato (2026-12-22)
 - T1, T2 e T3 committati in locale (`811801d`), tavole e piano in `a5eebfe`; niente push.
-- T4 committato (`341f7b9`). T5 finito: prove in millimetri e regressione di stampa e ritaglio verdi, review fatta.
+- T4 committato (`341f7b9`), T5 (`fd4f35d`): prove in millimetri e regressione di stampa e ritaglio verdi, review fatta.
 - Un foglio in orizzontale si manda girato di 90° in senso orario (`printableArea` in `printOptions.ts` lo dà per scontato); il JPEG è la sola area stampabile. Aggiungere elementi e fogli al modello tocca a T7, in `composition.ts`.
 - Per T7 e T8: `composeSheet` decodifica le foto a ogni chiamata (in memoria restano due copie d'anteprima, `PREVIEW_COPIES`), quindi non si chiama durante un gesto; un elemento che si muove si mostra con la sua immagine già pronta.
 - Per T11: un retro capovolto gira il foglio di altri due quarti (`turns`), e con margini diversi l'area stampabile va calcolata sui lati scambiati.
+- T6 finito. Lo «spazio occupato» di una composizione è quello di tutta la sua cartella, in `bytes` della voce; `archive_usage` resta solo delle stampe, perché in Documenti sta accanto a «Copie delle stampe» e a «Tienile per».
+- Per T12: `saveComposition` una chiamata alla volta (vale quella che finisce per ultima; due prime volte senza id fanno due composizioni), poi con l'id e gli id dei file già salvati.
+- Per T12 e T13: `src/lib/documents.ts` tratta ancora una composizione come scansione (filtro «Scansioni», «Scansionata», nome del file nei Recenti, «0 dpi», «Apri»): va insegnato il tipo `composition` prima che se ne possa salvare una.
+- Limite noto, come per le stampe: una composizione che `index.json` non nomina più (elenco rovinato, app chiusa a metà del primo salvataggio) resta sul disco ma non torna in elenco.
 - `cargo` sta in rustup, non nel PATH: vedi `tests.suite` di `.claude/flow.json`.
 
 ## Fuori dal piano

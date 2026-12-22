@@ -116,6 +116,9 @@ impl Archive {
             .iter()
             .map(|id| entries.iter().find(|e| &e.id == id).ok_or(ArchiveError::NotFound))
             .collect::<Result<Vec<_>, _>>()?;
+        if chosen.iter().any(|e| e.kind == DocumentKind::Composition) {
+            return Err(not_mergeable("Un foglio composto non si può unire ad altri documenti"));
+        }
         if name_taken(&self.dir, &entries, None, name, &[file.to_string()])? {
             return Err(ArchiveError::NameTaken);
         }

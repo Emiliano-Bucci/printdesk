@@ -1,4 +1,5 @@
-//! I documenti salvati su questo Mac: scansioni e stampe archiviate.
+//! I documenti salvati su questo Mac: scansioni, stampe archiviate e fogli
+//! composti.
 
 use std::sync::Arc;
 
@@ -29,7 +30,7 @@ pub(crate) async fn list_scans(archive: State<'_, Arc<Archive>>) -> Result<Vec<A
     on_archive(&archive, |a| a.list()).await
 }
 
-/// Scansioni e stampe, dalla più recente, ognuna con il suo `kind`.
+/// Tutti i documenti, dal più recente, ognuno con il suo `kind`.
 #[tauri::command]
 pub(crate) async fn list_documents(archive: State<'_, Arc<Archive>>) -> Result<Vec<ArchiveEntry>, CommandError> {
     on_archive(&archive, |a| a.list_documents()).await
@@ -101,6 +102,34 @@ pub(crate) async fn document_file(archive: State<'_, Arc<Archive>>, id: String) 
 pub(crate) async fn read_document(archive: State<'_, Arc<Archive>>, id: String) -> Result<Response, CommandError> {
     Ok(Response::new(
         on_archive(&archive, move |a| a.read_document(&id)).await?,
+    ))
+}
+
+/// Salva una composizione nuova, o di nuovo quella con l'id
+/// dell'intestazione. Il corpo è binario: vedi `archive::compositions`.
+/// Restituisce la voce salvata.
+#[tauri::command]
+pub(crate) async fn save_composition(
+    archive: State<'_, Arc<Archive>>,
+    request: Request<'_>,
+) -> Result<ArchiveEntry, CommandError> {
+    let InvokeBody::Raw(body) = request.body() else {
+        return Err(CommandError::new(
+            "invalid-composition",
+            "manca la composizione da salvare",
+        ));
+    };
+    let body = body.clone();
+    let now = crate::printer::now_ms();
+    on_archive(&archive, move |a| a.save_composition(&body, now)).await
+}
+
+/// Una composizione salvata e i suoi file, come byte: vedi
+/// `archive::compositions`.
+#[tauri::command]
+pub(crate) async fn read_composition(archive: State<'_, Arc<Archive>>, id: String) -> Result<Response, CommandError> {
+    Ok(Response::new(
+        on_archive(&archive, move |a| a.read_composition(&id)).await?,
     ))
 }
 
@@ -195,7 +224,8 @@ pub(crate) async fn export_document(app: AppHandle, request: Request<'_>) -> Res
     }))
 }
 
-/// Apre i file della scansione con l'app predefinita (Anteprima).
+/// Apre i file del documento con l'app predefinita (Anteprima). Per una
+/// composizione l'errore `is-composition`.
 #[tauri::command]
 pub(crate) async fn open_scan(
     app: AppHandle,
@@ -210,33 +240,34 @@ pub(crate) async fn open_scan(
     Ok(())
 }
 
-/// Mostra il file nel Finder.
+/// Mostra nel Finder il file, o la cartella di una composizione.
 #[tauri::command]
 pub(crate) async fn reveal_scan(
     app: AppHandle,
     archive: State<'_, Arc<Archive>>,
     id: String,
 ) -> Result<(), CommandError> {
-    let paths = on_archive(&archive, move |a| a.paths(&id)).await?;
-    let first = paths.first().ok_or(archive::ArchiveError::NotFound)?;
-    app.opener().reveal_item_in_dir(first).map_err(internal)
+    let path = on_archive(&archive, move |a| a.reveal_path(&id)).await?;
+    app.opener().reveal_item_in_dir(path).map_err(internal)
 }
 
-/// Elimina il documento: i file della scansione, o la cartella della stampa.
+/// Elimina il documento: i file della scansione, o la cartella della stampa
+/// o della composizione.
 #[tauri::command]
 pub(crate) async fn delete_scan(archive: State<'_, Arc<Archive>>, id: String) -> Result<(), CommandError> {
     on_archive(&archive, move |a| a.delete(&id)).await
 }
 
 /// Sposta il documento nel Cestino del Mac: i file della scansione, o la
-/// cartella della stampa. Se non riesce resta nell'archivio.
+/// cartella della stampa o della composizione. Se non riesce resta nell'archivio.
 #[tauri::command]
 pub(crate) async fn trash_document(archive: State<'_, Arc<Archive>>, id: String) -> Result<(), CommandError> {
     on_archive(&archive, move |a| a.trash(&id)).await
 }
 
 /// Dà un nome nuovo al documento: ai file della scansione, o alla copia
-/// dentro la cartella della stampa, e alla voce dell'elenco. Restituisce la
+/// dentro la cartella della stampa, e alla voce dell'elenco (per una
+/// composizione, solo a quella). Restituisce la
 /// voce aggiornata.
 #[tauri::command]
 pub(crate) async fn rename_document(

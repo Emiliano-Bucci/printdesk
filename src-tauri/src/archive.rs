@@ -7,12 +7,16 @@
 //! le pagine delle scansioni in corso, `.temp/` con quelle delle scansioni
 //! temporanee, fuori dall'elenco (vedi `temp`), e `stampe/<id>/` con le stampe
 //! archiviate (vedi `prints`), con le loro impostazioni e il file da
-//! ristampare.
+//! ristampare, e `composizioni/<id>/` con i fogli composti (vedi
+//! `compositions`).
 //!
 //! Dell'elenco ci si fida poco: i nomi devono essere semplici, i
 //! collegamenti simbolici non si aprono né si cancellano, e i file di
 //! scansione che l'elenco non nomina vengono ritrovati.
 
+mod compositions;
+#[cfg(test)]
+mod compositions_tests;
 mod index;
 mod merge;
 #[cfg(test)]
@@ -65,7 +69,8 @@ pub(crate) enum SaveFormat {
     Jpeg,
 }
 
-/// Che documento è: una scansione o la copia di una stampa.
+/// Che documento è: una scansione, la copia di una stampa o un foglio
+/// composto.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum DocumentKind {
@@ -73,6 +78,19 @@ pub(crate) enum DocumentKind {
     #[default]
     Scan,
     Print,
+    Composition,
+}
+
+impl DocumentKind {
+    /// La cartella che tiene un documento di questo tipo in una sua
+    /// sottocartella; i file delle scansioni stanno sciolti.
+    fn folder(self) -> Option<&'static str> {
+        match self {
+            DocumentKind::Scan => None,
+            DocumentKind::Print => Some(names::PRINTS),
+            DocumentKind::Composition => Some(names::COMPOSITIONS),
+        }
+    }
 }
 
 /// Un documento salvato. Con il JPEG ogni pagina di una scansione è un file
@@ -85,7 +103,7 @@ pub(crate) struct ArchiveEntry {
     name: String,
     /// Percorsi dei file, relativi alla cartella dell'archivio: nomi
     /// semplici per una scansione, `stampe/<id>/<nome>.<pdf|jpg>` per una
-    /// stampa
+    /// stampa, `composizioni/<id>/composizione.json` per una composizione
     files: Vec<String>,
     format: SaveFormat,
     pages: u32,
@@ -141,6 +159,17 @@ pub(crate) enum ArchiveError {
     /// validi. L'archivio resta com'era
     #[error("stampa non archiviabile: {0}")]
     InvalidPrint(&'static str),
+    /// Composizione da salvare o da riaprire: busta, dati, file o miniatura
+    /// non validi. L'archivio resta com'era
+    #[error("composizione non valida: {0}")]
+    InvalidComposition(&'static str),
+    /// Composizione da risalvare: un file nominato come già salvato non c'è
+    /// più. Va rimandata con tutti i file; l'archivio resta com'era
+    #[error("un file della composizione va salvato di nuovo")]
+    MissingSource,
+    /// Chiesti i file di un documento che è un foglio composto
+    #[error("un foglio composto si apre solo in PrintDesk")]
+    IsComposition,
     /// Pagine da salvare (`save_pages`): busta, intestazione, pagine o
     /// risoluzione non validi. L'archivio resta com'era
     #[error("pagine non salvabili: {0}")]
@@ -167,6 +196,9 @@ impl ArchiveError {
             ArchiveError::NameTaken => "name-taken",
             ArchiveError::InvalidName => "invalid-name",
             ArchiveError::InvalidPrint(_) => "invalid-print",
+            ArchiveError::InvalidComposition(_) => "invalid-composition",
+            ArchiveError::MissingSource => "missing-source",
+            ArchiveError::IsComposition => "is-composition",
             ArchiveError::InvalidPages(_) => "invalid-pages",
             ArchiveError::NotPrint => "not-print",
             ArchiveError::NotMergeable(_) => "not-mergeable",
@@ -196,7 +228,7 @@ impl Archive {
     }
 
     /// Avanzi: depositi, scansioni temporanee mai lette, elenchi, PDF e
-    /// cartelle di stampa temporanei mai finiti. Solo dentro una cartella vera: dietro un collegamento si
+    /// cartelle di stampe e composizioni temporanei mai finiti. Solo dentro una cartella vera: dietro un collegamento si
     /// cancellerebbe altrove.
     fn remove_leftovers(&self, max_age: Duration) {
         if !is_dir(&self.dir) {
@@ -204,7 +236,9 @@ impl Archive {
         }
         spool::remove_stale(&self.dir.join(spool::SPOOL), max_age);
         temp::remove_stale(&self.dir.join(temp::TEMP), max_age);
-        prints::remove_stale(&self.dir.join(names::PRINTS), max_age);
+        for root in [names::PRINTS, names::COMPOSITIONS] {
+            prints::remove_stale(&self.dir.join(root), max_age);
+        }
         let Ok(list) = fs::read_dir(&self.dir) else {
             return;
         };
@@ -231,14 +265,15 @@ impl Archive {
         Spool::create(&self.dir.join(spool::SPOOL))
     }
 
-    /// Le scansioni, dalla più recente. Le stampe restano nell'elenco.
+    /// Le scansioni, dalla più recente. Stampe e composizioni restano
+    /// nell'elenco.
     pub(crate) fn list(&self) -> Result<Vec<ArchiveEntry>, ArchiveError> {
         let mut entries = self.list_documents()?;
         entries.retain(|e| e.kind == DocumentKind::Scan);
         Ok(entries)
     }
 
-    /// Scansioni e stampe, dalla più recente.
+    /// Tutti i documenti, dal più recente.
     pub(crate) fn list_documents(&self) -> Result<Vec<ArchiveEntry>, ArchiveError> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut entries = self.entries()?;
@@ -421,8 +456,23 @@ impl Archive {
 
     /// I percorsi completi dei file del documento: solo file veri, niente
     /// collegamenti simbolici.
+    /// Un foglio composto non ha file da aprire altrove o da condividere.
     pub(crate) fn paths(&self, id: &str) -> Result<Vec<PathBuf>, ArchiveError> {
-        self.present_paths(&self.get(id)?)
+        let entry = self.get(id)?;
+        if entry.kind == DocumentKind::Composition {
+            return Err(ArchiveError::IsComposition);
+        }
+        self.present_paths(&entry)
+    }
+
+    /// Quello che si mostra nel Finder: il primo file del documento, o la
+    /// cartella di una composizione.
+    pub(crate) fn reveal_path(&self, id: &str) -> Result<PathBuf, ArchiveError> {
+        let entry = self.get(id)?;
+        if entry.kind == DocumentKind::Composition {
+            return self.folder_of(&entry).ok_or(ArchiveError::NotFound);
+        }
+        Ok(self.present_paths(&entry)?.swap_remove(0))
     }
 
     /// I percorsi dei file della voce che ci sono ancora, nell'ordine
@@ -443,16 +493,16 @@ impl Archive {
 
     /// L'anteprima ridotta della prima pagina. Per le scansioni in JPEG
     /// senza anteprima (ritrovate, o salvate quando non è riuscita) vale la
-    /// prima pagina, se non è troppo grande. Per le stampe, la miniatura
-    /// salvata con loro.
+    /// prima pagina, se non è troppo grande. Per stampe e composizioni, la
+    /// miniatura salvata con loro.
     pub(crate) fn preview(&self, id: &str) -> Result<Vec<u8>, ArchiveError> {
         let entry = self.get(id)?;
         self.preview_of(&entry)
     }
 
     fn preview_of(&self, entry: &ArchiveEntry) -> Result<Vec<u8>, ArchiveError> {
-        if entry.kind == DocumentKind::Print {
-            let folder = self.print_dir(&entry.id).ok_or(ArchiveError::NotFound)?;
+        if entry.kind != DocumentKind::Scan {
+            let folder = self.folder_of(entry).ok_or(ArchiveError::NotFound)?;
             return read_limited(&folder.join(names::THUMBNAIL), MAX_PREVIEW);
         }
         let path = self.preview_path(&entry.id);
@@ -466,7 +516,7 @@ impl Archive {
     }
 
     /// Toglie il documento dall'elenco e ne cancella i file: quelli della
-    /// scansione, o tutta la cartella della stampa. I collegamenti
+    /// scansione, o tutta la cartella della stampa o della composizione. I collegamenti
     /// simbolici non sono file dell'archivio: restano dove sono, e da
     /// quelli dentro la cartella di una stampa si cancella solo il
     /// collegamento.
@@ -480,7 +530,7 @@ impl Archive {
     }
 
     /// Sposta il documento nel Cestino del Mac (i file della scansione, o la
-    /// cartella della stampa) e lo toglie dall'elenco. Dal Cestino lo si
+    /// cartella della stampa o della composizione) e lo toglie dall'elenco. Dal Cestino lo si
     /// rimette con «Ripristina» del Finder.
     pub(crate) fn trash(&self, id: &str) -> Result<(), ArchiveError> {
         self.trash_with(id, &mut MacTrash)
@@ -493,8 +543,8 @@ impl Archive {
         let mut entries = self.entries()?;
         let pos = entries.iter().position(|e| e.id == id).ok_or(ArchiveError::NotFound)?;
         let paths = match entries[pos].kind {
-            DocumentKind::Print => vec![self.print_dir(id).ok_or(ArchiveError::NotFound)?],
             DocumentKind::Scan => self.present_paths(&entries[pos])?,
+            _ => vec![self.folder_of(&entries[pos]).ok_or(ArchiveError::NotFound)?],
         };
         ops.trash(&paths)?;
         let entry = entries.remove(pos);
@@ -503,17 +553,17 @@ impl Archive {
     }
 
     /// I file del documento, sotto il lucchetto: quelli della scansione, o
-    /// tutta la cartella della stampa, e l'anteprima. Un file già sparito
+    /// tutta la cartella della stampa o della composizione, e l'anteprima. Un file già sparito
     /// non è un errore; l'elenco lo riscrive chi chiama.
     fn remove_files(&self, entry: &ArchiveEntry) -> Result<(), ArchiveError> {
         let removals: Vec<io::Result<()>> = match entry.kind {
-            DocumentKind::Print => self.print_dir(&entry.id).map(fs::remove_dir_all).into_iter().collect(),
             DocumentKind::Scan => entry
                 .files
                 .iter()
                 .filter(|f| is_present(&self.dir, f))
                 .map(|f| fs::remove_file(self.dir.join(f)))
                 .collect(),
+            _ => self.folder_of(entry).map(fs::remove_dir_all).into_iter().collect(),
         };
         for removed in removals {
             match removed {
@@ -538,12 +588,12 @@ impl Archive {
         rename_with(&self.dir, &entry, name, &mut DiskOps)
     }
 
-    /// La cartella della stampa, se è una cartella vera dentro una
-    /// `stampe/` vera.
-    fn print_dir(&self, id: &str) -> Option<PathBuf> {
-        let prints = self.dir.join(names::PRINTS);
-        let folder = prints.join(id);
-        (names::is_plain_name(id) && is_dir(&prints) && is_dir(&folder)).then_some(folder)
+    /// La cartella di una stampa o di una composizione, se è una cartella
+    /// vera dentro una `stampe/` (o `composizioni/`) vera.
+    fn folder_of(&self, entry: &ArchiveEntry) -> Option<PathBuf> {
+        let root = self.dir.join(entry.kind.folder()?);
+        let folder = root.join(&entry.id);
+        (names::is_plain_name(&entry.id) && is_dir(&root) && is_dir(&folder)).then_some(folder)
     }
 
     fn preview_path(&self, id: &str) -> PathBuf {
@@ -664,6 +714,10 @@ fn rename_with(
 /// una stampa resta nella sua cartella. `None` se uno non sarebbe un file
 /// accettato in lettura.
 fn renamed_files(entry: &ArchiveEntry, name: &str) -> Option<Vec<String>> {
+    // Una composizione porta il suo nome solo nell'elenco
+    if entry.kind == DocumentKind::Composition {
+        return Some(entry.files.clone());
+    }
     let fallback = match entry.format {
         SaveFormat::Pdf => "pdf",
         SaveFormat::Jpeg => "jpg",

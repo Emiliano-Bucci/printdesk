@@ -55,6 +55,12 @@ export interface SavedPages {
   format?: SaveFormat;
 }
 
+/** Una composizione sul "disco": i dati così come arrivati e i suoi file */
+export interface StoredComposition {
+  composition: { sheets: { elements: { source?: string }[] }[] };
+  sources: { id: string; fileName: string; mime: string; data: Uint8Array }[];
+}
+
 /** Una busta di replace_pages letta: l'id della scansione, la risoluzione e le pagine JPEG nell'ordine */
 export interface ReplacedPages {
   id: string;
@@ -170,6 +176,10 @@ export interface E2EControl {
   archive: ArchiveEntry[];
   /** Le stampe archiviate: per id, il testo di impostazioni.json e la copia del file */
   prints: Record<string, { settings: string; fileName: string; mime: string; file: Uint8Array }>;
+  /** Le composizioni salvate, per id (save_composition) */
+  compositions: Record<string, StoredComposition>;
+  /** Con un errore, save_composition fallisce così e la versione di prima resta */
+  compositionError: CommandError | null;
   /** Con un errore, archive_print fallisce così (lo spazio finito sul disco) */
   archivePrintError: CommandError | null;
   /** I documenti salvati con save_pages, nell'ordine: la busta letta, con le misure di ogni pagina */
@@ -370,6 +380,8 @@ function renameEntry(archive: ArchiveEntry[], entry: ArchiveEntry, rawName: stri
   if (!isValidDocumentName(name)) throw { kind: "invalid-name", message: "Nome non valido" } satisfies CommandError;
   const several = entry.files.length > 1;
   const files = entry.files.map((old, i) => {
+    // Una composizione porta il suo nome solo nell'elenco
+    if (entry.kind === "composition") return old;
     const ext = /\.pdf$/i.test(old) ? "pdf" : "jpg";
     // La copia di una stampa resta nella sua cartella stampe/<id>/
     const dir = old.slice(0, old.lastIndexOf("/") + 1);
@@ -400,7 +412,7 @@ function printNameFor(archive: ArchiveEntry[], name: string): string {
  * Gli errori dell'archivio delle stampe (`invalid-print`, `not-print`):
  * l'interfaccia non li distingue, e CommandError non li elenca
  */
-const archiveError = (kind: "invalid-print" | "not-print", message: string) => ({ kind, message });
+const archiveError = (kind: "invalid-print" | "not-print" | "invalid-composition" | "is-composition", message: string) => ({ kind, message });
 const invalidPrint = (why: string) => archiveError("invalid-print", `stampa non valida: ${why}`);
 
 /**
@@ -444,6 +456,72 @@ function readPrint(body: ArrayBuffer) {
     copies: Number.isInteger(copies) && copies >= 1 ? copies : 1,
     color: (record.settings?.color === true ? "color" : "gray") as ArchiveEntry["color"],
   };
+}
+
+const invalidComposition = (why: string) => archiveError("invalid-composition", `composizione non valida: ${why}`);
+
+const isComposition = () => archiveError("is-composition", "un foglio composto si apre solo in PrintDesk");
+
+/** Il tipo di un file di una composizione dai primi byte, come extension() di archive/compositions.rs */
+function sourceMime(data: Uint8Array): string {
+  // I byte si confrontano come numeri: nel browser "latin1" è windows-1252, e 0x89 cambia
+  const starts = (...bytes: number[]) => bytes.every((b, i) => data[i] === b);
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return "image/png";
+  const head = new TextDecoder("latin1").decode(data.subarray(0, 1024));
+  if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") return "image/webp";
+  if (/^.{4}ftyp(hei[cxms]|hev[cx]|mif1|msf1)/s.test(head)) return "image/heic";
+  if (head.includes("%PDF-")) return "application/pdf";
+  throw invalidComposition("un file non è un PDF o una foto");
+}
+
+/**
+ * Il corpo di save_composition, come parse() e resolve() di
+ * archive/compositions.rs: un file senza `bytes` è quello già salvato in
+ * `stored` con lo stesso id.
+ */
+function readSentComposition(body: ArrayBuffer, stored: Record<string, StoredComposition>) {
+  const bytes = new Uint8Array(body);
+  if (bytes.length < 4) throw invalidComposition("busta troppo corta");
+  let at = 4 + new DataView(body).getUint32(0, true);
+  if (at > bytes.length) throw invalidComposition("intestazione troppo lunga");
+  let header: {
+    id?: string;
+    name: string;
+    composition: StoredComposition["composition"];
+    sources: { id: string; fileName?: string; bytes?: number }[];
+    thumbnailBytes: number;
+  };
+  try {
+    header = JSON.parse(new TextDecoder().decode(bytes.subarray(4, at)));
+  } catch {
+    throw invalidComposition("intestazione non valida");
+  }
+  const { id, name, composition, thumbnailBytes } = header;
+  const before = id === undefined ? undefined : stored[id];
+  if (id !== undefined && !before) throw notFound();
+  const sources = header.sources.map((s) => {
+    if (s.bytes === undefined) {
+      const kept = before?.sources.find((k) => k.id === s.id);
+      if (!kept) throw { kind: "missing-source", message: "un file della composizione va salvato di nuovo" } satisfies CommandError;
+      return kept;
+    }
+    const data = bytes.slice(at, at + s.bytes);
+    at += s.bytes;
+    return { id: s.id, fileName: s.fileName ?? "", mime: sourceMime(data), data };
+  });
+  if (at + thumbnailBytes !== bytes.length) throw invalidComposition("lunghezze che non tornano");
+  if (bytes[at] !== 0xff || bytes[at + 1] !== 0xd8) throw invalidComposition("la miniatura non è un JPEG");
+  const ids = new Set(sources.map((s) => s.id));
+  if (ids.size !== sources.length) throw invalidComposition("un file è elencato due volte");
+  if (sources.some((s) => !s.id || !s.fileName)) throw invalidComposition("elenco dei file non valido");
+  if (!Array.isArray(composition?.sheets)) throw invalidComposition("dati non validi");
+  if (!composition.sheets.length || composition.sheets.length > 100) throw invalidComposition("numero di fogli fuori dai limiti");
+  if (composition.sheets.some((sheet) => sheet.elements.some((e) => e.source !== undefined && !ids.has(e.source)))) {
+    throw invalidComposition("un elemento viene da un file che non c'è");
+  }
+  const size = sources.reduce((sum, s) => sum + s.data.length, thumbnailBytes);
+  return { id, name, stored: { composition, sources }, size };
 }
 
 /**
@@ -788,6 +866,8 @@ export function installMockBackend() {
     unknown: [],
     archive: [...(scenario.archive ?? [])],
     prints: scenarioPrints(scenario),
+    compositions: {},
+    compositionError: null,
     archivePrintError: null,
     savedPages: [],
     savePagesError: null,
@@ -1131,10 +1211,10 @@ export function installMockBackend() {
       // quando si apre Scansione.
       case "list_scans":
         // Come archive.rs: dalla più recente, solo le scansioni
-        return [...control.archive].filter((e) => e.kind !== "print").sort((x, y) => y.createdAt - x.createdAt);
+        return [...control.archive].filter((e) => (e.kind ?? "scan") === "scan").sort((x, y) => y.createdAt - x.createdAt);
 
       case "list_documents":
-        // Scansioni e stampe, dalla più recente
+        // Tutti i documenti, dal più recente
         return [...control.archive].sort((x, y) => y.createdAt - x.createdAt);
 
       // Risponde subito: gli screenshot dell'editor a stampa finita non cambiano
@@ -1167,6 +1247,46 @@ export function installMockBackend() {
           file: print.file.slice(),
         };
         return entry;
+      }
+
+      // Come save_composition di archive/compositions.rs: nuova, o la stessa
+      // voce con i dati e la data di adesso
+      case "save_composition": {
+        if (!(payload instanceof ArrayBuffer)) throw invalidComposition("manca la composizione da salvare");
+        if (control.compositionError) throw control.compositionError;
+        const { id, name, stored, size } = readSentComposition(payload, control.compositions);
+        const createdAt = Date.now();
+        const old = id === undefined ? null : entryOf(id);
+        const entryId = old?.id ?? `${createdAt}-${nextScanSeq++}`;
+        const entry: ArchiveEntry = {
+          id: entryId,
+          name: old?.name ?? printNameFor(control.archive, name.trim() || "Composizione"),
+          files: [`composizioni/${entryId}/composizione.json`],
+          format: "pdf",
+          pages: stored.composition.sheets.length,
+          resolution: 0,
+          color: "color",
+          createdAt,
+          bytes: size,
+          kind: "composition",
+          copies: 1,
+        };
+        if (old) control.archive.splice(control.archive.indexOf(old), 1, entry);
+        else control.archive.unshift(entry);
+        control.compositions[entryId] = stored;
+        return entry;
+      }
+
+      case "read_composition": {
+        const entry = entryOf(a.id);
+        const stored = control.compositions[entry.id];
+        if (!stored || control.missingFiles.includes(entry.id)) throw notFound();
+        const { composition, sources } = stored;
+        const listed = sources.map(({ id, fileName, mime, data }) => ({ id, fileName, mime, bytes: data.length }));
+        const header = new TextEncoder().encode(JSON.stringify({ name: entry.name, composition, sources: listed }));
+        const length = new Uint8Array(4);
+        new DataView(length.buffer).setUint32(0, header.length, true);
+        return new Blob([length, header, ...sources.map((s) => s.data as BlobPart)]).arrayBuffer();
       }
 
       // Come save_pages di archive/pages.rs: un PDF nuovo, in elenco come scansione
@@ -1220,7 +1340,7 @@ export function installMockBackend() {
         if (!(payload instanceof ArrayBuffer)) throw invalidPages("mancano le pagine da salvare");
         const replaced = await readReplacedPages(payload);
         const old = entryOf(replaced.id);
-        if (old.kind === "print") throw invalidPages("le pagine di una stampa non si sostituiscono");
+        if (old.kind === "print" || old.kind === "composition") throw invalidPages("si sostituiscono solo le pagine di una scansione");
         if (control.replacePagesError) throw control.replacePagesError;
         control.replacedPages.push(replaced);
         const updated: ArchiveEntry = {
@@ -1268,6 +1388,7 @@ export function installMockBackend() {
       // sono, aperti nel pannello sopra il pulsante `anchor`.
       case "share_archived": {
         const entry = entryOf(a.id);
+        if (entry.kind === "composition") throw isComposition();
         const anchor = a.anchor as Partial<Record<keyof ShareAnchor, unknown>> | undefined;
         const numbers = ["x", "y", "width", "height"] as const;
         if (!anchor || typeof anchor !== "object" || !numbers.every((k) => typeof anchor[k] === "number")) {
@@ -1326,6 +1447,7 @@ export function installMockBackend() {
           return documentEnvelope(temp.name, tempPages);
         }
         const entry = entryOf(a.id);
+        if (entry.kind === "composition") throw isComposition();
         if (control.missingFiles.includes(entry.id)) throw notFound();
         const print = control.prints[entry.id];
         if (entry.kind === "print" && print) {
@@ -1349,7 +1471,7 @@ export function installMockBackend() {
       }
 
       case "open_scan":
-        entryOf(a.id);
+        if (entryOf(a.id).kind === "composition") throw isComposition();
         control.opened.push(String(a.id));
         return null;
 

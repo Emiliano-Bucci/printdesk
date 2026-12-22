@@ -78,8 +78,35 @@ pub(super) const PRINTS: &str = "stampe";
 /// Nella cartella di una stampa, accanto alla copia del file
 pub(super) const THUMBNAIL: &str = "miniatura.jpg";
 pub(super) const SETTINGS: &str = "impostazioni.json";
-/// Una cartella di stampa ancora in scrittura: `stampe/<id>.tmp/`
-pub(super) const PRINT_TEMP_SUFFIX: &str = ".tmp";
+/// Una cartella ancora in scrittura: `stampe/<id>.tmp/`, e così per le
+/// composizioni
+pub(super) const TEMP_SUFFIX: &str = ".tmp";
+
+/// La cartella delle composizioni, dentro quella dell'archivio
+pub(super) const COMPOSITIONS: &str = "composizioni";
+/// Nella cartella di una composizione: i dati, con i nomi dei suoi file
+pub(super) const COMPOSITION: &str = "composizione.json";
+/// La copia di un file usato in una composizione: `sorgente-<unico>.<est>`
+pub(super) const SOURCE_PREFIX: &str = "sorgente-";
+const SOURCE_EXTENSIONS: [&str; 5] = ["pdf", "jpg", "png", "webp", "heic"];
+
+/// Il percorso, relativo all'archivio, dei dati di una composizione.
+pub(super) fn composition_path(id: &str) -> String {
+    format!("{COMPOSITIONS}/{id}/{COMPOSITION}")
+}
+
+/// L'unico percorso accettato dall'elenco per la composizione `id`.
+pub(super) fn is_composition_path(id: &str, path: &str) -> bool {
+    is_plain_name(id) && !id.ends_with(TEMP_SUFFIX) && path == composition_path(id)
+}
+
+/// L'estensione della copia di un file di una composizione. `None` se il
+/// nome non è uno di quelli che si creano: niente cartelle né altri file.
+pub(super) fn source_extension(name: &str) -> Option<&'static str> {
+    let (_, ext) = name.strip_prefix(SOURCE_PREFIX)?.rsplit_once('.')?;
+    let known = SOURCE_EXTENSIONS.into_iter().find(|known| *known == ext)?;
+    is_plain_name(name).then_some(known)
+}
 
 /// La copia del file di una stampa, dentro la sua cartella: un file di
 /// scansione che non prende il posto della miniatura.
@@ -97,7 +124,7 @@ pub(super) fn print_path(id: &str, file: &str) -> String {
 /// cartelle in più. Niente `..` né percorsi assoluti.
 pub(super) fn is_print_path(id: &str, path: &str) -> bool {
     is_plain_name(id)
-        && !id.ends_with(PRINT_TEMP_SUFFIX)
+        && !id.ends_with(TEMP_SUFFIX)
         && path
             .strip_prefix(PRINTS)
             .and_then(|rest| rest.strip_prefix('/'))

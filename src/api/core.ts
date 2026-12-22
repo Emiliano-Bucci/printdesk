@@ -90,6 +90,8 @@ export interface CommandError {
     // Rinomina: nome già di un altro documento, o non valido come nome di file
     | "name-taken"
     | "invalid-name"
+    // composizione da risalvare: un file già salvato non c'è più
+    | "missing-source"
     // pagine non salvate sul disco
     | "storage"
     // manutenzione (maintenance.rs): la stampante la sta facendo, non la

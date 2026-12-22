@@ -4,7 +4,7 @@
 //! Si contano i file regolari dentro le cartelle `stampe/<id>/` delle
 //! stampe nell'elenco: i collegamenti simbolici non si seguono e non si
 //! contano. La pulizia guarda solo le voci `kind: "print"` e la loro data di
-//! archiviazione: le scansioni restano come sono.
+//! archiviazione: scansioni e composizioni restano come sono.
 
 use std::fs;
 use std::io;
@@ -42,7 +42,7 @@ impl Archive {
         let mut usage = ArchiveUsage { bytes: 0, prints: 0 };
         for entry in self.entries()?.iter().filter(|e| e.kind == DocumentKind::Print) {
             usage.prints = usage.prints.saturating_add(1);
-            if let Some(folder) = self.print_dir(&entry.id) {
+            if let Some(folder) = self.folder_of(entry) {
                 usage.bytes = usage.bytes.saturating_add(regular_bytes(&folder)?);
             }
         }
@@ -69,7 +69,7 @@ impl Archive {
                 kept.push(entry);
                 continue;
             }
-            let bytes = match self.print_dir(&entry.id) {
+            let bytes = match self.folder_of(&entry) {
                 Some(folder) => regular_bytes(&folder),
                 None => Ok(0),
             };

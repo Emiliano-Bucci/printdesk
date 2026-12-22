@@ -28,7 +28,8 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::names::{self, PRINT_TEMP_SUFFIX, PRINTS, SETTINGS, THUMBNAIL};
+use super::names::{self, PRINTS, SETTINGS, TEMP_SUFFIX, THUMBNAIL};
+use super::pages::split_header;
 use super::{
     Archive, ArchiveEntry, ArchiveError, DocumentKind, SEQ, SaveFormat, ensure_dir, index, is_dir, is_present,
     read_limited,
@@ -40,7 +41,7 @@ use crate::pdf;
 const MAX_FILE: usize = 100 * 1024 * 1024;
 /// L'intestazione JSON, impostazioni comprese
 const MAX_HEADER: usize = 64 * 1024;
-const MAX_THUMBNAIL: usize = 2 * 1024 * 1024;
+pub(super) const MAX_THUMBNAIL: usize = 2 * 1024 * 1024;
 /// `impostazioni.json`: l'intestazione d'arrivo, indentata, ci sta largamente
 const MAX_SETTINGS: u64 = 1024 * 1024;
 /// Un nome già usato diventa "<nome> 2", poi "<nome> 3"… fino a questo
@@ -86,7 +87,7 @@ impl Archive {
         let prints = self.dir.join(PRINTS);
         ensure_dir(&prints)?;
         let id = format!("{now_ms}-{}", SEQ.fetch_add(1, Ordering::Relaxed));
-        let tmp = prints.join(format!("{id}{PRINT_TEMP_SUFFIX}"));
+        let tmp = prints.join(format!("{id}{TEMP_SUFFIX}"));
         // `create_dir` e non `create_dir_all`: una cartella che c'è già non
         // è nostra
         fs::create_dir(&tmp)?;
@@ -139,7 +140,7 @@ impl Archive {
         if entry.kind != DocumentKind::Print {
             return Err(ArchiveError::NotPrint);
         }
-        let folder = self.print_dir(&entry.id).ok_or(ArchiveError::NotFound)?;
+        let folder = self.folder_of(&entry).ok_or(ArchiveError::NotFound)?;
         Ok((entry, folder))
     }
 
@@ -155,7 +156,8 @@ impl Archive {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut entries = self.entries()?;
         let ext = extension(request.format);
-        let name = free_name(&request.name, ext, &entries).ok_or(ArchiveError::NameTaken)?;
+        let fits = |name: &str| names::is_print_file_name(&format!("{name}.{ext}"));
+        let name = free_name(&request.name, &entries, fits).ok_or(ArchiveError::NameTaken)?;
         let file = format!("{name}.{ext}");
         fs::rename(tmp.join(copy), tmp.join(&file))?;
         let prints = self.dir.join(PRINTS);
@@ -190,21 +192,21 @@ impl Archive {
     }
 }
 
-/// Toglie le cartelle `stampe/*.tmp/` ferme da almeno `max_age`: stampe
-/// interrotte a metà. Solo cartelle vere dentro una `stampe/` vera: i
-/// collegamenti non si seguono.
-pub(super) fn remove_stale(prints: &Path, max_age: Duration) {
-    if !is_dir(prints) {
+/// Toglie le cartelle `*.tmp/` di `stampe/` (o di `composizioni/`) ferme da
+/// almeno `max_age`: salvataggi interrotti a metà. Solo cartelle vere dentro
+/// una cartella vera: i collegamenti non si seguono.
+pub(super) fn remove_stale(dir: &Path, max_age: Duration) {
+    if !is_dir(dir) {
         return;
     }
-    let Ok(list) = fs::read_dir(prints) else {
+    let Ok(list) = fs::read_dir(dir) else {
         return;
     };
     for item in list.flatten() {
         let temp = item
             .file_name()
             .to_str()
-            .is_some_and(|n| n.len() > PRINT_TEMP_SUFFIX.len() && n.ends_with(PRINT_TEMP_SUFFIX));
+            .is_some_and(|n| n.len() > TEMP_SUFFIX.len() && n.ends_with(TEMP_SUFFIX));
         // `DirEntry::metadata` e `file_type` non seguono i collegamenti
         let old = item
             .metadata()
@@ -224,13 +226,7 @@ fn invalid(why: &'static str) -> ArchiveError {
 
 /// Legge e controlla la busta, senza toccare il disco.
 fn parse(body: &[u8]) -> Result<PrintRequest<'_>, ArchiveError> {
-    let (len, rest) = body.split_first_chunk::<4>().ok_or(invalid("busta troppo corta"))?;
-    let header_len = u32::from_le_bytes(*len) as usize;
-    if header_len > MAX_HEADER || header_len > rest.len() {
-        return Err(invalid("intestazione troppo lunga"));
-    }
-    let (header, rest) = rest.split_at(header_len);
-    let header: Header = serde_json::from_slice(header).map_err(|_| invalid("intestazione non valida"))?;
+    let (header, rest) = split_header::<Header>(body, MAX_HEADER, invalid)?;
     if !header.settings.is_object() {
         return Err(invalid("impostazioni non valide"));
     }
@@ -313,7 +309,7 @@ fn write_folder(tmp: &Path, request: &PrintRequest<'_>, copy: &str) -> io::Resul
     Ok(())
 }
 
-fn write_new(path: &Path, data: &[u8]) -> io::Result<()> {
+pub(super) fn write_new(path: &Path, data: &[u8]) -> io::Result<()> {
     let mut file = fs::OpenOptions::new().write(true).create_new(true).open(path)?;
     file.write_all(data)?;
     file.sync_all()
@@ -322,17 +318,14 @@ fn write_new(path: &Path, data: &[u8]) -> io::Result<()> {
 /// Il primo nome libero: quello chiesto (reso sicuro da `safe_name`), poi
 /// "<nome> 2" … "<nome> 99", accorciato quanto serve perché anche con il
 /// numero sia un nome di documento valido. Libero: nessun altro documento
-/// lo porta, senza distinguere maiuscole e minuscole.
-fn free_name(wanted: &str, ext: &str, entries: &[ArchiveEntry]) -> Option<String> {
+/// lo porta, senza distinguere maiuscole e minuscole. `fits`: le altre
+/// regole di chi lo chiede.
+pub(super) fn free_name(wanted: &str, entries: &[ArchiveEntry], fits: impl Fn(&str) -> bool) -> Option<String> {
     let base = names::safe_name(wanted);
     let taken: HashSet<String> = entries.iter().map(|e| e.name.to_lowercase()).collect();
     std::iter::once(base.clone())
         .chain((2..=LAST_SUFFIX).map(|n| numbered(&base, n)))
-        .find(|name| {
-            names::is_document_name(name)
-                && names::is_print_file_name(&format!("{name}.{ext}"))
-                && !taken.contains(&name.to_lowercase())
-        })
+        .find(|name| names::is_document_name(name) && fits(name) && !taken.contains(&name.to_lowercase()))
 }
 
 /// "<nome> <n>", con il nome tagliato tra un carattere e l'altro se il

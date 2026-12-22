@@ -5,7 +5,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use super::names::{is_plain_name, is_print_path, is_scan_file_name, unique};
+use super::names::{is_composition_path, is_plain_name, is_print_path, is_scan_file_name, unique};
 use super::{ArchiveEntry, DocumentKind};
 
 pub(super) const INDEX: &str = "index.json";
@@ -56,11 +56,13 @@ pub(super) fn load(dir: &Path) -> io::Result<Loaded> {
 }
 
 /// I file di una scansione sono nella cartella principale; quello di una
-/// stampa, uno solo, nella sua cartella `stampe/<id>/`.
+/// stampa, uno solo, nella sua cartella `stampe/<id>/`; di una composizione
+/// si nominano i dati, in `composizioni/<id>/`.
 fn has_valid_files(entry: &ArchiveEntry) -> bool {
     match entry.kind {
         DocumentKind::Scan => !entry.files.is_empty() && entry.files.iter().all(|f| is_scan_file_name(f)),
         DocumentKind::Print => matches!(entry.files.as_slice(), [file] if is_print_path(&entry.id, file)),
+        DocumentKind::Composition => matches!(entry.files.as_slice(), [file] if is_composition_path(&entry.id, file)),
     }
 }
 

@@ -527,6 +527,8 @@ pub fn run() {
             commands::archive::read_document,
             commands::archive::save_pages,
             commands::archive::replace_pages,
+            commands::archive::save_composition,
+            commands::archive::read_composition,
             commands::archive::export_document,
             commands::mac::take_opened_documents,
             commands::mac::share_document,

@@ -147,6 +147,9 @@ impl Archive {
             return self.read_temp(folder);
         }
         let entry = self.get(id)?;
+        if entry.kind == DocumentKind::Composition {
+            return Err(ArchiveError::IsComposition);
+        }
         // Solo file veri dentro cartelle vere, niente collegamenti
         let paths = self.present_paths(&entry)?;
         envelope(&entry.name, &paths)
@@ -249,8 +252,8 @@ impl Archive {
         let (header, data) = open_envelope::<ReplaceHeader>(body)?;
         let pages = jpeg_pages(header.dpi, &header.pages, data)?;
         let entry = self.get(&header.id)?;
-        if entry.kind == DocumentKind::Print {
-            return Err(invalid("le pagine di una stampa non si sostituiscono"));
+        if entry.kind != DocumentKind::Scan {
+            return Err(invalid("si sostituiscono solo le pagine di una scansione"));
         }
 
         // Fuori dal lucchetto: le pagine nel deposito, l'anteprima e, per
@@ -680,9 +683,19 @@ pub(super) fn envelope(name: &str, paths: &[PathBuf]) -> Result<Vec<u8>, Archive
 
 /// Apre la busta: l'intestazione JSON `H` e i byte che la seguono.
 fn open_envelope<H: DeserializeOwned>(body: &[u8]) -> Result<(H, &[u8]), ArchiveError> {
+    split_header(body, MAX_HEADER, invalid)
+}
+
+/// Come `open_envelope`, con l'intestazione più lunga accettata e l'errore
+/// di chi chiama.
+pub(super) fn split_header<H: DeserializeOwned>(
+    body: &[u8],
+    max: usize,
+    invalid: fn(&'static str) -> ArchiveError,
+) -> Result<(H, &[u8]), ArchiveError> {
     let (len, rest) = body.split_first_chunk::<4>().ok_or(invalid("busta troppo corta"))?;
     let header_len = u32::from_le_bytes(*len) as usize;
-    if header_len > MAX_HEADER || header_len > rest.len() {
+    if header_len > max || header_len > rest.len() {
         return Err(invalid("intestazione troppo lunga"));
     }
     let (header, data) = rest.split_at(header_len);

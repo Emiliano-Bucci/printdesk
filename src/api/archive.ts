@@ -1,10 +1,12 @@
 // I documenti salvati su questo Mac, scansioni e stampe: i comandi di
 // src-tauri/src/commands/archive.rs.
 import { invoke } from "@tauri-apps/api/core";
+import type { Composition } from "../lib/composition";
+import { asCommandError } from "./core";
 import type { SaveFormat, ScanColor } from "./scan";
 
-/** Una scansione, o la copia di una stampa (archive/prints.rs) */
-export type DocumentKind = "scan" | "print";
+/** Una scansione, la copia di una stampa (archive/prints.rs) o un foglio composto (archive/compositions.rs) */
+export type DocumentKind = "scan" | "print" | "composition";
 
 export interface ArchiveEntry {
   id: string;
@@ -15,7 +17,7 @@ export interface ArchiveEntry {
   pages: number;
   resolution: number;
   color: ScanColor;
-  /** Millisecondi dal 1970 */
+  /** Millisecondi dal 1970; per una composizione, l'ultimo salvataggio */
   createdAt: number;
   bytes: number;
   /** La parte Rust lo manda sempre; assente vale "scan" (le voci di prima) */
@@ -27,7 +29,7 @@ export interface ArchiveEntry {
 /** Solo le scansioni */
 export const listScans = () => invoke<ArchiveEntry[]>("list_scans");
 
-/** Scansioni e stampe, dalla più recente */
+/** Tutti i documenti, dal più recente */
 export const listDocuments = () => invoke<ArchiveEntry[]>("list_documents");
 
 /** Lo spazio occupato dalle copie delle stampe (archive_usage) */
@@ -91,20 +93,23 @@ export async function archivePrint(print: { name: string; file: File; settings: 
 export const MAX_SAVED_PAGES = 40;
 
 /**
- * La busta binaria di archive/pages.rs: 4 byte con la lunghezza
- * dell'intestazione (u32 little endian), l'intestazione JSON (con `pages`, la
- * lunghezza di ogni pagina), poi i byte delle pagine nell'ordine.
+ * Una busta binaria: 4 byte con la lunghezza dell'intestazione (u32 little
+ * endian), l'intestazione JSON, poi i byte delle parti nell'ordine.
  */
-export async function pagesEnvelope(header: object, pages: readonly Blob[]): Promise<ArrayBuffer> {
-  const head = new TextEncoder().encode(JSON.stringify({ ...header, pages: pages.map((p) => p.size) }));
-  const body = new Uint8Array(4 + head.length + pages.reduce((n, p) => n + p.size, 0));
+async function envelope(header: object, parts: readonly Blob[], changed: string): Promise<ArrayBuffer> {
+  const head = new TextEncoder().encode(JSON.stringify(header));
+  const body = new Uint8Array(4 + head.length + parts.reduce((n, p) => n + p.size, 0));
   new DataView(body.buffer).setUint32(0, head.length, true);
   body.set(head, 4);
   let at = 4 + head.length;
-  for (const page of pages) at = await copyInto(page, body, at);
-  if (at !== body.length) throw new Error("una pagina è cambiata durante la copia");
+  for (const part of parts) at = await copyInto(part, body, at);
+  if (at !== body.length) throw new Error(changed);
   return body.buffer;
 }
+
+/** La busta di archive/pages.rs: nell'intestazione, `pages` è la lunghezza di ogni pagina */
+export const pagesEnvelope = (header: object, pages: readonly Blob[]) =>
+  envelope({ ...header, pages: pages.map((p) => p.size) }, pages, "una pagina è cambiata durante la copia");
 
 /**
  * Salva pagine JPEG come documento nuovo, in elenco come scansione: un PDF, o
@@ -127,6 +132,13 @@ export async function replacePages(id: string, dpi: number, pages: readonly Blob
 /** Il testo di impostazioni.json di una stampa, così come salvato (errore `not-print` per una scansione) */
 export const printSettings = (id: string) => invoke<string>("print_settings", { id });
 
+/** Apre una busta (vedi `envelope`): l'intestazione, e dove cominciano i byte. Lancia `incomplete` se è tagliata */
+function openEnvelope(body: ArrayBuffer, incomplete: string): { header: unknown; at: number } {
+  const length = body.byteLength < 4 ? Infinity : new DataView(body).getUint32(0, true);
+  if (length > body.byteLength - 4) throw new Error(incomplete);
+  return { header: JSON.parse(new TextDecoder().decode(new Uint8Array(body, 4, length))), at: 4 + length };
+}
+
 /** I tipi di file che l'archivio tiene per una stampa (mime di archive/prints.rs) */
 const ARCHIVED_TYPES = ["application/pdf", "image/jpeg"];
 
@@ -136,15 +148,12 @@ const ARCHIVED_TYPES = ["application/pdf", "image/jpeg"];
  * `{ fileName, mime }`, i byte del file. Lancia un errore se non torna.
  */
 export function unframeDocumentFile(body: ArrayBuffer): File {
-  if (body.byteLength < 4) throw new Error("la copia del file è incompleta");
-  const length = new DataView(body).getUint32(0, true);
-  if (length > body.byteLength - 4) throw new Error("la copia del file è incompleta");
-  const header: unknown = JSON.parse(new TextDecoder().decode(new Uint8Array(body, 4, length)));
+  const { header, at } = openEnvelope(body, "la copia del file è incompleta");
   const { fileName, mime } = (typeof header === "object" && header !== null ? header : {}) as Record<string, unknown>;
   if (typeof fileName !== "string" || !fileName || typeof mime !== "string" || !ARCHIVED_TYPES.includes(mime)) {
     throw new Error("la copia del file non dice cos'è");
   }
-  return new File([body.slice(4 + length)], fileName, { type: mime });
+  return new File([body.slice(at)], fileName, { type: mime });
 }
 
 /** La copia salvata di una stampa, come File con il suo nome e tipo (errore `not-print` per una scansione) */
@@ -167,16 +176,14 @@ export interface DocumentFiles {
  * arrivato, qualunque sia: l'editor dice se si apre.
  */
 export function unframeDocument(body: ArrayBuffer, { incoming = false }: { incoming?: boolean } = {}): DocumentFiles {
-  const incomplete = () => new Error("i file del documento sono incompleti");
-  if (body.byteLength < 4) throw incomplete();
-  const length = new DataView(body).getUint32(0, true);
-  if (length > body.byteLength - 4) throw incomplete();
-  const header: unknown = JSON.parse(new TextDecoder().decode(new Uint8Array(body, 4, length)));
+  const cut = "i file del documento sono incompleti";
+  const incomplete = () => new Error(cut);
+  const { header, at: start } = openEnvelope(body, cut);
   const { name, files } = (typeof header === "object" && header !== null ? header : {}) as Record<string, unknown>;
   if (typeof name !== "string" || !Array.isArray(files) || (files.length === 0 && !incoming)) {
     throw new Error("i file del documento non dicono cosa sono");
   }
-  let at = 4 + length;
+  let at = start;
   const out = files.map((f: unknown) => {
     const { fileName, mime, bytes } = (typeof f === "object" && f !== null ? f : {}) as Record<string, unknown>;
     if (typeof fileName !== "string" || !fileName || typeof mime !== "string" || (!incoming && !ARCHIVED_TYPES.includes(mime))) {
@@ -194,6 +201,81 @@ export function unframeDocument(body: ArrayBuffer, { incoming = false }: { incom
 /** I file di un documento dell'archivio, da aprire nell'editor (errore `not-found` se non ci sono più) */
 export const readDocument = async (id: string) => unframeDocument(await invoke<ArrayBuffer>("read_document", { id }));
 
+/** Un file da cui vengono elementi di una composizione: `id` è il `source` degli elementi */
+export interface CompositionSource {
+  id: string;
+  file: File;
+}
+
+export interface CompositionDraft {
+  /** Assente la prima volta */
+  id?: string;
+  name: string;
+  composition: Composition;
+  sources: readonly CompositionSource[];
+  /** Il primo foglio, in JPEG */
+  thumbnail: Blob;
+}
+
+/**
+ * Salva una composizione nuova, o di nuovo quella con quell'`id`: i file in
+ * `saved` sono già nell'archivio e non viaggiano di nuovo (se uno non c'è più
+ * si rimanda tutto), quelli che non sono più in `sources` si cancellano. Il
+ * nome vale solo la prima volta. La busta è quella di
+ * archive/compositions.rs. Restituisce la voce salvata.
+ *
+ * Una chiamata alla volta: vale quella che finisce per ultima, non quella
+ * partita per ultima.
+ */
+export async function saveComposition(draft: CompositionDraft, saved: ReadonlySet<string> = new Set()): Promise<ArchiveEntry> {
+  const { id, name, composition, sources, thumbnail } = draft;
+  const fresh = sources.filter((s) => !saved.has(s.id));
+  const header = {
+    id,
+    name,
+    composition,
+    sources: sources.map((s) => (saved.has(s.id) ? { id: s.id } : { id: s.id, fileName: s.file.name, bytes: s.file.size })),
+    thumbnailBytes: thumbnail.size,
+  };
+  const body = await envelope(header, [...fresh.map((s) => s.file), thumbnail], "un file è cambiato durante la copia");
+  try {
+    return await invoke<ArchiveEntry>("save_composition", body);
+  } catch (e) {
+    if (saved.size > 0 && asCommandError(e).kind === "missing-source") return saveComposition(draft);
+    throw e;
+  }
+}
+
+/** Una composizione riaperta */
+export interface SavedComposition {
+  name: string;
+  composition: Composition;
+  sources: CompositionSource[];
+}
+
+/**
+ * Riapre una composizione con i suoi file (errore `not-found` se non c'è
+ * più). La forma dei dati la controlla archive/compositions.rs.
+ */
+export async function readComposition(id: string): Promise<SavedComposition> {
+  const body = await invoke<ArrayBuffer>("read_composition", { id });
+  const cut = "la composizione è incompleta";
+  const opened = openEnvelope(body, cut);
+  const header = opened.header as {
+    name: string;
+    composition: Composition;
+    sources: { id: string; fileName: string; mime: string; bytes: number }[];
+  };
+  let at = opened.at;
+  const sources = header.sources.map(({ id, fileName, mime, bytes }) => {
+    const file = new File([body.slice(at, at + bytes)], fileName, { type: mime });
+    at += bytes;
+    return { id, file };
+  });
+  if (at !== body.byteLength) throw new Error(cut);
+  return { name: header.name, composition: header.composition, sources };
+}
+
 /** Prima pagina in JPEG */
 export const scanPreview = (id: string) => invoke<ArrayBuffer>("scan_preview", { id });
 
@@ -203,7 +285,7 @@ export const revealScan = (id: string) => invoke<void>("reveal_scan", { id });
 
 export const deleteScan = (id: string) => invoke<void>("delete_scan", { id });
 
-/** Sposta il documento nel Cestino del Mac (file della scansione o cartella della stampa) e lo toglie dall'elenco */
+/** Sposta il documento nel Cestino del Mac (file della scansione, o cartella della stampa o della composizione) e lo toglie dall'elenco */
 export const trashDocument = (id: string) => invoke<void>("trash_document", { id });
 
 /** Dà un nome nuovo al documento (file e voce dell'elenco); restituisce la voce aggiornata */
