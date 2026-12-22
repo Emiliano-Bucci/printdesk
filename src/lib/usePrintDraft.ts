@@ -101,10 +101,21 @@ export interface EditorDraft extends PrintDraft {
   /**
    * Tutte le pagine del documento, nell'ordine del documento, come JPEG alla
    * loro misura vera (pageImage, a CROP_DPI): quelle ritagliate con il loro
-   * JPEG. Con `turns` le pagine girate escono come le mostra l'anteprima sul
-   * foglio `sheet` (shownTurns); senza, tutte com'erano. Rifiuta se nel frattempo si è aperto un altro documento.
+   * JPEG. Con `only` disegna solo quelle pagine, nel suo ordine. Con `turns` le
+   * pagine girate escono come le mostra l'anteprima sul foglio `sheet`
+   * (shownTurns); senza, tutte com'erano. Rifiuta se nel frattempo si è aperto
+   * un altro documento.
    */
-  pageJpegs: (turns?: Readonly<Record<number, number>>, sheet?: PageSize | null) => Promise<Blob[]>;
+  pageJpegs: (options?: PageJpegsOptions) => Promise<Blob[]>;
+}
+
+export interface PageJpegsOptions {
+  /** Quali pagine e in che ordine; senza, tutte nell'ordine del documento */
+  only?: readonly number[];
+  /** I quarti di giro scelti dall'utente, per numero di pagina */
+  turns?: Readonly<Record<number, number>>;
+  /** Il foglio dell'anteprima */
+  sheet?: PageSize | null;
 }
 
 interface Cropped {
@@ -375,7 +386,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     return true;
   }, []);
 
-  const pageJpegs = useCallback(async (turns: Readonly<Record<number, number>> = {}, sheet: PageSize | null = null) => {
+  const pageJpegs = useCallback(async ({ only, turns = {}, sheet = null }: PageJpegsOptions = {}) => {
     const mine = generation.current;
     const current = docRef.current;
     if (!current) throw new Error("Il documento non è ancora aperto");
@@ -385,7 +396,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     const turned = await shownTurns(current, turns, sheet);
     const out: Blob[] = [];
     // Una pagina alla volta: a 300 dpi ognuna occupa decine di MB mentre si disegna
-    for (let n = 1; n <= current.pages; n++) {
+    for (const n of only ?? allPages(current.pages).order) {
       const crop = crops[n];
       const turn = turned[n] ?? 0;
       out.push(crop && !turn ? crop.file : (await pageImage(current, n, undefined, turn)).jpeg);

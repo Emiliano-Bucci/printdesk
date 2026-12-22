@@ -3,11 +3,11 @@
 // ambra per gli avvisi, blu (oggi verde pino chiaro: resta il nome del tono) per le domande. Icona, titolo, testo e
 // a destra i pulsanti: il principale (il rimedio) è al massimo uno.
 import { useId, type ReactNode } from "react";
-import { CircleAlert, Droplet, Info, X, type LucideIcon } from "lucide-react";
+import { CircleAlert, CircleCheck, Droplet, Info, X, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
 import { buttonPrimaryRaw, buttonSecondaryRaw, Spinner } from "../ui";
 
-export type BandTone = "rosso" | "ambra" | "blu";
+export type BandTone = "rosso" | "ambra" | "blu" | "verde";
 
 export interface BandAction {
   label: string;
@@ -22,7 +22,7 @@ export interface BandAction {
   opener?: string;
 }
 
-const TONE_ICON: Record<BandTone, LucideIcon> = { rosso: CircleAlert, ambra: Droplet, blu: Info };
+const TONE_ICON: Record<BandTone, LucideIcon> = { rosso: CircleAlert, ambra: Droplet, blu: Info, verde: CircleCheck };
 
 const band = css({
   display: "flex",
@@ -37,7 +37,8 @@ const band = css({
   flexShrink: 0,
   "&[data-tone=rosso]": { bg: "band.rosso", borderColor: "band.rossoBorder" },
   "&[data-tone=ambra]": { bg: "band.ambra", borderColor: "band.ambraBorder" },
-  "&[data-tone=blu]": { bg: "band.blu", borderColor: "band.bluBorder" },
+  // Il fatto (la scansione salvata): il verde chiaro della fascia blu, con il segno verde
+  "&[data-tone=blu], &[data-tone=verde]": { bg: "band.blu", borderColor: "band.bluBorder" },
 });
 
 const iconColor: Record<BandTone, string> = {
@@ -45,6 +46,7 @@ const iconColor: Record<BandTone, string> = {
   ambra: css({ color: "warning" }),
   // L'`--ink` delle tavole: al buio più chiaro del primario
   blu: css({ color: "ctl.ghostText" }),
+  verde: css({ color: "success" }),
 };
 
 const small = { minH: "36px", px: "14px", fontSize: "14px" } as const;
@@ -119,7 +121,7 @@ export function Band({
   label?: string;
   /**
    * Si annuncia appena compare (role="alert"): il blocco e la domanda sì,
-   * l'avviso no. Spento quando lo annuncia già la pillola di stato.
+   * l'avviso no; il fatto (verde) senza interrompere (role="status"). Spento quando lo annuncia già la pillola di stato.
    */
   announce?: boolean;
   /**
@@ -136,7 +138,7 @@ export function Band({
       data-band
       data-tone={tone}
       className={band}
-      role={announce ? "alert" : undefined}
+      role={announce ? (tone === "verde" ? "status" : "alert") : undefined}
       aria-label={label}
       aria-labelledby={label ? undefined : titleId}
     >

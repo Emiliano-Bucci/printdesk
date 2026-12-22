@@ -80,13 +80,11 @@ const isReordered = ({ list }: EditorDraft) => !!list?.order.some((page, i) => p
 
 /**
  * Tutte le pagine come JPEG a CROP_DPI, nell'ordine della colonna come le
- * stampa, anche quelle tolte dalla stampa. L'ordine è quello del clic:
- * pageJpegs le dà nell'ordine del documento, ognuna con il suo ritaglio e
- * girata come la mostra l'anteprima sul foglio `sheet`, se l'utente l'ha girata.
+ * stampa, anche quelle tolte dalla stampa: ognuna con il suo ritaglio e girata
+ * come la mostra l'anteprima sul foglio `sheet`, se l'utente l'ha girata.
  */
-async function columnJpegs({ list, turns, pageJpegs }: EditorDraft, sheet: PageSize | null): Promise<Blob[]> {
-  const jpegs = await pageJpegs(turns, sheet);
-  return list ? list.order.map((page) => jpegs[page - 1]) : jpegs;
+function columnJpegs({ list, turns, pageJpegs }: EditorDraft, sheet: PageSize | null): Promise<Blob[]> {
+  return pageJpegs({ only: list?.order, turns, sheet });
 }
 
 /**

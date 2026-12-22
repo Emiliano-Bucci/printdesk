@@ -2,7 +2,7 @@
 // In alto la barra con il documento, a sinistra le pagine (124 px), al centro
 // l'anteprima, a destra il pannello (320 px). La stampa in corso e i suoi avvisi restano nell'editor: il
 // pannello mostra come va, la colonna quali pagine sono uscite. In modalità
-// scansione (lotto 4) il pannello è "Scansiona più pagine": le pagine arrivano
+// scansione (lotto 4) il pannello è quello della scansione (ScanPanel): le pagine arrivano
 // dallo scanner, una dopo l'altra, in fondo alla colonna. Con "Fatto" vanno in
 // un PDF in Documenti, e l'editor torna al pannello Stampa con quel documento.
 // Il pannello ha le schede Stampa, Salva e Condividi: con la scheda scelta
@@ -13,7 +13,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ArchiveEntry } from "../../api";
 import { TriangleAlert } from "lucide-react";
 import { css } from "../../../styled-system/css";
+import { Band } from "../../components/Band";
 import { MovedCard } from "../../components/MovedCard";
+import { UndoNotice } from "../../components/UndoNotice";
 import { textLink } from "../../ui";
 import { describe, printNotice } from "../../lib/describe";
 import { haltFor } from "../../lib/halt";
@@ -39,7 +41,7 @@ import { PageStrip } from "./PageStrip";
 import { isOnePhoto, panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
 import { SavePanel, useDocSave, type DocSource, type OnSaved, type ReplacePages, type SavePages } from "./panels/SavePanel";
 import { SharePanel, useDocShare } from "./panels/SharePanel";
-import { SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
+import { lastOf, SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
 import { Preview } from "./Preview";
 import { RunPaused } from "./RunPaused";
 import { RunProgress } from "./RunProgress";
@@ -87,6 +89,8 @@ interface Props {
    * `onSaved`: le pagine sono in Documenti, la modalità scansione finisce
    */
   scan?: { scanner: ScannerState; blocked?: string; onSaved: (entry: ArchiveEntry) => void };
+  /** La scansione aperta è appena stata salvata con "Fatto": la fascia verde sopra l'anteprima */
+  savedScan?: { name: string; onOpenDocuments: () => void };
 }
 
 /** Le impostazioni della stampa riaperta che la stampante non ha più, già cambiate (catalogo editor.md) */
@@ -114,6 +118,7 @@ export function Editor({
   cropFirst,
   onCropFirst,
   scan,
+  savedScan,
 }: Props) {
   const { ensure } = caps;
   // Durante una scansione la coda della stampante è occupata: le capacità si chiedono dopo
@@ -158,7 +163,7 @@ export function Editor({
 
   // Come sta la pagina davvero: senza bordi Adatta diventa Riempi, per l'anteprima e per le miniature
   const fit = effectiveFit(draft.fit, print.borderless);
-  const order = draft.list ? chosenPages(draft.list) : [];
+  const order = session ? (session.pages?.order ?? []) : draft.list ? chosenPages(draft.list) : [];
   // La pagina scelta vale per il documento in cui è stata scelta: un file nuovo
   // riparte dalla prima (un ritaglio non cambia documento)
   const { docKey } = draft;
@@ -174,7 +179,7 @@ export function Editor({
   // Durante la stampa l'anteprima segue il foglio in lavorazione
   const printingPage = running && !tried ? (rs?.current?.page ?? null) : null;
   const page =
-    printingPage ?? (selected !== null && draft.list?.order.includes(selected) ? selected : (order[0] ?? null));
+    printingPage ?? (selected !== null && (session ? order : draft.list?.order)?.includes(selected) ? selected : (order[0] ?? null));
 
   // Il ritaglio aperto su una pagina, finché il documento è quello e non si stampa
   const [cropping, setCropping] = useState<{ doc: PageDocument | null; page: number } | null>(null);
@@ -227,8 +232,27 @@ export function Editor({
                 .filter(Boolean)
                 .join(", ");
 
+  // "Elimina pagina" in modalità scansione: si passa a quella dopo, o alla precedente se era l'ultima
+  const deletePage = (p: number) => {
+    const at = order.indexOf(p);
+    const next = order[at + 1] ?? order[at - 1];
+    session?.remove(p);
+    if (next !== undefined) setSelected(next);
+  };
+  // Annulla: si torna a vedere la pagina rimessa. Se non ce ne sono altre da
+  // rimettere l'avviso se ne va, e il fuoco passa alla sua miniatura
+  const removed = session?.removed ?? [];
+  const lastRemoved = lastOf(removed);
+  const undoDelete = () => {
+    if (!session || !lastRemoved) return;
+    session.restore();
+    setSelected(lastRemoved.page);
+    if (removed.length > 1) return;
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true }));
+  };
+
   let center: ReactNode;
-  if (session && (session.current !== null || !draft.doc)) {
+  if (session && (session.current !== null || session.ready === 0)) {
     center = <ScanStage session={session} />;
   } else if (testDone && tried && rs) {
     center = (
@@ -266,20 +290,34 @@ export function Editor({
     );
   } else {
     center = (
-      <Preview
-        doc={draft.doc}
-        order={order}
-        page={page}
-        excluded={draft.list ? draft.list.order.filter((p) => draft.list?.off.has(p)) : []}
-        media={print.media}
-        borderless={print.borderless}
-        fit={fit}
-        onFit={draft.setFit}
-        turns={draft.turns}
-        onRotate={draft.rotate}
-        locked={!!rs}
-        onCrop={(p) => setCropping({ doc: draft.docKey, page: p })}
-      />
+      <div className={previewColumn}>
+        {savedScan && !session && !rs && (
+          <div className={css({ pt: "14px", px: "20px" })}>
+            <Band
+              roomy
+              tone="verde"
+              title="Salvata in Documenti"
+              text={savedScan.name}
+              secondary={[{ label: "Apri in Documenti", onClick: savedScan.onOpenDocuments }]}
+            />
+          </div>
+        )}
+        <Preview
+          doc={draft.doc}
+          order={order}
+          page={page}
+          excluded={draft.list ? draft.list.order.filter((p) => draft.list?.off.has(p)) : []}
+          media={print.media}
+          borderless={print.borderless}
+          fit={fit}
+          onFit={draft.setFit}
+          turns={draft.turns}
+          onRotate={draft.rotate}
+          locked={!!rs}
+          onCrop={(p) => setCropping({ doc: draft.docKey, page: p })}
+          scan={session ? { onDelete: deletePage, saving: session.saving } : undefined}
+        />
+      </div>
     );
   }
 
@@ -355,14 +393,14 @@ export function Editor({
       <div className={css({ display: cropPage === null ? "contents" : "none" })}>
         <PageStrip
           doc={draft.doc}
-          list={draft.list}
+          list={session ? session.pages : draft.list}
           sheet={print.media}
           fit={fit}
           turns={draft.turns}
           current={page}
           onSelect={setSelected}
           onToggle={draft.toggle}
-          onMove={draft.move}
+          onMove={session ? session.move : draft.move}
           marks={marks}
           ended={rs?.phase === "failed" || rs?.phase === "canceled"}
           onAdd={onAdd}
@@ -372,7 +410,7 @@ export function Editor({
         />
         {center}
         {session && scan ? (
-          <ScanPanel scanner={scan.scanner} session={session} blocked={scan.blocked} />
+          <ScanPanel scanner={scan.scanner} session={session} sheet={print.media} blocked={scan.blocked} />
         ) : side ? (
           <aside aria-label="Pannello" className={css(panelRaw)}>
             {side}
@@ -432,9 +470,16 @@ export function Editor({
           </aside>
         )}
       </div>
+      <UndoNotice
+        text={!lastRemoved ? null : removed.length > 1 ? `${removed.length} pagine eliminate` : `Pagina ${lastRemoved.number} eliminata`}
+        onUndo={undoDelete}
+      />
     </main>
   );
 }
+
+// L'anteprima, con sopra la fascia della scansione salvata
+const previewColumn = css({ display: "flex", flexDirection: "column", minW: 0, minH: 0, bg: "zone", "& > section": { flex: 1 } });
 
 const ARRIVED = "È arrivato un documento dal Mac. Salva il ritaglio o chiudi questo documento per aprirlo.";
 

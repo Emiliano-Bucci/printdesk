@@ -8,6 +8,7 @@
 // fondo all'elenco lo spazio delle copie delle stampe e «Tienile per».
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, CircleAlert, FolderOpen, Layers, Printer, ScanLine, Search, Share, SlidersHorizontal, Trash } from "lucide-react";
+import { UndoNotice } from "../components/UndoNotice";
 import { MessageLine } from "../components/MessageLine";
 import { Popover, Unfold } from "../components/Reveal";
 import { css, cx } from "../../styled-system/css";
@@ -131,7 +132,7 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
         }}
         onConfirm={moveToTrash}
       />
-      <TrashNotice trashed={trashed} onUndo={undo} />
+      <UndoNotice text={trashed && `${trashed.name} è nel Cestino`} onUndo={undo} />
     </Fragment>
   );
 
@@ -744,19 +745,6 @@ function TrashQuestion({
   );
 }
 
-/** In basso, per 6 secondi: il documento è nel Cestino, con Annulla che lo rimette */
-function TrashNotice({ trashed, onUndo }: { trashed: Trashed | null; onUndo: () => void }) {
-  return (
-    <Popover open={trashed !== null} from="below" centered role="status" className={toast}>
-      <Trash size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0, color: "onPrimary.muted" })} />
-      <span>{trashed?.name} è nel Cestino</span>
-      <button type="button" className={toastButton} onClick={onUndo}>
-        Annulla
-      </button>
-    </Popover>
-  );
-}
-
 /** Il pannello senza un documento scelto: stessa larghezza, la lista non si muove */
 function Invite() {
   const small = (accent: boolean) => (
@@ -1184,26 +1172,6 @@ const trashBox = css({
   outline: "none",
   _focusVisible: { outline: "none" },
 });
-
-/** L'avviso con Annulla, in basso al centro della finestra */
-const toast = css({
-  position: "fixed",
-  left: "50%",
-  bottom: "26px",
-  transform: "translateX(-50%)",
-  zIndex: 5,
-  display: "flex",
-  alignItems: "center",
-  gap: "16px",
-  p: "10px 10px 10px 16px",
-  borderRadius: "10px",
-  bg: "ctl.primaryActive",
-  color: "onPrimary",
-  fontSize: "14px",
-  whiteSpace: "nowrap",
-  boxShadow: "0 20px 40px -16px rgba(34,38,31,.6)",
-});
-const toastButton = css(btnRaw, { h: "30px", bg: "onPrimary.tint", color: "onPrimary", "&:hover": { bg: "onPrimary.badge" } });
 
 const smallSheet = css({
   display: "flex",

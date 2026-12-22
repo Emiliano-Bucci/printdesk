@@ -4,9 +4,10 @@
 // sul foglio (Adatta · Reale · Riempi); sotto: quale foglio si vede, con le
 // pagine escluse, e lo zoom. Le pagine si sfogliano dalla colonna a sinistra.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Crop, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
+import { Crop, Minus, Plus, RotateCcw, RotateCw, Trash } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { Segmented } from "../../components/Segmented";
+import { noRepeat, onceAGesture } from "../../lib/gesture";
 import { FITS, placement, type Fit, type PageDocument, type PageSize } from "../../lib/pages";
 import { mediaShort, type MediaChoice } from "../../lib/printOptions";
 import { usePageImage } from "../../lib/usePageImage";
@@ -40,6 +41,11 @@ interface Props {
   locked: boolean;
   /** Apre il ritaglio della pagina */
   onCrop?: (page: number) => void;
+  /**
+   * In modalità scansione (cp/scansione-piupagine.html): nella barra «Elimina
+   * pagina» al posto di Adatta · Reale · Riempi, sotto «Pagina 3 di 3»
+   */
+  scan?: { onDelete: (page: number) => void; saving: boolean };
 }
 
 /** Alla misura vera la pagina esce dal foglio (mezzo millimetro di tolleranza) */
@@ -48,7 +54,7 @@ function overflows(size: PageSize, media: MediaChoice, turns: number | undefined
   return rect.width > media.widthHmm + 50 || rect.height > media.heightHmm + 50;
 }
 
-export function Preview({ doc, order, page, excluded, media, borderless, fit, onFit, turns, onRotate, locked, onCrop }: Props) {
+export function Preview({ doc, order, page, excluded, media, borderless, fit, onFit, turns, onRotate, locked, onCrop, scan }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -95,6 +101,8 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
     fit === "actual" && !!media && natural?.doc === doc && natural.page === page && overflows(natural.size, media, pageTurns);
 
   const at = page === null ? -1 : order.indexOf(page);
+  // In scansione la pagina si chiama con il suo posto, come nella colonna
+  const pageNumber = scan ? at + 1 : page;
   const zoomBy = (by: number) => setZoom(Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom + by)) * 100) / 100);
 
   return (
@@ -133,8 +141,20 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
         >
           <RotateCw size={16} strokeWidth={2} aria-hidden="true" />
         </button>
-        <span aria-hidden="true" className={css({ flexShrink: 0, w: "1px", h: "20px", mx: "4px", bg: "divider" })} />
-        <div>
+        {scan && (
+          <button
+            type="button"
+            className={deleteButton}
+            disabled={scan.saving || page === null}
+            onClick={onceAGesture(() => page !== null && scan.onDelete(page))}
+            onKeyDown={noRepeat}
+          >
+            <Trash size={16} strokeWidth={2} aria-hidden="true" />
+            Elimina pagina
+          </button>
+        )}
+        <span aria-hidden="true" hidden={!!scan} className={divider} />
+        <div hidden={!!scan}>
           <Segmented<Fit>
             label="Come sta la pagina sul foglio"
             hideLabel
@@ -162,7 +182,7 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
           {url ? (
             <img
               src={url}
-              alt={page === null ? "" : media ? `La pagina ${page} sul foglio ${mediaShort(media)}` : `La pagina ${page}`}
+              alt={page === null ? "" : media ? `La pagina ${pageNumber} sul foglio ${mediaShort(media)}` : `La pagina ${pageNumber}`}
               draggable={false}
               className={css({ position: "absolute", inset: 0, w: "100%", h: "100%", display: "block" })}
             />
@@ -195,7 +215,7 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
             ? "\u00a0"
             : at < 0
               ? `La pagina ${page} non si stampa`
-              : `Foglio ${at + 1} di ${order.length}${locked ? "" : excludedText(excluded)}`}
+              : `${scan ? "Pagina" : "Foglio"} ${at + 1} di ${order.length}${locked || scan ? "" : excludedText(excluded)}`}
         </span>
         <span className={css({ display: "flex", alignItems: "center", gap: "8px" })}>
           <button type="button" className={zoomButton} aria-label="Rimpicciolisci" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(-ZOOM_STEP)}>
@@ -264,7 +284,7 @@ const stageColumn = css({
 const toolbar = css({ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 });
 
 // Il pulsante di testo della tavola (`.btn.g`) col colore del testo: Ritaglia e le rotazioni
-const toolButton = css({
+const toolButtonRaw = css.raw({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
@@ -284,6 +304,14 @@ const toolButton = css({
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive" },
   _disabled: { bg: "transparent", color: "ctl.offText", cursor: "not-allowed" },
 });
+
+const toolButton = css(toolButtonRaw);
+const deleteButton = css(toolButtonRaw, {
+  color: "error",
+  "&:hover:enabled": { bg: "ctl.dangerHover" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.dangerActive" },
+});
+const divider = css({ flexShrink: 0, w: "1px", h: "20px", mx: "4px", bg: "divider", "&[hidden]": { display: "none" } });
 
 const footer = css({
   alignSelf: "stretch",

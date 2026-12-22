@@ -24,7 +24,7 @@ export interface Scenario {
   adf?: AdfKind;
   /** Cosa sa fare lo scanner (scanner_capabilities), se diverso da SCANNER_CAPABILITIES */
   scannerCapabilities?: ScannerCapabilities;
-  /** Lo scanner non si trova: find_scanner e scanner_capabilities falliscono con questo errore */
+  /** Lo scanner non risponde, con la stampante che va (find_scanner, scanner_capabilities e le scansioni) */
   scannerError?: CommandError;
   /** Fogli nell'alimentatore: le pagine di una scansione da lì (di solito 3) */
   feederSheets?: number;

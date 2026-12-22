@@ -4,7 +4,7 @@
 // con le frecce sulla maniglia. Durante la stampa la casella lascia il posto a
 // com'è andata ogni pagina: la spunta verde su quelle uscite, la barretta su
 // quella in corso, e la parola solo per chi usa il lettore di schermo. In modalità
-// scansione le pagine si riordinano e basta, in fondo c'è la pagina in corso,
+// scansione le pagine si riordinano e basta, i numeri sono i posti nel PDF, in fondo c'è la pagina in corso,
 // e finché non ce n'è nessuna la colonna dice che arrivano lì.
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { Check, GripVertical, Plus } from "lucide-react";
@@ -71,12 +71,17 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
   const markOf = new Map(marks ?? []);
   const shown = marks?.length ? marks.map(([p]) => p) : order;
 
+  // In scansione il numero è il posto, come nel PDF che uscirà; altrove è la pagina del documento
+  const numberOf = (page: number) => (scan ? order.indexOf(page) + 1 : page);
+
   const move = (page: number, to: number) => {
     const max = order.length - 1;
     const dest = Math.max(0, Math.min(max, to));
     const from = order.indexOf(page);
     if (dest === from) return;
     onMove(page, dest);
+    // In scansione spostarla le cambia numero: si dice quello della maniglia prima e dopo
+    if (scan) return setSaid(`Pagina ${from + 1} spostata al posto ${dest + 1} di ${order.length}: ora è la pagina ${dest + 1}.`);
     // Lasciata su un'altra pagina finisce dopo, se scendeva, o prima, se saliva: lo si dice
     const next = order[dest];
     const where = next === undefined ? "" : dest > from ? `, dopo la pagina ${next}` : `, prima della pagina ${next}`;
@@ -139,6 +144,7 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
                 <Thumb
                   doc={doc}
                   page={page}
+                  number={numberOf(page)}
                   sheet={sheet}
                   fit={fit}
                   turns={turns[page]}
@@ -167,7 +173,7 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
                         if (el) handles.current.set(page, el);
                         else handles.current.delete(page);
                       }}
-                      aria-label={`Sposta la pagina ${page}`}
+                      aria-label={`Sposta la pagina ${numberOf(page)}`}
                       aria-describedby="strip-move-help"
                       className={handle}
                       onKeyDown={(e) => onKey(page, e)}
@@ -189,7 +195,7 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
                   fontWeight: chosen ? 600 : 400,
                 }}
               >
-                {page}
+                {numberOf(page)}
                 {mark ? (
                   <span className={css({ srOnly: true })}>{` · ${MARK_WORDS[mark]}`}</span>
                 ) : on ? (
@@ -252,6 +258,7 @@ const SCAN_EMPTY = "Ogni pagina scansionata arriva qui. Le salvi tutte in un PDF
 function Thumb({
   doc,
   page,
+  number,
   sheet,
   fit,
   turns,
@@ -262,6 +269,8 @@ function Thumb({
 }: {
   doc: PageDocument | null;
   page: number;
+  /** Il numero scritto sotto */
+  number: number;
   sheet: Props["sheet"];
   fit: Fit;
   turns: number | undefined;
@@ -279,7 +288,7 @@ function Thumb({
     <button
       ref={box}
       type="button"
-      aria-label={`Mostra la pagina ${page}`}
+      aria-label={`Mostra la pagina ${number}`}
       aria-current={selected ? "true" : undefined}
       onClick={onSelect}
       className={thumb}

@@ -319,6 +319,14 @@ export default defineConfig({
           glassFrom: { value: { base: "#4F5249", _dark: "#57625D" } },
           glassTo: { value: { base: "#3E4139", _dark: "#45514C" } },
         },
+        // La pagina che arriva dallo scanner (cp/scansione-incorso.html e la scura):
+        // la parte del foglio ancora da leggere e la linea di luce
+        scan: {
+          waiting: { value: { base: "#E8E1D6", _dark: "#EBEAE3" } },
+          light: { value: { base: "#A9D0C1", _dark: "#B3D6C9" } },
+          // Il testo della fascia (cp/scansione-alimentatore-scuro.html), al buio più chiaro di `band.text`
+          bandText: { value: { base: "#43463E", _dark: "#C7CAC2" } },
+        },
         // Il filo fra le righe delle opzioni (`.row` delle tavole cp)
         rowDivider: { value: { base: "#F1EBE1", _dark: "#2D3835" } },
         // Il velo sotto un foglio (`.scrim` delle tavole cp)
@@ -406,6 +414,8 @@ export default defineConfig({
         knob: { value: "0 1px 2px rgba(0,0,0,.2)" },
         // L'alone della riga di luce durante la scansione
         scanLight: { value: "0 0 14px 4px rgba(46,91,68,.35)" },
+        // Lo stesso alone sulla pagina grande (cp/scansione-incorso.html e la scura)
+        scanBeam: { value: { base: "0 0 14px 4px rgba(46,91,68,.35)", _dark: "0 0 14px 4px rgba(169,208,193,.35)" } },
       },
       dropShadows: {
         // L'anteprima vera segue la forma della pagina: drop-shadow, non box-shadow

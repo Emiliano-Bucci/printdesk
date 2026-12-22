@@ -404,7 +404,7 @@ test("durante una stampa non si scansiona: Scansiona porta alla stampa; finita, 
   await goTo(page, "Scansione");
   await expect(editorTitle(page, "Nuova scansione")).toBeVisible();
   await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
-  await expect(statusLine(page)).toHaveText("Metti il foglio sul vetro a faccia in giù, contro l'angolo segnato.");
+  await expect(statusLine(page)).toHaveText("Metti il foglio sul vetro a faccia in giù, contro l'angolo con la freccia.");
   await expect(scanButton(page)).not.toHaveAttribute("title");
   await expectBackendHealthy(page);
 });

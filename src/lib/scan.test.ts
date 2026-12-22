@@ -7,10 +7,14 @@ import {
   fitSettings,
   formatBytes,
   formatWhen,
+  incompleteScanNotice,
+  noticeOf,
   pageEstimate,
   progressText,
   qualityOptions,
+  scanErrorNotice,
   scanErrorText,
+  scanModeDetail,
   scanName,
   withCause,
 } from "./scan";
@@ -226,5 +230,57 @@ suite("withCause", () => {
   it("aggiunge il punto una volta sola", () => {
     expect(withCause("Non trovo lo scanner", "tempo scaduto")).toBe("Non trovo lo scanner: tempo scaduto.");
     expect(withCause("Non trovo lo scanner", "Lo scanner non risponde. ")).toBe("Non trovo lo scanner: Lo scanner non risponde.");
+  });
+});
+
+// T17: gli errori della scansione stanno in una fascia, con i testi di sempre
+suite("fascia della scansione", () => {
+  const whole = (n: { title: string; join: string; text: string } | null) => n && n.title + n.join + n.text;
+
+  it("la prima frase è il titolo, il resto il testo: insieme sono il messaggio di sempre", () => {
+    expect(noticeOf("La stampante è occupata. Riprova tra qualche secondo.", "ambra")).toEqual({
+      tone: "ambra",
+      title: "La stampante è occupata",
+      join: ". ",
+      text: "Riprova tra qualche secondo.",
+    });
+    expect(noticeOf("Lo scanner non sa produrre immagini JPEG.", "rosso")).toMatchObject({ title: "Lo scanner non sa produrre immagini JPEG.", join: "", text: "" });
+    for (const kind of ["unreachable", "busy", "printing", "maintenance", "feeder-empty", "storage", "archive"] as const) {
+      const error = { kind, message: "disco pieno" };
+      expect(whole(scanErrorNotice(error))).toBe(scanErrorText(error));
+    }
+  });
+
+  it("ambra se basta aspettare o sistemare i fogli, rossa se è un guasto; fermata, niente", () => {
+    const tone = (kind: Parameters<typeof scanErrorNotice>[0]["kind"]) => scanErrorNotice({ kind, message: "x" })?.tone;
+    for (const kind of ["busy", "printing", "finishing", "maintenance", "scanning", "feeder-empty", "feeder"] as const) expect(tone(kind)).toBe("ambra");
+    for (const kind of ["unreachable", "storage", "archive", "unsupported"] as const) expect(tone(kind)).toBe("rosso");
+    expect(scanErrorNotice({ kind: "cancelled", message: "" })).toBeNull();
+    // Solo se lo scanner non risponde ha senso cercarlo di nuovo
+    expect(scanErrorNotice({ kind: "unreachable", message: "x" })?.search).toBe(true);
+    expect(scanErrorNotice({ kind: "busy", message: "x" })?.search).toBeUndefined();
+  });
+
+  it("scansione incompleta: quante pagine sono arrivate e quale foglio si è inceppato", () => {
+    expect(incompleteScanNotice(2, "un foglio si è inceppato nell'alimentatore")).toEqual({
+      tone: "ambra",
+      title: "Sono arrivate 2 pagine",
+      join: ". ",
+      text: "Il foglio 3 si è inceppato. Toglilo, rimetti i fogli che mancano e continua: le pagine si aggiungono in fondo.",
+      resume: true,
+    });
+    const open = incompleteScanNotice(1, "lo sportello dell'alimentatore è aperto");
+    expect(open.title).toBe("È arrivata 1 pagina");
+    expect(open.text).toBe("Lo sportello dell'alimentatore è aperto. Rimetti i fogli che mancano e continua: le pagine si aggiungono in fondo.");
+  });
+});
+
+suite("riga sotto il titolo in scansione", () => {
+  it("da dove, le pagine arrivate e quella in corso", () => {
+    expect(scanModeDetail("platen", 0, null)).toBe("Dal vetro");
+    expect(scanModeDetail("platen", 0, 1)).toBe("Dal vetro, la 1ª in corso");
+    expect(scanModeDetail("platen", 1, 2)).toBe("Dal vetro, 1 pagina pronta, la 2ª in corso");
+    expect(scanModeDetail("platen", 1, null)).toBe("Dal vetro, 1 pagina");
+    expect(scanModeDetail("feeder", 2, null)).toBe("Dall'alimentatore, 2 pagine");
   });
 });

@@ -16,6 +16,7 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Componenti: segmenti, disegno del vetro, pulsante primario grande
 - Stati: Scansiona spento finché lo scanner non risponde
 - Test: scansione: pronta, in corso e con la prima pagina
+- Note: voce scura fatta in T32, confronto `cp/scansione-scuro` e leggibilità verdi
 
 ### Scansione in corso
 - Tavola: `cp/scansione-incorso.html`
@@ -31,6 +32,7 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Componenti: barra di avanzamento della pagina, pulsante secondario rosso
 - Stati: le righe del pannello spente durante la scansione
 - Test: scansione: pronta, in corso e con la prima pagina
+- Note: voce scura fatta in T32, confronto `cp/scansione-incorso-scuro` e leggibilità verdi
 
 ### Più pagine dal vetro
 - Tavola: `cp/scansione-piupagine.html`
@@ -44,8 +46,9 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Testi: barra «Dal vetro, 3 pagine»; sopra l'anteprima «Elimina pagina» e «Pagina 3 di 3»; «Metti il foglio successivo sul vetro e premi Un'altra pagina.»; «Un'altra pagina» e «Fatto: 3 pagine in un PDF»
 - Layout: tre miniature nella colonna, la terza scelta; due pulsanti in fondo al pannello
 - Componenti: pulsante secondario «Un'altra pagina», primario «Fatto»
-- Stati: «Elimina pagina» toglie la pagina scelta
+- Stati: «Elimina pagina» toglie la pagina scelta, con l'avviso di Documenti e Annulla per 6 secondi; i numeri della colonna sono i posti nel PDF
 - Test: scansione: più pagine dal vetro
+- Note: voce scura fatta in T32, confronto `cp/scansione-piupagine-scuro` e leggibilità verdi
 
 ### Dall'alimentatore, incompleta
 - Tavola: `cp/scansione-alimentatore.html`
@@ -61,6 +64,7 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Componenti: fascia ambra, pulsante secondario e primario
 - Stati: le pagine arrivate restano nella colonna
 - Test: scansione: incompleta
+- Note: voce scura fatta in T32, confronto `cp/scansione-alimentatore-scuro` e leggibilità verdi
 
 ### Una pagina arrivata
 - Tavola: nessuna
@@ -93,7 +97,7 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Scenario: scanner-assente
 - Passi: aprire Scansiona con lo scanner eSCL che non risponde
 - Task: T17
-- Testi: «Non trovo lo scanner» con «È accesa? Riprovo da solo.» e «Riprova ora»
+- Testi: «Non trovo lo scanner» con il motivo e «Cerca di nuovo lo scanner»
 - Layout: fascia nel pannello, righe spente
 - Componenti: fascia rossa con un pulsante
 - Stati: Scansiona spento finché lo scanner non torna

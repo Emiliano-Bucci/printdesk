@@ -357,21 +357,25 @@ export function Shell(props: {
   // La fascia della Scrivania per la stampa da riprendere: il file, quanto è uscito e il pulsante
   const resumeBand = resumable && run.state ? deskResume(run.state) : null;
   const deskResumable = resumeBand ? { name: run.info?.fileName ?? "", title: run.info?.testSheet ? "non è finito" : "non è finita", ...resumeBand } : null;
-  const closeEditor = useCallback(() => {
+  const leaveEditor = useCallback((to: Page) => {
     // Le pagine della modalità scansione si lasciano qui (le toglie l'effetto
     // più sotto): la stampa in corso, se c'è, è di un altro documento
-    if (scanMode) return goInside("scrivania");
+    if (scanMode) return goInside(to);
     if (!printing && !resumable) {
       run.dismiss();
       draft.clear();
     }
-    goInside("scrivania");
+    goInside(to);
   }, [scanMode, printing, resumable, run, draft, goInside]);
+  const closeEditor = useCallback(() => leaveEditor("scrivania"), [leaveEditor]);
   // Salvate le pagine con "Fatto", la modalità scansione finisce e l'editor
   // resta aperto con il documento salvato
+  const [savedScan, setSavedScan] = useState<{ name: string; file: File } | null>(null);
   const leaveScanMode = useCallback((entry: ArchiveEntry) => {
+    const file = draftFiles.current[0];
     setScanMode(false);
-    setArchived(sourceOf(entry, draftFiles.current[0]));
+    setArchived(sourceOf(entry, file));
+    setSavedScan(file ? { name: entry.name, file } : null);
   }, []);
   // Lasciato l'editor, la modalità scansione finisce: la scansione in corso si
   // ferma e le pagine non salvate se ne vanno
@@ -449,6 +453,11 @@ export function Shell(props: {
           cropFirst={cropFirst}
           onCropFirst={croppedFirst}
           scan={scanMode ? { scanner, blocked: printing ? "Non durante una stampa" : undefined, onSaved: leaveScanMode } : undefined}
+          savedScan={
+            savedScan && draft.files[0] === savedScan.file
+              ? { name: savedScan.name, onOpenDocuments: () => leaveEditor("documenti") }
+              : undefined
+          }
         />
       );
       break;

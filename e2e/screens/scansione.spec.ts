@@ -67,7 +67,7 @@ test.describe("schermate di scansione e documenti", () => {
     await scanButton(page).click();
     // Le 2 pagine arrivate nella colonna, e l'avviso nel pannello
     await expect(pageLabels(page)).toHaveText(["1", "2"], { timeout: 10_000 });
-    await expect(statusLine(page)).toHaveText(/^Scansione incompleta: un foglio si è inceppato nell'alimentatore/, { timeout: 10_000 });
+    await expect(statusLine(page)).toHaveText(/^Sono arrivate 2 pagine\. Il foglio 3 si è inceppato/, { timeout: 10_000 });
     await expect.poll(() => imagesDrawn(page), { timeout: 10_000 }).toBe(true);
     await page.mouse.move(0, 0);
     await snap(page, "scansione-incompleta");

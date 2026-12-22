@@ -875,6 +875,7 @@ export function installMockBackend() {
    * (`stalled`, stall.rs) risponde lo stesso; con la stampante spenta no
    */
   const scannerReachable = () => {
+    if (scenario.scannerError) throw scenario.scannerError;
     if (scenario.statusError?.kind !== "stalled") reachable();
   };
 
@@ -1387,17 +1388,13 @@ export function installMockBackend() {
       case "find_scanner":
         return searchingScanner(async () => {
           await sleep(LATENCY_MS.discover);
-          if (scenario.scannerError) throw scenario.scannerError;
           scannerReachable();
           return { target: SCANNER };
         });
 
       case "scanner_capabilities":
         return searchingScanner(() =>
-          toScanner(LATENCY_MS.status, () => {
-            if (scenario.scannerError) throw scenario.scannerError;
-            return scenario.scannerCapabilities ?? SCANNER_CAPABILITIES;
-          }),
+          toScanner(LATENCY_MS.status, () => scenario.scannerCapabilities ?? SCANNER_CAPABILITIES),
         );
 
       case "scanner_status":

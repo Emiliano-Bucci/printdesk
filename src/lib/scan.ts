@@ -10,6 +10,7 @@ import type {
   ScanSettings,
   ScanSource,
 } from "../api";
+import { plural } from "./words";
 
 export interface QualityOption {
   dpi: number;
@@ -180,19 +181,65 @@ export function estimateChangeIn(durations: readonly number[], elapsed: number, 
 export const sourceWords = (source: ScanSource) => (source === "feeder" ? "Dall'alimentatore" : "Dal vetro");
 
 /**
- * La riga sotto il titolo "Nuova scansione": da dove, poi le pagine pronte e
- * quella in corso. "Dal vetro · 2 pagine pronte, la 3ª in corso"
+ * La riga sotto il titolo "Nuova scansione": da dove, poi le pagine arrivate e
+ * quella in corso. "Dal vetro, 3 pagine", "Dal vetro, 2 pagine pronte, la 3ª in corso"
  */
 export function scanModeDetail(source: ScanSource, ready: number, current: number | null): string {
-  const pages = [ready > 0 ? (ready === 1 ? "1 pagina pronta" : `${ready} pagine pronte`) : null, current !== null ? `la ${current}ª in corso` : null]
+  const pages = plural(ready, "pagina", "pagine");
+  return [
+    sourceWords(source),
+    ready > 0 && (current === null ? pages : `${pages} ${ready === 1 ? "pronta" : "pronte"}`),
+    current !== null && `la ${current}ª in corso`,
+  ]
     .filter(Boolean)
     .join(", ");
-  return pages ? `${sourceWords(source)} · ${pages}` : sourceWords(source);
 }
 
-/** L'alimentatore si è fermato a metà in modalità scansione: le pagine arrivate sono nella colonna */
-export const incompleteScanText = (pages: number, reason: string) =>
-  `Scansione incompleta: ${trimEnd(reason)}. ${pages === 1 ? "È arrivata 1 pagina" : `Sono arrivate ${pages} pagine`}: rimetti i fogli che mancano e scansionali.`;
+/** Quello che la fascia del pannello dice: ambra se basta aspettare o sistemare i fogli, rossa se è un guasto */
+export interface ScanNotice {
+  tone: "ambra" | "rosso";
+  title: string;
+  /** Cosa c'era fra il titolo e il testo: la fascia letta tutta è il messaggio intero */
+  join: string;
+  text: string;
+  /** L'alimentatore si è fermato a metà: si continua da lì */
+  resume?: true;
+  /** Lo scanner non risponde: si può cercare di nuovo */
+  search?: true;
+}
+
+/** Un messaggio in due parti: la prima frase è il titolo, il resto il testo */
+export function noticeOf(message: string, tone: ScanNotice["tone"]): ScanNotice {
+  const m = /^(.+?)(\. |: )(.+)$/s.exec(message);
+  return m ? { tone, title: m[1], join: m[2], text: m[3] } : { tone, title: message, join: "", text: "" };
+}
+
+/** Errori che passano da soli, o sistemando i fogli */
+const PASSING: readonly CommandError["kind"][] = ["busy", "printing", "finishing", "maintenance", "scanning", "feeder-empty", "feeder"];
+
+/** La fascia per un errore della scansione, con il testo di scanErrorText; null se è stata annullata */
+export function scanErrorNotice(error: CommandError): ScanNotice | null {
+  const text = scanErrorText(error);
+  if (text === null) return null;
+  const notice = noticeOf(text, PASSING.includes(error.kind) ? "ambra" : "rosso");
+  return error.kind === "unreachable" ? { ...notice, search: true } : notice;
+}
+
+/**
+ * L'alimentatore si è fermato a metà in modalità scansione: le pagine arrivate
+ * sono nella colonna. Quanti fogli c'erano non si sa: lo scanner non lo dice.
+ * `reason` è il testo di escl/stop.rs
+ */
+export function incompleteScanNotice(pages: number, reason: string): ScanNotice {
+  const jam = reason.includes("inceppato");
+  return {
+    tone: "ambra",
+    title: pages === 1 ? "È arrivata 1 pagina" : `Sono arrivate ${pages} pagine`,
+    join: ". ",
+    text: `${jam ? `Il foglio ${pages + 1} si è inceppato. Toglilo, rimetti` : `${sentence(reason)} Rimetti`} i fogli che mancano e continua: le pagine si aggiungono in fondo.`,
+    resume: true,
+  };
+}
 
 export function progressText(phase: ScanPhase): string {
   switch (phase.step) {
