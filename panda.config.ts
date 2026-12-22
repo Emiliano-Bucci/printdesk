@@ -203,6 +203,22 @@ export default defineConfig({
           mark: { value: { base: "#8B8D94", _dark: "#AAAEB8" } },
           black: { value: { base: "#212328", _dark: "#666A73" } },
         },
+        // Il pannello blu della Ricerca (tavole cp/ricerca e cp/ricerca-nessuna):
+        // fondo, testi e i due fogli disegnati in basso, che restano carta
+        welcome: {
+          bg: { value: { base: "#2035B4", _dark: "#0A1124" } },
+          text: { value: { base: "#FFFFFF", _dark: "#FFFFFF" } },
+          caption: { value: { base: "#BABCC1", _dark: "#B8BCC6" } },
+          detail: { value: { base: "#D4D5DA", _dark: "#D1D6E0" } },
+          sheetEdge: { value: { base: "#DEE0E4", _dark: "#DCE0EA" } },
+          sheetHeading: { value: { base: "#D0D2D6", _dark: "#D0D2D6" } },
+          sheetLine: { value: { base: "#E6E7EB", _dark: "#E3E7F2" } },
+        },
+        // L'elenco delle stampanti trovate: il filo fra le righe e il riquadro dell'icona
+        found: {
+          rowLine: { value: { base: "#EFF0F3", _dark: "#232B40" } },
+          tile: { value: { base: "#E8EEFF", _dark: "#232A3F" } },
+        },
         // Sopra il blu primario (pulsanti, scelte attive, la scheda in evidenza della schermata Stato)
         onPrimary: {
           DEFAULT: { value: "#FFFFFF" },
@@ -320,6 +336,13 @@ export default defineConfig({
         },
         // I foglietti del primo uso, con il bordo sottile
         deskSheetEdge: { value: { base: "0 0 0 1px #D9DBDF", _dark: "0 0 0 1px rgba(255,255,255,.06)" } },
+        // I fogli disegnati nel pannello blu della Ricerca
+        welcomeSheet: {
+          value: {
+            base: "0 1px 0 {colors.welcome.sheetEdge}, 0 14px 30px -14px rgba(13,14,122,.4)",
+            _dark: "0 0 0 1px rgba(255,255,255,.06), 0 16px 32px -14px rgba(0,0,0,.85)",
+          },
+        },
         // La manopola dell'interruttore sopra la sua guida
         knob: { value: "0 1px 2px rgba(0,0,0,.2)" },
         // L'alone della riga di luce durante la scansione
