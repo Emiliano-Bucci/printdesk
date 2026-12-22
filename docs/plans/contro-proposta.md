@@ -451,6 +451,10 @@ Regole perché i task paralleli non tocchino gli stessi file:
   - Se a questo punto una tavola non ha ancora il suo spec, lo si scrive qui con la regione del catalogo, senza toccare il codice dell'app: se fallisce, il task si chiude `failed` con l'elenco delle differenze. Le tavole Sistema, Stati e Palette, chiare e scure, restano riferimenti dei token e dei controlli, senza spec.
   - screenshot toccati: nessuno
 
+## Suite e verifiche
+- Nella run ogni task passa typecheck, unit, Rust, gli e2e di base (`tests.suite.e2e` di `.claude/flow.json`) e i suoi criteri. La suite e2e completa (`CI=1 pnpm test:e2e`) la lancia il coordinatore all'unione delle corsie e dopo T23.
+- I task scuri ancora aperti (T26, T27, T30, T31, T32, T34, T37) li fa il coordinatore fuori dal motore, con gli stessi criteri: i token di T3 e T25 ne rendono già veri molti, e il motore vuole ogni AC rosso prima del lavoro. Spec di design e di leggibilità, correzioni e review restano quelli del task.
+
 ## Dopo la run
 Non lo fa la run: lo fa la sessione che l'ha lanciata, quando T23 è verde e l'utente ha visto il confronto fra app e tavole.
 - Nel canvas Design (artifact `626fedb7-bd3b-4557-8da3-fd296cee0077`) si tolgono le tavole vecchie (pagine Scrivania, Editor, Documenti, Stampante e Rifacimento, con le loro note) e le tavole delle pagine «Contro-proposta» e «Contro-proposta, scura» si spostano nelle pagine per area, ogni tavola chiara con la sua scura accanto: Scrivania (con Ricerca e Fotocopia), Editor (con Stampa in corso, Ritaglio e Scansione), Documenti, Stampante; le tavole Sistema, Stati e Palette, chiare e scure, vanno nella pagina «Logo e colori» con il logo Mirtillo di T35. Le due pagine «Contro-proposta» poi spariscono.

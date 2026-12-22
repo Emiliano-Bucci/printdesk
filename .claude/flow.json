@@ -17,7 +17,7 @@
       "unit": "pnpm test",
       "rust": "PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" pnpm test:rust",
       "e2e": {
-        "command": "CI=1 pnpm test:e2e",
+        "command": "pnpm exec tsc -p e2e && CI=1 pnpm exec playwright test e2e/shell.spec.ts e2e/stati.spec.ts e2e/csp.spec.ts e2e/barra.spec.ts e2e/sistema.spec.ts e2e/pillola.spec.ts e2e/fascia.spec.ts",
         "lock": "e2e"
       }
     },
@@ -75,7 +75,10 @@
   },
   "maxRounds": {
     "default": 3,
-    "ui": 2
+    "ui": 3
+  },
+  "agents": {
+    "timeoutMin": 120
   },
   "models": {
     "implementer": null,
