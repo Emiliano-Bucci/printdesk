@@ -1,17 +1,20 @@
-// La colonna delle pagine (design/proposte-ux/b2-editor-stampa.html): le
-// miniature vere, una casella per togliere una pagina dalla stampa, e il
-// riordino trascinando o con le frecce sulla maniglia. Durante la stampa la
-// casella lascia il posto a com'è andata ogni pagina. In modalità scansione
-// (lotto 4) le pagine si riordinano e basta, e in fondo c'è la pagina in corso.
+// La colonna delle pagine (tavola cp/editor.html): le miniature vere, una
+// casella per togliere una pagina dalla stampa (tolta resta sbiadita, «3
+// esclusa»), il numero sotto, «Aggiungi» in fondo, e il riordino trascinando o
+// con le frecce sulla maniglia. Durante la stampa la casella lascia il posto a
+// com'è andata ogni pagina: la spunta verde su quelle uscite, la barretta su
+// quella in corso, e la parola solo per chi usa il lettore di schermo. In modalità
+// scansione le pagine si riordinano e basta, in fondo c'è la pagina in corso,
+// e finché non ce n'è nessuna la colonna dice che arrivano lì.
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { CircleAlert, GripVertical, Plus } from "lucide-react";
+import { Check, GripVertical, Plus } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
 import type { PageList } from "../../lib/pageRange";
 import type { PageMark } from "../../lib/printRun";
 import type { Fit, PageDocument, SheetOptions } from "../../lib/pages";
 import { usePageImage } from "../../lib/usePageImage";
-import { Spinner } from "../../ui";
+import { buttonSecondaryRaw, checkboxRaw, Spinner } from "../../ui";
 import { Sweep } from "./panels/ScanPanel";
 
 const MARK_WORDS: Record<PageMark, string> = { printed: "stampata", printing: "in stampa", waiting: "in attesa", todo: "da stampare" };
@@ -35,6 +38,8 @@ interface Props {
   /** Durante la stampa: le pagine della stampa, nel suo ordine, con com'è andata ognuna.
    *  Un elenco vuoto: la colonna si guarda e basta (il foglio di prova). null: si cambia */
   marks: readonly [number, PageMark][] | null;
+  /** La stampa non va più avanti (non riuscita o annullata): niente barretta sulla pagina a cui è arrivata */
+  ended?: boolean;
   onAdd: () => void;
   adding: boolean;
   addError: string | null;
@@ -47,7 +52,7 @@ interface Props {
 
 const LAST_PAGE = "Almeno una pagina va stampata";
 
-export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onToggle, onMove, marks, onAdd, adding, addError, scan }: Props) {
+export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onToggle, onMove, marks, ended, onAdd, adding, addError, scan }: Props) {
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const [said, setSaid] = useState("");
@@ -97,21 +102,14 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
   };
 
   return (
-    <section
-      aria-label="Pagine"
-      className={css({
-        display: "flex",
-        flexDirection: "column",
-        minH: 0,
-        bg: "card",
-        borderRight: "1px solid {colors.divider}",
-      })}
-    >
-      <h3 className={css(labelRaw, { px: "18px", pt: "18px", pb: "4px" })}>Pagine</h3>
-      <ol className={css({ listStyle: "none", m: 0, px: "14px", pt: "6px", pb: "14px", flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "14px" })}>
+    <section aria-label="Pagine" className={column}>
+      <h3 className={heading}>Pagine</h3>
+      {scan && !shown.length && scan.pending == null && <p className={emptyNote}>{SCAN_EMPTY}</p>}
+      <ol className={pageList}>
         {shown.map((page) => {
           const on = !list?.off.has(page);
           const mark = markOf.get(page);
+          const chosen = current === page;
           return (
             <li
               key={page}
@@ -133,8 +131,9 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
               }}
               onDragLeave={() => setOver((o) => (o === page ? null : o))}
               onDrop={(e) => drop(page, e)}
-              className={css({ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" })}
-              style={{ opacity: dragged === page ? 0.45 : 1 }}
+              className={row}
+              // Trascinata, o tolta dalla stampa: sbiadita, con il numero
+              style={{ opacity: dragged === page || (!on && !marks) ? 0.45 : 1 }}
             >
               <div className={css({ position: "relative" })}>
                 <Thumb
@@ -143,9 +142,8 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
                   sheet={sheet}
                   fit={fit}
                   turns={turns[page]}
-                  selected={current === page}
-                  dimmed={!on && !marks}
-                  alert={mark === "waiting"}
+                  selected={chosen}
+                  underway={!ended && (mark === "printing" || mark === "waiting")}
                   dropHere={over === page && dragged !== page}
                   onSelect={() => onSelect(page)}
                 />
@@ -160,7 +158,7 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
                         aria-describedby={on && onCount <= 1 ? "strip-last-page" : undefined}
                         onChange={() => onToggle(page)}
                         aria-label={`Stampa la pagina ${page}`}
-                        className={checkbox}
+                        className={pageBox}
                       />
                     )}
                     <button
@@ -174,34 +172,52 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
                       className={handle}
                       onKeyDown={(e) => onKey(page, e)}
                     >
-                      <GripVertical size={16} strokeWidth={2} aria-hidden="true" />
+                      <GripVertical size={14} strokeWidth={2} aria-hidden="true" />
                     </button>
                   </>
                 )}
-                {mark === "printed" && <span className={printedBadge} aria-hidden="true" />}
+                {mark === "printed" && (
+                  <span className={printedBadge} aria-hidden="true">
+                    <Check size={12} strokeWidth={2} />
+                  </span>
+                )}
               </div>
               <span
-                className={css({ alignSelf: "stretch", fontSize: "13px", display: "flex", justifyContent: "center", alignItems: "center", gap: "4px" })}
-                style={{ color: token.var(mark === "waiting" ? "colors.error" : "colors.muted") }}
+                className={pageNumber}
+                style={{
+                  color: token.var(chosen ? "colors.text" : "colors.muted"),
+                  fontWeight: chosen ? 600 : 400,
+                }}
               >
-                {mark === "waiting" && <CircleAlert size={14} strokeWidth={2} aria-hidden="true" />}
                 {page}
-                {mark ? ` · ${MARK_WORDS[mark]}` : on ? "" : " · esclusa"}
+                {mark ? (
+                  <span className={css({ srOnly: true })}>{` · ${MARK_WORDS[mark]}`}</span>
+                ) : on ? (
+                  ""
+                ) : (
+                  // A schermo «3 esclusa»; il punto resta nel testo, per chi lo legge intero
+                  <>
+                    <span className={css({ display: "none" })}> ·</span> esclusa
+                  </>
+                )}
               </span>
             </li>
           );
         })}
         {scan?.pending != null && (
-          <li className={css({ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" })}>
+          <li className={row}>
             {/* Il foglio vuoto della pagina che lo scanner sta leggendo, con la riga di luce */}
             <div
               aria-hidden="true"
-              className={css({ position: "relative", w: "100px", borderRadius: "4px", overflow: "hidden", bg: "paper" })}
-              style={{ aspectRatio: String(sheet ? sheet.widthHmm / sheet.heightHmm : 210 / 297), boxShadow: `0 0 0 3px ${token.var("colors.primary")}` }}
+              className={css({ position: "relative", w: "76px", borderRadius: "sheet", overflow: "hidden", bg: "paper" })}
+              style={{ aspectRatio: String(sheet ? sheet.widthHmm / sheet.heightHmm : 210 / 297), boxShadow: `0 0 0 2px ${token.var("colors.primary")}` }}
             >
               <Sweep />
             </div>
-            <span className={css({ alignSelf: "stretch", fontSize: "13px", textAlign: "center", color: "muted" })}>{`${scan.pending} · in corso`}</span>
+            <span className={pageNumber} style={{ color: token.var("colors.text"), fontWeight: 600 }}>
+              {scan.pending}
+              <span className={css({ srOnly: true })}> · in corso</span>
+            </span>
           </li>
         )}
       </ol>
@@ -215,24 +231,23 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
         {said}
       </p>
       {!marks && !scan && (
-        <div className={css({ px: "14px", pb: "14px", display: "flex", flexDirection: "column", gap: "6px" })}>
+        <div className={css({ alignSelf: "stretch", display: "flex", flexDirection: "column", gap: "6px" })}>
           {addError && (
             <span role="alert" className={css({ fontSize: "12px", color: "error", lineHeight: 1.35 })}>
               {addError}
             </span>
           )}
-          <button type="button" className={addButton} onClick={onAdd} disabled={!list || adding}>
-            {adding ? <Spinner size={16} /> : <Plus size={18} strokeWidth={2} aria-hidden="true" />}
-            <span className={css({ display: "flex", flexDirection: "column", lineHeight: 1.25 })}>
-              <strong>Aggiungi</strong>
-              <span className={css({ fontWeight: "normal" })}>un file</span>
-            </span>
+          <button type="button" className={addButton} title="Aggiungi un file in fondo" onClick={onAdd} disabled={!list || adding}>
+            {adding ? <Spinner size={15} /> : <Plus size={15} strokeWidth={2} aria-hidden="true" />}
+            Aggiungi
           </button>
         </div>
       )}
     </section>
   );
 }
+
+const SCAN_EMPTY = "Ogni pagina scansionata arriva qui. Le salvi tutte in un PDF.";
 
 function Thumb({
   doc,
@@ -241,8 +256,7 @@ function Thumb({
   fit,
   turns,
   selected,
-  dimmed,
-  alert,
+  underway,
   dropHere,
   onSelect,
 }: {
@@ -252,8 +266,8 @@ function Thumb({
   fit: Fit;
   turns: number | undefined;
   selected: boolean;
-  dimmed: boolean;
-  alert: boolean;
+  /** La pagina in corso: la barretta mirtillo in fondo alla miniatura */
+  underway: boolean;
   dropHere: boolean;
   onSelect: () => void;
 }) {
@@ -271,17 +285,16 @@ function Thumb({
       className={thumb}
       style={{
         aspectRatio: String(ratio),
-        opacity: dimmed ? 0.5 : 1,
-        boxShadow: alert
-          ? `0 0 0 3px ${token.var("colors.error")}`
-          : selected
-            ? `0 0 0 3px ${token.var("colors.primary")}`
-            : dropHere
-              ? `0 0 0 3px ${token.var("colors.softHover")}`
-              : `0 0 0 1px ${token.var("colors.paper.edge")}`,
+        // La pagina scelta ha l'anello mirtillo di 2 px, le altre il filo del foglio
+        boxShadow: selected
+          ? `0 0 0 2px ${token.var("colors.primary")}`
+          : dropHere
+            ? `0 0 0 2px ${token.var("colors.softHover")}`
+            : `0 0 0 1px ${token.var("colors.ctl.line")}`,
       }}
     >
       {url && <img src={url} alt="" draggable={false} className={css({ w: "100%", h: "100%", display: "block", objectFit: "contain" })} />}
+      {underway && <span aria-hidden="true" className={underwayBar} />}
     </button>
   );
 }
@@ -304,46 +317,94 @@ function useVisible(ref: React.RefObject<HTMLElement | null>): boolean {
   return visible;
 }
 
-const labelRaw = css.raw({
+// La colonna della tavola cp/editor.html: larga 124 px (la griglia dell'editor),
+// «Pagine» in alto a sinistra, le miniature al centro, «Aggiungi» in fondo
+const column = css({
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: "14px",
+  minW: 0,
+  minH: 0,
+  px: "12px",
+  py: "16px",
+  bg: "card",
+  borderRight: "1px solid {colors.divider}",
+  lineHeight: 1.4,
+});
+
+const heading = css({ alignSelf: "flex-start", m: 0, fontSize: "13px", fontWeight: "semibold", lineHeight: 1.4, color: "text" });
+
+// Vicina al titolo quanto nella tavola cp/scansione: 12 px, non i 14 della colonna
+const emptyNote = css({ alignSelf: "stretch", m: 0, mt: "-2px", fontSize: "12.5px", lineHeight: 1.4, color: "muted" });
+
+// Scorre da bordo a bordo della colonna: gli anelli, il fuoco e le spunte delle miniature non si tagliano
+const pageList = css({
+  alignSelf: "stretch",
+  flex: 1,
+  minH: 0,
+  overflowY: "auto",
+  listStyle: "none",
+  mx: "-12px",
+  my: "-8px",
+  px: "12px",
+  py: "8px",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: "14px",
+});
+
+// Larga quanto la colonna: un'etichetta che cambia durante la stampa non sposta la miniatura
+const row = css({ alignSelf: "stretch", flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" });
+
+const pageNumber = css({
+  position: "relative",
+  alignSelf: "stretch",
+  display: "flex",
+  justifyContent: "center",
+  alignItems: "center",
+  gap: "4px",
   fontSize: "13px",
-  fontWeight: "semibold",
-  letterSpacing: "label",
-  textTransform: "uppercase",
-  color: "muted",
-  m: 0,
+  lineHeight: 1.4,
+  fontVariantNumeric: "tabular-nums",
+  // Su una riga sola: «3 esclusa» non va a capo e non sposta le pagine sotto
+  whiteSpace: "nowrap",
 });
 
 const thumb = css({
+  position: "relative",
   display: "block",
-  w: "100px",
+  w: "76px",
   p: 0,
   border: 0,
-  borderRadius: "4px",
+  borderRadius: "sheet",
   overflow: "hidden",
   bg: "paper",
   cursor: "pointer",
-  transition: "box-shadow .15s, opacity .15s",
-  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "4px" },
+  transition: "box-shadow .15s",
 });
 
-const checkbox = css({
+// La casella della tavola: 16 px nell'angolo della miniatura
+const pageBox = css(checkboxRaw, {
   position: "absolute",
   top: "6px",
   left: "6px",
-  w: "22px",
-  h: "22px",
-  m: 0,
-  accentColor: "primary",
+  w: "16px",
+  h: "16px",
+  borderRadius: "4px",
+  backgroundSize: "11px",
   cursor: "pointer",
-  _disabled: { cursor: "not-allowed" },
+  // L'ultima pagina rimasta non si toglie: resta spuntata, ma si vede che non risponde
+  "&:checked:disabled": { bg: "primary", boxShadow: "none", opacity: 0.45 },
 });
 
 const handle = css({
   position: "absolute",
   top: "2px",
   right: "2px",
-  w: "28px",
-  h: "32px",
+  w: "22px",
+  h: "26px",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -356,40 +417,21 @@ const handle = css({
   _focusVisible: { outline: "2px solid", outlineColor: "primary", bg: "zone" },
 });
 
+// La pagina uscita: il tondo verde con la spunta, a cavallo dell'angolo della miniatura
 const printedBadge = css({
   position: "absolute",
-  top: "6px",
-  left: "6px",
-  w: "22px",
-  h: "22px",
+  top: "-6px",
+  right: "-6px",
+  w: "20px",
+  h: "20px",
   borderRadius: "50%",
-  bg: "primary",
-  // La spunta disegnata col bordo: niente icona da allineare
-  _after: {
-    content: '""',
-    position: "absolute",
-    left: "8px",
-    top: "4px",
-    w: "5px",
-    h: "10px",
-    borderRight: "2.5px solid {colors.onPrimary}",
-    borderBottom: "2.5px solid {colors.onPrimary}",
-    transform: "rotate(45deg)",
-  },
+  bg: "success",
+  color: "onPrimary",
+  display: "grid",
+  placeItems: "center",
 });
 
-const addButton = css({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: "8px",
-  minH: "56px",
-  border: "2px dashed",
-  borderColor: "fieldBorder",
-  borderRadius: "14px",
-  bg: "transparent",
-  color: "primary",
-  fontSize: "13px",
-  _hover: { _enabled: { bg: "zone" } },
-  _disabled: { opacity: 0.5 },
-});
+const underwayBar = css({ position: "absolute", inset: "auto 0 0 0", h: "3px", bg: "primary" });
+
+// Il pulsante secondario piccolo della tavola (`.btn.s`, alto 34 px)
+const addButton = css(buttonSecondaryRaw, { w: "100%", h: "34px", minH: "34px", px: "12px", fontSize: "13px" });

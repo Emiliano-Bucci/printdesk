@@ -14,7 +14,7 @@ export function DocHead({
   onClose,
 }: {
   name: string;
-  /** "3 pagine · A4 · dal Mac", o lo stato della stampa */
+  /** "3 pagine, A4, dal Mac", o lo stato della stampa */
   detail: string;
   printing: boolean;
   onClose: () => void;
@@ -32,14 +32,15 @@ export function DocHead({
           Chiudi
         </button>
         <span aria-hidden="true" className={css({ flexShrink: 0, w: "1px", h: "20px", bg: "divider" })} />
-        <div className={css({ minW: 0, display: "flex", flexDirection: "column" })}>
+        {/* Come la tavola: il dettaglio piccolo sta in una riga del testo di base (15 px, 1,4) */}
+        <div className={css({ minW: 0, fontSize: "15px", lineHeight: 1.4 })}>
           <h2 data-selectable title={name} className={heading}>
             {/* Isolato: un nome da destra a sinistra non rovescia il resto della riga */}
             <bdi>{name}</bdi>
           </h2>
-          <span className={css({ fontSize: "12px", color: "muted", fontVariantNumeric: "tabular-nums", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" })}>
-            {detail}
-          </span>
+          <div className={css({ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "muted" })}>
+            <span className={css({ fontSize: "12px", fontVariantNumeric: "tabular-nums" })}>{detail}</span>
+          </div>
         </div>
       </div>
       {printing && (
@@ -80,6 +81,8 @@ const left = css({
 
 const heading = css(titleRaw, {
   m: 0,
+  // Il grassetto pieno della tavola (`<b>` della `.bar`), più del semibold dei titoli
+  fontWeight: "700",
   fontSize: "14px",
   lineHeight: 1.2,
   letterSpacing: "normal",

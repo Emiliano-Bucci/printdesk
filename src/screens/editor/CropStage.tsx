@@ -156,10 +156,13 @@ function Stage({ crop, position }: { crop: CropView; position: string }) {
   const { source, page, rect, geometry } = crop;
   const scale =
     box && page ? Math.max(0.01, Math.min((box.w - 2 * STAGE_PAD) / page.width, (box.h - 2 * STAGE_PAD - SIZE_ROOM) / page.height)) : 0;
-  const pageW = page ? page.width * scale : 0;
-  const pageH = page ? page.height * scale : 0;
-  const left = box ? (box.w - pageW) / 2 : 0;
-  const top = box ? (box.h - SIZE_ROOM - pageH) / 2 : 0;
+  // Il foglio sta su pixel interi: a metà tra due, WebKit lo disegna ogni volta un po' diverso
+  const pageW = page ? Math.round(page.width * scale) : 0;
+  const pageH = page ? Math.round(page.height * scale) : 0;
+  const imageW = source ? Math.round(source.width * scale) : 0;
+  const imageH = source ? Math.round(source.height * scale) : 0;
+  const left = box ? Math.round((box.w - pageW) / 2) : 0;
+  const top = box ? Math.round((box.h - SIZE_ROOM - pageH) / 2) : 0;
   const angle = geometry?.angle ?? 0;
 
   // Il trascinamento: da dove è partito e com'era il rettangolo
@@ -219,10 +222,10 @@ function Stage({ crop, position }: { crop: CropView; position: string }) {
                 draggable={false}
                 className={css({ position: "absolute", display: "block", maxW: "none" })}
                 style={{
-                  width: source.width * scale,
-                  height: source.height * scale,
-                  left: (pageW - source.width * scale) / 2,
-                  top: (pageH - source.height * scale) / 2,
+                  width: imageW,
+                  height: imageH,
+                  left: (pageW - imageW) / 2,
+                  top: (pageH - imageH) / 2,
                   transform: `rotate(${(geometry?.turns ?? 0) * 90}deg)`,
                 }}
               />

@@ -229,7 +229,7 @@ export const switchKnob = css({
 });
 
 /** La casella (`<input type="checkbox">`): accesa ha il fondo primario e il segno di `onPrimary` */
-export const checkbox = css({
+export const checkboxRaw = css.raw({
   appearance: "none",
   flexShrink: 0,
   m: 0,
@@ -246,26 +246,16 @@ export const checkbox = css({
   "&:checked": {
     bg: "primary",
     boxShadow: "none",
-    backgroundImage:
-      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
-    // Il disegno non può leggere un token: al buio il segno è scritto con il valore scuro di onPrimary
-    _dark: {
-      backgroundImage:
-        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2310201A' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
-    },
+    // File e non immagini data: la CSP dell'app (img-src) le bloccherebbe e la spunta non si vedrebbe.
+    // Un disegno non può leggere un token: ogni file ha scritto il suo colore (onPrimary, ctl.offText)
+    backgroundImage: { base: "url(/spunta.svg)", _dark: "url(/spunta-scura.svg)" },
   },
   "&:checked:hover:enabled": { bg: "primaryHover" },
   _disabled: { bg: "ctl.checkOff", boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkOffLine}", cursor: "not-allowed" },
   // Spenta e spuntata: il segno prende il valore di ctl.offText, chiaro e scuro
-  "&:disabled:checked": {
-    backgroundImage:
-      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23595C53' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
-    _dark: {
-      backgroundImage:
-        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A9B0A8' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
-    },
-  },
+  "&:disabled:checked": { backgroundImage: { base: "url(/spunta-spenta.svg)", _dark: "url(/spunta-spenta-scura.svg)" } },
 });
+export const checkbox = css(checkboxRaw);
 
 /** La riga di un elenco che si sceglie: scelta (`aria-current="true"`) ha la riga del primario a sinistra */
 export const listRow = css({

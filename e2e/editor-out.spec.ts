@@ -191,8 +191,9 @@ async function cropSquare(page: Page) {
 
 /** Va alla pagina n di un documento di `total` pagine */
 async function showPage(page: Page, n: number, total: number) {
-  for (let at = 1; at < n; at++) await page.getByRole("button", { name: "Pagina successiva" }).click();
-  await expect(page.getByText(`Pagina ${n} di ${total} da stampare`)).toBeVisible();
+  // Dalla colonna delle pagine: l'anteprima non ha più le frecce (tavola cp/editor.html)
+  await page.getByRole("region", { name: "Pagine" }).getByRole("button", { name: `Mostra la pagina ${n}`, exact: true }).click();
+  await expect(page.getByText(`Foglio ${n} di ${total}`, { exact: true })).toBeVisible();
 }
 
 // ——— Aprire i documenti ———
@@ -581,7 +582,7 @@ test("salva-sostituisci-solo-scansioni: una stampa archiviata riaperta (Cambia e
   await expect(change).toBeEnabled();
   await change.click();
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-  await expect(page.getByRole("main").getByText(/^3 pagine · /)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("main").getByText(/^3 pagine, .*dal Mac$/)).toBeVisible({ timeout: 10_000 });
 
   await cropSquare(page);
   await chooseTab(page, "Salva");
@@ -614,7 +615,7 @@ test("salva-documenti-errore: se save_pages fallisce c'è un avviso che comincia
 
   // Il documento resta aperto com'era: lo stesso nome, le stesse pagine, il ritaglio
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-  await expect(page.getByRole("main").getByText("3 pagine · A4 · dal Mac")).toBeVisible();
+  await expect(page.getByRole("main").getByText("3 pagine, A4, dal Mac")).toBeVisible();
   await expect(saveButton(page)).toBeEnabled();
 
   // Tolto il guasto si salva lo stesso documento: tre pagine, la prima ritagliata

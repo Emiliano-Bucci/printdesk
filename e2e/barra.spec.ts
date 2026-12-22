@@ -147,11 +147,11 @@ test("editor: finestra intera", async ({ page }) => {
   const chooser = page.waitForEvent("filechooser");
   await printTile(page).click();
   await (await chooser).setFiles(PDF3);
-  await expectFullWindowEditor(page, "relazione.pdf", "3 pagine · A4 · dal Mac");
+  await expectFullWindowEditor(page, "relazione.pdf", "3 pagine, A4, dal Mac");
 
   // Con un nome lungo la pillola resta al centro e il nome si accorcia prima di lei
   await chooseFiles(page, { ...PDF3, name: LONG_NAME });
-  await expectFullWindowEditor(page, LONG_NAME, "3 pagine · A4 · dal Mac");
+  await expectFullWindowEditor(page, LONG_NAME, "3 pagine, A4, dal Mac");
 
   // Chiudi riporta alla Scrivania, con la barra laterale
   await editorClose(page).click();

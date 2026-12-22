@@ -74,7 +74,7 @@ for (const from of ["Documenti", "Stampante"] as const) {
     await expect(editorClose(page)).toHaveCount(0);
     await picker.setFiles(PDF3);
     await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-    await expect(page.getByRole("main").getByText("3 pagine · A4 · dal Mac")).toBeVisible();
+    await expect(page.getByRole("main").getByText("3 pagine, A4, dal Mac")).toBeVisible();
     // Con l'editor aperto la barra laterale non c'è: l'editor è a finestra intera (T6)
     await expect(sections(page)).toBeHidden();
     await expectBackendHealthy(page);
@@ -181,6 +181,6 @@ test("un PDF trascinato su un'altra pagina apre l'editor, pronto", async ({ page
   await goTo(page, "Stampante");
   await dropPdf(page, "bolletta.pdf", 2);
   await expect(editorTitle(page, "bolletta.pdf")).toBeVisible();
-  await expect(page.getByRole("main").getByText("2 pagine · A4 · dal Mac")).toBeVisible();
+  await expect(page.getByRole("main").getByText("2 pagine, A4, dal Mac")).toBeVisible();
   await expectBackendHealthy(page);
 });

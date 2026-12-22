@@ -175,7 +175,7 @@ test("scrivania-modifica-stampa: l'editor si apre con il file e le impostazioni 
 
   // Il file di document_file, con il suo nome: un PDF di 3 pagine
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-  await expect(main(page).getByText(/^3 pagine · /)).toBeVisible({ timeout: 10_000 });
+  await expect(main(page).getByText(/^3 pagine, .*dal Mac$/)).toBeVisible({ timeout: 10_000 });
   // Pagine e ordine di print_settings: 1 e 2, la 3 esclusa; 2 copie
   const rows = main(page).getByRole("region", { name: "Pagine" }).getByRole("listitem");
   await expect(rows).toHaveText(["1", "2", "3 · esclusa"]);
@@ -298,7 +298,7 @@ test("scrivania-modifica-stampa-focus-al-ritorno: chiuso l'editor aperto da Modi
   await expect(editPrintButton(page, "relazione.pdf")).toBeEnabled();
   await editPrintButton(page, "relazione.pdf").click();
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-  await expect(main(page).getByText(/^3 pagine · /)).toBeVisible({ timeout: 10_000 });
+  await expect(main(page).getByText(/^3 pagine, .*dal Mac$/)).toBeVisible({ timeout: 10_000 });
 
   await main(page).getByRole("button", { name: "Chiudi", exact: true }).click();
   await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");

@@ -58,7 +58,7 @@ async function expectTaken(page: Page) {
 /** Il documento arrivato è aperto nell'editor: nome nell'intestazione, pagine, Stampa acceso */
 async function expectOpened(page: Page, name: string, pages: number) {
   await expect(editorTitle(page, name)).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByRole("main").getByText(`${pages} pagine · A4 · dal Mac`, { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("main").getByText(`${pages} pagine, A4, dal Mac`, { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(printButton(page)).toHaveText(`Stampa ${pages} pagine`);
   await expect(printButton(page)).toBeEnabled();
 }
@@ -229,7 +229,7 @@ test("arrivo-con-ritaglio-non-salvato: con un ritaglio non salvato il file arriv
   // Il documento resta com'era
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
   await expect(editorTitle(page, BOLLETTA)).toHaveCount(0);
-  await expect(page.getByRole("main").getByText("3 pagine · A4 · dal Mac", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("3 pagine, A4, dal Mac", { exact: true })).toBeVisible();
   await expect(printButton(page)).toHaveText("Stampa 3 pagine");
 
   // L'avviso nel pannello, sopra le schede: role status, senza aria-live (sheetsBox)

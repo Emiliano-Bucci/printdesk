@@ -1,6 +1,6 @@
-// L'editor (design/proposte-ux/b2-editor-stampa.html): ogni file si apre qui.
-// In alto il documento, a sinistra le pagine, al centro l'anteprima, a destra
-// il pannello. La stampa in corso e i suoi avvisi restano nell'editor: il
+// L'editor (tavola cp/editor.html): ogni file si apre qui, a finestra intera.
+// In alto la barra con il documento, a sinistra le pagine (124 px), al centro
+// l'anteprima, a destra il pannello (320 px). La stampa in corso e i suoi avvisi restano nell'editor: il
 // pannello mostra come va, la colonna quali pagine sono uscite. In modalità
 // scansione (lotto 4) il pannello è "Scansiona più pagine": le pagine arrivano
 // dallo scanner, una dopo l'altra, in fondo alla colonna. Con "Fatto" vanno in
@@ -211,7 +211,7 @@ export function Editor({
           ? "Apro il file…"
           : [draft.pages && plural(draft.pages, "pagina", "pagine"), print.media && mediaShort(print.media), "dal Mac"]
               .filter(Boolean)
-              .join(" · ");
+              .join(", ");
 
   let center: ReactNode;
   if (session && (session.current !== null || !draft.doc)) {
@@ -256,7 +256,7 @@ export function Editor({
         doc={draft.doc}
         order={order}
         page={page}
-        onPage={setSelected}
+        excluded={draft.list ? draft.list.order.filter((p) => draft.list?.off.has(p)) : []}
         media={print.media}
         borderless={print.borderless}
         fit={fit}
@@ -264,7 +264,6 @@ export function Editor({
         turns={draft.turns}
         onRotate={draft.rotate}
         locked={!!rs}
-        following={running && !tried}
         onCrop={(p) => setCropping({ doc: draft.docKey, page: p })}
       />
     );
@@ -311,7 +310,8 @@ export function Editor({
       ref={root}
       className={css({
         display: "grid",
-        gridTemplateColumns: "148px minmax(0, 1fr) 340px",
+        // Colonna delle pagine, anteprima e pannello, come la tavola cp/editor.html
+        gridTemplateColumns: "124px minmax(0, 1fr) 320px",
         gridTemplateRows: "auto minmax(0, 1fr)",
         h: "100vh",
         minW: 0,
@@ -346,6 +346,7 @@ export function Editor({
           onToggle={draft.toggle}
           onMove={draft.move}
           marks={marks}
+          ended={rs?.phase === "failed" || rs?.phase === "canceled"}
           onAdd={onAdd}
           adding={draft.counting && !!draft.pages}
           addError={draft.addError}

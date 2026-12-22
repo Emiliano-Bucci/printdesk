@@ -47,7 +47,7 @@ const sheetImage = (page: Page) => page.getByRole("main").getByRole("img", { nam
 test.describe("la colonna delle pagine", () => {
   test("scenario pronta: PDF di 3 pagine, la 3 esclusa e l'ordine 2-1: print_page due volte, in quell'ordine", async ({ page }) => {
     await openPrint(page, { file: pdf(3) });
-    await expect(page.getByRole("main").getByText("3 pagine · A4 · dal Mac")).toBeVisible();
+    await expect(page.getByRole("main").getByText("3 pagine, A4, dal Mac")).toBeVisible();
     await expectRows(page, ["1", "2", "3"]);
     await expect(printButton(page)).toHaveText("Stampa 3 pagine");
 
@@ -62,7 +62,7 @@ test.describe("la colonna delle pagine", () => {
 
     await expect(sheetsBox(page)).toHaveText("2 pagine, solo fronte, a colori: 2 fogli A4.");
     await expect(printButton(page)).toHaveText("Stampa 2 pagine");
-    await expect(page.getByText("Pagina 1 di 2 da stampare")).toBeVisible();
+    await expect(page.getByText("Foglio 1 di 2, la pagina 3 è esclusa", { exact: true })).toBeVisible();
     await expectNoLayoutShift(page);
 
     await printButton(page).click();
@@ -121,15 +121,15 @@ test.describe("anteprima", () => {
     await expect(sheetImage(page)).toHaveAccessibleName("La pagina 1 sul foglio A4");
     const tools = page.getByRole("toolbar", { name: "Pagina sul foglio" });
     await expect(tools.getByRole("button", { name: "Ritaglia" })).toBeEnabled();
-    await expect(tools.getByRole("group", { name: "Come sta la pagina sul foglio" }).getByRole("button", { name: "Adatta al foglio" })).toHaveAttribute(
+    await expect(tools.getByRole("group", { name: "Come sta la pagina sul foglio" }).getByRole("button", { name: "Adatta", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await tools.getByRole("button", { name: "Reale" }).click();
     await tools.getByRole("button", { name: "Ruota a destra" }).click();
 
-    await page.getByRole("button", { name: "Pagina successiva" }).click();
-    await expect(page.getByText("Pagina 2 di 3 da stampare")).toBeVisible();
+    await strip(page).getByRole("button", { name: "Mostra la pagina 2" }).click();
+    await expect(page.getByText("Foglio 2 di 3", { exact: true })).toBeVisible();
     await expect(sheetImage(page)).toHaveAccessibleName("La pagina 2 sul foglio A4");
     const zoom = page.getByRole("button", { name: /^Zoom \d+%/ });
     const before = await zoom.textContent();
@@ -189,7 +189,7 @@ test.describe("senza bordi", () => {
     await none.click();
     await expect(sheetsBox(page)).toHaveText("1 pagina, solo fronte, a colori: 1 foglio Foto 10 × 15 cm senza bordi.");
     // Senza bordi la pagina riempie il foglio: Adatta non si sceglie, e l'anteprima mostra Riempi
-    await expect(page.getByRole("button", { name: "Adatta al foglio" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Adatta", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Riempi" })).toHaveAttribute("aria-pressed", "true");
 
     await page.getByRole("button", { name: /^Copie, colore e carta/ }).click();
@@ -202,8 +202,8 @@ test.describe("senza bordi", () => {
     await expect(page.getByText(BORDERLESS_NO)).toBeVisible();
     await expect(sheetsBox(page)).toHaveText("1 pagina, solo fronte, a colori: 1 foglio Busta DL.");
     // Sulla busta il senza bordi non parte: la pagina torna adattata, con i bordi
-    await expect(page.getByRole("button", { name: "Adatta al foglio" })).toBeEnabled();
-    await expect(page.getByRole("button", { name: "Adatta al foglio" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Adatta", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Adatta", exact: true })).toHaveAttribute("aria-pressed", "true");
 
     await printButton(page).click();
     await finished(page);

@@ -147,8 +147,8 @@ test("ritaglio-applica-e-stampa: Applica e Invio sostituiscono le pagine, print_
   await expect(cropButton(page)).toBeVisible();
 
   // Pagina 2: con Invio
-  await page.getByRole("button", { name: "Pagina successiva" }).click();
-  await expect(page.getByText("Pagina 2 di 2 da stampare")).toBeVisible();
+  await page.getByRole("region", { name: "Pagine" }).getByRole("button", { name: "Mostra la pagina 2" }).click();
+  await expect(page.getByText("Foglio 2 di 2", { exact: true })).toBeVisible();
   await openCrop(page, true);
   const second = await measures(page);
   await page.keyboard.press("Enter");

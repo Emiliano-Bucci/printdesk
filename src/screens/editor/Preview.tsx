@@ -1,17 +1,18 @@
-// L'anteprima dell'editor (design/proposte-ux/b2-editor-stampa.html): la
-// pagina sul foglio scelto, disegnata come uscirà, con il margine che la
-// stampante non raggiunge. Sopra: Ritaglia, la rotazione e come
-// sta la pagina sul foglio; sotto: quale pagina si vede e lo zoom.
+// L'anteprima dell'editor (tavola cp/editor.html): la pagina sul foglio
+// scelto, disegnata come uscirà, con il margine che la stampante non
+// raggiunge. Sopra, al centro: Ritaglia, le due rotazioni e come sta la pagina
+// sul foglio (Adatta · Reale · Riempi); sotto: quale foglio si vede, con le
+// pagine escluse, e lo zoom. Le pagine si sfogliano dalla colonna a sinistra.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Crop, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
+import { Crop, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { Segmented } from "../../components/Segmented";
 import { FITS, placement, type Fit, type PageDocument, type PageSize } from "../../lib/pages";
 import { mediaShort, type MediaChoice } from "../../lib/printOptions";
 import { usePageImage } from "../../lib/usePageImage";
-import { Spinner } from "../../ui";
+import { buttonSecondaryRaw, Spinner } from "../../ui";
 
-const FIT_LABELS: Record<Fit, string> = { fit: "Adatta al foglio", actual: "Reale", fill: "Riempi" };
+const FIT_LABELS: Record<Fit, string> = { fit: "Adatta", actual: "Reale", fill: "Riempi" };
 
 /** Il margine che una stampante con i bordi non raggiunge, in millimetri (quello comune) */
 const MARGIN_MM = 3;
@@ -22,11 +23,12 @@ const ZOOM_STEP = 0.1;
 
 interface Props {
   doc: PageDocument | null;
-  /** Le pagine da stampare, in ordine: si sfogliano quelle */
+  /** Le pagine da stampare, in ordine: il contatore conta quelle */
   order: readonly number[];
   /** La pagina che si vede */
   page: number | null;
-  onPage: (page: number) => void;
+  /** Le pagine tolte dalla colonna, nel suo ordine: il contatore lo dice */
+  excluded: readonly number[];
   media: MediaChoice | null;
   borderless: boolean;
   /** Come sta la pagina, già con il senza bordi (effectiveFit) */
@@ -36,8 +38,6 @@ interface Props {
   onRotate: (page: number, by: 1 | -1) => void;
   /** Durante la stampa e sul suo risultato: si guarda, non si cambia */
   locked: boolean;
-  /** La stampa va avanti e l'anteprima segue il foglio in lavorazione: niente frecce */
-  following: boolean;
   /** Apre il ritaglio della pagina */
   onCrop?: (page: number) => void;
 }
@@ -48,7 +48,7 @@ function overflows(size: PageSize, media: MediaChoice, turns: number | undefined
   return rect.width > media.widthHmm + 50 || rect.height > media.heightHmm + 50;
 }
 
-export function Preview({ doc, order, page, onPage, media, borderless, fit, onFit, turns, onRotate, locked, following, onCrop }: Props) {
+export function Preview({ doc, order, page, excluded, media, borderless, fit, onFit, turns, onRotate, locked, onCrop }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -95,51 +95,50 @@ export function Preview({ doc, order, page, onPage, media, borderless, fit, onFi
     fit === "actual" && !!media && natural?.doc === doc && natural.page === page && overflows(natural.size, media, pageTurns);
 
   const at = page === null ? -1 : order.indexOf(page);
-  // Si annuncia la pagina solo quando la cambia chi usa le frecce
-  const [stepped, setStepped] = useState(false);
-  const step = (by: number) => {
-    const next = order[at + by];
-    setStepped(true);
-    if (next !== undefined) onPage(next);
-  };
   const zoomBy = (by: number) => setZoom(Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom + by)) * 100) / 100);
 
   return (
-    <section aria-label="Anteprima" className={css({ position: "relative", display: "flex", flexDirection: "column", minW: 0, minH: 0, bg: "zone" })}>
-      <div role="toolbar" aria-label="Pagina sul foglio" className={toolbar}>
+    <section aria-label="Anteprima" className={stageColumn}>
+      <div
+        role="toolbar"
+        aria-label="Pagina sul foglio"
+        className={toolbar}
+        // Durante la stampa si vede che la barra è ferma (tavola cp/editor-incorso.html)
+        style={{ opacity: locked ? 0.45 : 1 }}
+      >
         <button
           type="button"
           className={toolButton}
           disabled={locked || page === null || !doc || !onCrop}
           onClick={() => page !== null && onCrop?.(page)}
         >
-          <Crop size={17} strokeWidth={2} aria-hidden="true" />
+          <Crop size={16} strokeWidth={2} aria-hidden="true" />
           Ritaglia
         </button>
-        <span className={css({ w: "1px", h: "24px", bg: "divider" })} />
         <button
           type="button"
-          className={iconButton}
+          className={toolButton}
           aria-label="Ruota a sinistra"
           disabled={locked || page === null}
           onClick={() => page !== null && onRotate(page, -1)}
         >
-          <RotateCcw size={18} strokeWidth={2} aria-hidden="true" />
+          <RotateCcw size={16} strokeWidth={2} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className={iconButton}
+          className={toolButton}
           aria-label="Ruota a destra"
           disabled={locked || page === null}
           onClick={() => page !== null && onRotate(page, 1)}
         >
-          <RotateCw size={18} strokeWidth={2} aria-hidden="true" />
+          <RotateCw size={16} strokeWidth={2} aria-hidden="true" />
         </button>
-        <span className={css({ flex: 1 })} />
-        <div className={css({ w: "330px" })}>
+        <span aria-hidden="true" className={css({ flexShrink: 0, w: "1px", h: "20px", mx: "4px", bg: "divider" })} />
+        <div>
           <Segmented<Fit>
             label="Come sta la pagina sul foglio"
             hideLabel
+            inline
             value={fit}
             disabled={locked}
             options={FITS.map((f) => ({
@@ -154,7 +153,7 @@ export function Preview({ doc, order, page, onPage, media, borderless, fit, onFi
         </div>
       </div>
 
-      <div ref={stage} className={css({ flex: 1, minH: 0, overflow: "auto", display: "flex", p: "32px" })}>
+      <div ref={stage} className={css({ flex: 1, minH: 0, alignSelf: "stretch", overflow: "auto", display: "flex", p: "32px" })}>
         <div
           className={css({ position: "relative", m: "auto", flexShrink: 0, bg: "paper", boxShadow: "paper", overflow: "hidden" })}
           // Durante la stampa la pagina passa in secondo piano: conta il pannello
@@ -190,51 +189,42 @@ export function Preview({ doc, order, page, onPage, media, borderless, fit, onFi
         )}
       </div>
 
-      <div className={css({ display: "flex", alignItems: "center", gap: "8px", h: "52px", px: "16px", flexShrink: 0, fontSize: "14px" })}>
-        <button type="button" className={iconButton} aria-label="Pagina precedente" disabled={following || at <= 0} onClick={() => step(-1)}>
-          <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" />
-        </button>
-        {/* Misura fissa: il testo arriva col conteggio delle pagine e cambia durante la stampa, i bottoni ai lati restano fermi */}
-        <span
-          aria-live={stepped && !following ? "polite" : "off"}
-          className={css({ w: "210px", textAlign: "center", color: "muted", fontVariantNumeric: "tabular-nums" })}
-        >
+      <div className={footer}>
+        <span>
           {page === null
             ? "\u00a0"
             : at < 0
-              ? `Pagina ${page}: non si stampa`
-              : locked
-                ? `Pagina ${at + 1} di ${order.length}`
-                : `Pagina ${at + 1} di ${order.length} da stampare`}
+              ? `La pagina ${page} non si stampa`
+              : `Foglio ${at + 1} di ${order.length}${locked ? "" : excludedText(excluded)}`}
         </span>
-        <button
-          type="button"
-          className={iconButton}
-          aria-label="Pagina successiva"
-          disabled={following || at < 0 || at >= order.length - 1}
-          onClick={() => step(1)}
-        >
-          <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
-        </button>
-        <span className={css({ flex: 1 })} />
-        <button type="button" className={iconButton} aria-label="Rimpicciolisci" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(-ZOOM_STEP)}>
-          <Minus size={16} strokeWidth={2.5} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className={css({ border: 0, bg: "transparent", color: "text", minW: "52px", minH: "touch", fontSize: "14px", fontVariantNumeric: "tabular-nums", borderRadius: "8px", _hover: { bg: "soft" } })}
-          title="Tutto il foglio"
-          aria-label={`Zoom ${Math.round(zoom * 100)}%: mostra tutto il foglio`}
-          onClick={() => setZoom(null)}
-        >
-          {Math.round(zoom * 100)}%
-        </button>
-        <button type="button" className={iconButton} aria-label="Ingrandisci" disabled={zoom >= ZOOM_MAX} onClick={() => zoomBy(ZOOM_STEP)}>
-          <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
-        </button>
+        <span className={css({ display: "flex", alignItems: "center", gap: "8px" })}>
+          <button type="button" className={zoomButton} aria-label="Rimpicciolisci" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(-ZOOM_STEP)}>
+            <Minus size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={zoomValue}
+            title="Tutto il foglio"
+            aria-label={`Zoom ${Math.round(zoom * 100)}%: mostra tutto il foglio`}
+            onClick={() => setZoom(null)}
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button type="button" className={zoomButton} aria-label="Ingrandisci" disabled={zoom >= ZOOM_MAX} onClick={() => zoomBy(ZOOM_STEP)}>
+            <Plus size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+        </span>
       </div>
     </section>
   );
+}
+
+/** ", la pagina 3 è esclusa", ", le pagine 2 e 4 sono escluse", ", 5 pagine escluse" */
+function excludedText(pages: readonly number[]): string {
+  if (!pages.length) return "";
+  if (pages.length === 1) return `, la pagina ${pages[0]} è esclusa`;
+  if (pages.length > 3) return `, ${pages.length} pagine escluse`;
+  return `, le pagine ${pages.slice(0, -1).join(", ")} e ${pages[pages.length - 1]} sono escluse`;
 }
 
 // Sopra la pagina, appena sopra la riga in fondo: non sposta niente quando compare
@@ -255,45 +245,67 @@ const oversize = css({
   textAlign: "center",
 });
 
-const toolbar = css({
+// La colonna dell'anteprima, sul tavolo: la barra in alto al centro, il foglio, la riga in fondo
+const stageColumn = css({
+  position: "relative",
   display: "flex",
+  flexDirection: "column",
   alignItems: "center",
-  gap: "8px",
-  minH: "60px",
-  px: "16px",
-  flexShrink: 0,
-  bg: "card",
-  borderBottom: "1px solid {colors.divider}",
+  gap: "12px",
+  minW: 0,
+  minH: 0,
+  pt: "14px",
+  px: "20px",
+  pb: "12px",
+  bg: "zone",
+  lineHeight: 1.4,
 });
 
-const iconButton = css({
-  w: "touch",
-  h: "touch",
-  flexShrink: 0,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  border: 0,
-  borderRadius: "10px",
-  bg: "transparent",
-  color: "primary",
-  _hover: { _enabled: { bg: "soft" } },
-  _disabled: { opacity: 0.4 },
-  _focusVisible: { outline: "2px solid", outlineColor: "primary" },
-});
+const toolbar = css({ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 });
 
+// Il pulsante di testo della tavola (`.btn.g`) col colore del testo: Ritaglia e le rotazioni
 const toolButton = css({
   display: "inline-flex",
   alignItems: "center",
-  gap: "6px",
-  minH: "touch",
-  px: "10px",
+  justifyContent: "center",
+  gap: "8px",
+  flexShrink: 0,
+  h: "38px",
+  px: "8px",
   border: 0,
-  borderRadius: "10px",
+  borderRadius: "button",
   bg: "transparent",
-  color: "primary",
+  color: "text",
   fontSize: "14px",
-  fontWeight: "medium",
-  _hover: { _enabled: { bg: "soft" } },
-  _disabled: { opacity: 0.45, cursor: "not-allowed" },
+  fontWeight: "semibold",
+  whiteSpace: "nowrap",
+  transition: "background .15s",
+  "&:hover:enabled": { bg: "ctl.ghostHover" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive" },
+  _disabled: { bg: "transparent", color: "ctl.offText", cursor: "not-allowed" },
+});
+
+const footer = css({
+  alignSelf: "stretch",
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "center",
+  flexShrink: 0,
+  fontSize: "13px",
+  color: "muted",
+  fontVariantNumeric: "tabular-nums",
+});
+
+// Il pulsante secondario piccolo della tavola (`.btn.s`, 28 × 28)
+const zoomButton = css(buttonSecondaryRaw, { w: "28px", h: "28px", minH: "28px", px: 0 });
+
+const zoomValue = css({
+  border: 0,
+  p: 0,
+  bg: "transparent",
+  color: "muted",
+  fontSize: "13px",
+  fontVariantNumeric: "tabular-nums",
+  borderRadius: "6px",
+  "&:hover": { color: "text" },
 });

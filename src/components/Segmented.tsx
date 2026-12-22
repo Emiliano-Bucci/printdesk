@@ -22,7 +22,8 @@ interface Props<T extends string | number> {
   dense?: boolean;
   /**
    * Piccola, larga quanto le sue opzioni, a destra in una riga con l'etichetta
-   * (`.seg` delle tavole cp: il foglio Fotocopia, cp/fotocopia.html)
+   * (`.seg` delle tavole cp: il foglio Fotocopia, cp/fotocopia.html, e la
+   * barra dell'anteprima dell'editor, cp/editor.html)
    */
   inline?: boolean;
 }
@@ -94,7 +95,7 @@ const denseRaw = css.raw({ minH: "38px" });
 const optionDense = css(optionRaw, denseRaw);
 const optionOnDense = css(optionOnRaw, denseRaw);
 // `.seg` delle tavole cp: guida di 2 px, opzioni alte 28 px larghe quanto il testo
-const groupInline = css({ display: "inline-flex", bg: "soft", borderRadius: "8px", p: "2px" });
+const groupInline = css({ display: "inline-flex", alignSelf: "flex-start", bg: "soft", borderRadius: "8px", p: "2px" });
 const inlineRaw = css.raw({ flex: "none", minH: "28px", h: "28px", px: "11px", borderRadius: "6px", fontSize: "13px" });
 const optionInline = css(optionRaw, inlineRaw);
 const optionOnInline = css(optionOnRaw, inlineRaw);

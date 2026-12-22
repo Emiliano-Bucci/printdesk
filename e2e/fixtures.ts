@@ -112,7 +112,7 @@ export const zoneWord = (page: Page) => pillWord(page);
 /**
  * La barra del titolo, alta 52 px in cima alla finestra (`data-titlebar`, T6):
  * nell'editor, a finestra intera, ha a sinistra `Chiudi`, il nome del file e
- * il dettaglio ("3 pagine · A4 · dal Mac"), come la `.bar` delle tavole. Sta
+ * il dettaglio ("3 pagine, A4, dal Mac"), come la `.bar` delle tavole. Sta
  * dentro il `main` dell'editor (nelle tavole `.main > .bar`): gli spec
  * cercano il dettaglio e `Chiudi` anche da lì.
  */
@@ -238,7 +238,7 @@ export async function openPrint(page: Page, opts: OpenOptions & { file?: FilePay
   await (await chooser).setFiles(file);
   await expect(editorTitle(page, file.name)).toBeVisible();
   // Il file contato (o il motivo per cui non si apre): da qui il documento non cambia
-  await expect(page.getByRole("main").getByText(/^(\d+ pagin[ae] · |Non si può stampare$)/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("main").getByText(/^(\d+ pagin[ae], .*dal Mac|Non si può stampare)$/)).toBeVisible({ timeout: 10_000 });
   // Dalla Scrivania all'editor la barra laterale se ne va (voluto, dopo un clic): da qui in poi niente si muove
   await restartLayoutWatch(page);
 }

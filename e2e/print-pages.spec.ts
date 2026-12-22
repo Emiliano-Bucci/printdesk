@@ -1,19 +1,25 @@
 // Stampa completa nell'editor: intervallo di pagine, fronte/retro guidato
 // con il foglio di prova, senza bordi (tutti in «Altre opzioni»).
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
   BORDERLESS_NO,
   chooseFiles,
   choosePages,
+  editorTitle,
   expect,
   expectBackendHealthy,
   expectNoLayoutShift,
+  holdJobs,
   makePdf,
   makePng,
+  openApp,
   openMoreOptions,
   openPrint,
+  openSection,
   optionSwitch,
+  pillDetail,
   printButton,
+  printTile,
   restartLayoutWatch,
   sentPages,
   sheetsBox,
@@ -23,7 +29,7 @@ import {
 
 const choosePdf = async (page: Page, pages: number) => {
   await chooseFiles(page, { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(pages) });
-  await expect(page.getByRole("main").getByText(`${pages} pagine · A4 · dal Mac`)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("main").getByText(`${pages} pagine, A4, dal Mac`)).toBeVisible({ timeout: 10_000 });
   // Come openPrint: dalla Scrivania all'editor cambia tutto (voluto, dopo un clic), da qui niente si muove
   await restartLayoutWatch(page);
 };
@@ -193,4 +199,189 @@ test.describe("senza bordi", () => {
     await expect(optionSwitch(page, "Senza bordi")).toBeDisabled();
     await expect(page.getByText(BORDERLESS_NO)).toBeVisible();
   });
+});
+
+// ——— T12: la cornice dell'editor (tavola cp/editor.html, catalogo editor.md) ———
+//
+// La colonna delle pagine a sinistra («Pagine», le miniature con la casella e
+// il numero sotto, «Aggiungi» in fondo), la barra sopra l'anteprima (Ritaglia,
+// le due rotazioni, «Adatta · Reale · Riempi») e la riga sotto («Foglio N di
+// M» e lo zoom). Il file si apre dal riquadro Stampa della Scrivania e si
+// aspetta Stampa acceso, senza dipendere dalla riga di dettaglio della barra
+// del titolo (la tavola la scrive «3 pagine, A4, dal Mac»).
+//
+// L'etichetta di una pagina esclusa si legge com'è a schermo (innerText):
+// «3 esclusa». Il testo nascosto alla vista non conta, così altri spec che
+// leggono il testo intero della riga restano liberi.
+
+/** Il verde del fatto (token `success`, il `--verde` della tavola): la spunta delle pagine uscite */
+const GREEN = "rgb(47, 133, 90)";
+
+const strip = (page: Page) => page.getByRole("main").getByRole("region", { name: "Pagine" });
+const stripRows = (page: Page) => strip(page).getByRole("listitem");
+const pageBox = (page: Page, n: number) => strip(page).getByRole("checkbox", { name: `Stampa la pagina ${n}` });
+/** Il foglio dell'anteprima: la pagina disegnata sul foglio */
+const previewSheet = (page: Page) => page.getByRole("main").getByRole("img", { name: /^La pagina \d+ sul foglio/ });
+
+/** Dalla Scrivania, Stampa → relazione.pdf di 3 pagine, finché Stampa si accende */
+async function openRelazione(page: Page) {
+  await openApp(page);
+  await expect(zoneWord(page)).toHaveText("Pronta");
+  const chooser = page.waitForEvent("filechooser");
+  await printTile(page).click();
+  await (await chooser).setFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
+  await expect(printButton(page)).toBeEnabled({ timeout: 10_000 });
+}
+
+/** Le tre miniature della colonna disegnate */
+async function thumbsDrawn(page: Page) {
+  await expect
+    .poll(
+      () =>
+        strip(page)
+          .locator("img")
+          .evaluateAll((imgs) => imgs.filter((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0).length),
+      { timeout: 10_000 },
+    )
+    .toBe(3);
+}
+
+/** L'opacità con cui si vede l'elemento: la sua per quella di chi lo contiene */
+const seenOpacity = (el: Locator) =>
+  el.evaluate((node) => {
+    let o = 1;
+    for (let e: Element | null = node; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+    return o;
+  });
+
+/** Nella riga c'è un segno visibile col fondo verde del fatto */
+const hasGreenMark = (row: Locator) =>
+  row.evaluate(
+    (el, green) =>
+      [el, ...Array.from(el.querySelectorAll("*"))].some((e) => {
+        const r = e.getBoundingClientRect();
+        const s = getComputedStyle(e);
+        return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.backgroundColor === green;
+      }),
+    GREEN,
+  );
+
+test("editor: colonna delle pagine", async ({ page }) => {
+  await openRelazione(page);
+  await expect(strip(page)).toBeVisible();
+  await expect(strip(page).getByText("Pagine", { exact: true })).toBeVisible();
+  await thumbsDrawn(page);
+
+  // Una riga per pagina: la miniatura disegnata, la casella spuntata, il numero sotto
+  const rows = stripRows(page);
+  await expect(rows).toHaveCount(3);
+  for (const n of [1, 2, 3]) {
+    const row = rows.nth(n - 1);
+    const thumb = row.locator("img");
+    await expect(thumb).toBeVisible();
+    await expect(pageBox(page, n)).toBeChecked();
+    await expect(row).toHaveText(String(n), { useInnerText: true });
+    const thumbBox = (await thumb.boundingBox())!;
+    const numberBox = (await row.getByText(String(n), { exact: true }).boundingBox())!;
+    expect(numberBox.y, `il numero ${n} sta sotto la sua miniatura`).toBeGreaterThanOrEqual(thumbBox.y + thumbBox.height - 1);
+  }
+
+  // «Aggiungi» in fondo alla colonna, dopo l'ultima pagina
+  const add = strip(page).getByRole("button", { name: "Aggiungi", exact: true });
+  await expect(add).toBeVisible();
+  const lastRow = (await rows.nth(2).boundingBox())!;
+  expect((await add.boundingBox())!.y).toBeGreaterThanOrEqual(lastRow.y + lastRow.height);
+
+  // Tolta la pagina 3: resta nella colonna, a metà opacità, con «3 esclusa»
+  await pageBox(page, 3).uncheck();
+  await expect(pageBox(page, 3)).not.toBeChecked();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(2)).toHaveText("3 esclusa", { useInnerText: true });
+  await expect.poll(() => seenOpacity(rows.nth(2).locator("img"))).toBeGreaterThanOrEqual(0.4);
+  await expect.poll(() => seenOpacity(rows.nth(2).locator("img"))).toBeLessThanOrEqual(0.6);
+  // Le altre restano piene
+  expect(await seenOpacity(rows.nth(0).locator("img"))).toBe(1);
+});
+
+test("editor: barra dell'anteprima", async ({ page }) => {
+  await openRelazione(page);
+  const main = page.getByRole("main");
+  await expect(previewSheet(page)).toBeVisible({ timeout: 10_000 });
+  const sheet = (await previewSheet(page).boundingBox())!;
+
+  // Sopra il foglio: Ritaglia, le due rotazioni, Adatta · Reale · Riempi (Adatta scelto)
+  const tools = [
+    main.getByRole("button", { name: "Ritaglia", exact: true }),
+    main.getByRole("button", { name: "Ruota a sinistra", exact: true }),
+    main.getByRole("button", { name: "Ruota a destra", exact: true }),
+    main.getByRole("button", { name: "Adatta", exact: true }),
+    main.getByRole("button", { name: "Reale", exact: true }),
+    main.getByRole("button", { name: "Riempi", exact: true }),
+  ];
+  for (const tool of tools) {
+    await expect(tool).toBeVisible();
+    const box = (await tool.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(sheet.y);
+  }
+  await expect(main.getByRole("button", { name: "Adatta", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  // Sotto il foglio: «Foglio 1 di 3» e lo zoom con − e +
+  const counter = main.getByText(/^Foglio 1 di 3$/);
+  await expect(counter).toBeVisible();
+  expect((await counter.boundingBox())!.y).toBeGreaterThanOrEqual(sheet.y + sheet.height);
+  const zoom = main.getByText(/^\d+%$/);
+  await expect(zoom).toBeVisible();
+  expect((await zoom.boundingBox())!.y).toBeGreaterThanOrEqual(sheet.y + sheet.height);
+  await expect(main.getByRole("button", { name: "Rimpicciolisci" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Ingrandisci" })).toBeVisible();
+});
+
+test("editor: pagine escluse", async ({ page }) => {
+  await openRelazione(page);
+  await expect(previewSheet(page)).toBeVisible({ timeout: 10_000 });
+  await pageBox(page, 3).uncheck();
+  const counter = page.getByRole("main").getByText("Foglio 1 di 2, la pagina 3 è esclusa", { exact: true });
+  await expect(counter).toBeVisible();
+  const sheet = (await previewSheet(page).boundingBox())!;
+  expect((await counter.boundingBox())!.y).toBeGreaterThanOrEqual(sheet.y + sheet.height);
+});
+
+test("editor: colonna durante stampa e scansione (stampa in corso)", async ({ page }) => {
+  await openRelazione(page);
+  await thumbsDrawn(page);
+  // Trattiene i lavori nel fotogramma in cui la pillola arriva al foglio 2:
+  // la pagina 1 è uscita, la 2 è in stampa, la 3 aspetta
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const detail = document.querySelector('button[aria-label^="Stato della stampante"] [data-part="detail"]');
+      if (detail?.textContent !== "foglio 2 di 3") return;
+      window.__e2e.hold(true);
+      observer.disconnect();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await printButton(page).click();
+  await expect(pillDetail(page)).toHaveText("foglio 2 di 3", { timeout: 15_000 });
+
+  const rows = stripRows(page);
+  await expect(rows).toHaveCount(3);
+  // Niente caselle durante la stampa
+  await expect(strip(page).getByRole("checkbox")).toHaveCount(0);
+  // La pagina uscita ha la spunta verde (e lo dice), le altre no
+  await expect(rows.nth(0)).toContainText("stampata");
+  await expect.poll(() => hasGreenMark(rows.nth(0))).toBe(true);
+  expect(await hasGreenMark(rows.nth(1))).toBe(false);
+  expect(await hasGreenMark(rows.nth(2))).toBe(false);
+  // La pagina in corso è segnata
+  await expect(rows.nth(1)).toContainText("in stampa");
+
+  await holdJobs(page, false);
+});
+
+test("editor: colonna durante stampa e scansione (scansione, colonna vuota)", async ({ page }) => {
+  await openSection(page, "Scansione");
+  await expect(strip(page)).toBeVisible();
+  await expect(stripRows(page)).toHaveCount(0);
+  await expect(strip(page).getByText("Ogni pagina scansionata arriva qui. Le salvi tutte in un PDF.", { exact: true })).toBeVisible();
 });

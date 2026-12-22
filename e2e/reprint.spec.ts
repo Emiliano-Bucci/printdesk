@@ -131,7 +131,7 @@ test("cambia-e-stampa: l'editor si apre con il file salvato e con impostazioni, 
 
   // Il file di document_file, con il suo nome: un PDF di 3 pagine
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-  await expect(main(page).getByText(/^3 pagine · /)).toBeVisible({ timeout: 10_000 });
+  await expect(main(page).getByText(/^3 pagine, .*dal Mac$/)).toBeVisible({ timeout: 10_000 });
   expect((await backend(page, "calls")).filter((c) => c.cmd === "document_file").map((c) => (c.args as { id?: unknown }).id)).toContain(
     RELAZIONE.id,
   );
@@ -275,7 +275,7 @@ test("ristampa-non-parte-da-sola: con la stampante che non risponde l'editor si 
   await expect(panelButton(page, "Ristampa così")).toBeEnabled();
   await panelButton(page, "Ristampa così").click();
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-  await expect(main(page).getByText(/^3 pagine · /)).toBeVisible({ timeout: 10_000 });
+  await expect(main(page).getByText(/^3 pagine, .*dal Mac$/)).toBeVisible({ timeout: 10_000 });
   await expect(printButton(page)).toBeDisabled();
   await expect(sheetsBox(page)).toContainText("La stampante non risponde");
   // Le impostazioni ci sono tutte: niente avviso

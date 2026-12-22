@@ -54,7 +54,7 @@ async function expectTaken(page: Page) {
 /** Il documento arrivato è aperto nell'editor: nome nell'intestazione, pagine, Stampa acceso */
 async function expectOpened(page: Page, name: string, pages: number) {
   await expect(editorTitle(page, name)).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByRole("main").getByText(`${pages} pagine · A4 · dal Mac`, { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("main").getByText(`${pages} pagine, A4, dal Mac`, { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(printButton(page)).toHaveText(`Stampa ${pages} pagine`);
   await expect(printButton(page)).toBeEnabled();
 }
