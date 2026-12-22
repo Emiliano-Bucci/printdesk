@@ -16,6 +16,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Componenti: segmenti per Da dove e Colore, contatore delle copie, interruttore, pulsante secondario e primario
 - Stati: l'interruttore spento; il pulsante dice il numero di copie
 - Test: fotocopia
+- Note: voce scura fatta in T29, confronto `cp/fotocopia-scuro` e leggibilità verdi
 
 ### Dall'alimentatore vuoto
 - Tavola: `cp/fotocopia-alimentatore.html`
@@ -30,6 +31,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Layout: il disegno a sinistra mostra l'alimentatore al posto del vetro
 - Componenti: riga d'avviso ambra sopra i pulsanti
 - Stati: «Fai 1 copia» spento finché l'alimentatore è vuoto
+- Note: voce scura fatta in T29, confronto `cp/fotocopia-alimentatore-scuro` e leggibilità verdi
 
 ### Copia in corso
 - Tavola: `cp/fotocopia-incorso.html`
@@ -44,6 +46,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Layout: le opzioni lasciano il posto ai due passi con l'avanzamento
 - Componenti: righe di avanzamento, pulsante «Annulla la copia»
 - Stati: il foglio si chiude e la copia continua (la pillola la segue); un secondo lavoro dalla Scrivania resta impedito finché la copia gira
+- Note: voce scura fatta in T29, confronto `cp/fotocopia-incorso-scuro` e leggibilità verdi
 
 ### Copia finita
 - Tavola: `cp/fotocopia-finita.html`
@@ -58,6 +61,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Layout: messaggio al posto delle opzioni, pulsanti in fondo a destra
 - Componenti: segno di fatto verde, pulsante secondario e primario
 - Stati: «Un'altra copia» torna alle opzioni con gli stessi valori
+- Note: voce scura fatta in T29, confronto `cp/fotocopia-finita-scuro` e leggibilità verdi
 
 ### Alimentatore con i fogli
 - Tavola: nessuna
