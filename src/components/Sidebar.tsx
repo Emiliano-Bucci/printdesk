@@ -2,6 +2,7 @@
 // contro-proposta): solo le tre voci, larga 220 px. Lo stato della stampante è
 // nella pillola della barra del titolo; nell'editor, a finestra intera, la
 // barra non c'è.
+import type { ButtonHTMLAttributes } from "react";
 import { FolderOpen, House, Printer, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
 
@@ -39,22 +40,59 @@ export function Sidebar({ current, go, documents }: Props) {
       {/* Da qui si trascina la finestra, come dalla barra del titolo accanto */}
       <div data-tauri-drag-region className={css({ position: "absolute", top: 0, left: 0, right: 0, h: "titleBar" })} />
       <nav aria-label="Sezioni" className={css({ display: "flex", flexDirection: "column", gap: "2px", position: "relative" })}>
-        {ITEMS.map(({ id, label, icon: Icon }) => (
-          <button
+        {ITEMS.map(({ id, label, icon }) => (
+          <NavItem
             key={id}
-            type="button"
-            aria-current={id === current ? "page" : undefined}
-            aria-label={id === "documenti" && documents > 0 ? `${label}, ${documents}` : undefined}
+            icon={icon}
+            label={label}
+            current={id === current}
+            count={id === "documenti" && documents > 0 ? documents : undefined}
             onClick={() => go(id)}
-            className={item}
-          >
-            <Icon size={18} strokeWidth={2} aria-hidden="true" />
-            {label}
-            {id === "documenti" && documents > 0 && <em className={count}>{documents}</em>}
-          </button>
+          />
         ))}
       </nav>
     </aside>
+  );
+}
+
+/**
+ * Una voce della barra laterale (va su un fondo `prussian`). Sopra, premuta e
+ * scelta cambiano il fondo come nella tavola Stati; l'anello del fuoco sta
+ * dentro la voce (−2 px), dove la barra non lo taglia.
+ */
+export function NavItem({
+  icon: Icon,
+  label,
+  current = false,
+  count,
+  disabled,
+  onClick,
+  ...rest
+}: {
+  icon: LucideIcon;
+  label: string;
+  current?: boolean;
+  /** Il numero accanto alla voce (i documenti) */
+  count?: number;
+  disabled?: boolean;
+  onClick: () => void;
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "children">) {
+  return (
+    <button
+      {...rest}
+      type="button"
+      // Esplicito: senza, WebKit su Mac salta i pulsanti con Tab
+      tabIndex={0}
+      aria-current={current ? "page" : undefined}
+      aria-label={count !== undefined ? `${label}, ${count}` : undefined}
+      disabled={disabled}
+      onClick={onClick}
+      className={item}
+    >
+      <Icon size={18} strokeWidth={2} aria-hidden="true" />
+      {label}
+      {count !== undefined && <em className={countStyle}>{count}</em>}
+    </button>
   );
 }
 
@@ -72,12 +110,18 @@ const item = css({
   fontWeight: "medium",
   textAlign: "left",
   transition: "background .15s, color .15s",
-  _hover: { bg: "onPrussian.hover" },
-  _focusVisible: { outline: "2px solid", outlineColor: "onPrussian.sky", outlineOffset: "-2px" },
-  "&[aria-current]": { bg: "onPrussian.track", color: "onPrussian.current", fontWeight: "semibold" },
+  "&:hover:enabled": { bg: "onPrussian.hover" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "onPrussian.pressed" },
+  _focusVisible: { outline: "2px solid", outlineColor: "focusRing", outlineOffset: "-2px" },
+  "&[aria-current], &[aria-current]:hover:enabled, &[aria-current]:active:hover:enabled": {
+    bg: "onPrussian.track",
+    color: "onPrussian.current",
+    fontWeight: "semibold",
+  },
+  _disabled: { color: "onPrussian.muted", cursor: "not-allowed" },
 });
 
-const count = css({
+const countStyle = css({
   ml: "auto",
   fontStyle: "normal",
   fontSize: "12.5px",

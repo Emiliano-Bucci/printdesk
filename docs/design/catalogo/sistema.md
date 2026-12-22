@@ -40,7 +40,7 @@ Le tavole di riferimento (Sistema, Stati, Palette), la pillola di stato con il s
 - Testi: nessuna differenza
 - Layout: nessuna differenza
 - Componenti: pulsanti, segmenti, campi e voci della barra laterale come nella tavola Sistema
-- Stati: sopra, premuto, scelto, fuoco da tastiera (anello di 2 px a 2 px di distanza) e spento cambiano sempre uno sfondo o un bordo, mai solo il colore del testo; oggi alcuni stati cambiano solo il testo e il fuoco non ha l'anello
+- Stati: sopra, premuto, scelto, fuoco da tastiera (anello di 2 px a 2 px di distanza) e spento cambiano sempre uno sfondo o un bordo, mai solo il colore del testo; fatto in T25 per i pulsanti (`buttonPrimary`, `buttonSecondary`, `textLink`, `buttonDanger` di `src/ui.tsx`), `Segmented`, `NavItem` della barra, `menuButton`, `switchTrack`, `listRow`, `field` e `checkbox`; gli interruttori e le caselle delle schermate che hanno uno stile proprio passano a quelli comuni quando le corsie le rifanno
 
 Valori attesi, letti da `cp/stati.html` (chiaro) e `cp/stati-scuro.html` (scuro): sfondo composto fino al primo fondo opaco, colore del bordo (anche inset) e del testo, come `#RRGGBB`; `—` = non si controlla. Sopra, premuto e fuoco si provano sull'esemplare a riposo; nel segmento il riposo è l'opzione non scelta (`B/N`) e «scelto» quella scelta (`Colori`); il fuoco è un anello (outline) e non cambia sfondo, bordo e testo, salvo il campo, il cui bordo diventa blu.
 

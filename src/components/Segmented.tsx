@@ -33,6 +33,8 @@ export function Segmented<T extends string | number>({ label, options, value, on
             <button
               key={String(o.value)}
               type="button"
+              // Esplicito: senza, WebKit su Mac salta i pulsanti con Tab
+              tabIndex={0}
               aria-pressed={on}
               disabled={disabled || o.disabled}
               title={o.title}
@@ -48,7 +50,11 @@ export function Segmented<T extends string | number>({ label, options, value, on
   );
 }
 
-const group = css({ display: "flex", bg: "zone", borderRadius: "12px", p: "3px", gap: "2px" });
+// Gli stati come nella tavola Stati (cp/stati.html, cp/stati-scuro.html): le
+// opzioni stanno sulla guida `soft`; sopra e premuto la schiariscono con un velo,
+// la scelta è un tassello pieno; spenta resta sulla guida con il testo
+// leggibile. L'anello del fuoco è quello globale (2 px a 2 px).
+const group = css({ display: "flex", bg: "soft", borderRadius: "12px", p: "3px", gap: "2px" });
 
 const optionRaw = css.raw({
   flex: 1,
@@ -58,22 +64,24 @@ const optionRaw = css.raw({
   minH: "touch",
   fontSize: "14px",
   fontWeight: "medium",
-  color: "text",
+  color: "ctl.segText",
   px: "8px",
   whiteSpace: "nowrap",
   transition: "background .15s, color .15s",
-  _hover: { _enabled: { bg: "soft" } },
-  _disabled: { opacity: 0.45, cursor: "not-allowed" },
-  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "1px" },
+  "&:hover:enabled": { bg: "ctl.segHover", color: "text" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.segActive", color: "ctl.segActiveText" },
+  _disabled: { bg: "transparent", color: "ctl.offText", cursor: "not-allowed" },
 });
 const option = css(optionRaw);
 const optionOnRaw = css.raw(optionRaw, {
-  bg: "primary",
-  color: "onPrimary",
+  bg: "ctl.segOn",
+  color: "ctl.segOnText",
   fontWeight: "semibold",
-  _hover: { _enabled: { bg: "primary" } },
-  // Scelta fatta ma bloccata durante la scansione: resta leggibile
-  _disabled: { opacity: 0.75, cursor: "default" },
+  boxShadow: { base: "0 1px 2px rgba(33,35,40,.16)", _dark: "0 1px 2px rgba(0,0,0,.4)" },
+  "&:hover:enabled": { bg: "ctl.segOn", color: "ctl.segOnText" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.segOn", color: "ctl.segOnText" },
+  // Scelta fatta ma bloccata durante la scansione: resta la scelta, leggibile
+  _disabled: { bg: "ctl.segOn", color: "ctl.segOnText", cursor: "default" },
 });
 const optionOn = css(optionOnRaw);
 const denseRaw = css.raw({ minH: "38px" });

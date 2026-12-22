@@ -45,7 +45,9 @@ export default defineConfig({
     button: { cursor: "pointer" },
     "button:disabled": { cursor: "not-allowed" },
     "input, [data-selectable]": { userSelect: "text" },
-    ":focus-visible": { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
+    // L'anello del fuoco da tastiera (tavola Stati): 2 px a 2 px di distanza;
+    // con il clic del mouse non compare (:focus-visible)
+    ":focus-visible": { outline: "2px solid", outlineColor: "focusRing", outlineOffset: "2px" },
     // Il titolo che prende il focus quando si cambia pagina (Shell): non è un
     // comando, niente contorno
     "main [tabindex='-1']:focus, main[tabindex='-1']:focus": { outline: "none" },
@@ -135,6 +137,8 @@ export default defineConfig({
           edge: { value: { base: "#DCDEE2", _dark: "#192135" } },
           // Una voce della barra sotto il puntatore
           hover: { value: { base: "#E1E9FE", _dark: "#171E32" } },
+          // Una voce della barra premuta
+          pressed: { value: { base: "#C7D7FF", _dark: "#232B3F" } },
           alert: { value: { base: "#C2410C", _dark: "#F08A5D" } },
           alertText: { value: { base: "#FFFFFF", _dark: "#2A1208" } },
           // Il punto della barra a icone quando è tutto a posto
@@ -159,6 +163,64 @@ export default defineConfig({
           // Veli bianchi: il cerchio dell'icona e l'etichetta "Prossimamente"
           tint: { value: "rgba(255,255,255,.14)" },
           badge: { value: "rgba(255,255,255,.18)" },
+        },
+        // L'anello del fuoco da tastiera: 3:1 almeno sul fondo intorno, in chiaro e in scuro
+        focusRing: { value: { base: "#3C5DDE", _dark: "#80A1FE" } },
+        // Gli stati dei controlli (tavole cp/stati.html e cp/stati-scuro.html,
+        // valori nel catalogo docs/design/catalogo/sistema.md, «Stati dei controlli»).
+        // Ogni stato cambia uno sfondo o un bordo, mai solo il colore del testo;
+        // da spento il fondo diventa piatto e il testo resta a 4,5:1.
+        ctl: {
+          primaryActive: { value: { base: "#2943C2", _dark: "#2942C2" } },
+          // Un pulsante spento: fondo piatto e testo grigio leggibile
+          off: { value: { base: "#E9EAEE", _dark: "#232B40" } },
+          offText: { value: { base: "#62656C", _dark: "#9DA1AB" } },
+          // Il pulsante secondario, i menu e i pulsanti di pericolo: fondo e filetto
+          surface: { value: { base: "#FFFFFF", _dark: "#1C2338" } },
+          line: { value: { base: "#D4D6DA", _dark: "#434C63" } },
+          lineHover: { value: { base: "#C2C4C9", _dark: "#5A5E67" } },
+          secondaryHover: { value: { base: "#F5F7F9", _dark: "#252D42" } },
+          secondaryActive: { value: { base: "#ECEDF1", _dark: "#152196" } },
+          dangerHover: { value: { base: "#FFF4EE", _dark: "#2A1A14" } },
+          dangerActive: { value: { base: "#FEECE3", _dark: "#341F17" } },
+          dangerLine: { value: { base: "#EFC7B5", _dark: "#7A3A22" } },
+          dangerLineActive: { value: { base: "#E9B49B", _dark: "#7A3A22" } },
+          // Il pulsante di testo
+          ghostText: { value: { base: "#3C5DDE", _dark: "#80A1FE" } },
+          ghostHover: { value: { base: "#EFF3FF", _dark: "#0D0F7C" } },
+          ghostActive: { value: { base: "#E1EAFF", _dark: "#141E91" } },
+          // La scelta a segmenti: veli bianchi sulla guida `soft`
+          segText: { value: { base: "#676A71", _dark: "#B2B7C1" } },
+          segHover: { value: { base: "rgba(255,255,255,.55)", _dark: "rgba(255,255,255,.06)" } },
+          segActive: { value: { base: "rgba(255,255,255,.85)", _dark: "rgba(255,255,255,.12)" } },
+          segActiveText: { value: { base: "#212328", _dark: "#FFFFFF" } },
+          segOn: { value: { base: "#FFFFFF", _dark: "#1C2DAB" } },
+          segOnText: { value: { base: "#212328", _dark: "#FFFFFF" } },
+          // I menu: sopra, premuto, aperto, spento
+          menuHover: { value: { base: "#F9FAFD", _dark: "#232A3F" } },
+          menuActive: { value: { base: "#F0F1F4", _dark: "#273045" } },
+          menuOpen: { value: { base: "#F2F5FF", _dark: "#121B8D" } },
+          // Campi, menu e caselle spenti
+          fieldOff: { value: { base: "#F5F7F9", _dark: "#171E32" } },
+          // L'interruttore
+          switchTrack: { value: { base: "#D0D2D6", _dark: "#3A4259" } },
+          switchHover: { value: { base: "#C2C4C9", _dark: "#464F66" } },
+          switchOff: { value: { base: "#E4E5E9", _dark: "#293147" } },
+          switchKnobOff: { value: { base: "#F5F7F9", _dark: "#414A61" } },
+          // La riga di un elenco
+          rowHover: { value: { base: "#F5F8FF", _dark: "#1E253A" } },
+          rowActive: { value: { base: "#E8EEFF", _dark: "#232A3F" } },
+          rowOn: { value: { base: "#F2F5FF", _dark: "#121B8D" } },
+          // Il campo
+          field: { value: { base: "#FFFFFF", _dark: "#141B2F" } },
+          fieldLine: { value: { base: "#D4D6DA", _dark: "#434C63" } },
+          fieldLineHover: { value: { base: "#AEB1B6", _dark: "#3756D7" } },
+          fieldHalo: { value: { base: "rgba(60,93,222,.18)", _dark: "rgba(128,161,254,.2)" } },
+          // La casella
+          checkLine: { value: { base: "#8B8D94", _dark: "#898D97" } },
+          checkLineHover: { value: { base: "#676A71", _dark: "#B2B7C1" } },
+          checkOff: { value: { base: "#F0F1F4", _dark: "#1C2338" } },
+          checkOffLine: { value: { base: "#D4D6DA", _dark: "#31394F" } },
         },
         // Il foglio disegnato (anteprima vuota della scansione, foglietto dell'archivio):
         // resta bianco anche al buio, come la carta

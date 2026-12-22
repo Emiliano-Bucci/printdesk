@@ -18,11 +18,16 @@ async function start() {
     const { installMockBackend } = await import("./e2e/mockBackend");
     installMockBackend();
   }
+  // La pagina di prova degli stati dei controlli (T25), solo in modo e2e: `/?controlli`
+  let Page: React.ComponentType = App;
+  if (import.meta.env.DEV && import.meta.env.MODE === "e2e" && new URLSearchParams(location.search).has("controlli")) {
+    Page = (await import("./e2e/controlli")).default;
+  }
   preventFileNavigation();
   await fontReady();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <App />
+      <Page />
     </React.StrictMode>,
   );
 }

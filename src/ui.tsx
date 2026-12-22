@@ -60,6 +60,16 @@ export const cardRaw = css.raw({
 });
 export const card = css(cardRaw);
 
+// Gli stati dei controlli seguono le tavole cp/stati.html e cp/stati-scuro.html
+// (valori nel catalogo, docs/design/catalogo/sistema.md, «Stati dei controlli»):
+// sopra, premuto, scelto e spento cambiano sempre uno sfondo o un bordo, mai
+// solo il colore del testo; spento è un fondo piatto con il testo a 4,5:1,
+// senza trasparenze. L'anello del fuoco da tastiera è quello globale
+// (panda.config.ts, `:focus-visible`). I selettori sono scritti per esteso
+// così premuto vince su sopra (una pseudoclasse in più) e lo stato scelto resta
+// tale sotto il puntatore; i filetti sono ombre interne (`inset`), che non
+// spostano il contenuto. Tutto letterale: Panda estrae gli stili senza eseguire il codice.
+
 const buttonBase = {
   display: "inline-flex",
   alignItems: "center",
@@ -73,11 +83,11 @@ const buttonBase = {
   fontWeight: "semibold",
   textDecoration: "none",
   whiteSpace: "nowrap",
-  transition: "background .15s, opacity .15s",
-  _disabled: { opacity: 0.6 },
+  transition: "background .15s, box-shadow .15s",
+  _disabled: { bg: "ctl.off", color: "ctl.offText", boxShadow: "none", cursor: "not-allowed" },
 } as const;
 
-/** Pulsante che sembra un collegamento: "Tutti i documenti", "Cambia stampante", "Dettagli" */
+/** Pulsante di testo: "Tutti i documenti", "Cambia stampante", "Dettagli". Sopra e premuto hanno un fondo */
 export const textLink = cva({
   base: {
     minH: "touch",
@@ -85,18 +95,19 @@ export const textLink = cva({
     alignItems: "center",
     gap: "6px",
     border: 0,
+    borderRadius: "button",
     bg: "transparent",
-    p: 0,
+    // Il fondo di sopra e premuto sporge di 8 px: il testo resta dov'era
+    px: "8px",
+    mx: "-8px",
     fontWeight: "semibold",
-    textUnderlineOffset: "3px",
-    _hover: { textDecoration: "underline" },
-    _disabled: { opacity: 0.45, cursor: "default", _hover: { textDecoration: "none" } },
-    _focusVisible: { outline: "2px solid", outlineOffset: "2px" },
+    transition: "background .15s",
+    _disabled: { color: "ctl.offText", bg: "transparent", cursor: "default" },
   },
   variants: {
     surface: {
-      card: { fontSize: "14px", color: "primary", _focusVisible: { outlineColor: "primary" } },
-      prussian: { fontSize: "13px", color: "onPrussian.sky", _hover: { color: "onPrussian" }, _focusVisible: { outlineColor: "onPrussian.sky" } },
+      card: { fontSize: "14px", color: "ctl.ghostText", "&:hover:enabled": { bg: "ctl.ghostHover" }, "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive" } },
+      prussian: { fontSize: "13px", color: "onPrussian.sky", "&:hover:enabled": { bg: "onPrussian.hover" }, "&:active:enabled, &:active:hover:enabled": { bg: "onPrussian.pressed" } },
     },
   },
   defaultVariants: { surface: "card" },
@@ -106,33 +117,168 @@ export const buttonPrimaryRaw = css.raw({
   ...buttonBase,
   bg: "primary",
   color: "onPrimary",
-  _hover: { _enabled: { bg: "primaryHover" } },
+  "&:hover:enabled": { bg: "primaryHover" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.primaryActive" },
 });
 export const buttonPrimary = css(buttonPrimaryRaw);
 
 /** Il comando principale di un pannello, a tutta larghezza: "Apri" in Documenti */
 export const buttonPrimaryBig = css(buttonPrimaryRaw, { w: "100%", minH: "48px", fontSize: "16px" });
 
+/** Pulsante secondario: bianco con filetto ("Modifica") */
+export const buttonSecondaryRaw = css.raw({
+  ...buttonBase,
+  bg: "ctl.surface",
+  color: "text",
+  boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
+  "&:hover:enabled": { bg: "ctl.secondaryHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.secondaryActive", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
+});
+export const buttonSecondary = css(buttonSecondaryRaw);
+
+/** Pulsante di pericolo: "Annulla" una stampa, "Sposta nel Cestino" */
+export const buttonDangerRaw = css.raw({
+  ...buttonBase,
+  bg: "ctl.surface",
+  color: "error",
+  boxShadow: "inset 0 0 0 1px {colors.ctl.dangerLine}",
+  "&:hover:enabled": { bg: "ctl.dangerHover" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.dangerActive", boxShadow: "inset 0 0 0 1px {colors.ctl.dangerLineActive}" },
+});
+export const buttonDanger = css(buttonDangerRaw);
+
 export const buttonSoftRaw = css.raw({
   ...buttonBase,
   bg: "soft",
-  color: "primary",
-  _hover: { _enabled: { bg: "softHover" } },
+  color: "ctl.ghostText",
+  "&:hover:enabled": { bg: "softHover" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.lineHover" },
 });
 export const buttonSoft = css(buttonSoftRaw);
 
+/**
+ * Il campo di testo (e i menu nativi). Sopra scurisce il filetto, a fuoco
+ * diventa blu con un alone (anche col clic: si scrive lì), con un errore
+ * (`aria-invalid`) è rosso
+ */
 export const field = css({
   boxSizing: "border-box",
   minH: "touch",
-  border: "1.5px solid",
-  borderColor: "fieldBorder",
+  border: "1px solid",
+  borderColor: "ctl.fieldLine",
   borderRadius: "field",
-  bg: "card",
+  bg: "ctl.field",
   color: "text",
   fontSize: "15px",
   px: "12px",
   w: "100%",
-  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "1px" },
+  transition: "border-color .15s, box-shadow .15s",
+  "&:hover:enabled:not(:focus)": { borderColor: "ctl.fieldLineHover" },
+  "&:focus, &:focus:hover": {
+    outline: "none",
+    borderColor: "focusRing",
+    boxShadow: "inset 0 0 0 1px {colors.focusRing}, 0 0 0 3px {colors.ctl.fieldHalo}",
+  },
+  "&[aria-invalid=true], &[aria-invalid=true]:hover:enabled:not(:focus)": { borderColor: "error" },
+  _disabled: { bg: "ctl.fieldOff", borderColor: "divider", color: "ctl.offText", cursor: "not-allowed" },
+});
+
+/** Un menu che si apre (pulsante con la freccia): "A4, comune". Aperto (`aria-expanded`) ha il filetto blu */
+export const menuButton = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "6px",
+  minH: "36px",
+  px: "12px",
+  border: 0,
+  borderRadius: "field",
+  bg: "ctl.surface",
+  color: "text",
+  fontSize: "14px",
+  whiteSpace: "nowrap",
+  boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
+  transition: "background .15s, box-shadow .15s",
+  "&:hover:enabled": { bg: "ctl.menuHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.menuActive", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
+  "&[aria-expanded=true], &[aria-expanded=true]:hover:enabled": { bg: "ctl.menuOpen", boxShadow: "inset 0 0 0 2px {colors.focusRing}" },
+  _disabled: { bg: "ctl.fieldOff", color: "ctl.offText", boxShadow: "inset 0 0 0 1px {colors.divider}", cursor: "not-allowed" },
+});
+
+/** L'interruttore (`role="switch"`): la guida è il pulsante, la manopola `switchKnob` sta dentro */
+export const switchTrack = css({
+  position: "relative",
+  flexShrink: 0,
+  w: "36px",
+  h: "22px",
+  p: 0,
+  border: 0,
+  borderRadius: "pill",
+  bg: "ctl.switchTrack",
+  transition: "background .15s",
+  // Il bersaglio resta grande quanto un dito, anche se l'interruttore è più piccolo
+  _before: { content: '""', position: "absolute", inset: "-11px -4px" },
+  "&:hover:enabled:not([aria-checked=true])": { bg: "ctl.switchHover" },
+  "&[aria-checked=true]": { bg: "primary" },
+  "&[aria-checked=true]:hover:enabled": { bg: "primaryHover" },
+  _disabled: { bg: "ctl.switchOff", cursor: "not-allowed" },
+});
+export const switchKnob = css({
+  position: "absolute",
+  top: "3px",
+  left: "3px",
+  w: "16px",
+  h: "16px",
+  borderRadius: "50%",
+  bg: "#FFFFFF",
+  boxShadow: "knob",
+  transition: "transform .15s",
+  "[aria-checked=true] > &": { transform: "translateX(14px)" },
+  ":disabled > &": { bg: "ctl.switchKnobOff", boxShadow: "none" },
+});
+
+/** La casella (`<input type="checkbox">`): accesa è blu con il segno bianco */
+export const checkbox = css({
+  appearance: "none",
+  flexShrink: 0,
+  m: 0,
+  w: "18px",
+  h: "18px",
+  borderRadius: "5px",
+  bg: "ctl.field",
+  boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkLine}",
+  backgroundPosition: "center",
+  backgroundRepeat: "no-repeat",
+  backgroundSize: "12px",
+  transition: "background-color .15s, box-shadow .15s",
+  "&:hover:enabled:not(:checked)": { boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkLineHover}" },
+  "&:checked": {
+    bg: "primary",
+    boxShadow: "none",
+    backgroundImage:
+      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
+  },
+  "&:checked:hover:enabled": { bg: "primaryHover" },
+  _disabled: { bg: "ctl.checkOff", boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkOffLine}", cursor: "not-allowed" },
+});
+
+/** La riga di un elenco che si sceglie: scelta (`aria-current="true"`) ha la riga blu a sinistra */
+export const listRow = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  w: "100%",
+  minH: "40px",
+  px: "12px",
+  border: 0,
+  bg: "card",
+  color: "text",
+  textAlign: "left",
+  fontSize: "14px",
+  transition: "background .15s",
+  "&:hover:enabled": { bg: "ctl.rowHover" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.rowActive" },
+  "&[aria-current=true], &[aria-current=true]:hover:enabled": { bg: "ctl.rowOn", boxShadow: "inset 3px 0 0 {colors.focusRing}" },
+  _disabled: { color: "ctl.offText", cursor: "not-allowed" },
 });
 
 export const iconTile = css({
