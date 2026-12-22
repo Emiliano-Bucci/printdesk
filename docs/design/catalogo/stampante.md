@@ -19,6 +19,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Stati: i comandi di manutenzione spenti durante una stampa, con il motivo
 - Test: stampante
 - Note: voce scura fatta in T34, confronto `cp/stampante-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-stampante.spec.ts
+- Spec scuro: e2e/design/cp-stampante-scuro.spec.ts
 
 ### Dettagli tecnici aperti
 - Tavola: `cp/stampante-dettagli.html`
@@ -34,6 +36,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Componenti: righe chiave–valore, collegamento al pannello web
 - Stati: la riga aperta ha la freccia girata
 - Note: voce scura fatta in T34, confronto `cp/stampante-dettagli-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-stampante-dettagli.spec.ts
+- Spec scuro: e2e/design/cp-stampante-dettagli-scuro.spec.ts
 
 ### A riposo
 - Tavola: `cp/stampante-riposo.html`
@@ -49,6 +53,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Componenti: come «Pronta»
 - Stati: i comandi restano usabili: la stampante si sveglia
 - Note: voce scura fatta in T34, confronto `cp/stampante-riposo-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-stampante-riposo.spec.ts
+- Spec scuro: e2e/design/cp-stampante-riposo-scuro.spec.ts
 
 ### Non risponde: cosa controllare
 - Tavola: `cp/stampante-nonrisponde.html`
@@ -64,6 +70,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Componenti: elenco di controlli con icona, pulsanti «Riprova ora» e «Cerca di nuovo in rete», campo dell'indirizzo
 - Stati: le cartucce mostrano gli ultimi livelli letti, sbiadite
 - Note: voce scura fatta in T34, confronto `cp/stampante-nonrisponde-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-stampante-nonrisponde.spec.ts
+- Spec scuro: e2e/design/cp-stampante-nonrisponde-scuro.spec.ts
 
 ### Conferma della pulizia
 - Tavola: `cp/stampante-pulizia.html`
@@ -80,6 +88,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Stati: Esc annulla, e il focus torna sulla riga
 - Test: stampante: pulizia in corso
 - Note: voce scura fatta in T34, confronto `cp/stampante-pulizia-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-stampante-pulizia.spec.ts
+- Spec scuro: e2e/design/cp-stampante-pulizia-scuro.spec.ts
 
 ### Pulizia in corso
 - Tavola: `cp/stampante-puliziaincorso.html`
@@ -96,6 +106,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Stati: gli altri comandi spenti con il motivo, il pulsante sbiadito (opacità .45)
 - Test: stampante: pulizia in corso
 - Note: voce scura fatta in T34, confronto `cp/stampante-puliziaincorso-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-stampante-puliziaincorso.spec.ts
+- Spec scuro: e2e/design/cp-stampante-puliziaincorso-scuro.spec.ts
 
 ### Con un problema
 - Tavola: nessuna
@@ -108,6 +120,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Layout: fascia in cima, poi le righe come in «Pronta»
 - Componenti: fascia rossa
 - Stati: la fascia sparisce quando il problema se ne va
+- Test: stampante: con un problema
+- Screenshot: stampante-problema
 
 ### Stampa bloccata
 - Tavola: nessuna
@@ -120,6 +134,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Layout: come «Non risponde: cosa controllare»
 - Componenti: elenco di controlli
 - Stati: Scansiona resta usabile
+- Test: stampante: stampa bloccata
+- Screenshot: stampante-stampa-bloccata
 
 ### Manutenzione rifiutata
 - Tavola: nessuna
@@ -132,6 +148,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Layout: come «Pulizia in corso»
 - Componenti: riga d'errore nella riga Manutenzione
 - Stati: i comandi tornano usabili
+- Test: stampante: manutenzione rifiutata
+- Screenshot: stampante-manutenzione-rifiutata
 
 ### Stampante occupata
 - Tavola: nessuna
@@ -144,6 +162,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Layout: come «Pulizia in corso»
 - Componenti: riga ambra nella riga Manutenzione
 - Stati: i comandi tornano usabili
+- Test: stampante: occupata
+- Screenshot: stampante-occupata
 
 ### Pulizia senza risposta
 - Tavola: nessuna
@@ -152,10 +172,13 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Passi: confermare la pulizia nello scenario
 - Task: T21
 - Dati: `retryInMs: 150_000`
-- Testi: «Dovrebbe aver finito: guarda il foglio uscito dalla stampante.» e «Fatto, controlla»
+- Testi: subito «La stampante non ha risposto: la pulizia delle testine potrebbe essere partita lo stesso. Aspetta qualche minuto prima di riprovare.»; passato il tempo «Se è partita, dovrebbe aver finito: guarda se è uscito un foglio dalla stampante.» con «Chiudi»
 - Layout: come «Pulizia in corso»
 - Componenti: riga ambra nella riga Manutenzione
 - Stati: i comandi tornano usabili dopo l'attesa
+- Test: stampante: pulizia senza risposta
+- Screenshot: stampante-pulizia-senza-risposta
+- Screenshot dopo l'attesa: stampante-pulizia-senza-risposta-dopo
 
 ### Dettagli in parte o non disponibili
 - Tavola: nessuna
@@ -167,7 +190,9 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Testi: via «Non disponibile da qui» e «Non letto: riprova più tardi» sulle righe che mancano: le righe non si mostrano
 - Layout: l'elenco si accorcia
 - Componenti: nessuna differenza
-- Stati: con i soli comandi `test-page` la riga Manutenzione ha un pulsante solo
+- Stati: con il solo comando `test-page` la Manutenzione ha tre righe, due spente con «Non disponibile: c'è nel pannello web»
+- Test: stampante: dettagli in parte
+- Screenshot: stampante-dettagli-in-parte
 
 ### Stand-by e spegnimento
 - Tavola: nessuna
@@ -180,6 +205,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Layout: una riga dell'elenco
 - Componenti: pulsante secondario «Cambia» che apre il pannello web
 - Stati: senza le impostazioni la riga non si mostra
+- Test: stampante: stand-by e spegnimento
+- Screenshot: stampante-standby
 
 ### Collegamento e cambio stampante
 - Tavola: nessuna
@@ -192,6 +219,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Layout: una riga sola
 - Componenti: pulsante secondario «Cambia stampante»
 - Stati: spento durante una stampa, con «Non durante una stampa»
+- Test: stampante: collegamento e cambio stampante
+- Screenshot: stampante-collegamento
 
 ### Menu PDF del Mac
 - Tavola: nessuna
@@ -203,3 +232,5 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Layout: una riga dell'elenco
 - Componenti: pulsante secondario che diventa un segno di fatto
 - Stati: «Non l'ho aggiunto» quando l'aggiunta non riesce
+- Test: stampante: menu PDF del Mac
+- Screenshot: stampante-menu-pdf

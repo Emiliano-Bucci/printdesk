@@ -5,6 +5,7 @@ import {
   commandOffered,
   durationText,
   maintenanceErrorText,
+  maintenanceTone,
   networkText,
   thousandsText,
   powerText,
@@ -102,5 +103,34 @@ suite("perché un comando non è partito", () => {
       maintenanceErrorText(clean, { kind: "finishing", message: "la stampante sta ancora finendo l'ultima pagina: la scansione può partire tra poco" }),
     ).toBe("La stampante sta ancora finendo l'ultima pagina: riprova tra poco.");
     expect(maintenanceErrorText(clean, { kind: "maintenance", message: "x" })).toMatch(/^La stampante sta già facendo la manutenzione/);
+  });
+});
+
+suite("il tono dell'esito della manutenzione", () => {
+  const error = (kind: "busy" | "unsure" | "finishing" | "printing" | "scanning" | "maintenance" | "refused" | "unavailable" | "unreachable") => ({ kind, message: "" });
+
+  it("ambra: stampante occupata, e senza risposta anche a tempo passato", () => {
+    expect(maintenanceTone({ phase: "failed", error: error("busy") })).toBe("amber");
+    expect(maintenanceTone({ phase: "unsure", error: error("unsure") })).toBe("amber");
+    expect(maintenanceTone({ phase: "done", error: error("unsure") })).toBe("amber");
+  });
+
+  it("ambra: la stampante sta finendo l'ultima pagina, si riprova tra poco", () => {
+    expect(maintenanceTone({ phase: "failed", error: error("finishing") })).toBe("amber");
+  });
+
+  it.each(["printing", "scanning", "maintenance"] as const)("ambra: la stampante sta facendo altro (%s)", (kind) => {
+    expect(maintenanceTone({ phase: "failed", error: error(kind) })).toBe("amber");
+  });
+
+  it("rosso: gli errori veri", () => {
+    for (const kind of ["refused", "unavailable", "unreachable"] as const) {
+      expect(maintenanceTone({ phase: "failed", error: error(kind) }), kind).toBe("red");
+    }
+  });
+
+  it("neutro: in corso o finito senza errori", () => {
+    expect(maintenanceTone({ phase: "running" })).toBe("neutral");
+    expect(maintenanceTone({ phase: "done" })).toBe("neutral");
   });
 });

@@ -18,6 +18,8 @@ La ricerca della stampante al primo avvio, senza stampante salvata: trovate, nes
 - Stati: la riga sopra il mouse ha lo sfondo del sopra
 - Test: ricerca
 - Note: voce scura fatta in T28, confronto `cp/ricerca-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-ricerca.spec.ts
+- Spec scuro: e2e/design/cp-ricerca-scuro.spec.ts
 
 ### Nessuna stampante e indirizzo a mano
 - Tavola: `cp/ricerca-nessuna.html`
@@ -33,6 +35,8 @@ La ricerca della stampante al primo avvio, senza stampante salvata: trovate, nes
 - Componenti: campo con errore sotto, pulsante primario «Collega», pulsante «Cerca di nuovo»
 - Stati: il campo in errore ha il bordo rosso e il messaggio sotto; Collega spento mentre prova
 - Note: voce scura fatta in T28, confronto `cp/ricerca-nessuna-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-ricerca-nessuna.spec.ts
+- Spec scuro: e2e/design/cp-ricerca-nessuna-scuro.spec.ts
 
 ### Ricerca in corso
 - Tavola: nessuna
@@ -44,3 +48,5 @@ La ricerca della stampante al primo avvio, senza stampante salvata: trovate, nes
 - Layout: come «Stampanti trovate», con l'elenco che si riempie man mano
 - Componenti: indicatore di attesa nel titolo
 - Stati: alla prima ricerca «Cerca di nuovo» non c'è ancora (compare sotto l'elenco, che lo sposterebbe); cercando di nuovo resta al suo posto, spento, con l'indicatore al posto della lente
+- Test: ricerca: in corso
+- Screenshot: ricerca-in-corso

@@ -162,6 +162,8 @@ Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una
 - Layout: riquadro largo 340 px sotto la pillola, centrato su di lei, sopra il contenuto della Scrivania; la barra laterale non ha più il blocco di stato in fondo
 - Componenti: pillola nuova (punto colorato, parola, carta, due cartucce mini, freccia), riquadro con due barre d'inchiostro a soglia tratteggiata
 - Stati: la pillola aperta ha lo sfondo del sopra; Esc o un clic fuori chiudono il riquadro
+- Spec: e2e/design/cp-scrivania-stato.spec.ts
+- Spec scuro: e2e/design/cp-scrivania-stato-scuro.spec.ts
 
 ### Riquadro durante una stampa
 - Tavola: `cp/scrivania-instampa.html`
@@ -176,6 +178,8 @@ Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una
 - Layout: come il riquadro dello stato, con la riga del lavoro in cima; la pillola ha una barra di avanzamento di 3 px sul bordo basso
 - Componenti: riga del lavoro con miniatura, testo e pulsante «Apri»
 - Stati: la barra di avanzamento cresce a ogni foglio; a stampa finita la pillola torna «Pronta»
+- Spec: e2e/design/cp-scrivania-instampa.spec.ts
+- Spec scuro: e2e/design/cp-scrivania-instampa-scuro.spec.ts
 
 ### Le parole della pillola
 - Tavola: nessuna
@@ -184,11 +188,13 @@ Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una
 - Passi: cambiare scenario con `setScenario` e leggere la pillola: pronta, in-stampa, carta-finita, carta-inceppata, coperchio-aperto, inchiostro-basso, risparmio-energetico, non-risponde, stampa-bloccata, nuovo-indirizzo
 - Task: T5
 - Dati: nessuno
-- Testi: «Pronta», «Stampa <file> · foglio N di M», «Serve carta», «Carta inceppata», «Sportello aperto», «Pronta · colore al 12%», «A riposo», «Non risponde · ultimo contatto alle …», «Non stampa», «Non risponde · all'indirizzo vecchio»; oggi le stesse parole, con il punto finale, stanno nel blocco di stato
+- Testi: «Pronta», «In stampa · sta stampando», «Serve carta», «Carta inceppata», «Sportello aperto», «Pronta · colore al 12%», «A riposo», «Non risponde · ultimo contatto alle …», «Non stampa», «Non risponde · all'indirizzo vecchio»; oggi le stesse parole, con il punto finale, stanno nel blocco di stato
 - Layout: una pillola sola al centro della barra del titolo, alta 34 px a 9 px dall'alto, larga quanto le sue parole e almeno 300 px come nelle tavole (nell'app dentro un pulsante di 360 px fissi, che non cambia misura: oltre i 360 px un nome lungo si accorcia con i puntini)
 - Componenti: punto colorato (verde fatto, verde pino lavoro in corso, ambra avviso, rosso blocco, grigio a riposo; token `pillDot.*`), parola in grassetto, dettaglio secondario, cartucce mini
 - Lavori in corso (T5): «Stampa <file> · foglio N di M» con la barra di avanzamento, «In scansione · pagina N», «Fotocopia · copia N di M», «Pulisce le testine» (e «Allinea le cartucce», «Stampa la prova») «· al massimo 3 minuti» con la barra di avanzamento (T21, prima «· dura qualche minuto»), «Gira i fogli · fronti stampati»
 - Stati: un clic apre il riquadro; con un blocco la pillola resta, e la fascia in alto dice il rimedio
+- Test: pillola: le parole
+- Screenshot: pillola-pronta
 
 ### Risparmio energetico nella barra
 - Tavola: nessuna
@@ -202,6 +208,7 @@ Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una
 - Componenti: via il blocco di stato (`src/components/StatusBlock.tsx`, non più usato da T6)
 - Stati: lo screenshot della barra diventa quello della barra senza blocco (T6: il test resta perché `src/lib/aree.test.ts` lo elenca fra gli screenshot della Stampante)
 - Test: barra: risparmio energetico
+- Screenshot: barra-risparmio-energetico
 
 ### Barra stretta con carta finita
 - Tavola: nessuna
@@ -215,3 +222,4 @@ Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una
 - Componenti: via la variante stretta della barra laterale
 - Stati: lo screenshot resta e mostra la Scrivania normale con la barra intera (T6: il test resta perché `src/lib/aree.test.ts` lo elenca fra gli screenshot della Scrivania)
 - Test: barra stretta: serve carta
+- Screenshot: barra-stretta-serve-carta

@@ -16,6 +16,7 @@ Regole comuni a tutte le tavole scure: tavolo `#161C1A`, pannelli `#1F2725`, bar
 - Componenti: barra laterale `#111615` senza blocco di stato, pillola scura, schede su `#1F2725`
 - Stati: la voce scelta della barra laterale `#E3E2DA` con testo `#161C1A`
 - Test: regressione al buio: Scrivania
+- Screenshot: scrivania-scuro
 
 ### Documenti al buio con una scansione scelta
 - Tavola: nessuna
@@ -29,6 +30,7 @@ Regole comuni a tutte le tavole scure: tavolo `#161C1A`, pannelli `#1F2725`, bar
 - Componenti: pannello del documento scelto su `#1F2725`, miniature chiare
 - Stati: la scheda scelta con l'anello `#B3D6C9`
 - Test: regressione al buio: Documenti con una scansione scelta
+- Screenshot: documenti-scuro
 
 ### Stampante al buio
 - Tavola: nessuna
@@ -42,6 +44,7 @@ Regole comuni a tutte le tavole scure: tavolo `#161C1A`, pannelli `#1F2725`, bar
 - Componenti: elenco delle righe su `#1F2725`; le cartucce tengono i loro colori
 - Stati: pulsanti secondari con il bordo `#33403C`
 - Test: regressione al buio: Stampante
+- Screenshot: stampante-scuro
 
 ### Editor al buio sulla scheda Salva
 - Tavola: nessuna
@@ -55,6 +58,7 @@ Regole comuni a tutte le tavole scure: tavolo `#161C1A`, pannelli `#1F2725`, bar
 - Componenti: pannello su `#1F2725`, foglio dell'anteprima bianco
 - Stati: la scheda scelta con lo sfondo del segmento scelto scuro
 - Test: regressione al buio: editor sulla scheda Salva
+- Screenshot: editor-salva-scuro
 
 ### Ritaglio al buio
 - Tavola: nessuna
@@ -67,6 +71,7 @@ Regole comuni a tutte le tavole scure: tavolo `#161C1A`, pannelli `#1F2725`, bar
 - Componenti: colonna dei controlli su `#1F2725`, la foto resta com'è
 - Stati: Applica primario `#A9D0C1` con testo `#10201A`
 - Test: regressione al buio: ritaglio
+- Screenshot: ritaglio-scuro
 
 ### Il Mac passa da chiaro a scuro
 - Tavola: nessuna
@@ -78,3 +83,5 @@ Regole comuni a tutte le tavole scure: tavolo `#161C1A`, pannelli `#1F2725`, bar
 - Layout: nessuna differenza
 - Componenti: nessuna differenza
 - Stati: i colori cambiano subito, il documento resta aperto
+- Test: regressione al buio: il Mac passa da chiaro a scuro
+- Screenshot: chiaro-scuro

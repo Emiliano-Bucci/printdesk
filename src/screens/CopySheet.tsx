@@ -287,7 +287,9 @@ export function CopySheet({ scanner, copy, run, state, onClose, onAnother }: Pro
           {source === "platen" ? (
             <>
               <Glass />
-              <p className={hint}>Foglio sul vetro a faccia in giù, nell'angolo con la freccia. Più fogli? Usa l'alimentatore.</p>
+              <p className={hint}>
+                Foglio sul vetro a faccia in giù, nell'angolo con la freccia.{hasFeeder && " Più fogli? Usa l'alimentatore."}
+              </p>
             </>
           ) : (
             <>

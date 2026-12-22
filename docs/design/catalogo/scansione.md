@@ -90,7 +90,7 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 ### Scanner non trovato
 - Tavola: nessuna
 - Perché: nessuna tavola disegna lo scanner che non risponde; è la fascia rossa della tavola Sistema nel pannello
-- Scenario: nuovo: scanner-assente
+- Scenario: scanner-assente
 - Passi: aprire Scansiona con lo scanner eSCL che non risponde
 - Task: T17
 - Testi: «Non trovo lo scanner» con «È accesa? Riprovo da solo.» e «Riprova ora»

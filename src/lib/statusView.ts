@@ -3,7 +3,7 @@
 // barra del titolo. Mette insieme la stampa in corso, la scansione in corso,
 // la fotocopia, la manutenzione e l'ultima lettura dello stato.
 import type { MaintenanceCommand } from "../api";
-import { blockingAlerts, describe, formatContact, shortContact, type Description, type Ink } from "./describe";
+import { blockingAlerts, describe, formatContact, shortContact, type Alert, type Description, type Ink } from "./describe";
 import { maintenanceProgress, minutesLeft } from "./maintenanceTime";
 import { isRunning, type RunState } from "./printRun";
 import { progressText, type ScanPhase } from "./scan";
@@ -136,12 +136,28 @@ export function pagePill(view: StatusView): PillView {
   return { ...view.pill, file: view.paused.name, detail: view.pill.word === "In pausa" ? sheet : `in pausa ${sheet}` };
 }
 
+/**
+ * La parola di un blocco nella pillola: il titolo dell'avviso, tranne le
+ * cartucce, che hanno parole corte perché nell'editor la pillola è stretta
+ */
+function blockWord(alert: Alert, inks: Ink[]): string {
+  if (alert.id === "paper") return "Serve carta";
+  if (alert.id === "cartridge") return "Manca una cartuccia";
+  if (alert.id === "empty") {
+    const empties = inks.filter((i) => i.kind !== "other" && i.level !== null && i.level <= 0);
+    if (empties.length > 1) return "Cartucce finite";
+    const empty = empties[0]?.kind;
+    return empty === "color" ? "Colore finito" : empty === "black" ? "Nero finito" : "Cartuccia finita";
+  }
+  return alert.title;
+}
+
 /** La pillola da ferma, dall'ultima lettura dello stato */
 function idlePill(d: Description, powerSave: boolean): PillView {
   const blocking = blockingAlerts(d);
   if (blocking.some((a) => a.id === "paper")) return { word: "Serve carta", detail: `metti fogli ${d.media}`, tone: "block" };
   if (blocking.length > 0) {
-    return { word: blocking[0].title, detail: d.stopped ? "la stampa è ferma" : "prima di stampare", tone: "block" };
+    return { word: blockWord(blocking[0], d.inks), detail: d.stopped ? "la stampa è ferma" : "prima di stampare", tone: "block" };
   }
   if (d.word === "In stampa.") return { word: "In stampa", detail: "sta stampando", tone: "busy" };
   if (d.word === "In pausa.") return { word: "In pausa", detail: "la stampante si è fermata", tone: "block" };
@@ -204,7 +220,7 @@ export function statusView(
               : bare(d?.word ?? "In pausa");
       // L'avviso della stampante dice cosa la ferma ("Carta inceppata")
       const cause = halt !== UNREACHABLE && halt !== STALLED && d ? blockingAlerts(d)[0] : undefined;
-      const pillWord = cause ? (cause.id === "paper" ? "Serve carta" : cause.title) : word;
+      const pillWord = cause && d ? blockWord(cause, d.inks) : word;
       // La stampa di un file: il foglio da cui riparte (fascia e pillola della Scrivania)
       const paused = !run.copy && rs.current ? { name: fileName, sheet: sheetNumber(rs) } : null;
       return {

@@ -92,3 +92,32 @@ suite("printNotice", () => {
     expect(of({ reasons: [{ keyword: "media-empty", severity: "report" }], markers: low })?.stops).toBe(false);
   });
 });
+
+suite("due cartucce vuote", () => {
+  const black = { name: "black ink", kind: "black" as const, colors: ["#000000"], level: 0, lowLevel: 1 };
+  const color = { name: "tri-color ink", kind: "color" as const, colors: ["#00FFFF", "#FF00FF", "#FFFF00"], level: 0, lowLevel: 1 };
+
+  it.each([
+    ["prima la tricromia", [color, black]],
+    ["prima la nera", [black, color]],
+  ])("un solo avviso al plurale, %s", (_, markers) => {
+    const status: PrinterStatus = {
+      state: "stopped",
+      reasons: [{ keyword: "marker-supply-empty", severity: "error" }],
+      message: null,
+      markers,
+      mediaReady: [],
+      defaultMedia: "A4",
+      name: null,
+      model: null,
+      moreInfoUrl: null,
+      uuid: null,
+      uri: "ipp://192.168.1.20:631/ipp/print",
+      powerSave: false,
+      checkedAt: 0,
+    };
+    const empty = describe(status).alerts.filter((a) => a.id === "empty");
+    expect(empty).toHaveLength(1);
+    expect(empty[0]).toMatchObject({ title: "Le cartucce sono vuote", action: "Cambiale per continuare a stampare.", heading: ["Cambia", "le cartucce"] });
+  });
+});

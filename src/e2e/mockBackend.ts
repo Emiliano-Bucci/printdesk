@@ -1383,12 +1383,18 @@ export function installMockBackend() {
       case "find_scanner":
         return searchingScanner(async () => {
           await sleep(LATENCY_MS.discover);
+          if (scenario.scannerError) throw scenario.scannerError;
           scannerReachable();
           return { target: SCANNER };
         });
 
       case "scanner_capabilities":
-        return searchingScanner(() => toScanner(LATENCY_MS.status, () => SCANNER_CAPABILITIES));
+        return searchingScanner(() =>
+          toScanner(LATENCY_MS.status, () => {
+            if (scenario.scannerError) throw scenario.scannerError;
+            return scenario.scannerCapabilities ?? SCANNER_CAPABILITIES;
+          }),
+        );
 
       case "scanner_status":
         return toScanner(LATENCY_MS.status, () => ({ state: "Idle", adf: scenario.adf ?? "loaded" }));

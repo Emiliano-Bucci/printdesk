@@ -213,6 +213,39 @@ describe("statusView", () => {
   });
 });
 
+// Nella pillola le parole delle cartucce sono corte; fascia, riquadro ed editor
+// tengono il titolo dell'avviso (describe.ts)
+describe("parole corte delle cartucce nella pillola", () => {
+  const [black, color] = ready.markers;
+  const missing = { keyword: "marker-supply-missing", severity: "error" as const };
+  const emptied = { keyword: "marker-supply-empty", severity: "error" as const };
+  const cases: [string, PrinterStatus, string][] = [
+    ["manca quella a colori", { ...ready, markers: [black], reasons: [missing] }, "Manca una cartuccia"],
+    ["manca quella nera", { ...ready, markers: [color], reasons: [missing] }, "Manca una cartuccia"],
+    ["ne manca una, non si sa quale", { ...ready, reasons: [missing] }, "Manca una cartuccia"],
+    ["vuota quella a colori", { ...ready, markers: [black, { ...color, level: 0 }], reasons: [emptied] }, "Colore finito"],
+    ["vuota quella nera", { ...ready, markers: [{ ...black, level: 0 }, color], reasons: [emptied] }, "Nero finito"],
+    ["una vuota, non si sa quale", { ...ready, reasons: [emptied] }, "Cartuccia finita"],
+  ];
+
+  // La HP vera elenca prima la tricromia: l'ordine non cambia le parole
+  const bothEmpty = [{ ...black, level: 0 }, { ...color, level: 0 }];
+  cases.push(
+    ["vuote tutte e due, prima la nera", { ...ready, markers: bothEmpty, reasons: [emptied] }, "Cartucce finite"],
+    ["vuote tutte e due, prima quella a colori", { ...ready, markers: [...bothEmpty].reverse(), reasons: [emptied] }, "Cartucce finite"],
+  );
+
+  it.each(cases)("%s", (_, status, word) => {
+    const state = { status, lastGood: status, error: null };
+    expect(statusView(state, idle, null).pill).toMatchObject({ word, tone: "block" });
+    // Anche con una stampa ferma, fuori e dentro l'editor
+    const stopped = { ...status, state: "stopped" as const };
+    const v = statusView({ status: stopped, lastGood: stopped, error: null }, run(), null);
+    expect(v.pill.word).toBe(word);
+    expect(pagePill(v).word).toBe(word);
+  });
+});
+
 describe("pagePill", () => {
   const empty = { ...ready, state: "stopped" as const, reasons: [{ keyword: "media-empty", severity: "error" as const }] };
 

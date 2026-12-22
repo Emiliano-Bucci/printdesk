@@ -4,11 +4,11 @@
 // riga ciascuno con il pulsante a destra. Tutto succede nella riga del
 // comando: la conferma che dice quanto inchiostro usa, l'avanzamento mentre la
 // stampante ci lavora (maintenance.rs) e com'è andata, con «Chiudi».
-import { CircleAlert, Droplet, FileText, MoveHorizontal, type LucideIcon } from "lucide-react";
+import { CircleAlert, Droplet, FileText, MoveHorizontal, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { css, cx } from "../../../styled-system/css";
 import type { MaintenanceCommand } from "../../api";
-import { commandOffered, maintenanceErrorText, type Doing } from "../../lib/details";
+import { commandOffered, maintenanceErrorText, maintenanceTone, type Doing } from "../../lib/details";
 import { maintenanceProgress, minutesLeft } from "../../lib/maintenanceTime";
 import type { MaintenanceRun, PrinterDetailsState } from "../../lib/usePrinterDetails";
 import { Spinner, textLink } from "../../ui";
@@ -264,11 +264,13 @@ function runText(run: MaintenanceRun, step: Step, now: number): string {
 
 /** Com'è andato il comando, sotto la sua riga; mentre non si sa ancora, senza «Chiudi» */
 function RunLine({ run, text, onClose }: { run: MaintenanceRun; text: string; onClose: () => void }) {
+  const tone = maintenanceTone(run);
+  const Icon = tone === "amber" ? TriangleAlert : tone === "red" ? CircleAlert : null;
   return (
-    <div data-selectable className={run.phase === "failed" ? lineFailed : line}>
-      {run.phase === "failed" && (
+    <div data-selectable className={lineTone[tone]}>
+      {Icon && (
         <span className={css({ display: "inline-flex", flexShrink: 0, mt: "3px" })}>
-          <CircleAlert size={14} strokeWidth={2} aria-hidden="true" />
+          <Icon size={14} strokeWidth={2} aria-hidden="true" />
         </span>
       )}
       <span className={css({ flex: 1 })}>{text}</span>
@@ -282,8 +284,11 @@ function RunLine({ run, text, onClose }: { run: MaintenanceRun; text: string; on
 }
 
 const lineRaw = css.raw({ display: "flex", alignItems: "flex-start", gap: "8px", p: "0 16px 12px 48px", fontSize: "13px", lineHeight: 1.5, color: "muted" });
-const line = css(lineRaw);
-const lineFailed = css(lineRaw, { color: "error" });
+const lineTone = {
+  neutral: css(lineRaw),
+  amber: css(lineRaw, { color: "warningText" }),
+  red: css(lineRaw, { color: "error" }),
+};
 
 /** La riga con la conferma aperta o al lavoro: il fondo della riga sotto il puntatore */
 const item = css({ transition: "background .15s" });

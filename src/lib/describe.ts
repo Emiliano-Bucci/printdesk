@@ -129,14 +129,23 @@ export function describe(status: PrinterStatus): Description {
     });
   }
   if (has(reasons, "marker-supply-empty", "toner-empty")) {
-    const empty = status.markers.find((m) => m.level !== null && m.level <= 0 && m.kind !== "other")?.kind;
+    // La stampante vera elenca prima la tricromia: con due vuote non ne nomina una sola
+    const empties = status.markers.filter((m) => m.level !== null && m.level <= 0 && m.kind !== "other");
+    const several = empties.length > 1;
+    const empty = empties[0]?.kind;
     alerts.push({
       id: "empty",
-      title: empty === "color" ? "La cartuccia a colori è vuota" : empty === "black" ? "La cartuccia nera è vuota" : "Una cartuccia è vuota",
-      action: empty === "color" ? "Cambiala per stampare a colori." : "Cambiala per continuare a stampare.",
+      title: several
+        ? "Le cartucce sono vuote"
+        : empty === "color"
+          ? "La cartuccia a colori è vuota"
+          : empty === "black"
+            ? "La cartuccia nera è vuota"
+            : "Una cartuccia è vuota",
+      action: several ? "Cambiale per continuare a stampare." : empty === "color" ? "Cambiala per stampare a colori." : "Cambiala per continuare a stampare.",
       icon: "cartridge",
       stops: true,
-      heading: ["Cambia", "la cartuccia"],
+      heading: ["Cambia", several ? "le cartucce" : "la cartuccia"],
     });
   }
 

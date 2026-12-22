@@ -1,7 +1,7 @@
 // La pillola di stato al centro della barra del titolo e il riquadro che apre
 // (T5, tavole cp/scrivania-stato.html, cp/scrivania-instampa.html e
 // cp/sistema.html). Le parti della pillola: fixtures.ts, `pill`.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { backend, copyTile, editorTitle, expect, goTo, holdJobs, navItem, openApp, openMoreOptions, openPrint, optionSwitch, pill, PILL_DOT, pillDetail, pillDotColor, pillPanel, pillPart, pillWord, printButton, runSteps, scanButton, setScenario, sidebar, test, zoneWord } from "./fixtures";
 import { printHeldAtSheet } from "./aiuti/scrivania";
 
@@ -220,3 +220,34 @@ test("pillola: carta finita, con un nome di file lungo", async ({ page }) => {
   expect(tail.x + tail.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
   expect(await pillWord(page).evaluate(cut), "la parola resta intera").toBe(false);
 });
+
+// Nell'editor la pillola è stretta (360 px): con una cartuccia che manca o è
+// vuota la parola si legge intera, e a 1120 anche il dettaglio
+for (const { scenario, word } of [
+  { scenario: "cartuccia-mancante", word: "Manca una cartuccia" },
+  { scenario: "cartuccia-vuota", word: "Colore finito" },
+] as const) {
+  test(`pillola: ${scenario}, nell'editor la parola non è tagliata`, async ({ page }) => {
+    // Le misure frazionarie accanto a scrollWidth, che arrotonda al pixel
+    const widths = (el: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return { scroll: el.scrollWidth, client: el.clientWidth, text: range.getBoundingClientRect().width, box: el.getBoundingClientRect().width };
+    };
+    const expectWhole = async (part: Locator, what: string) => {
+      const { scroll, client, text, box } = await part.evaluate(widths);
+      expect(scroll, what).toBeLessThanOrEqual(client);
+      expect(text, what).toBeLessThanOrEqual(box + 0.05);
+    };
+    await openPrint(page, { scenario });
+    for (const size of [{ width: 1120, height: 720 }, { width: 960, height: 640 }]) {
+      await page.setViewportSize(size);
+      await expect(pillWord(page)).toHaveText(word);
+      await expect(pillDetail(page)).toHaveText("la stampa è ferma");
+      await expectWhole(pillWord(page), `${size.width}: la parola`);
+      if (size.width === 1120) await expectWhole(pillDetail(page), `${size.width}: il dettaglio`);
+      // Il nome accessibile dice le parole che si vedono
+      await expect(pill(page)).toHaveAccessibleName(`Stato della stampante: ${word}, la stampa è ferma`);
+    }
+  });
+}

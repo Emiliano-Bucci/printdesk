@@ -19,6 +19,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Stati: «Ristampa così» visibile sul primo recente e sopra il mouse; la voce Scrivania scelta nella barra laterale
 - Test: scrivania: pronta, con i recenti
 - Note: voce scura fatta in T26, confronto `cp/scrivania-scura` e leggibilità verdi
+- Spec: e2e/design/cp-scrivania.spec.ts
+- Spec scuro: e2e/design/cp-scrivania-scura.spec.ts
 
 ### Al primo uso, senza recenti
 - Tavola: `cp/scrivania-primouso.html`
@@ -34,6 +36,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Componenti: messaggio vuoto della sezione Recenti
 - Stati: niente «Tutti i documenti» finché l'archivio è vuoto
 - Note: voce scura fatta in T26, confronto `cp/scrivania-primouso-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scrivania-primouso.spec.ts
+- Spec scuro: e2e/design/cp-scrivania-primouso-scuro.spec.ts
 
 ### Trascinamento di un file
 - Tavola: `cp/scrivania-trascina.html`
@@ -49,6 +53,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Componenti: velo di rilascio a pagina intera
 - Stati: lo stato di trascinamento finisce lasciando il file (si apre l'editor) o uscendo dalla finestra
 - Note: voce scura fatta in T26, confronto `cp/scrivania-trascina-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scrivania-trascina.spec.ts
+- Spec scuro: e2e/design/cp-scrivania-trascina-scuro.spec.ts
 
 ### Carta finita
 - Tavola: `cp/scrivania-cartafinita.html`
@@ -65,6 +71,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Stati: le azioni che stampano restano usabili e mettono in coda; la fascia sparisce quando la carta torna
 - Test: scrivania: carta finita
 - Note: voce scura fatta in T27, confronto `cp/scrivania-cartafinita-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scrivania-cartafinita.spec.ts
+- Spec scuro: e2e/design/cp-scrivania-cartafinita-scuro.spec.ts
 
 ### Non risponde
 - Tavola: `cp/scrivania-nonrisponde.html`
@@ -81,6 +89,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Stati: Stampa un file, Fotocopia e Scansiona restano visibili; l'ora dell'ultimo contatto si copre nello screenshot
 - Test: scrivania: non risponde
 - Note: voce scura fatta in T27, confronto `cp/scrivania-nonrisponde-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scrivania-nonrisponde.spec.ts
+- Spec scuro: e2e/design/cp-scrivania-nonrisponde-scuro.spec.ts
 
 ### Inchiostro in esaurimento
 - Tavola: `cp/scrivania-inchiostro.html`
@@ -96,6 +106,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Componenti: fascia ambra (avviso) senza pulsanti (T39), `LowInkBand` con `desk` (Band `roomy`)
 - Stati: la fascia si chiude e torna solo alla soglia successiva
 - Note: voce scura fatta in T27, confronto `cp/scrivania-inchiostro-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scrivania-inchiostro.spec.ts
+- Spec scuro: e2e/design/cp-scrivania-inchiostro-scuro.spec.ts
 
 ### Stampa da riprendere
 - Tavola: `cp/scrivania-ripresa.html`
@@ -111,6 +123,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Componenti: fascia di domanda con pulsante secondario e primario, Band `roomy` composta in `DeskScreen.tsx`; «Lascia stare» è di solo testo (`plain`)
 - Stati: «Lascia stare» chiude la fascia; «Riprendi dal foglio 2» apre l'editor e riparte da lì
 - Note: voce scura fatta in T27, confronto `cp/scrivania-ripresa-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scrivania-ripresa.spec.ts
+- Spec scuro: e2e/design/cp-scrivania-ripresa-scuro.spec.ts
 
 ### Nuovo indirizzo
 - Tavola: `cp/scrivania-nuovoindirizzo.html`
@@ -126,6 +140,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Componenti: fascia di domanda con due pulsanti, `MovedCard` con `desk` (Band `roomy`); sulla Scrivania «No, lascia stare» è di solo testo (`plain`)
 - Stati: «Usa il nuovo indirizzo» salva l'indirizzo e la pillola torna «Pronta»
 - Note: voce scura fatta in T27, confronto `cp/scrivania-nuovoindirizzo-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scrivania-nuovoindirizzo.spec.ts
+- Spec scuro: e2e/design/cp-scrivania-nuovoindirizzo-scuro.spec.ts
 
 ### Non stampa
 - Tavola: nessuna
@@ -139,6 +155,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Componenti: fascia rossa con «Cosa controllare» e «Riprova ora»
 - Stati: Scansiona resta usabile, Stampa un file mette in coda
 - Test: scrivania: stampa bloccata
+- Screenshot: scrivania-stampa-bloccata
 
 ### Carta inceppata
 - Tavola: nessuna
@@ -151,6 +168,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Layout: come «Carta finita»
 - Componenti: fascia rossa
 - Stati: la fascia sparisce quando il motivo se ne va
+- Test: scrivania: carta inceppata
+- Screenshot: scrivania-carta-inceppata
 
 ### Sportello aperto
 - Tavola: nessuna
@@ -163,6 +182,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Layout: come «Carta finita»
 - Componenti: fascia rossa senza pulsante
 - Stati: la fascia sparisce quando lo sportello si chiude
+- Test: scrivania: sportello aperto
+- Screenshot: scrivania-sportello-aperto
 
 ### Cartuccia mancante
 - Tavola: nessuna
@@ -174,6 +195,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Layout: come «Carta finita»
 - Componenti: fascia rossa con un pulsante
 - Stati: la fascia sparisce quando la cartuccia torna
+- Test: scrivania: cartuccia mancante
+- Screenshot: scrivania-cartuccia-mancante
 
 ### Cartuccia vuota
 - Tavola: nessuna
@@ -181,7 +204,9 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Scenario: cartuccia-vuota
 - Passi: aprire l'app nello scenario (motivo `marker-supply-empty`, errore, livello 0)
 - Task: T8
-- Testi: pillola «Colore finito»; fascia «La cartuccia a colori è vuota» con «Cambiala per stampare a colori.» e «Fatto, controlla» (T39)
+- Testi: pillola «Colore finito»; fascia «La cartuccia a colori è vuota» con «Cambiala per stampare a colori.» e «Fatto, controlla» (T39); con la sola nera vuota «Nero finito»; con tutte e due vuote pillola «Cartucce finite» e fascia «Le cartucce sono vuote» con «Cambiale per continuare a stampare.»
 - Layout: come «Carta finita»
 - Componenti: fascia rossa con un pulsante
 - Stati: la fascia sparisce con la cartuccia nuova
+- Test: scrivania: cartuccia vuota
+- Screenshot: scrivania-cartuccia-vuota

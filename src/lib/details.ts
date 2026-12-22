@@ -1,4 +1,5 @@
 // Le parole dei dettagli della stampante e della manutenzione (maintenance.rs).
+import type { MaintenanceRun } from "./usePrinterDetails";
 import type { CommandError, MaintenanceCommand, Network, PowerSettings, PrinterDetails, Reading, Timer } from "../api";
 import { capitalize } from "./words";
 
@@ -59,6 +60,18 @@ export function commandOffered(details: PrinterDetails | null, command: Maintena
 export interface Doing {
   noun: string;
   feminine: boolean;
+}
+
+/** La stampante sta facendo altro, o non si sa: si aspetta o si guarda */
+const WAIT_OR_LOOK = new Set<CommandError["kind"]>(["busy", "finishing", "printing", "scanning", "maintenance", "unsure"]);
+
+/**
+ * Il colore dell'esito sotto la riga del comando: ambra quando basta aspettare
+ * o guardare (stampante occupata, comando senza risposta), rosso per gli errori
+ */
+export function maintenanceTone(run: { phase: MaintenanceRun["phase"]; error?: CommandError | null }): "neutral" | "amber" | "red" {
+  if (!run.error) return "neutral";
+  return WAIT_OR_LOOK.has(run.error.kind) ? "amber" : "red";
 }
 
 /** Perché il comando non è partito, o non si sa se è partito */

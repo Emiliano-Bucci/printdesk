@@ -8,6 +8,7 @@ import type {
   FoundPrinter,
   PrinterDetails,
   PrinterStatus,
+  ScannerCapabilities,
 } from "../../api";
 
 export interface Scenario {
@@ -21,6 +22,10 @@ export interface Scenario {
   rejectPrint?: { kind: "rejected" | "busy"; message: string };
   /** Stato dell'alimentatore (scanner_status); senza, ci sono fogli */
   adf?: AdfKind;
+  /** Cosa sa fare lo scanner (scanner_capabilities), se diverso da SCANNER_CAPABILITIES */
+  scannerCapabilities?: ScannerCapabilities;
+  /** Lo scanner non si trova: find_scanner e scanner_capabilities falliscono con questo errore */
+  scannerError?: CommandError;
   /** Fogli nell'alimentatore: le pagine di una scansione da lì (di solito 3) */
   feederSheets?: number;
   /**

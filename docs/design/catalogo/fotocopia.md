@@ -17,6 +17,8 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Stati: l'interruttore spento; il pulsante dice il numero di copie
 - Test: fotocopia
 - Note: voce scura fatta in T29, confronto `cp/fotocopia-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-fotocopia.spec.ts
+- Spec scuro: e2e/design/cp-fotocopia-scuro.spec.ts
 
 ### Dall'alimentatore vuoto
 - Tavola: `cp/fotocopia-alimentatore.html`
@@ -32,6 +34,8 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Componenti: riga d'avviso ambra sopra i pulsanti
 - Stati: «Fai 1 copia» spento finché l'alimentatore è vuoto
 - Note: voce scura fatta in T29, confronto `cp/fotocopia-alimentatore-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-fotocopia-alimentatore.spec.ts
+- Spec scuro: e2e/design/cp-fotocopia-alimentatore-scuro.spec.ts
 
 ### Copia in corso
 - Tavola: `cp/fotocopia-incorso.html`
@@ -47,6 +51,8 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Componenti: righe di avanzamento, pulsante «Annulla la copia»
 - Stati: il foglio si chiude e la copia continua (la pillola la segue); un secondo lavoro dalla Scrivania resta impedito finché la copia gira
 - Note: voce scura fatta in T29, confronto `cp/fotocopia-incorso-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-fotocopia-incorso.spec.ts
+- Spec scuro: e2e/design/cp-fotocopia-incorso-scuro.spec.ts
 
 ### Copia finita
 - Tavola: `cp/fotocopia-finita.html`
@@ -62,6 +68,8 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Componenti: segno di fatto verde, pulsante secondario e primario
 - Stati: «Un'altra copia» torna alle opzioni con gli stessi valori
 - Note: voce scura fatta in T29, confronto `cp/fotocopia-finita-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-fotocopia-finita.spec.ts
+- Spec scuro: e2e/design/cp-fotocopia-finita-scuro.spec.ts
 
 ### Alimentatore con i fogli
 - Tavola: nessuna
@@ -73,69 +81,83 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Layout: come «Dall'alimentatore vuoto»
 - Componenti: riga neutra sopra i pulsanti
 - Stati: «Fai 1 copia» usabile
+- Test: fotocopia: alimentatore con i fogli
+- Screenshot: fotocopia-alimentatore-fogli
 
 ### Alimentatore al lavoro
 - Tavola: nessuna
 - Perché: la tavola disegna solo l'alimentatore vuoto; gli altri stati cambiano solo la riga sopra i pulsanti
-- Scenario: nuovo: alimentatore-al-lavoro
+- Scenario: alimentatore-al-lavoro
 - Passi: aprire Fotocopia dall'alimentatore con lo stato `processing`
 - Task: T11
 - Testi: «L'alimentatore sta già lavorando: aspetta che finisca.»
 - Layout: come «Dall'alimentatore vuoto»
 - Componenti: riga ambra sopra i pulsanti
 - Stati: «Fai 1 copia» spento
+- Test: fotocopia: alimentatore al lavoro
+- Screenshot: fotocopia-alimentatore-al-lavoro
 
 ### Foglio inceppato nell'alimentatore
 - Tavola: nessuna
 - Perché: la tavola disegna solo l'alimentatore vuoto; gli altri stati cambiano solo la riga sopra i pulsanti
-- Scenario: nuovo: alimentatore-foglio-inceppato
+- Scenario: alimentatore-foglio-inceppato
 - Passi: aprire Fotocopia dall'alimentatore con lo stato `jam`
 - Task: T11
 - Testi: «Foglio inceppato nell'alimentatore: toglilo e riprova.»
 - Layout: come «Dall'alimentatore vuoto»
 - Componenti: riga rossa sopra i pulsanti
 - Stati: «Fai 1 copia» spento
+- Test: fotocopia: foglio inceppato
+- Screenshot: fotocopia-foglio-inceppato
 
 ### Foglio non preso
 - Tavola: nessuna
 - Perché: la tavola disegna solo l'alimentatore vuoto; gli altri stati cambiano solo la riga sopra i pulsanti
-- Scenario: nuovo: alimentatore-foglio-non-preso
+- Scenario: alimentatore-foglio-non-preso
 - Passi: aprire Fotocopia dall'alimentatore con lo stato `mispick`
 - Task: T11
 - Testi: «Il foglio non è stato preso: rimettilo e riprova.»
 - Layout: come «Dall'alimentatore vuoto»
 - Componenti: riga ambra sopra i pulsanti
 - Stati: «Fai 1 copia» spento
+- Test: fotocopia: foglio non preso
+- Screenshot: fotocopia-foglio-non-preso
 
 ### Più fogli presi insieme
 - Tavola: nessuna
 - Perché: la tavola disegna solo l'alimentatore vuoto; gli altri stati cambiano solo la riga sopra i pulsanti
-- Scenario: nuovo: alimentatore-piu-fogli
+- Scenario: alimentatore-piu-fogli
 - Passi: aprire Fotocopia dall'alimentatore con lo stato `multipick`
 - Task: T11
 - Testi: «Ha preso più fogli insieme: sistemali e riprova.»
 - Layout: come «Dall'alimentatore vuoto»
 - Componenti: riga ambra sopra i pulsanti
 - Stati: «Fai 1 copia» spento
+- Test: fotocopia: più fogli presi insieme
+- Screenshot: fotocopia-piu-fogli
 
 ### Sportello dell'alimentatore aperto
 - Tavola: nessuna
 - Perché: la tavola disegna solo l'alimentatore vuoto; gli altri stati cambiano solo la riga sopra i pulsanti
-- Scenario: nuovo: alimentatore-sportello-aperto
+- Scenario: alimentatore-sportello-aperto
 - Passi: aprire Fotocopia dall'alimentatore con lo stato `hatch-open`
 - Task: T11
 - Testi: «Lo sportello dell'alimentatore è aperto: chiudilo.»
 - Layout: come «Dall'alimentatore vuoto»
 - Componenti: riga rossa sopra i pulsanti
 - Stati: «Fai 1 copia» spento
+- Test: fotocopia: sportello aperto
+- Screenshot: fotocopia-sportello-aperto
 
 ### Stampante senza alimentatore
 - Tavola: nessuna
 - Perché: la HP delle tavole ha l'alimentatore; senza, il segmento «Dall'alimentatore» non si mostra (le opzioni che non si possono usare non si mostrano)
-- Scenario: nuovo: senza-alimentatore
+- Scenario: senza-alimentatore
 - Passi: aprire Fotocopia con le capacità dello scanner senza `adf`
 - Task: T11
-- Testi: via «Questa stampante non ha l'alimentatore» (T11: la riga Da dove non si mostra quando le capacità dello scanner dicono che non c'è l'alimentatore)
+- Testi: via «Questa stampante non ha l'alimentatore» (T11: la riga Da dove non si mostra quando le capacità dello scanner dicono che non c'è l'alimentatore); sotto il vetro «Foglio sul vetro a faccia in giù, nell'angolo con la freccia.», senza «Più fogli? Usa l'alimentatore.»
 - Layout: la riga Da dove sparisce, il resto sale
 - Componenti: niente segmento Da dove
 - Stati: si copia solo dal vetro
+- Test: fotocopia: senza alimentatore
+- Screenshot: fotocopia-senza-alimentatore

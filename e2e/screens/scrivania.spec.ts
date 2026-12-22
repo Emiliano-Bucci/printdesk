@@ -8,11 +8,14 @@ import {
   goTo,
   navItem,
   openApp,
+  pill,
   pillDetail,
   pillWord,
   printTile,
   SCAN_NOW,
+  type ScenarioName,
   scanTile,
+  settle,
   sentPages,
   setScenario,
   sidebar,
@@ -56,6 +59,30 @@ async function expectBandOnTop(page: Page, band: Locator, buttons: string[]) {
     await expect(button).toBeVisible();
     expect(Math.round((await button.boundingBox())!.height), `l'altezza di «${name}»`).toBe(DESK_BUTTON_HEIGHT);
   }
+}
+
+/** Le parole della pillola, per scenario (catalogo, sistema.md, «Le parole della pillola») */
+const PILL_WORDS = [
+  ["pronta", "Pronta"],
+  ["in-stampa", "In stampa"],
+  ["carta-finita", "Serve carta"],
+  ["carta-inceppata", "Carta inceppata"],
+  ["coperchio-aperto", "Sportello aperto"],
+  ["inchiostro-basso", "Pronta"],
+  ["risparmio-energetico", "A riposo"],
+  ["non-risponde", "Non risponde"],
+  ["stampa-bloccata", "Non stampa"],
+  ["nuovo-indirizzo", "Non risponde"],
+] as const;
+
+/** La Scrivania ferma su un blocco: la parola nella pillola e la fascia */
+async function openBlocked(page: Page, scenario: ScenarioName, word: string) {
+  await page.clock.setFixedTime(SCAN_NOW);
+  await openApp(page, { scenario });
+  await expect(zoneWord(page)).toHaveText(word, { timeout: 10_000 });
+  await expect(desk(page).getByRole("alert")).toBeVisible();
+  await page.mouse.move(1110, 710);
+  await settle(page);
 }
 
 test.describe("schermate", () => {
@@ -215,4 +242,39 @@ test.describe("schermate", () => {
     expect((await sidebar(page).boundingBox())!.width).toBe(220);
     await snap(page, "barra-stretta-serve-carta");
   });
+
+  test("scrivania: carta inceppata", async ({ page }) => {
+    await openBlocked(page, "carta-inceppata", "Carta inceppata");
+    await snap(page, "scrivania-carta-inceppata");
+  });
+
+  test("scrivania: sportello aperto", async ({ page }) => {
+    await openBlocked(page, "coperchio-aperto", "Sportello aperto");
+    await snap(page, "scrivania-sportello-aperto");
+  });
+
+  test("scrivania: cartuccia mancante", async ({ page }) => {
+    await openBlocked(page, "cartuccia-mancante", "Manca una cartuccia");
+    await snap(page, "scrivania-cartuccia-mancante");
+  });
+
+  test("scrivania: cartuccia vuota", async ({ page }) => {
+    await openBlocked(page, "cartuccia-vuota", "Colore finito");
+    await snap(page, "scrivania-cartuccia-vuota");
+  });
+
+  // Le parole di stato, un test per scenario: uno screenshot della pillola per parola
+  for (const [scenario, word] of PILL_WORDS) {
+    test(`pillola: le parole, ${scenario}`, async ({ page }) => {
+      await page.clock.setFixedTime(SCAN_NOW);
+      const lost = scenario === "non-risponde" || scenario === "stampa-bloccata" || scenario === "nuovo-indirizzo";
+      await openApp(page, { scenario, savedStatus: lost ? "pronta" : true });
+      await expect(pillWord(page)).toHaveText(word, { timeout: 10_000 });
+      // Il nuovo indirizzo si sa solo dopo la ricerca in rete
+      if (scenario === "nuovo-indirizzo") await expect(pillDetail(page)).toHaveText("all'indirizzo vecchio", { timeout: 10_000 });
+      await page.mouse.move(1110, 710);
+      await settle(page);
+      await expect(pill(page)).toHaveScreenshot(`pillola-${scenario}.png`);
+    });
+  }
 });
