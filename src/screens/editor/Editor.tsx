@@ -305,6 +305,17 @@ export function Editor({
             />
           </div>
         )}
+        {draft.error && !session && !rs && (
+          <div className={css({ pt: "14px", px: "20px" })}>
+            <Band
+              roomy
+              tone="rosso"
+              title={draft.files.length > 1 ? "Questi file non si possono stampare" : "Questo file non si può stampare"}
+              text={draft.error}
+              primary={{ label: "Scegli un altro file", onClick: onPick }}
+            />
+          </div>
+        )}
         <Preview
           doc={draft.doc}
           order={order}
@@ -497,7 +508,7 @@ export function Editor({
   );
 }
 
-// L'anteprima, con sopra la fascia della scansione salvata
+// L'anteprima, con sopra la fascia della scansione salvata o del file che non si apre
 const previewColumn = css({ display: "flex", flexDirection: "column", minW: 0, minH: 0, bg: "zone", "& > section": { flex: 1 } });
 
 const ARRIVED = "È arrivato un documento dal Mac. Salva il ritaglio o chiudi questo documento per aprirlo.";

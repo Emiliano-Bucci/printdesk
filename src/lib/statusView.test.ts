@@ -254,7 +254,7 @@ describe("pagePill", () => {
     expect(v.paused).toEqual({ name: "relazione.pdf", sheet: 2 });
     expect(pagePill(v)).toEqual({ word: "Serve carta", file: "relazione.pdf", detail: "in pausa al foglio 2", tone: "block" });
     // Nell'editor la pillola di sempre
-    expect(v.pill.detail).toBe("in pausa alla pagina 2 di 3");
+    expect(v.pill).toMatchObject({ file: "relazione.pdf", detail: "in pausa" });
   });
 
   it("la parola «In pausa» non si ripete nel dettaglio", () => {

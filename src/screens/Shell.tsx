@@ -126,8 +126,8 @@ export function Shell(props: {
     if (p === "editor") opener.current = openedBy ? { from: pageRef.current, id: openedBy } : null;
     setPage(p);
   }, []);
-  // Un file scelto dal risultato di una stampa: la pagina resta l'editor, ma il
-  // pulsante premuto se ne va col risultato, e il focus va dove andrebbe aprendolo
+  // Un file scelto dal risultato di una stampa, o al posto di uno che non si
+  // apre: la pagina resta l'editor, ma il pulsante premuto se ne va, e il focus va dove andrebbe aprendolo
   const [reopened, setReopened] = useState(0);
   const lastPage = useRef(page);
   useEffect(() => {
@@ -157,10 +157,12 @@ export function Shell(props: {
   // (e la sua ripresa) se ne va, così «Riprendi» non ristampa il file vecchio
   const runRef = useRef(run);
   runRef.current = run;
+  /** Il file aperto non si può stampare: la sua fascia ha «Scegli un altro file» */
+  const unreadable = useRef(false);
   // Il riquadro che ha chiesto il file (non un file trascinato)
   const choosingFrom = useRef<string | null>(null);
   const onChosen = useCallback(() => {
-    if (pageRef.current === "editor" && runRef.current.state) {
+    if (pageRef.current === "editor" && (runRef.current.state || unreadable.current)) {
       focusTitle.current = true;
       setReopened((n) => n + 1);
     }
@@ -171,6 +173,7 @@ export function Shell(props: {
   // Il foglio Fotocopia è modale: sotto non si trascinano file. In modalità
   // scansione le pagine arrivano dallo scanner, non dal Mac
   const draft = usePrintDraft({ enabled: canChoose && !copyOpen && !scanMode, onChosen });
+  unreadable.current = !!draft.error;
   const onSearch = locked ? undefined : props.onSearch;
   // Un solo campo per scegliere il file: il riquadro "Stampa un file" e ⌘O lo
   // aprono tutti e due. Un altro aggiunge file al documento aperto

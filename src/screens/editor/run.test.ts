@@ -197,6 +197,9 @@ describe("i passi del pannello", () => {
     expect(underPreviewText({ ...base, ...fronts }, true)).toBe("In pausa al foglio 2");
     // Rifiutato il secondo fronte: titolo, pulsante, passo e riga dicono tutti «foglio 2»
     const refused = { ...base, ...failed, ...fronts, sent: 1, current: { page: 3, copy: 1, jobId: null, job: null }, cause: "rejected" as const };
+    // Annullata prima di aver preparato tutto: il passo non è fatto
+    expect(rows({ phase: "canceled", prepared: 1, toPrepare: 3 })[0]).toBe("todo 1 di 3");
+    expect(rows({ phase: "failed", cause: "rejected", prepared: 1, toPrepare: 3, current: { page: 2, copy: 1, jobId: null, job: null } })[0]).toBe("done 1 di 3");
     expect(panelSteps(refused).map((s) => s.detail)).toEqual(["3 di 3", "Rifiutata al foglio 2", "1 di 2"]);
     expect(underPreviewText(refused, false)).toBe("Fermata al foglio 2");
     expect(failureText(refused, { page: 3, copy: 1 }).title).toBe("La stampante ha rifiutato il foglio 2");

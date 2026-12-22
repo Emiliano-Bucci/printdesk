@@ -94,12 +94,11 @@ export function StatusPill({ view, onOpenJob, style, wide = false }: Props) {
           {/* Un nodo nuovo per ogni stato: le parole e le cartucce accanto si
               ridispongono, quello che c'era non si sposta */}
           <span key={`${pill.word}|${spoken}`} className={css({ display: "flex", gap: "10px", minW: 0, overflow: "hidden" })}>
-            {/* Accanto al nome di un file cede solo il nome: anche una frazione di pixel tolta alla parola le metterebbe i puntini */}
-            <b data-part="word" className={css({ fontWeight: 650, minW: 0, flexShrink: pill.file ? 0 : 1, overflow: "hidden", textOverflow: "ellipsis" })}>
+            {/* Cede solo il dettaglio: anche una frazione di pixel tolta alla parola le metterebbe i puntini */}
+            <b data-part="word" className={css({ fontWeight: 650, maxW: "100%", flexShrink: 0, overflow: "hidden", textOverflow: "ellipsis" })}>
               {pill.word}
             </b>
             {pill.detail && (
-              // Si accorcia per primo: la parola resta intera finché il dettaglio ha spazio da cedere
               <span data-part="detail" className={pill.file ? detailWithFile : detailClass}>
                 {pill.file && <bdi className={css({ minW: 0, overflow: "hidden", textOverflow: "ellipsis" })}>{pill.file}</bdi>}
                 {pill.file ? <span className={css({ flexShrink: 0, whiteSpace: "pre" })}> {pill.detail}</span> : pill.detail}

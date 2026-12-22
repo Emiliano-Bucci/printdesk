@@ -100,9 +100,9 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Scenario: pronta
 - Passi: aprire un PDF lento da leggere e guardare prima delle miniature
 - Task: T12
-- Testi: «Apro relazione.pdf…» al posto del foglio
+- Testi: «Apro il file…» sotto il nome e «Conto le pagine…» sopra il pulsante
 - Layout: barra, colonna e pannello già al loro posto: niente salti quando arriva il documento
-- Componenti: segnaposto delle miniature e del foglio
+- Componenti: il foglio bianco con i margini, la colonna vuota
 - Stati: il pulsante Stampa spento finché il documento non è pronto
 - Test: editor: pronto e altre opzioni
 - Screenshot: editor-apertura
@@ -114,7 +114,7 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Passi: aprire un file che non è né PDF né immagine
 - Task: T12
 - Testi: «Questo file non si può stampare» con il motivo e «Scegli un altro file»
-- Layout: fascia in cima all'anteprima, pannello vuoto
+- Layout: fascia in cima all'anteprima, pannello con il pulsante spento
 - Componenti: fascia rossa con un pulsante
 - Stati: Stampa, Salva e Condividi spenti
 - Test: editor: pronto e altre opzioni
@@ -136,14 +136,14 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 
 ### Documento arrivato
 - Tavola: nessuna
-- Perché: nessuna tavola disegna il documento che arriva dal menu PDF del Mac mentre l'editor è aperto; usa la fascia mirtillo
+- Perché: nessuna tavola disegna il documento che arriva dal menu PDF del Mac mentre l'editor è aperto; è un riquadro nel pannello, così l'anteprima non si ridisegna
 - Scenario: pronta
 - Passi: con l'editor aperto, far arrivare un documento da «Stampa con PrintDesk»
 - Task: T12
-- Testi: fascia «È arrivato un documento» con il nome e «Aprilo»
-- Layout: fascia in cima all'anteprima
-- Componenti: fascia mirtillo con un pulsante
-- Stati: «Aprilo» chiede se tenere le modifiche del documento aperto
+- Testi: «È arrivato un documento dal Mac» con cosa fare e «Apri il documento arrivato»
+- Layout: riquadro in cima al pannello, sopra le schede
+- Componenti: riquadro `zone` con un pulsante di solo testo
+- Stati: «Apri il documento arrivato» lo apre subito e lascia il ritaglio non salvato
 - Test: editor: pronto e altre opzioni
 - Screenshot: editor-documento-arrivato
 

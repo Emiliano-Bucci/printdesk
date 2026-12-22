@@ -197,7 +197,18 @@ test("un file che non è un PDF valido: lo dice prima di usare la carta", async 
   await choose(page, "rotto.pdf", "application/pdf", Buffer.from("%PDF-1.4\nnon proprio un pdf"));
   await expect(page.getByText(/^Non riesco ad aprire/)).toBeVisible({ timeout: 10_000 });
   await expect(printButton(page)).toBeDisabled();
+  // La fascia sopra l'anteprima ha il rimedio
+  const another = page.getByRole("alert", { name: "Questo file non si può stampare" }).getByRole("button", { name: "Scegli un altro file" });
+  await expect(another).toBeEnabled();
   expect(await sentPages(page)).toHaveLength(0);
+
+  // Il pulsante se ne va con la fascia: il fuoco passa al titolo, non si perde
+  await another.focus();
+  const chooser = page.waitForEvent("filechooser");
+  await page.keyboard.press("Enter");
+  await (await chooser).setFiles({ name: "buono.pdf", mimeType: "application/pdf", buffer: makePdf(2) });
+  await expect(another).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "buono.pdf" })).toBeFocused();
 });
 
 test("editor: niente si sposta dalla scelta del file alla fine", async ({ page }) => {

@@ -17,6 +17,7 @@ export function Row({
   helpId,
   last = false,
   changed = false,
+  roomy = false,
   children,
 }: {
   label: string;
@@ -29,10 +30,12 @@ export function Row({
   last?: boolean;
   /** Cambiata perché la stampante non la offre più: evidenziata finché non si tocca */
   changed?: boolean;
+  /** Una spiegazione che va a capo: spazio tra il testo e i fili */
+  roomy?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={cx(last ? rowLast : row, changed && rowChanged)} data-changed={changed || undefined}>
+    <div className={cx(last ? rowLast : row, roomy && !!help && rowRoomy, changed && rowChanged)} data-changed={changed || undefined}>
       <span className={rowLabel}>
         <span id={labelId}>{label}</span>
         {help && (
@@ -135,6 +138,7 @@ const rowRaw = css.raw({
   borderBottom: "1px solid {colors.rowDivider}",
 });
 const row = css(rowRaw);
+const rowRoomy = css({ py: "8px" });
 const rowLast = css(rowRaw, { borderBottom: 0 });
 // Fino ai bordi del pannello (18 px), come la fascia ambra delle tavole
 const rowChanged = css({ bg: "band.ambra", mx: "-18px", px: "18px" });

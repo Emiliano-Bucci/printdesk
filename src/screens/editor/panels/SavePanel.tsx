@@ -312,7 +312,7 @@ export function SavePanel({ save }: { save: DocSave }) {
           />
         </Row>
         {canReplace && (
-          <Row label="Con il ritaglio" help={croppedText(croppedPages)} helpId="crop-help" last>
+          <Row roomy label="Con il ritaglio" help={croppedText(croppedPages)} helpId="crop-help" last>
             <Segmented<"new" | "replace">
               inline
               hideLabel

@@ -180,8 +180,8 @@ export function PrintPanel({
   let hintError = false;
   let ready = false;
   if (draft.error) {
-    hint = draft.error;
-    hintError = true;
+    // Il motivo e il rimedio sono nella fascia sopra l'anteprima
+    hint = null;
   } else if (blocked) {
     hint = blocked;
   } else if (!choices && caps.error) {
@@ -482,7 +482,7 @@ export function PrintPanel({
                 </div>
               )}
             </Unfold>
-            <Row label="Margini" help={marginHelp} helpId="margins-help" changed={changed("borderless")}>
+            <Row roomy label="Margini" help={marginHelp} helpId="margins-help" changed={changed("borderless")}>
               <Segmented<"normal" | "borderless">
                 inline
                 hideLabel
@@ -519,7 +519,7 @@ export function PrintPanel({
         {photo ? (
           <p className={onePhoto}>{ONE_PHOTO}</p>
         ) : (
-          <Row label="Fronte e retro" labelId="duplex-label" help={fronteHelp} helpId="duplex-help" last changed={changed("duplex")}>
+          <Row roomy label="Fronte e retro" labelId="duplex-label" help={fronteHelp} helpId="duplex-help" last changed={changed("duplex")}>
             <RowSwitch
               labelId="duplex-label"
               helpId="duplex-help"

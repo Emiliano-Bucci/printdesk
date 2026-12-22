@@ -230,7 +230,12 @@ export function statusView(
         stopped: halt !== UNREACHABLE && halt !== STALLED,
         alert: true,
         silent: halt === UNREACHABLE ? "unreachable" : halt === STALLED ? "stalled" : null,
-        pill: { word: pillWord, detail: pausedAt(rs), tone: halt === UNREACHABLE ? "idle" : "block" },
+        // «Serve carta · relazione.pdf in pausa» (cp/editor-pausa.html): il foglio lo dice il pannello. Una copia non ha un file
+        pill: {
+          word: pillWord,
+          ...(run.copy ? { detail: pausedAt(rs) } : { file: fileName, detail: pillWord === "In pausa" ? `al foglio ${sheetNumber(rs)}` : "in pausa" }),
+          tone: halt === UNREACHABLE ? "idle" : "block",
+        },
         job: { name: fileName, text: capital(pausedAt(rs)), open: !run.copy },
         paused,
       };

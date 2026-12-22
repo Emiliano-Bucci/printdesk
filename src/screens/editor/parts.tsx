@@ -241,7 +241,7 @@ export function panelSteps(rs: RunState, paused = false): [PanelStep, PanelStep,
   const ready = rs.prepared >= rs.toPrepare;
   const prepare: PanelStep = {
     title: "Pagine pronte",
-    state: stop === "prepare" ? "failed" : ready || (!running && rs.prepared > 0) ? "done" : running ? "active" : "todo",
+    state: stop === "prepare" ? "failed" : ready || (phase === "failed" && rs.prepared > 0) ? "done" : running ? "active" : "todo",
     detail: stop === "prepare" ? `Ferma ${at}` : `${rs.prepared} di ${rs.toPrepare}`,
   };
 
