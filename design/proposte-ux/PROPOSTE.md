@@ -10,7 +10,7 @@ Il punto di partenza è quello che hai detto tu: la divisione delle schermate no
 
 Il piano di lavoro a lotti, che parte da queste decisioni, è in `PIANO-LOTTI.md`.
 
-**Come guardarlo.** Apri `index.html` in questa cartella: è la galleria di tutti i mockup, e ogni immagine apre il suo file HTML. Le schermate finali sono in `screenshot/finale/`. I mockup sono disegni statici: i pulsanti non fanno niente.
+**Superata.** Questa è la proposta di dicembre 2026, tenuta come storia delle decisioni. I suoi mockup (`b1`–`b10`, galleria e schermate) sono stati tolti il 2026-12-22 e si ritrovano nella storia di git (commit `e16a60e`), compreso il disegno del telefono, `screenshot/finale/10-telefono.png`, che in `cp/` non ha una tavola. Il disegno attuale dell'app sta nelle tavole di `cp/`.
 
 ---
 
@@ -225,8 +225,6 @@ Sono fatte: le trovi in cima, nella sezione Decisioni. Ognuna è quella che avev
 
 ## File in questa cartella
 
-- `index.html`: la galleria, con le schermate finali in ordine di percorso.
-- `b1-scrivania.html` … `b10-altre-opzioni.html`: i mockup HTML della proposta finale (la galleria li mette in ordine di percorso).
-- `PIANO-LOTTI.md`: il piano di lavoro a lotti.
-- `screenshot/finale/`: le dieci schermate finali, da `01-scrivania.png` a `10-telefono.png` (a doppia risoluzione).
-- `stile.css`, `icone.js`, `img/`: lo stile e le icone comuni dei mockup. Colori, font Fredoka e logo sono quelli del piano.
+- `cp/`: le tavole attuali, chiare e scure, riferimento dell'app (vedi `cp/README.md`).
+- `img/`: le due foto usate dalle tavole.
+- `PIANO-LOTTI.md`: il piano di lavoro a lotti, concluso.

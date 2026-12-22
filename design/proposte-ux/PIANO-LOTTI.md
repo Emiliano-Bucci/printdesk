@@ -1,5 +1,7 @@
 # PrintDesk · piano a lotti del redesign
 
+**Concluso.** I mockup `b1`–`b10` e le schermate di `screenshot/finale/` citati qui sotto sono stati tolti il 2026-12-22: si ritrovano nella storia di git (commit `e16a60e`). Il disegno attuale dell'app sta nelle tavole di `cp/`.
+
 Parte dalla sezione 4 di `PROPOSTE.md` e dalle decisioni del 15 dicembre: direzione B con la barra laterale, stato in fondo alla barra, fotocopia diretta, stampe in Documenti, nomi Scrivania · Documenti · Stampante, ritaglio automatico. Le schermate di riferimento sono quelle della proposta grafica finale, in `screenshot/finale/` (da `01-scrivania` a `10-telefono`); i mockup HTML corrispondenti sono `b1`…`b10`.
 
 Ogni lotto finisce con qualcosa da provare sulla stampante vera, come le tappe di `docs/PIANO.md`.
@@ -559,7 +561,7 @@ Va fatto **una volta finito tutto lo sviluppo**, cioè con tutti i lotti in `mai
 
 **Obiettivo.** Trovare ogni differenza fra il design approvato e l'interfaccia che l'app mostra davvero.
 
-- **Riferimento.** I mockup HTML di `design/proposte-ux/` (`b1`–`b10`, `stile.css`) e le schermate in `screenshot/finale/`.
+- **Riferimento.** Le tavole di `design/proposte-ux/cp/`, che hanno preso il posto dei mockup `b1`–`b10` (tolti il 2026-12-22, nella storia di git).
 - **Cosa si confronta.** Per ogni schermata e ogni stato disegnato (pronta, problemi, stampa in corso, barra stretta, telefono):
   - struttura e ordine degli elementi;
   - misure: barra, colonne, spaziature;

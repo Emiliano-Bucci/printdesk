@@ -56,7 +56,7 @@ suite("qualità", () => {
 });
 
 // Lotto 4, T5/AC11: nel pannello "Scansiona più pagine" le tre qualità hanno
-// un nome (b5-scansione-multipagina.html); risoluzioni ed etichette in dpi
+// un nome; risoluzioni ed etichette in dpi
 // restano quelle di oggi, per la schermata Scansione e le schede di Documenti
 suite("qualità bozza documento foto", () => {
   it("la OfficeJet: Bozza 200, Documento 300, Foto 600, con le etichette in dpi", () => {

@@ -1,4 +1,4 @@
-// Pezzi grafici comuni, dallo stile di design/proposte-ux/stile.css.
+// Pezzi grafici comuni, dalla tavola design/proposte-ux/cp/sistema.html.
 import type { ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { css, cva, cx } from "../styled-system/css";

@@ -1,4 +1,4 @@
-// Scelta tra poche opzioni affiancate (classe .seg di design/proposte-ux/stile.css).
+// Scelta tra poche opzioni affiancate (tavola design/proposte-ux/cp/sistema.html).
 import { css } from "../../styled-system/css";
 import { label as labelStyle } from "../ui";
 
@@ -19,8 +19,6 @@ interface Props<T extends string | number> {
   disabled?: boolean;
   /** L'etichetta solo per chi usa il lettore di schermo (una barra degli strumenti) */
   hideLabel?: boolean;
-  /** Opzioni da 38 px invece di 44: il foglio Fotocopia (design/proposte-ux/b4-fotocopia.html) */
-  dense?: boolean;
   /**
    * Piccola, larga quanto le sue opzioni, a destra in una riga con l'etichetta
    * (`.seg` delle tavole cp: il foglio Fotocopia, cp/fotocopia.html, e la
@@ -31,8 +29,8 @@ interface Props<T extends string | number> {
   describedBy?: string;
 }
 
-export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel, dense, inline, describedBy }: Props<T>) {
-  const optionClass = (on: boolean) => (inline ? (on ? optionOnInline : optionInline) : dense ? (on ? optionOnDense : optionDense) : on ? optionOn : option);
+export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel, inline, describedBy }: Props<T>) {
+  const optionClass = (on: boolean) => (inline ? (on ? optionOnInline : optionInline) : on ? optionOn : option);
   return (
     <div className={css({ display: "flex", flexDirection: "column", gap: "6px" })}>
       {!hideLabel && <span className={labelStyle}>{label}</span>}
@@ -98,9 +96,6 @@ const optionOnRaw = css.raw(optionRaw, segOnRaw, {
   _disabled: { bg: "ctl.segOn", color: "ctl.segOnText", cursor: "default" },
 });
 const optionOn = css(optionOnRaw);
-const denseRaw = css.raw({ minH: "38px" });
-const optionDense = css(optionRaw, denseRaw);
-const optionOnDense = css(optionOnRaw, denseRaw);
 // `.seg` delle tavole cp: guida di 2 px, opzioni alte 28 px larghe quanto il testo
 const groupInline = css({ display: "inline-flex", alignSelf: "flex-start", bg: "soft", borderRadius: "8px", p: "2px" });
 const inlineRaw = css.raw({ flex: "none", minH: "28px", h: "28px", px: "11px", borderRadius: "6px", fontSize: "13px" });

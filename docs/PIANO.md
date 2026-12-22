@@ -16,19 +16,11 @@ Piano approvato dall'utente il 2026-12-15.
 
 ## Stile grafico
 
-- **Variante:** E · Blu, carattere Fredoka. Spessori 400, 500 e 600; titoli e numeri grandi a 600; niente 700.
-- **Disegni di riferimento:** i mockup del redesign in `design/proposte-ux/` (galleria in `index.html`), il logo in `design/logo/`, il font in `design/fredoka.woff2`.
+- **Palette:** Argilla e pino, chiara e scura, scelta il 2026-12-22 al posto di Mirtillo, che aveva sostituito la variante Blu. I valori stanno in `.agents/design-context.md` e, in codice, in `panda.config.ts`.
+- **Carattere:** Bricolage Grotesque, con i numeri tabellari.
+- **Disegni di riferimento:** le tavole in `design/proposte-ux/cp/` (regole in `docs/design/catalogo/`), il logo in `design/logo/`.
   - Tela online, divisa in pagine (Scrivania, Editor, Documenti, Stampante, Telefono, Logo e colori): https://claude.ai/artifact/DA1viS14EcPBd4mxsidj74
-  - Colori e regole: la palette qui sotto, in codice `panda.config.ts`.
-- **Palette chiara:**
-  - zona `#E8F0F9`, testo `#12305C`, testo secondario `#4A6488`
-  - bordo dei campi `#6F87AB`, colore principale `#1F4F96`, errore `#B4432F`
-- **Palette scura:**
-  - zona `#0F213D`, schede `#172E52`, testo `#EAF1FA`, testo secondario `#A3B7D3`
-  - colore principale `#2F6CC7`, link `#8DB8EE`, errore `#F4A48E`
-- **Zona della stampante:** sfondo `radial-gradient(120% 80% at 0% 0%, #1E4A86 0%, #12305C 55%, #0E2749 100%)`.
-  - Mostra lo stato con una parola: Pronta., In stampa., In pausa., Serve carta., Non risponde.
-  - Su Mac sta a sinistra, sul telefono in alto.
+- **Stato della stampante:** poche parole nella pillola al centro della barra del titolo, per esempio Pronta, In pausa, Serve carta, Non risponde.
 - **Accessibilità:** pulsanti alti almeno 44 px su Mac e 48 px sul telefono. Lo stato non si comunica mai solo con il colore.
 
 ## Prerequisiti (verificati il 2026-12-15)
@@ -48,7 +40,7 @@ Piano approvato dall'utente il 2026-12-15.
 Ogni tappa finisce con qualcosa da provare sulla stampante vera.
 
 1. **Prototipo Mac: stato e inchiostro.**
-   - Progetto Tauri, React e Panda con lo stile Blu e Fredoka.
+   - Progetto Tauri, React e Panda con lo stile di allora (Blu, Fredoka).
    - Ricerca della stampante via mDNS, con indirizzo IP inserito a mano se non la trova.
    - IPP `Get-Printer-Attributes`: `printer-state`, `printer-state-reasons`, `marker-names`, `marker-levels`, `marker-colors`, `media-ready`.
    - Una sola schermata, Stato, che si aggiorna da sola, con l'avviso sotto il 20%.

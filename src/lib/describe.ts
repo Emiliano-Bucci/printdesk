@@ -1,5 +1,5 @@
 // Traduce lo stato IPP nelle parole dell'interfaccia (barra laterale, avvisi
-// della Scrivania e pagina Stampante: design/proposte-ux/b1, b7, b8).
+// della Scrivania e pagina Stampante: tavole in design/proposte-ux/cp/).
 import type { Marker, PrinterStatus, Reason } from "../api";
 
 /** Sotto questa percentuale l'inchiostro è "basso" (docs/PIANO.md). */

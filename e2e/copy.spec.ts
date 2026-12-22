@@ -1,5 +1,5 @@
-// Il foglio Fotocopia sopra la Scrivania (lotto 4, T3; artboard 06-fotocopia,
-// design/proposte-ux/b4-fotocopia.html).
+// Il foglio Fotocopia sopra la Scrivania (lotto 4, T3; tavola
+// design/proposte-ux/cp/fotocopia.html).
 //
 // Il riquadro Fotocopia della Scrivania apre il dialog "Fotocopia" sopra la
 // Scrivania, che resta sotto il velo. Ogni volta si parte da "Dal vetro",

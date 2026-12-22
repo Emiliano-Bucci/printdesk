@@ -55,7 +55,7 @@ Regole del colore:
 - Ogni stato (sopra, premuto, selezionato, fuoco, spento) cambia uno sfondo o un bordo, mai solo il colore del testo; il fuoco da tastiera è un anello sempre visibile.
 
 ## Typography
-- **Heading Font:** Bricolage Grotesque (tavole della contro-proposta); l'app oggi usa Fredoka (design/fredoka.woff2)
+- **Heading Font:** Bricolage Grotesque (`public/fonts/bricolage-grotesque.woff2`)
 - **Body Font:** come sopra, con numeri tabellari
 - **Mono Font:** —
 - **Base Size:** 15px
@@ -77,7 +77,7 @@ Regole del colore:
 ## Brand Marks
 - **Logo:** Stampante frontale «pronta» (design/logo/01a-pronta-frontale-*.svg), pino #2E5B44 → #1D3F2E, carta argilla #E5DCCF, spia verde #5FC08E
 - **Logo Files:** design/logo/01a-pronta-frontale-logotipo.svg, design/logo/01a-pronta-frontale-logotipo-scuro.svg, design/logo/01a-pronta-frontale-icona.svg
-- **Reference Images:** canvas Design, pagine «Contro-proposta» e «Contro-proposta, scura»
+- **Reference Images:** tavole di `design/proposte-ux/cp/`, le stesse del canvas Design (pagine Scrivania, Editor, Documenti, Stampante, Logo e colori)
 - **Icon Style:** Lucide, tratto 2px, angoli arrotondati
 
 ## Brand Rules
