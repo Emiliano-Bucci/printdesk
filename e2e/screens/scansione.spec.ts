@@ -44,6 +44,13 @@ test.describe("schermate di scansione e documenti", () => {
     await expect.poll(() => imagesDrawn(page), { timeout: 10_000 }).toBe(true);
     await page.mouse.move(0, 0);
     await snap(page, "scansione-salvata");
+
+    // "Fatto": la scansione è in Documenti, con la fascia verde sopra l'anteprima
+    await scanPanel(page).getByRole("button", { name: "Fatto: 1 pagina in un PDF", exact: true }).click();
+    await expect(page.getByRole("main").locator('[data-band][data-tone="verde"]')).toContainText("Salvata in Documenti", { timeout: 20_000 });
+    await expect.poll(() => imagesDrawn(page), { timeout: 10_000 }).toBe(true);
+    await page.mouse.move(0, 0);
+    await snap(page, "scansione-fatta");
   });
 
   test("scansione: più pagine dal vetro", async ({ page }) => {
@@ -81,5 +88,12 @@ test.describe("schermate di scansione e documenti", () => {
     await expect(scanButton(page)).toBeEnabled();
     await page.mouse.move(0, 0);
     await snap(page, "alimentatore-vuoto");
+
+    // Dalle scelte di partenza: senza l'Alimentatore appena scelto
+    await page.evaluate(() => localStorage.clear());
+    await openSection(page, "Scansione", { scenario: "scanner-assente" });
+    await expect(statusLine(page)).toContainText("Non trovo lo scanner", { timeout: 10_000 });
+    await page.mouse.move(0, 0);
+    await snap(page, "scanner-non-trovato");
   });
 });

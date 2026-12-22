@@ -21,6 +21,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Note: voce scura fatta in T34, confronto `cp/stampante-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-stampante.spec.ts
 - Spec scuro: e2e/design/cp-stampante-scuro.spec.ts
+- Fatto: sì
 
 ### Dettagli tecnici aperti
 - Tavola: `cp/stampante-dettagli.html`
@@ -38,6 +39,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Note: voce scura fatta in T34, confronto `cp/stampante-dettagli-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-stampante-dettagli.spec.ts
 - Spec scuro: e2e/design/cp-stampante-dettagli-scuro.spec.ts
+- Fatto: sì
 
 ### A riposo
 - Tavola: `cp/stampante-riposo.html`
@@ -55,6 +57,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Note: voce scura fatta in T34, confronto `cp/stampante-riposo-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-stampante-riposo.spec.ts
 - Spec scuro: e2e/design/cp-stampante-riposo-scuro.spec.ts
+- Fatto: sì
 
 ### Non risponde: cosa controllare
 - Tavola: `cp/stampante-nonrisponde.html`
@@ -72,6 +75,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Note: voce scura fatta in T34, confronto `cp/stampante-nonrisponde-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-stampante-nonrisponde.spec.ts
 - Spec scuro: e2e/design/cp-stampante-nonrisponde-scuro.spec.ts
+- Fatto: sì
 
 ### Conferma della pulizia
 - Tavola: `cp/stampante-pulizia.html`
@@ -90,6 +94,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Note: voce scura fatta in T34, confronto `cp/stampante-pulizia-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-stampante-pulizia.spec.ts
 - Spec scuro: e2e/design/cp-stampante-pulizia-scuro.spec.ts
+- Fatto: sì
 
 ### Pulizia in corso
 - Tavola: `cp/stampante-puliziaincorso.html`
@@ -108,6 +113,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Note: voce scura fatta in T34, confronto `cp/stampante-puliziaincorso-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-stampante-puliziaincorso.spec.ts
 - Spec scuro: e2e/design/cp-stampante-puliziaincorso-scuro.spec.ts
+- Fatto: sì
 
 ### Con un problema
 - Tavola: nessuna

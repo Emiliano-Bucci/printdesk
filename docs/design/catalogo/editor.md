@@ -20,6 +20,9 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Componenti: miniature con la casella di inclusione, pulsante «Aggiungi», barra degli strumenti dell'anteprima con segmenti, controllo dello zoom
 - Stati: la pagina scelta ha l'anello mirtillo di 2 px; la pagina esclusa ha la miniatura sbiadita con la casella vuota, e il testo «3 esclusa» pieno
 - Note: voce scura fatta in T30, confronto `cp/editor-scuro` e leggibilità verdi, tranne gli stati del numero dello zoom sotto l'anteprima, che sopra e premuto cambia solo il testo
+- Spec: e2e/design/cp-editor.spec.ts
+- Spec scuro: e2e/design/cp-editor-scuro.spec.ts
+- Fatto: sì
 
 ### Pannello Stampa, preset Documento
 - Tavola: `cp/editor.html`
@@ -36,6 +39,9 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Stati: il preset scelto ha l'anello mirtillo e lo sfondo della selezione; Senza bordi non si mostra dove la carta non lo permette
 - Test: editor: pronto e altre opzioni
 - Note: voce scura fatta in T30, confronto `cp/editor-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-pannello.spec.ts
+- Spec scuro: e2e/design/cp-editor-scuro.spec.ts
+- Fatto: sì
 
 ### Preset Foto con senza bordi
 - Tavola: `cp/editor-foto.html`
@@ -51,6 +57,9 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Componenti: preset Foto scelto, Senza bordi scelto, Qualità Alta scelta
 - Stati: le righe che non si possono usare non si mostrano (oggi si mostrano spente)
 - Note: voce scura fatta in T30, confronto `cp/editor-foto-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-foto.spec.ts
+- Spec scuro: e2e/design/cp-editor-foto-scuro.spec.ts
+- Fatto: sì
 
 ### Scegliere le pagine e fronte e retro
 - Tavola: `cp/editor-pagine.html`
@@ -67,6 +76,9 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Stati: il campo in errore ha il bordo rosso; il pulsante dice il giro
 - Test: editor: pronto e altre opzioni
 - Note: voce scura fatta in T30, confronto `cp/editor-pagine-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-pagine.spec.ts
+- Spec scuro: e2e/design/cp-editor-pagine-scuro.spec.ts
+- Fatto: sì
 
 ### Senza bordi spento sulla busta
 - Tavola: nessuna
@@ -79,6 +91,8 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Layout: Margini resta una riga con il solo «Normali»
 - Componenti: nota sotto la riga
 - Stati: Senza bordi non si mostra; torna scegliendo di nuovo la 10×15
+- Test: editor: pronto e altre opzioni
+- Screenshot: editor-senza-bordi-busta
 
 ### Editor in apertura
 - Tavola: nessuna
@@ -90,6 +104,8 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Layout: barra, colonna e pannello già al loro posto: niente salti quando arriva il documento
 - Componenti: segnaposto delle miniature e del foglio
 - Stati: il pulsante Stampa spento finché il documento non è pronto
+- Test: editor: pronto e altre opzioni
+- Screenshot: editor-apertura
 
 ### File non stampabile
 - Tavola: nessuna
@@ -101,6 +117,8 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Layout: fascia in cima all'anteprima, pannello vuoto
 - Componenti: fascia rossa con un pulsante
 - Stati: Stampa, Salva e Condividi spenti
+- Test: editor: pronto e altre opzioni
+- Screenshot: editor-file-non-stampabile
 
 ### Avvisi sopra il pulsante
 - Tavola: nessuna
@@ -113,6 +131,8 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Layout: la riga sta nello scontrino, sopra il pulsante, senza spostare le righe del pannello
 - Componenti: riga d'avviso con icona
 - Stati: con un blocco il pulsante resta usabile e mette in coda; se la stampante non risponde resta spento, con il motivo al posto dell'avviso
+- Test: editor: pronto e altre opzioni
+- Screenshot: editor-avviso-inchiostro
 
 ### Documento arrivato
 - Tavola: nessuna
@@ -124,6 +144,8 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Layout: fascia in cima all'anteprima
 - Componenti: fascia mirtillo con un pulsante
 - Stati: «Aprilo» chiede se tenere le modifiche del documento aperto
+- Test: editor: pronto e altre opzioni
+- Screenshot: editor-documento-arrivato
 
 ### Impostazioni non più disponibili
 - Tavola: nessuna
@@ -136,3 +158,5 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Layout: riga in cima al pannello
 - Componenti: riga d'avviso ambra
 - Stati: le righe cambiate restano evidenziate finché non si toccano
+- Test: editor: pronto e altre opzioni
+- Screenshot: editor-impostazioni-cambiate

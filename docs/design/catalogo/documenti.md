@@ -22,6 +22,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Note: voce scura fatta in T33, confronto `cp/documenti-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-documenti.spec.ts
 - Spec scuro: e2e/design/cp-documenti-scuro.spec.ts
+- Fatto: sì
 
 ### Una scansione scelta
 - Tavola: `cp/documenti-scansione.html`
@@ -40,6 +41,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Note: voce scura fatta in T33, confronto `cp/documenti-scansione-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-documenti-scansione.spec.ts
 - Spec scuro: e2e/design/cp-documenti-scansione-scuro.spec.ts
+- Fatto: sì
 
 ### Rinomina con un nome già usato
 - Tavola: `cp/documenti-rinomina.html`
@@ -57,6 +59,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Note: voce scura fatta in T33, confronto `cp/documenti-rinomina-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-documenti-rinomina.spec.ts
 - Spec scuro: e2e/design/cp-documenti-rinomina-scuro.spec.ts
+- Fatto: sì
 
 ### Spostare nel Cestino
 - Tavola: `cp/documenti-elimina.html`
@@ -74,6 +77,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Note: voce scura fatta in T33, confronto `cp/documenti-elimina-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-documenti-elimina.spec.ts
 - Spec scuro: e2e/design/cp-documenti-elimina-scuro.spec.ts
+- Fatto: sì
 
 ### Eliminazione annullabile
 - Tavola: `cp/documenti-annullabile.html`
@@ -91,6 +95,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Note: voce scura fatta in T33, confronto `cp/documenti-annullabile-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-documenti-annullabile.spec.ts
 - Spec scuro: e2e/design/cp-documenti-annullabile-scuro.spec.ts
+- Fatto: sì
 
 ### Al primo uso
 - Tavola: `cp/documenti-vuoti.html`
@@ -109,6 +114,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Note: voce scura fatta in T33, confronto `cp/documenti-vuoti-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-documenti-vuoti.spec.ts
 - Spec scuro: e2e/design/cp-documenti-vuoti-scuro.spec.ts
+- Fatto: sì
 
 ### Ricerca senza risultati
 - Tavola: `cp/documenti-nessunrisultato.html`
@@ -126,6 +132,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Note: voce scura fatta in T33, confronto `cp/documenti-nessunrisultato-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-documenti-nessunrisultato.spec.ts
 - Spec scuro: e2e/design/cp-documenti-nessunrisultato-scuro.spec.ts
+- Fatto: sì
 
 ### Elenco senza un documento scelto
 - Tavola: nessuna

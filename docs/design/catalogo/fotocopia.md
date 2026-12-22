@@ -19,6 +19,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Note: voce scura fatta in T29, confronto `cp/fotocopia-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-fotocopia.spec.ts
 - Spec scuro: e2e/design/cp-fotocopia-scuro.spec.ts
+- Fatto: sì
 
 ### Dall'alimentatore vuoto
 - Tavola: `cp/fotocopia-alimentatore.html`
@@ -36,6 +37,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Note: voce scura fatta in T29, confronto `cp/fotocopia-alimentatore-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-fotocopia-alimentatore.spec.ts
 - Spec scuro: e2e/design/cp-fotocopia-alimentatore-scuro.spec.ts
+- Fatto: sì
 
 ### Copia in corso
 - Tavola: `cp/fotocopia-incorso.html`
@@ -53,6 +55,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Note: voce scura fatta in T29, confronto `cp/fotocopia-incorso-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-fotocopia-incorso.spec.ts
 - Spec scuro: e2e/design/cp-fotocopia-incorso-scuro.spec.ts
+- Fatto: sì
 
 ### Copia finita
 - Tavola: `cp/fotocopia-finita.html`
@@ -70,6 +73,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Note: voce scura fatta in T29, confronto `cp/fotocopia-finita-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-fotocopia-finita.spec.ts
 - Spec scuro: e2e/design/cp-fotocopia-finita-scuro.spec.ts
+- Fatto: sì
 
 ### Alimentatore con i fogli
 - Tavola: nessuna

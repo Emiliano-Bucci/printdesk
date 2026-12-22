@@ -164,6 +164,7 @@ Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una
 - Stati: la pillola aperta ha lo sfondo del sopra; Esc o un clic fuori chiudono il riquadro
 - Spec: e2e/design/cp-scrivania-stato.spec.ts
 - Spec scuro: e2e/design/cp-scrivania-stato-scuro.spec.ts
+- Fatto: sì
 
 ### Riquadro durante una stampa
 - Tavola: `cp/scrivania-instampa.html`
@@ -180,6 +181,7 @@ Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una
 - Stati: la barra di avanzamento cresce a ogni foglio; a stampa finita la pillola torna «Pronta»
 - Spec: e2e/design/cp-scrivania-instampa.spec.ts
 - Spec scuro: e2e/design/cp-scrivania-instampa-scuro.spec.ts
+- Fatto: sì
 
 ### Le parole della pillola
 - Tavola: nessuna

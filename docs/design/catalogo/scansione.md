@@ -17,6 +17,9 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Stati: Scansiona spento finché lo scanner non risponde
 - Test: scansione: pronta, in corso e con la prima pagina
 - Note: voce scura fatta in T32, confronto `cp/scansione-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scansione.spec.ts
+- Spec scuro: e2e/design/cp-scansione-scuro.spec.ts
+- Fatto: sì
 
 ### Scansione in corso
 - Tavola: `cp/scansione-incorso.html`
@@ -33,6 +36,9 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Stati: le righe del pannello spente durante la scansione
 - Test: scansione: pronta, in corso e con la prima pagina
 - Note: voce scura fatta in T32, confronto `cp/scansione-incorso-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scansione-incorso.spec.ts
+- Spec scuro: e2e/design/cp-scansione-incorso-scuro.spec.ts
+- Fatto: sì
 
 ### Più pagine dal vetro
 - Tavola: `cp/scansione-piupagine.html`
@@ -49,6 +55,9 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Stati: «Elimina pagina» toglie la pagina scelta, con l'avviso di Documenti e Annulla per 6 secondi; i numeri della colonna sono i posti nel PDF
 - Test: scansione: più pagine dal vetro
 - Note: voce scura fatta in T32, confronto `cp/scansione-piupagine-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scansione-piupagine.spec.ts
+- Spec scuro: e2e/design/cp-scansione-piupagine-scuro.spec.ts
+- Fatto: sì
 
 ### Dall'alimentatore, incompleta
 - Tavola: `cp/scansione-alimentatore.html`
@@ -65,6 +74,9 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Stati: le pagine arrivate restano nella colonna
 - Test: scansione: incompleta
 - Note: voce scura fatta in T32, confronto `cp/scansione-alimentatore-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-scansione-alimentatore.spec.ts
+- Spec scuro: e2e/design/cp-scansione-alimentatore-scuro.spec.ts
+- Fatto: sì
 
 ### Una pagina arrivata
 - Tavola: nessuna
@@ -77,6 +89,7 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Componenti: come «Più pagine dal vetro»
 - Stati: «Elimina pagina» e «Un'altra pagina» usabili
 - Test: scansione: pronta, in corso e con la prima pagina
+- Screenshot: scansione-salvata
 
 ### Alimentatore vuoto
 - Tavola: nessuna
@@ -90,6 +103,7 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Componenti: fascia ambra
 - Stati: Scansiona resta usabile per riprovare
 - Test: scansione: alimentatore vuoto
+- Screenshot: alimentatore-vuoto
 
 ### Scanner non trovato
 - Tavola: nessuna
@@ -101,6 +115,8 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Layout: fascia nel pannello, righe spente
 - Componenti: fascia rossa con un pulsante
 - Stati: Scansiona spento finché lo scanner non torna
+- Test: scansione: alimentatore vuoto
+- Screenshot: scanner-non-trovato
 
 ### Scansione salvata
 - Tavola: nessuna
@@ -112,3 +128,5 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Layout: fascia in cima all'anteprima
 - Componenti: fascia di fatto con un pulsante
 - Stati: la scansione nuova compare in cima a Documenti
+- Test: scansione: pronta, in corso e con la prima pagina
+- Screenshot: scansione-fatta

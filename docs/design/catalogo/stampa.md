@@ -17,6 +17,9 @@ La stampa in corso nell'editor: avanzamento, pause, gira i fogli, foglio di prov
 - Stati: il passo in corso è del primario, quelli fatti verdi
 - Test: editor: in corso e finita
 - Note: voce scura fatta in T31, confronto `cp/editor-incorso-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-incorso.spec.ts
+- Spec scuro: e2e/design/cp-editor-incorso-scuro.spec.ts
+- Fatto: sì
 
 ### In pausa per la carta
 - Tavola: `cp/editor-pausa.html`
@@ -33,6 +36,9 @@ La stampa in corso nell'editor: avanzamento, pause, gira i fogli, foglio di prov
 - Stati: la stampa riparte da sola quando la carta torna
 - Test: editor: serve carta durante la stampa
 - Note: voce scura fatta in T31, confronto `cp/editor-pausa-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-pausa.spec.ts
+- Spec scuro: e2e/design/cp-editor-pausa-scuro.spec.ts
+- Fatto: sì
 
 ### Gira i fogli
 - Tavola: `cp/editor-girafogli.html`
@@ -49,6 +55,9 @@ La stampa in corso nell'editor: avanzamento, pause, gira i fogli, foglio di prov
 - Stati: il passo «Gira i fogli» è quello in corso
 - Test: editor: gira i fogli e foglio di prova
 - Note: col fronte e retro i fronti si contano in fogli, i retro in facciate; voce scura fatta in T31, confronto `cp/editor-girafogli-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-girafogli.spec.ts
+- Spec scuro: e2e/design/cp-editor-girafogli-scuro.spec.ts
+- Fatto: sì
 
 ### Foglio di prova
 - Tavola: `cp/editor-foglioprova.html`
@@ -65,6 +74,9 @@ La stampa in corso nell'editor: avanzamento, pause, gira i fogli, foglio di prov
 - Stati: «Salva» si accende con due risposte; «Ristampa la prova» usa le risposte senza salvarle; con «Nessuno» la domanda sulla freccia si spegne
 - Test: editor: gira i fogli e foglio di prova
 - Note: la tavola disegna «2 · 3 · Nessuno», ma sul foglio di prova dietro all'1 ci può essere solo il 2 o il 4; voce scura fatta in T31, confronto `cp/editor-foglioprova-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-foglioprova.spec.ts
+- Spec scuro: e2e/design/cp-editor-foglioprova-scuro.spec.ts
+- Fatto: sì
 
 ### Stampa finita
 - Tavola: `cp/editor-finita.html`
@@ -81,6 +93,9 @@ La stampa in corso nell'editor: avanzamento, pause, gira i fogli, foglio di prov
 - Stati: «Fatto» chiude l'editor, «Stampa un altro file» apre la scelta del file
 - Test: editor: in corso e finita
 - Note: voce scura fatta in T31, confronto `cp/editor-finita-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-finita.spec.ts
+- Spec scuro: e2e/design/cp-editor-finita-scuro.spec.ts
+- Fatto: sì
 
 ### Stampa non riuscita
 - Tavola: `cp/editor-nonriuscita.html`
@@ -96,6 +111,9 @@ La stampa in corso nell'editor: avanzamento, pause, gira i fogli, foglio di prov
 - Componenti: passo in errore, pulsante primario e secondario
 - Stati: «Riprendi dal foglio 2» riparte senza ristampare i fogli usciti
 - Note: se è rifiutato il primo foglio la fascia dice il motivo della stampante e il pulsante è «Riprova»; con più copie «Riprendi da pagina N, copia M», fermata su un retro «Riprendi da questo retro» e «Riprendi dal retro successivo»; «Succede con pagine molto pesanti» si dice solo col codice IPP 0x0408; voce scura fatta in T31, confronto `cp/editor-nonriuscita-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-nonriuscita.spec.ts
+- Spec scuro: e2e/design/cp-editor-nonriuscita-scuro.spec.ts
+- Fatto: sì
 
 ### Pausa per carta inceppata o sportello
 - Tavola: nessuna
@@ -108,6 +126,9 @@ La stampa in corso nell'editor: avanzamento, pause, gira i fogli, foglio di prov
 - Layout: come «In pausa per la carta»
 - Componenti: fascia rossa nel pannello
 - Stati: la stampa riparte quando il motivo se ne va
+- Test: editor: serve carta durante la stampa
+- Screenshot: editor-carta-inceppata
+- Screenshot dello sportello: editor-sportello-aperto
 
 ### Stampa annullata
 - Tavola: nessuna
@@ -119,3 +140,5 @@ La stampa in corso nell'editor: avanzamento, pause, gira i fogli, foglio di prov
 - Layout: come «Stampa finita»
 - Componenti: pulsante primario e due secondari
 - Stati: il documento resta aperto con le sue opzioni
+- Test: editor: gira i fogli e foglio di prova
+- Screenshot: editor-annullata

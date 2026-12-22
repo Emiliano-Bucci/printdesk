@@ -20,6 +20,7 @@ La ricerca della stampante al primo avvio, senza stampante salvata: trovate, nes
 - Note: voce scura fatta in T28, confronto `cp/ricerca-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-ricerca.spec.ts
 - Spec scuro: e2e/design/cp-ricerca-scuro.spec.ts
+- Fatto: sì
 
 ### Nessuna stampante e indirizzo a mano
 - Tavola: `cp/ricerca-nessuna.html`
@@ -37,6 +38,7 @@ La ricerca della stampante al primo avvio, senza stampante salvata: trovate, nes
 - Note: voce scura fatta in T28, confronto `cp/ricerca-nessuna-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-ricerca-nessuna.spec.ts
 - Spec scuro: e2e/design/cp-ricerca-nessuna-scuro.spec.ts
+- Fatto: sì
 
 ### Ricerca in corso
 - Tavola: nessuna

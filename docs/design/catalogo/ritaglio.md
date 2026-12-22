@@ -16,6 +16,9 @@ Il ritaglio di una pagina nell'editor, con Annulla e Applica. Le righe `Testi:`,
 - Componenti: segmenti delle proporzioni, cursore del raddrizzamento con le tacche, pulsante fantasma «Torna ai bordi trovati»
 - Stati: Applica primario, Annulla secondario; Esc annulla, Invio applica
 - Note: fatta in T15, confronto `cp/ritaglio` verde; voce scura fatta in T37, confronto `cp/ritaglio-scuro` e leggibilità verdi. Quello che la tavola non disegna: larghezza e altezza in millimetri e «Riparti dalla pagina intera» (prima «Ripristina») si aprono dalle misure in fondo alla pagina (più in alto quando lì coprirebbero un angolo del rettangolo); i lati si trascinano lungo tutto il bordo, con la barretta che si vede sotto il puntatore o a fuoco; i decimi di grado si fanno con le frecce sul cursore (lo dice il suo suggerimento, «Frecce: 0,1°»), che arriva a ±15° (prima ±10°). Se i bordi ci sono ma il rettangolo non è raddrizzato su di loro (un comando toccato durante la ricerca, un altro angolo, la pagina intera) la riga in alto dice «Bordi trovati: puoi tornarci dal pannello»
+- Spec: e2e/design/cp-ritaglio.spec.ts
+- Spec scuro: e2e/design/cp-ritaglio-scuro.spec.ts
+- Fatto: sì
 
 ### Bordi non trovati
 - Tavola: nessuna
@@ -29,3 +32,5 @@ Il ritaglio di una pagina nell'editor, con Annulla e Applica. Le righe `Testi:`,
 - Componenti: niente pulsante per tornare ai bordi
 - Stati: Applica usabile anche senza bordi trovati
 - Note: fatta in T15, leggibilità al buio in T37; la riga dei bordi è ambra al posto di verde, leggibile in chiaro e in scuro (e2e `ritaglio: bordi`)
+- Test: editor: pronto e altre opzioni
+- Screenshot: ritaglio-bordi-non-trovati

@@ -21,6 +21,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Note: voce scura fatta in T26, confronto `cp/scrivania-scura` e leggibilità verdi
 - Spec: e2e/design/cp-scrivania.spec.ts
 - Spec scuro: e2e/design/cp-scrivania-scura.spec.ts
+- Fatto: sì
 
 ### Al primo uso, senza recenti
 - Tavola: `cp/scrivania-primouso.html`
@@ -38,6 +39,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Note: voce scura fatta in T26, confronto `cp/scrivania-primouso-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-scrivania-primouso.spec.ts
 - Spec scuro: e2e/design/cp-scrivania-primouso-scuro.spec.ts
+- Fatto: sì
 
 ### Trascinamento di un file
 - Tavola: `cp/scrivania-trascina.html`
@@ -55,6 +57,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Note: voce scura fatta in T26, confronto `cp/scrivania-trascina-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-scrivania-trascina.spec.ts
 - Spec scuro: e2e/design/cp-scrivania-trascina-scuro.spec.ts
+- Fatto: sì
 
 ### Carta finita
 - Tavola: `cp/scrivania-cartafinita.html`
@@ -73,6 +76,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Note: voce scura fatta in T27, confronto `cp/scrivania-cartafinita-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-scrivania-cartafinita.spec.ts
 - Spec scuro: e2e/design/cp-scrivania-cartafinita-scuro.spec.ts
+- Fatto: sì
 
 ### Non risponde
 - Tavola: `cp/scrivania-nonrisponde.html`
@@ -91,6 +95,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Note: voce scura fatta in T27, confronto `cp/scrivania-nonrisponde-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-scrivania-nonrisponde.spec.ts
 - Spec scuro: e2e/design/cp-scrivania-nonrisponde-scuro.spec.ts
+- Fatto: sì
 
 ### Inchiostro in esaurimento
 - Tavola: `cp/scrivania-inchiostro.html`
@@ -108,6 +113,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Note: voce scura fatta in T27, confronto `cp/scrivania-inchiostro-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-scrivania-inchiostro.spec.ts
 - Spec scuro: e2e/design/cp-scrivania-inchiostro-scuro.spec.ts
+- Fatto: sì
 
 ### Stampa da riprendere
 - Tavola: `cp/scrivania-ripresa.html`
@@ -125,6 +131,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Note: voce scura fatta in T27, confronto `cp/scrivania-ripresa-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-scrivania-ripresa.spec.ts
 - Spec scuro: e2e/design/cp-scrivania-ripresa-scuro.spec.ts
+- Fatto: sì
 
 ### Nuovo indirizzo
 - Tavola: `cp/scrivania-nuovoindirizzo.html`
@@ -142,6 +149,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Note: voce scura fatta in T27, confronto `cp/scrivania-nuovoindirizzo-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-scrivania-nuovoindirizzo.spec.ts
 - Spec scuro: e2e/design/cp-scrivania-nuovoindirizzo-scuro.spec.ts
+- Fatto: sì
 
 ### Non stampa
 - Tavola: nessuna

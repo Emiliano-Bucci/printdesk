@@ -16,6 +16,9 @@ I pannelli Salva e Condividi dell'editor. Le righe `Testi:`, `Layout:`, `Compone
 - Componenti: segmenti per Dove, Formato e Nuovo/Sostituisci, nota sotto la riga del ritaglio
 - Stati: «Sostituisci» si mostra solo per un documento che viene da Documenti; il pulsante dice dove salva; com'è andata si legge sopra il pulsante
 - Note: fatta in T14, confronto `cp/editor-salva` verde; voce scura fatta in T37, confronto `cp/editor-salva-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-salva.spec.ts
+- Spec scuro: e2e/design/cp-editor-salva-scuro.spec.ts
+- Fatto: sì
 
 ### Pannello Condividi
 - Tavola: `cp/editor-condividi.html`
@@ -31,3 +34,6 @@ I pannelli Salva e Condividi dell'editor. Le righe `Testi:`, `Layout:`, `Compone
 - Componenti: segmenti del formato, pulsante primario
 - Stati: il pulsante apre il pannello di condivisione del Mac; un errore si legge sopra il pulsante
 - Note: fatta in T14, confronto `cp/editor-condividi` verde; voce scura fatta in T37, confronto `cp/editor-condividi-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-editor-condividi.spec.ts
+- Spec scuro: e2e/design/cp-editor-condividi-scuro.spec.ts
+- Fatto: sì
