@@ -36,6 +36,8 @@ const PRIMARY = { bg: "#3C5DDE", color: "#FFFFFF" };
  * con `--testo:#e8ecf7` (`.w.dark{…}`)
  */
 const SECONDARY = { bg: "#1C2338", color: "#E8ECF7", ring: "#434C63" };
+/** Il pulsante di solo testo della tavola: `.w.dark .btn.g{color:#80a1fe}`, senza fondo né filo */
+const PLAIN = { color: "#80A1FE" };
 
 type Tone = "rosso" | "ambra" | "blu";
 
@@ -132,6 +134,8 @@ interface BandCase {
   primary: string | null;
   /** Gli altri pulsanti */
   secondary: string[];
+  /** I pulsanti di solo testo (cp/scrivania-nuovoindirizzo-scuro) */
+  plain?: string[];
 }
 
 /** Una fascia per colore, con i suoi pulsanti (come in fascia.spec.ts) */
@@ -151,7 +155,8 @@ const BANDS: BandCase[] = [
     savedStatus: "pronta",
     title: "La stampante ha un indirizzo nuovo",
     primary: "Usa il nuovo indirizzo",
-    secondary: ["No, lascia stare"],
+    secondary: [],
+    plain: ["No, lascia stare"],
   },
 ];
 
@@ -194,6 +199,13 @@ test.describe("al buio", () => {
         // Il filo intorno: un'ombra inset o un bordo vero, come preferisce l'app
         const ring = [...s.shadow, ...s.drawnBorders];
         if (!ring.includes(SECONDARY.ring)) problems.push(`fascia ${b.tone}, «${name}» bordo: ${JSON.stringify(ring)} senza ${SECONDARY.ring}`);
+      }
+      for (const name of b.plain ?? []) {
+        const s = await look(band.getByRole("button", { name, exact: true }));
+        check(`fascia ${b.tone}, «${name}» testo`, s.color, PLAIN.color);
+        // null: trasparente, si vede la fascia
+        check(`fascia ${b.tone}, «${name}» fondo`, s.bg, null);
+        check(`fascia ${b.tone}, «${name}» filo`, [...s.shadow, ...s.drawnBorders], []);
       }
     }
 

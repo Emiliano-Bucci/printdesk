@@ -18,6 +18,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Componenti: zona di rilascio con pulsante primario e scorciatoia, schede azione con icona in quadrato mirtillo chiaro, recenti con «Ristampa così» e il pulsante con l'icona dei cursori «Modifica e stampa»
 - Stati: «Ristampa così» visibile sul primo recente e sopra il mouse; la voce Scrivania scelta nella barra laterale
 - Test: scrivania: pronta, con i recenti
+- Note: voce scura fatta in T26, confronto `cp/scrivania-scura` e leggibilità verdi
 
 ### Al primo uso, senza recenti
 - Tavola: `cp/scrivania-primouso.html`
@@ -32,6 +33,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Layout: la sezione Recenti resta al suo posto con il messaggio e i recenti d'esempio sbiaditi
 - Componenti: messaggio vuoto della sezione Recenti
 - Stati: niente «Tutti i documenti» finché l'archivio è vuoto
+- Note: voce scura fatta in T26, confronto `cp/scrivania-primouso-scuro` e leggibilità verdi
 
 ### Trascinamento di un file
 - Tavola: `cp/scrivania-trascina.html`
@@ -46,6 +48,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Layout: un velo copre la pagina con al centro il titolo e la frase, sopra la Scrivania, senza spostarla
 - Componenti: velo di rilascio a pagina intera
 - Stati: lo stato di trascinamento finisce lasciando il file (si apre l'editor) o uscendo dalla finestra
+- Note: voce scura fatta in T26, confronto `cp/scrivania-trascina-scuro` e leggibilità verdi
 
 ### Carta finita
 - Tavola: `cp/scrivania-cartafinita.html`
@@ -61,6 +64,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Componenti: fascia rossa (blocco) con icona, titolo, testo e pulsante a destra
 - Stati: le azioni che stampano restano usabili e mettono in coda; la fascia sparisce quando la carta torna
 - Test: scrivania: carta finita
+- Note: voce scura fatta in T27, confronto `cp/scrivania-cartafinita-scuro` e leggibilità verdi
 
 ### Non risponde
 - Tavola: `cp/scrivania-nonrisponde.html`
@@ -76,6 +80,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Componenti: fascia rossa con due pulsanti; «Cosa controllare» porta alla pagina Stampante (tavola `cp/stampante-nonrisponde.html`)
 - Stati: Stampa un file, Fotocopia e Scansiona restano visibili; l'ora dell'ultimo contatto si copre nello screenshot
 - Test: scrivania: non risponde
+- Note: voce scura fatta in T27, confronto `cp/scrivania-nonrisponde-scuro` e leggibilità verdi
 
 ### Inchiostro in esaurimento
 - Tavola: `cp/scrivania-inchiostro.html`
@@ -90,6 +95,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Layout: fascia ambra in cima al contenuto, sopra le tre azioni, i recenti sotto (e2e: lo scenario `inchiostro-basso-documenti`, con i 24 documenti delle tavole)
 - Componenti: fascia ambra (avviso) con un pulsante, `LowInkBand` con `desk` (Band `roomy`, il pulsante da 38 px in alto)
 - Stati: la fascia si chiude e torna solo alla soglia successiva
+- Note: voce scura fatta in T27, confronto `cp/scrivania-inchiostro-scuro` e leggibilità verdi
 
 ### Stampa da riprendere
 - Tavola: `cp/scrivania-ripresa.html`
@@ -102,8 +108,9 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Dati: `relazione.pdf` di `makePdf(3)`, il rifiuto `codice IPP 0x040B`
 - Testi: fascia mirtillo «relazione.pdf non è finita» con «È uscito 1 foglio su 3, poi la stampante ha rifiutato il documento.», «Lascia stare» e «Riprendi dal foglio 2» (`deskResume` in `RunResult.tsx`: la causa in breve solo per rifiuto, interruzione e stampante che non risponde; fermata su un retro «Riprendi da questo retro», che apre l'editor senza ripartire; se il foglio forse è partito «Il foglio 2 forse è partito: guarda nel vassoio prima di riprendere.» e «Controlla e riprendi», che apre l'editor senza ripartire; dal primo foglio «Riprova»)
 - Layout: fascia in cima al contenuto, sotto quella della stampante se c'è, pillola «Pronta · A4 nel vassoio» (e2e: lo scenario `documenti-stampe-24`)
-- Componenti: fascia mirtillo (domanda) con pulsante secondario e primario, Band `roomy` composta in `DeskScreen.tsx`; nella tavola «Lascia stare» è di solo testo (`.btn.g`), nell'app il secondario con filetto di Band
+- Componenti: fascia mirtillo (domanda) con pulsante secondario e primario, Band `roomy` composta in `DeskScreen.tsx`; «Lascia stare» è di solo testo (`plain`)
 - Stati: «Lascia stare» chiude la fascia; «Riprendi dal foglio 2» apre l'editor e riparte da lì
+- Note: voce scura fatta in T27, confronto `cp/scrivania-ripresa-scuro` e leggibilità verdi
 
 ### Nuovo indirizzo
 - Tavola: `cp/scrivania-nuovoindirizzo.html`
@@ -116,8 +123,9 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Dati: il vecchio indirizzo `192.168.1.20`, il nuovo `192.168.1.40`
 - Testi: pillola «Non risponde · all'indirizzo vecchio»; fascia mirtillo «La stampante ha un indirizzo nuovo» con «L'ho ritrovata in rete a 192.168.1.40: succede quando il router le assegna un indirizzo diverso.», «No, lascia stare» e «Usa il nuovo indirizzo» (la tavola scrive 192.168.1.57: lo scenario e2e `nuovo-indirizzo-documenti`)
 - Layout: fascia in cima al contenuto, sopra le tre azioni, i recenti sotto
-- Componenti: fascia mirtillo con due pulsanti, `MovedCard` con `desk` (Band `roomy`); nella tavola «No, lascia stare» è di solo testo (`.btn.g`), nell'app il secondario con filetto di Band (lo vuole `e2e/tronco-scuro.spec.ts`)
+- Componenti: fascia mirtillo con due pulsanti, `MovedCard` con `desk` (Band `roomy`); sulla Scrivania «No, lascia stare» è di solo testo (`plain`)
 - Stati: «Usa il nuovo indirizzo» salva l'indirizzo e la pillola torna «Pronta»
+- Note: voce scura fatta in T27, confronto `cp/scrivania-nuovoindirizzo-scuro` e leggibilità verdi
 
 ### Non stampa
 - Tavola: nessuna

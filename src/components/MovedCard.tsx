@@ -20,7 +20,7 @@ export function MovedCard({
       title="La stampante ha un indirizzo nuovo"
       text={`L'ho ritrovata in rete a ${moved.target.host}: succede quando il router le assegna un indirizzo diverso.`}
       primary={{ label: "Usa il nuovo indirizzo", onClick: state.acceptMove }}
-      secondary={[{ label: "No, lascia stare", onClick: state.dismissMove }]}
+      secondary={[{ label: "No, lascia stare", onClick: state.dismissMove, plain: desk }]}
       roomy={desk}
     />
   );

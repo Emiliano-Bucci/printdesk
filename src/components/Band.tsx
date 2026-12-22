@@ -16,6 +16,8 @@ export interface BandAction {
   /** Il comando è partito: lo spinner al posto dell'icona, e spento */
   busy?: boolean;
   disabled?: boolean;
+  /** Con `roomy`: un secondario di solo testo (`.btn.g`), per lasciar perdere la domanda */
+  plain?: boolean;
   /** Il data-opener: chi apre un'altra vista ci rimette il focus al ritorno */
   opener?: string;
 }
@@ -41,7 +43,8 @@ const band = css({
 const iconColor: Record<BandTone, string> = {
   rosso: css({ color: "error" }),
   ambra: css({ color: "warning" }),
-  blu: css({ color: "primary" }),
+  // L'`--ink` delle tavole: al buio più chiaro del primario
+  blu: css({ color: "ctl.ghostText" }),
 };
 
 const small = { minH: "36px", px: "14px", fontSize: "14px" } as const;
@@ -52,6 +55,17 @@ const primaryButton = css(buttonPrimaryRaw, small);
 const secondaryButton = css(buttonSecondaryRaw, small);
 const primaryRoomy = css(buttonPrimaryRaw, roomyButton);
 const secondaryRoomy = css(buttonSecondaryRaw, roomyButton);
+// Il pulsante di testo (`.btn.g`). In chiaro lo sfondo di chi ci passa sopra è
+// uguale alla fascia blu: si usa quello più intenso
+const plainRoomy = css(buttonSecondaryRaw, roomyButton, {
+  px: "8px",
+  bg: "transparent",
+  color: "ctl.ghostText",
+  boxShadow: "none",
+  "&:hover:enabled": { bg: { base: "ctl.ghostActive", _dark: "ctl.ghostHover" }, boxShadow: "none" },
+  // Premuto, in chiaro il fondo è lo stesso di sopra: scurisce il testo
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive", color: { base: "primaryHover", _dark: "ctl.ghostText" }, boxShadow: "none" },
+});
 
 const textSmall = css({ fontSize: "13px", lineHeight: 1.45, color: "band.text" });
 // Il fattore 1.4 anche sul testo (come nelle tavole): con 21 px la sua riga sporgerebbe da quella del titolo
@@ -67,7 +81,7 @@ function ActionButton({ action, primary, roomy }: { action: BandAction; primary?
   return (
     <button
       type="button"
-      className={roomy ? (primary ? primaryRoomy : secondaryRoomy) : primary ? primaryButton : secondaryButton}
+      className={roomy ? (primary ? primaryRoomy : action.plain ? plainRoomy : secondaryRoomy) : primary ? primaryButton : secondaryButton}
       data-part={primary ? "primary" : undefined}
       data-opener={action.opener}
       onClick={action.onClick}

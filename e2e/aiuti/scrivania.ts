@@ -102,3 +102,18 @@ export async function printRejectedAtSheet(page: Page, { name, pages, sheet }: {
   await editorClose(page).click();
   await expect(desk(page)).toBeVisible();
 }
+
+/** Trascina `name` (un PDF di 3 pagine) sopra la finestra, senza lasciarlo: il velo di rilascio resta aperto */
+export async function dragFileOver(page: Page, name: string) {
+  await page.evaluate(
+    ({ name, bytes }) => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(bytes)], name, { type: "application/pdf" }));
+      const target = document.querySelector("main") ?? document.body;
+      for (const type of ["dragenter", "dragover"]) {
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+      }
+    },
+    { name, bytes: [...makePdf(3)] },
+  );
+}

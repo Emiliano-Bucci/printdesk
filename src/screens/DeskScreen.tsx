@@ -143,7 +143,7 @@ export function DeskScreen({
             </>
           }
           text={resumeOff ? `${resumable.text} ${resumeOff}` : resumable.text}
-          secondary={[{ label: "Lascia stare", onClick: onDismissResume }]}
+          secondary={[{ label: "Lascia stare", onClick: onDismissResume, plain: true }]}
           primary={{ label: resumable.label, onClick: onResume, opener: RESUME_BUTTON, disabled: !!resumeOff }}
         />
       )}

@@ -14,7 +14,8 @@
 // del trascinamento), il mouse lontano. I semafori della finestra li disegna
 // macOS, non il browser: si aggiungono dove li mette la tavola.
 import { PRINTS_NOW } from "../../src/e2e/scenarios";
-import { desk, expect, makePdf, openApp, settle, test, zoneWord } from "../fixtures";
+import { desk, expect, openApp, settle, test, zoneWord } from "../fixtures";
+import { dragFileOver } from "../aiuti/scrivania";
 import { boardParts, drawWindowButtons, expectPartMatches, WINDOW } from "../aiuti/design";
 
 const BOARD = "cp/scrivania-trascina";
@@ -34,15 +35,7 @@ test("cp/scrivania-trascina: mentre si trascina un file", async ({ page, browser
   }
   await page.mouse.move(WINDOW.width - 10, WINDOW.height - 10);
 
-  const bytes = [...makePdf(3)];
-  await page.evaluate((bytes) => {
-    const data = new DataTransfer();
-    data.items.add(new File([new Uint8Array(bytes)], "relazione.pdf", { type: "application/pdf" }));
-    const target = document.querySelector("main") ?? document.body;
-    for (const type of ["dragenter", "dragover"]) {
-      target.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
-    }
-  }, bytes);
+  await dragFileOver(page, "relazione.pdf");
   await expect(page.getByText("Lascia qui relazione.pdf", { exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await drawWindowButtons(page, board.lights);
