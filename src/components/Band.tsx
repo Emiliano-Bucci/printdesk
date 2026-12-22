@@ -5,7 +5,7 @@
 import { useId, type ReactNode } from "react";
 import { CircleAlert, Droplet, Info, X, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
-import { buttonPrimaryRaw, Spinner } from "../ui";
+import { buttonPrimaryRaw, buttonSecondaryRaw, Spinner } from "../ui";
 
 export type BandTone = "rosso" | "ambra" | "blu";
 
@@ -46,12 +46,8 @@ const iconColor: Record<BandTone, string> = {
 
 const small = { minH: "36px", px: "14px", fontSize: "14px" } as const;
 const primaryButton = css(buttonPrimaryRaw, small);
-const secondaryButton = css(buttonPrimaryRaw, small, {
-  bg: "card",
-  color: "text",
-  boxShadow: "inset 0 0 0 1px {colors.divider}",
-  _hover: { _enabled: { bg: "zone" } },
-});
+// Il pulsante secondario comune (`.btn.s`): fondo e filetto degli stati dei controlli
+const secondaryButton = css(buttonSecondaryRaw, small);
 
 function ActionButton({ action, primary }: { action: BandAction; primary?: boolean }) {
   const Icon = action.icon;
@@ -143,7 +139,9 @@ export function Band({
             borderRadius: "6px",
             display: "flex",
             alignSelf: "center",
-            _hover: { color: "text" },
+            // Sopra e premuto cambiano anche il fondo, non solo il colore della ×
+            _hover: { color: "text", bg: "softHover" },
+            _active: { color: "text", bg: "ctl.lineHover" },
             _focusVisible: { outline: "2px solid", outlineColor: "primary" },
           })}
         >

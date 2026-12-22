@@ -149,12 +149,39 @@ export default defineConfig({
         },
         // Il pallino della pillola di stato (tavola Sistema): pronta, un lavoro
         // in corso, da fare o da guardare, un blocco, a riposo o senza risposta
+        // (al buio i pallini della tavola Sistema scura, sul fondo `pill.bg`)
         pillDot: {
-          ok: { value: { base: "#2F9E6B", _dark: "#5FC08E" } },
-          busy: { value: { base: "#3C5DDE", _dark: "#80A1FE" } },
-          warn: { value: { base: "#D69E2E", _dark: "#E0A84A" } },
-          block: { value: { base: "#C2410C", _dark: "#F08A5D" } },
-          idle: { value: { base: "#96989F", _dark: "#6B7591" } },
+          ok: { value: { base: "#2F9E6B", _dark: "#2F9E6B" } },
+          busy: { value: { base: "#3C5DDE", _dark: "#3C5DDE" } },
+          warn: { value: { base: "#D69E2E", _dark: "#D69E2E" } },
+          block: { value: { base: "#C2410C", _dark: "#C2410C" } },
+          idle: { value: { base: "#96989F", _dark: "#9498A2" } },
+        },
+        // La pillola che si vede (`.pill` delle tavole): fondo, filo, freccia e
+        // barra di avanzamento (al buio più chiara del primario, come `--ink`)
+        pill: {
+          bg: { value: { base: "#FFFFFF", _dark: "#1C2338" } },
+          border: { value: { base: "#E4E5E9", _dark: "#31394F" } },
+          arrow: { value: { base: "#96989F", _dark: "#B2B7C1" } },
+          progress: { value: { base: "#3C5DDE", _dark: "#80A1FE" } },
+        },
+        // Il riquadro della pillola (`.pop` delle tavole) e la riga della stampa in corso
+        popover: {
+          bg: { value: { base: "#FFFFFF", _dark: "#1F273B" } },
+          divider: { value: { base: "#E4E5E9", _dark: "#232B40" } },
+          job: { value: { base: "#EFF3FF", _dark: "#162249" } },
+          jobTrack: { value: { base: "#DFE1E6", _dark: "#17259D" } },
+          // Il foglietto della riga: resta carta anche al buio
+          sheetEdge: { value: { base: "#E4E5E9", _dark: "#D7DBE5" } },
+          sheetHeading: { value: { base: "#C4C6CB", _dark: "#C2C6D1" } },
+          sheetLine: { value: { base: "#E9EAEE", _dark: "#E3E7F2" } },
+        },
+        // Le cartucce disegnate (`.cart` delle tavole): fondo, filo, soglia e il nero
+        cartridge: {
+          bg: { value: { base: "#F0F1F4", _dark: "#0F1629" } },
+          line: { value: { base: "#8B8D94", _dark: "#3756D7" } },
+          mark: { value: { base: "#8B8D94", _dark: "#AAAEB8" } },
+          black: { value: { base: "#212328", _dark: "#666A73" } },
         },
         // Sopra il blu primario (pulsanti, scelte attive, la scheda in evidenza della schermata Stato)
         onPrimary: {
@@ -255,6 +282,13 @@ export default defineConfig({
         paperEdge: { value: "0 0 0 1px {colors.paper.edge}" },
         // Una scheda della schermata Stato sollevata al passaggio
         tileHover: { value: { base: "0 16px 30px -18px rgba(33,35,40,.4)", _dark: "0 16px 30px -18px rgba(0,0,0,.8)" } },
+        // Il riquadro della pillola: un filo e un'ombra lunga sotto
+        popover: {
+          value: {
+            base: "0 0 0 1px rgba(33,35,40,.08), 0 24px 50px -20px rgba(33,35,40,.45)",
+            _dark: "0 0 0 1px rgba(255,255,255,.08), 0 24px 50px -20px rgba(0,0,0,.8)",
+          },
+        },
         // La manopola dell'interruttore sopra la sua guida
         knob: { value: "0 1px 2px rgba(0,0,0,.2)" },
         // L'alone della riga di luce durante la scansione

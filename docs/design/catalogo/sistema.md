@@ -106,6 +106,35 @@ Valori attesi, letti da `cp/stati.html` (chiaro) e `cp/stati-scuro.html` (scuro)
 | casella | fuoco | `#FFFFFF` | `#8B8D94` | — | `#141B2F` | `#898D97` | — |
 | casella | spento | `#F0F1F4` | `#D4D6DA` | — | `#1C2338` | `#31394F` | — |
 
+### Fasce al buio
+- Tavola: `cp/sistema.html`
+- Tavola scura: `cp/sistema-scuro.html`
+- Scenario: non-risponde
+- Passi: con il Mac in modo scuro, aprire gli scenari non-risponde (fascia rossa), inchiostro-basso (ambra) e nuovo-indirizzo (mirtillo); per la pillola, gli stati di T5 (pronta, una stampa, gira i fogli, carta-finita, risparmio-energetico, non-risponde); non si confronta a pixel
+- Regione: nessuna
+- Task: T36
+- Task scuro: T36
+- Dati: nessuno
+- Testi: nessuna differenza
+- Layout: nessuna differenza
+- Componenti: la fascia (`Band.tsx`) con il pulsante principale e i secondari comuni (`buttonPrimary`, `buttonSecondary`); la pillola (`StatusPill.tsx`) con pallino, parola, dettaglio e barra di avanzamento
+- Stati: al buio fondo, bordo, titolo e pulsanti delle fasce e fondo, bordo, pallino e parole della pillola hanno i valori qui sotto (token `band.*`, `ctl.*`, `pill.*`, `pillDot.*`); le stesse costanti stanno in `e2e/tronco-scuro.spec.ts`
+
+Valori attesi al buio, letti da `cp/sistema-scuro.html` (`.w.dark`), come `#RRGGBB`. Il titolo della fascia eredita `--testo`; il filetto del pulsante secondario è un'ombra inset.
+
+| Parte | fondo | bordo | testo | selettore della tavola |
+| --- | --- | --- | --- | --- |
+| fascia rossa | `#2A1A14` | `#7A3A22` | titolo `#E8ECF7` | `.w.dark .band.err` |
+| fascia ambra | `#2A2212` | `#7A5D20` | titolo `#E8ECF7` | `.w.dark .band.warn` |
+| fascia mirtillo | `#162249` | `#2034B3` | titolo `#E8ECF7` | `.w.dark .band.info` |
+| pulsante principale della fascia | `#3C5DDE` | — | `#FFFFFF` | `.w.dark .btn.p` |
+| pulsante secondario della fascia | `#1C2338` | `#434C63` | `#E8ECF7` | `.w.dark .btn.s` |
+| pillola | `#1C2338` | `#31394F` | parola `#E8ECF7`, dettaglio `#AAAEB8` | `.w.dark .pill`, `.pill b`, `.pill .s` |
+| barra di avanzamento della pillola | `#80A1FE` | — | — | `.w.dark .pill .pr` |
+| riquadro della pillola | `#1F273B` | filo `rgba(255,255,255,.08)` | — | `.w.dark .pop` |
+
+Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una pillola»): pronta `#2F9E6B`, una stampa `#3C5DDE`, gira i fogli `#D69E2E`, serve carta `#C2410C`, a riposo e non risponde `#9498A2`.
+
 ### Palette Mirtillo
 - Tavola: `cp/palette.html`
 - Tavola scura: nessuna

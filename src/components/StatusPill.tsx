@@ -111,14 +111,14 @@ export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
               inks
                 .filter((i) => i.kind !== "other")
                 .map((ink) => <Cartridge key={ink.label} ink={ink} size="mini" part="cartridge" />)}
-            <span data-part="arrow" className={css({ display: "flex", ml: "4px", color: "pillDot.idle" })}>
+            <span data-part="arrow" className={css({ display: "flex", ml: "4px", color: "pill.arrow" })}>
               <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
             </span>
           </span>
           {progress !== null && (
             <span data-part="progress" className={css({ position: "absolute", left: 0, right: 0, bottom: 0, h: "3px" })}>
               <span
-                className={css({ display: "block", h: "100%", bg: "primary", transition: "width .4s ease" })}
+                className={css({ display: "block", h: "100%", bg: "pill.progress", transition: "width .4s ease" })}
                 style={{ width: `${Math.round(progress * 100)}%` }}
               />
             </span>
@@ -132,7 +132,7 @@ export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
             <div className={jobClass}>
               {/* Il foglio disegnato: una riga di titolo e tre di testo */}
               <span aria-hidden="true" className={sheetClass}>
-                <span className={css({ h: "3px", w: "60%", bg: "fieldBorder/50", borderRadius: "1px" })} />
+                <span className={css({ h: "3px", w: "60%", bg: "popover.sheetHeading", borderRadius: "1px" })} />
                 <span className={sheetLine} />
                 <span className={sheetLine} />
                 <span className={sheetLine} style={{ width: "70%" }} />
@@ -146,9 +146,9 @@ export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
                   <span className={css({ fontSize: "13px", color: "muted", fontVariantNumeric: "tabular-nums" })}>{job.text}</span>
                 </span>
                 {progress !== null && (
-                  <span className={css({ display: "block", mt: "6px", h: "4px", borderRadius: "2px", bg: "softHover", overflow: "hidden" })}>
+                  <span className={css({ display: "block", mt: "6px", h: "4px", borderRadius: "2px", bg: "popover.jobTrack", overflow: "hidden" })}>
                     <span
-                      className={css({ display: "block", h: "100%", bg: "primary", borderRadius: "2px", transition: "width .4s ease" })}
+                      className={css({ display: "block", h: "100%", bg: "pill.progress", borderRadius: "2px", transition: "width .4s ease" })}
                       style={{ width: `${Math.round(progress * 100)}%` }}
                     />
                   </span>
@@ -175,7 +175,7 @@ export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
                   <InkRow key={ink.label} ink={ink} />
                 ))}
               </div>
-              <p className={css({ m: 0, mt: "14px", pt: "12px", borderTop: "1px solid {colors.divider}", fontSize: "13px", color: "muted" })}>
+              <p className={css({ m: 0, mt: "14px", pt: "12px", borderTop: "1px solid {colors.popover.divider}", fontSize: "13px", color: "muted" })}>
                 Le pagine sono una stima sulla resa dichiarata delle cartucce HP 302. La linea tratteggiata è il {LOW_INK_PERCENT}%: lì
                 ti avvisiamo.
               </p>
@@ -242,18 +242,18 @@ function Cartridge({ ink, size, part }: { ink: Ink; size: "mini" | "big"; part?:
           display: "block",
           flexShrink: 0,
           overflow: "hidden",
-          bg: "zone",
-          boxShadow: "inset 0 0 0 1.5px {colors.fieldBorder}",
+          bg: "cartridge.bg",
+          boxShadow: "inset 0 0 0 1.5px {colors.cartridge.line}",
         }),
         mini ? css({ w: "10px", h: "16px", borderRadius: "2px" }) : css({ w: "34px", h: "54px", borderRadius: "8px" }),
       )}
     >
       <i
         className={css({ position: "absolute", left: 0, right: 0, bottom: 0, display: "block" })}
-        style={{ height: `${ink.level ?? 0}%`, background: ink.kind === "color" ? TRICOLOR : token.var("colors.text") }}
+        style={{ height: `${ink.level ?? 0}%`, background: ink.kind === "color" ? TRICOLOR : token.var("colors.cartridge.black") }}
       />
       <b
-        className={css({ position: "absolute", left: 0, right: 0, borderTop: "1.5px dashed {colors.fieldBorder}" })}
+        className={css({ position: "absolute", left: 0, right: 0, borderTop: "1.5px dashed {colors.cartridge.mark}" })}
         style={{ bottom: `${LOW_INK_PERCENT}%` }}
       />
     </span>
@@ -295,8 +295,8 @@ const faceClass = css({
   maxW: "100%",
   px: "14px",
   borderRadius: "9px",
-  bg: "card",
-  border: "1px solid {colors.divider}",
+  bg: "pill.bg",
+  border: "1px solid {colors.pill.border}",
   overflow: "hidden",
   // Sopra il puntatore, e aperta, ha lo sfondo del sopra
   "button:hover > &, button[aria-expanded=true] > &": { bg: "zone" },
@@ -311,10 +311,10 @@ const panelClass = css({
   transform: "translateX(-50%)",
   w: "340px",
   p: "18px",
-  bg: "card",
+  bg: "popover.bg",
   color: "text",
   borderRadius: "card",
-  boxShadow: "0 0 0 1px rgba(33,35,40,.08), 0 24px 50px -20px rgba(33,35,40,.45)",
+  boxShadow: "popover",
   fontSize: "15px",
   lineHeight: 1.4,
 });
@@ -326,7 +326,7 @@ const jobClass = css({
   p: "12px",
   m: "-4px -4px 14px",
   borderRadius: "10px",
-  bg: "prussian",
+  bg: "popover.job",
 });
 
 /** La miniatura del documento che stampa (`.sheet` della tavola cp/scrivania-instampa) */
@@ -340,10 +340,10 @@ const sheetClass = css({
   p: "7px 6px",
   bg: "paper",
   borderRadius: "sheet",
-  boxShadow: "0 0 0 1px {colors.divider}",
+  boxShadow: "0 0 0 1px {colors.popover.sheetEdge}",
 });
 
-const sheetLine = css({ display: "block", h: "2px", bg: "soft", borderRadius: "1px" });
+const sheetLine = css({ display: "block", h: "2px", bg: "popover.sheetLine", borderRadius: "1px" });
 
 /** I collegamenti in fondo al riquadro (`.btn.g` delle tavole, senza margini) */
 const linkRaw = css.raw({
@@ -356,12 +356,14 @@ const linkRaw = css.raw({
   p: 0,
   border: 0,
   bg: "transparent",
-  color: "primary",
+  color: "ctl.ghostText",
   fontSize: "14px",
   fontWeight: "semibold",
   cursor: "pointer",
   borderRadius: "button",
-  _hover: { textDecoration: "underline" },
+  // Sopra e premuto hanno un fondo, come `.btn.g` delle tavole Stati
+  _hover: { textDecoration: "underline", bg: "ctl.ghostHover" },
+  _active: { bg: "ctl.ghostActive" },
   _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
 });
 const linkClass = css(linkRaw);
