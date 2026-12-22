@@ -218,7 +218,7 @@ const ghostRaw = css.raw({
   fontSize: "14px",
   fontWeight: "semibold",
   whiteSpace: "nowrap",
-  transition: "color .15s",
+  transition: "color {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { color: "ctl.ghostHover" },
   "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
   _disabled: { color: "ctl.offText", cursor: "default" },
@@ -237,7 +237,7 @@ const inlineLink = css({
   fontWeight: "semibold",
   textDecoration: "underline",
   cursor: "pointer",
-  transition: "color .15s",
+  transition: "color {durations.ctl} {easings.ctl}",
   "&:hover": { color: "ctl.ghostHover" },
   "&:active, &:active:hover": { color: "ctl.ghostActive" },
 });

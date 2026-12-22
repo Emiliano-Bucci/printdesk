@@ -78,7 +78,7 @@ const optionRaw = css.raw({
   color: "ctl.segText",
   px: "8px",
   whiteSpace: "nowrap",
-  transition: "background .15s, color .15s",
+  transition: "background {durations.ctl} {easings.ctl}, color {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { bg: "ctl.segHover", color: "text" },
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.segActive", color: "ctl.segActiveText" },
   _disabled: { bg: "transparent", color: "ctl.offText", cursor: "not-allowed" },

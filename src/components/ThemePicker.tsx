@@ -57,7 +57,7 @@ const option = css({
   borderRadius: "6px",
   bg: "transparent",
   color: "onPrussian.soft",
-  transition: "background .15s, color .15s",
+  transition: "background {durations.ctl} {easings.ctl}, color {durations.ctl} {easings.ctl}",
   "&:hover": { bg: { base: "onPrussian.hover", _dark: "onPrussian.pressed" } },
   // La scelta come la voce attiva della barra; premuta un'icona la anticipa
   "&:active, &:active:hover, &[aria-pressed=true], &[aria-pressed=true]:hover": {

@@ -72,7 +72,7 @@ const buttonBaseRaw = css.raw({
   fontWeight: "semibold",
   whiteSpace: "nowrap",
   cursor: "pointer",
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
 });
 
 /** Il pulsante secondario della tavola (`.btn.s`): bianco con il filetto, alto 38 px */
@@ -111,7 +111,7 @@ export const ghostRaw = css.raw(buttonBaseRaw, {
   fontSize: "14px",
   bg: "transparent",
   color: "ctl.ghostText",
-  transition: "color .15s",
+  transition: "color {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { color: "ctl.ghostHover" },
   "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
   _disabled: { color: "ctl.offText", bg: "transparent", cursor: "not-allowed" },

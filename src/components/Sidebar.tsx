@@ -113,7 +113,7 @@ const item = css({
   fontSize: "15px",
   fontWeight: "medium",
   textAlign: "left",
-  transition: "background .15s, color .15s",
+  transition: "background {durations.ctl} {easings.ctl}, color {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { bg: "onPrussian.hover" },
   "&:active:enabled, &:active:hover:enabled": { bg: "onPrussian.pressed" },
   _focusVisible: { outline: "2px solid", outlineColor: "focusRing", outlineOffset: "-2px" },

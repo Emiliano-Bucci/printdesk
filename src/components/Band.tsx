@@ -63,7 +63,7 @@ const plainRoomy = css(buttonSecondaryRaw, roomyButton, {
   bg: "transparent",
   color: "ctl.ghostText",
   boxShadow: "none",
-  transition: "color .15s",
+  transition: "color {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { bg: "transparent", color: "ctl.ghostHover", boxShadow: "none" },
   "&:active:enabled, &:active:hover:enabled": { bg: "transparent", color: "ctl.ghostActive", boxShadow: "none" },
 });
@@ -182,7 +182,7 @@ export function Band({
             borderRadius: "6px",
             display: "flex",
             alignSelf: "center",
-            transition: "background .15s, color .15s",
+            transition: "background {durations.ctl} {easings.ctl}, color {durations.ctl} {easings.ctl}",
             // Sopra e premuto cambiano anche il fondo, non solo il colore della ×
             _hover: { color: "text", bg: "softHover" },
             _active: { color: "text", bg: "softActive" },

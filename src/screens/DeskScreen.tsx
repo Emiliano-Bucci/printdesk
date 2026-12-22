@@ -294,7 +294,7 @@ function ActionCard({
         textAlign: "left",
         fontSize: "15px",
         lineHeight: 1.4,
-        transition: "background .15s, border-color .15s",
+        transition: "background {durations.ctl} {easings.ctl}, border-color {durations.ctl} {easings.ctl}",
         "&:hover": { bg: "ctl.secondaryHover", borderColor: "ctl.lineHover" },
         "&:active, &:active:hover": { bg: "ctl.secondaryActive", borderColor: "ctl.lineHover" },
       })}
@@ -523,7 +523,7 @@ const recentActions = css({
   mt: "10px",
   opacity: 0,
   pointerEvents: "none",
-  transition: "opacity .15s",
+  transition: "opacity {durations.ctl} {easings.ctl}",
   ".group:hover &, .group:focus-within &, .group[data-selected=true] &": { opacity: 1, pointerEvents: "auto" },
 });
 const smallButton = { minH: "30px", h: "30px", fontSize: "13px", lineHeight: 1.4 } as const;

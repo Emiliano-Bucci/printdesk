@@ -392,7 +392,7 @@ const thumb = css({
   overflow: "hidden",
   bg: "paper",
   cursor: "pointer",
-  transition: "box-shadow .15s",
+  transition: "box-shadow {durations.ctl} {easings.ctl}",
 });
 
 // La casella della tavola: 16 px nell'angolo della miniatura
@@ -428,7 +428,7 @@ const handle = css({
   bg: "transparent",
   color: "editor.onThumb",
   cursor: "grab",
-  transition: "background .15s, color .15s",
+  transition: "background {durations.ctl} {easings.ctl}, color {durations.ctl} {easings.ctl}",
   _hover: { bg: "zone", color: "muted" },
   _focusVisible: { bg: "zone", color: "muted" },
 });

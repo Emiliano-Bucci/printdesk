@@ -524,7 +524,7 @@ const closeButton = css({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  transition: "background .15s",
+  transition: "background {durations.ctl} {easings.ctl}",
   // Il bersaglio resta grande quanto un dito
   _before: { content: '""', position: "absolute", inset: "-6px" },
   "&:hover": { bg: "soft" },
@@ -555,7 +555,7 @@ const stepButton = css({
   display: "grid",
   placeItems: "center",
   flexShrink: 0,
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   // Il bersaglio più grande del disegno, senza toccare il numero
   _before: { content: '""', position: "absolute", inset: "-8px -4px" },
   "&:hover:enabled": { bg: "ctl.secondaryHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
@@ -600,7 +600,7 @@ const ghostButton = css({
   fontSize: "14px",
   fontWeight: "semibold",
   whiteSpace: "nowrap",
-  transition: "color .15s",
+  transition: "color {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { color: "ctl.ghostHover" },
   "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
 });

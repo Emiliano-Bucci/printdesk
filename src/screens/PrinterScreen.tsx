@@ -325,11 +325,11 @@ function Connection({
 
 const toggle = css(rowRaw, {
   cursor: "pointer",
-  transition: "background .15s",
+  transition: "background {durations.ctl} {easings.ctl}",
   _hover: { bg: "ctl.rowHover" },
 });
 
-const chevron = css({ display: "flex", color: "muted", flexShrink: 0, transition: "transform .15s", "[aria-expanded=true] > &": { transform: "rotate(180deg)" } });
+const chevron = css({ display: "flex", color: "muted", flexShrink: 0, transition: "transform {durations.ctl} {easings.ctl}", "[aria-expanded=true] > &": { transform: "rotate(180deg)" } });
 
 /** Modello e firmware, pagine stampate, stato IPP; solo le righe che la stampante dice */
 function Technical({

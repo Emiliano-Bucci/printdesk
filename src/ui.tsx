@@ -79,7 +79,7 @@ const buttonBase = {
   fontWeight: "semibold",
   textDecoration: "none",
   whiteSpace: "nowrap",
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   _disabled: { bg: "ctl.off", color: "ctl.offText", boxShadow: "none", cursor: "not-allowed" },
 } as const;
 
@@ -97,7 +97,7 @@ export const textLink = cva({
     px: "8px",
     mx: "-8px",
     fontWeight: "semibold",
-    transition: "color .15s",
+    transition: "color {durations.ctl} {easings.ctl}",
     _disabled: { color: "ctl.offText", bg: "transparent", cursor: "default" },
   },
   variants: {
@@ -165,7 +165,7 @@ export const field = css({
   fontSize: "15px",
   px: "12px",
   w: "100%",
-  transition: "border-color .15s, box-shadow .15s",
+  transition: "border-color {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:enabled:not(:focus)": { borderColor: "ctl.fieldLineHover" },
   "&:focus, &:focus:hover": {
     outline: "none",
@@ -190,7 +190,7 @@ export const menuButton = css({
   fontSize: "14px",
   whiteSpace: "nowrap",
   boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { bg: "ctl.menuHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.menuActive", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
   "&[aria-expanded=true], &[aria-expanded=true]:hover:enabled": { bg: "ctl.menuOpen", boxShadow: "inset 0 0 0 2px {colors.focusRing}" },
@@ -207,7 +207,7 @@ export const switchTrack = css({
   border: 0,
   borderRadius: "pill",
   bg: "ctl.switchTrack",
-  transition: "background .15s",
+  transition: "background {durations.ctl} {easings.ctl}",
   // Il bersaglio resta grande quanto un dito, anche se l'interruttore è più piccolo
   _before: { content: '""', position: "absolute", inset: "-11px -4px" },
   "&:hover:enabled:not([aria-checked=true])": { bg: "ctl.switchHover" },
@@ -224,7 +224,7 @@ export const switchKnob = css({
   borderRadius: "50%",
   bg: "#FFFFFF",
   boxShadow: "knob",
-  transition: "transform .15s",
+  transition: "transform {durations.ctl} {easings.ctl}",
   "[aria-checked=true] > &": { bg: "onPrimary", transform: "translateX(14px)" },
   ":disabled > &": { bg: "ctl.switchKnobOff", boxShadow: "none" },
 });
@@ -242,7 +242,7 @@ export const checkboxRaw = css.raw({
   backgroundPosition: "center",
   backgroundRepeat: "no-repeat",
   backgroundSize: "12px",
-  transition: "background-color .15s, box-shadow .15s",
+  transition: "background-color {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:enabled:not(:checked)": { boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkLineHover}" },
   "&:checked": {
     bg: "primary",
@@ -272,7 +272,7 @@ export const listRow = css({
   color: "text",
   textAlign: "left",
   fontSize: "14px",
-  transition: "background .15s",
+  transition: "background {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { bg: "ctl.rowHover" },
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.rowActive" },
   "&[aria-current=true], &[aria-current=true]:hover:enabled": { bg: "ctl.rowOn", boxShadow: "inset 3px 0 0 {colors.focusRing}" },

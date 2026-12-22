@@ -155,7 +155,7 @@ const summaryRaw = css.raw(rowRaw, {
   textAlign: "left",
   fontSize: "inherit",
   lineHeight: "inherit",
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover": { bg: "ctl.rowHover" },
   "&:active": { bg: "ctl.rowActive" },
 });
@@ -202,7 +202,7 @@ const inlineAction = css({
   fontWeight: "semibold",
   textDecoration: "underline",
   cursor: "pointer",
-  transition: "color .15s",
+  transition: "color {durations.ctl} {easings.ctl}",
   // Un pulsante testuale: cambia solo il colore, senza sfondo
   "&:hover:not([aria-disabled=true])": { color: "ctl.ghostHover" },
   "&:active:not([aria-disabled=true]), &:active:hover:not([aria-disabled=true])": { color: "ctl.ghostActive" },
@@ -224,7 +224,7 @@ const pagesInput = css({
   fontSize: "15px",
   fontVariantNumeric: "tabular-nums",
   boxShadow: "inset 0 0 0 1px {colors.ctl.fieldLine}",
-  transition: "box-shadow .15s",
+  transition: "box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:enabled:not(:focus)": { boxShadow: "inset 0 0 0 1px {colors.ctl.fieldLineHover}" },
   // A fuoco il filo diventa blu (cp/editor-pagine.html): niente anello fuori
   "&:focus, &:focus-visible": { outline: "none", boxShadow: "inset 0 0 0 1.5px {colors.focusRing}" },

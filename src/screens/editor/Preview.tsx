@@ -312,7 +312,7 @@ const toolButtonRaw = css.raw({
   fontSize: "14px",
   fontWeight: "semibold",
   whiteSpace: "nowrap",
-  transition: "color .15s, background .15s",
+  transition: "color {durations.ctl} {easings.ctl}, background {durations.ctl} {easings.ctl}",
   // Un pulsante testuale: cambia solo il colore, senza sfondo
   "&:hover:enabled": { color: "ctl.ghostHover" },
   "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
@@ -351,7 +351,7 @@ const zoomValue = css({
   fontSize: "13px",
   fontVariantNumeric: "tabular-nums",
   borderRadius: "6px",
-  transition: "color .15s",
+  transition: "color {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { color: "ctl.ghostHover" },
   "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
 });

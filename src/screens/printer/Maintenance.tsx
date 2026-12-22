@@ -293,13 +293,13 @@ const lineTone = {
 };
 
 /** La riga con la conferma aperta o al lavoro: il fondo della riga sotto il puntatore */
-const item = css({ transition: "background .15s" });
+const item = css({ transition: "background {durations.ctl} {easings.ctl}" });
 const itemOn = css({ bg: "ctl.rowHover" });
 
 /** Tutta la riga è il pulsante: sopra cambia il fondo, spenta resta raggiungibile (aria-disabled) */
 const rowPressRaw = css.raw(rowRaw, {
   cursor: "pointer",
-  transition: "background .15s",
+  transition: "background {durations.ctl} {easings.ctl}",
   "&:hover:not([aria-disabled=true])": { bg: "ctl.rowHover" },
   "&[aria-disabled=true]": { cursor: "default" },
 });

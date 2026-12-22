@@ -888,7 +888,7 @@ const searchField = css({
   color: "muted",
   fontSize: "14px",
   cursor: "text",
-  transition: "box-shadow .15s",
+  transition: "box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:not(:focus-within)": { boxShadow: "inset 0 0 0 1px {colors.ctl.fieldLineHover}" },
   _focusWithin: { boxShadow: "inset 0 0 0 2px {colors.focusRing}" },
 });
@@ -926,7 +926,7 @@ const segOption = css({
   fontWeight: "medium",
   color: "ctl.segText",
   whiteSpace: "nowrap",
-  transition: "background .15s, color .15s",
+  transition: "background {durations.ctl} {easings.ctl}, color {durations.ctl} {easings.ctl}",
   "&:hover": { bg: "ctl.segHover", color: "text" },
   "&:active, &:active:hover": { bg: "ctl.segActive", color: "ctl.segActiveText" },
   "&[aria-pressed=true], &[aria-pressed=true]:hover": {
@@ -976,7 +976,7 @@ const docCard = css({
   textAlign: "left",
   fontSize: "15px",
   lineHeight: 1.4,
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover": { bg: "ctl.rowHover" },
   "&[aria-pressed=true], &[aria-pressed=true]:hover": { bg: "card", boxShadow: "0 0 0 2px {colors.primary}" },
 });
@@ -1033,7 +1033,7 @@ const keepSelect = css({
   color: "text",
   boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
   fontSize: "13.5px",
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { bg: "ctl.menuHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
   _disabled: { bg: "ctl.fieldOff", color: "ctl.offText", boxShadow: "inset 0 0 0 1px {colors.divider}", cursor: "not-allowed" },
 });
@@ -1073,7 +1073,7 @@ const renameIcon = css({
   bg: "transparent",
   color: "muted",
   borderRadius: "4px",
-  transition: "color .15s",
+  transition: "color {durations.ctl} {easings.ctl}",
   // Sopra e premuto cambia il colore dell'icona, come i pulsanti di testo della tavola Stati
   "&:hover": { color: "ctl.ghostHover" },
   "&:active, &:active:hover": { color: "ctl.ghostActive" },
@@ -1093,7 +1093,7 @@ const btnRaw = css.raw({
   fontWeight: "semibold",
   lineHeight: 1.4,
   whiteSpace: "nowrap",
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   // Solo spento davvero: _disabled di Panda prende anche aria-disabled (Rinomina con il nome già usato)
   "&:disabled": { bg: "ctl.off", color: "ctl.offText", boxShadow: "none", cursor: "not-allowed" },
 });
@@ -1124,7 +1124,7 @@ const ghostRaw = css.raw(btnRaw, {
   bg: "transparent",
   color: "ctl.ghostText",
   px: "8px",
-  transition: "color .15s",
+  transition: "color {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { color: "ctl.ghostHover" },
   "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
 });

@@ -50,6 +50,6 @@ const toastButton = css({
   fontWeight: "semibold",
   lineHeight: 1.4,
   whiteSpace: "nowrap",
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover": { bg: "onPrimary.badge" },
 });

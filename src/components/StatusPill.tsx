@@ -297,7 +297,7 @@ const faceClass = css({
   bg: "pill.bg",
   border: "1px solid {colors.pill.border}",
   overflow: "hidden",
-  transition: "background .15s",
+  transition: "background {durations.ctl} {easings.ctl}",
   // Sopra il puntatore, e aperta, ha lo sfondo del sopra
   "button:hover > &, button[aria-expanded=true] > &": { bg: "zone" },
   "button:focus-visible > &": { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
@@ -361,7 +361,7 @@ const openClass = css({
   fontWeight: "semibold",
   cursor: "pointer",
   borderRadius: "button",
-  transition: "color .15s",
+  transition: "color {durations.ctl} {easings.ctl}",
   // Sopra e premuto cambia solo il colore, come `.btn.g` delle tavole Stati
   _hover: { color: "ctl.ghostHover" },
   _active: { color: "ctl.ghostActive" },
