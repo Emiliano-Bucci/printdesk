@@ -143,7 +143,8 @@ test("la conferma da tastiera: il focus torna sempre sulla riga", async ({ page 
 
 test("stampa durante la pulizia: la stampa aspetta che finisca, poi parte da sola", async ({ page }) => {
   await openPrinter(page);
-  await page.evaluate(() => (window.__e2e.maintenanceBusyMs = 3_000));
+  // Più lunga del tempo che serve per arrivare a Stampa, anche con il Mac carico
+  await page.evaluate(() => (window.__e2e.maintenanceBusyMs = 10_000));
   await row(page, "Pulisci le testine").click();
   await confirm(page).getByRole("button", { name: "Pulisci le testine" }).click();
   await expect(result(page)).toContainText("Le stampe aspettano che finisca, la scansione si fa dopo.");

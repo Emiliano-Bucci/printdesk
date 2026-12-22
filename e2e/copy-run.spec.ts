@@ -281,9 +281,12 @@ test("fotocopia-carta-finita-in-stampa: la carta finita durante la copia mostra 
   const done = sheet(page).getByRole("button", { name: "Ho messo la carta" });
   await expect(done).toBeVisible();
 
-  await setScenario(page, "pronta");
+  // Nello stesso istante: appena la stampante torna pronta una lettura dello stato può togliere il pulsante
+  await done.evaluate((button: HTMLElement) => {
+    window.__e2e.setScenario("pronta");
+    button.click();
+  });
   await page.evaluate(() => window.__e2e.hold(false));
-  await done.click();
   await expect(finishedLine(page, 2)).toBeVisible({ timeout: 20_000 });
   expect(await sentPages(page)).toHaveLength(2);
   expect(await countOf(page, "start_scan")).toBe(1);
