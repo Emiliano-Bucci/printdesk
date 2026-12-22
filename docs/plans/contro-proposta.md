@@ -518,7 +518,7 @@ Fatto il 2026-12-22, con due differenze da quello che c'è scritto qui sotto: `i
 
 ## Autorizzazioni
 - commit su branch: sì (branch `claude/contro-proposta`, da `main`)
-- push branch claude/contro-proposta: no
+- push branch claude/contro-proposta: sì
 - PR/merge/release: chiedi a fine piano
 
 ## Domande aperte
