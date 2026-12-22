@@ -479,7 +479,7 @@ export function Shell(props: {
       break;
     case "componi":
       content = (
-        <Compose archive={archive} caps={caps} borderless={borderless} state={state} blocked={locked} onClose={() => goInside("scrivania")} />
+        <Compose archive={archive} scanner={scanner} caps={caps} borderless={borderless} state={state} blocked={locked} onClose={() => goInside("scrivania")} />
       );
       break;
     case "documenti":

@@ -118,3 +118,52 @@ export async function addFrom(page: Page, what: "Un file" | "Una scansione" | "U
   await addButton(page).click();
   await page.getByRole("menuitem", { name: new RegExp(`^${what}`) }).click();
 }
+
+export const scanDialog = (page: Page) => page.getByRole("dialog", { name: "Aggiungi una scansione" });
+export const scanNow = (page: Page) => scanDialog(page).getByRole("button", { name: "Scansiona", exact: true });
+export const scanSwitch = (page: Page, name: "Ritaglia ai bordi" | "Tieni in Documenti") => scanDialog(page).getByRole("switch", { name });
+export const placeScan = (page: Page) => scanDialog(page).getByRole("button", { name: "Metti sul foglio" });
+
+/** Apre «Aggiungi una scansione» e aspetta che lo scanner si trovi */
+export async function openScan(page: Page) {
+  await addFrom(page, "Una scansione");
+  await expect(scanDialog(page)).toBeFocused();
+  await expect(scanNow(page)).toBeEnabled();
+}
+
+/** Un foglio su un vetro grigio di 210 × 290 mm a 150 dpi: misure e posto del centro in millimetri, gradi in senso orario */
+export interface OnGlass {
+  width: number;
+  height: number;
+  cx: number;
+  cy: number;
+  angle?: number;
+}
+
+/** La prossima scansione dà queste pagine; `null` è un vetro senza foglio */
+export async function putOnGlass(page: Page, sheets: (OnGlass | null)[]) {
+  await page.evaluate(async (all) => {
+    const px = 150 / 25.4;
+    for (const s of all) {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(210 * px);
+      canvas.height = Math.round(290 * px);
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#8f8f8f";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (s) {
+        ctx.translate(s.cx * px, s.cy * px);
+        ctx.rotate(((s.angle ?? 0) * Math.PI) / 180);
+        ctx.fillStyle = "#fffdf5";
+        ctx.fillRect((-s.width / 2) * px, (-s.height / 2) * px, s.width * px, s.height * px);
+        ctx.fillStyle = "#c83c28";
+        ctx.fillRect((-s.width / 2 + 10) * px, (-s.height / 2 + 10) * px, (s.width - 20) * px, 20 * px);
+      }
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), "image/jpeg", 0.92));
+      const jpeg = new Uint8Array(await blob.arrayBuffer());
+      // La densità nell'intestazione JFIF: 150 punti per pollice
+      jpeg.set([1, 0, 150, 0, 150], 13);
+      window.__e2e.tempScanImages.push(jpeg);
+    }
+  }, sheets);
+}

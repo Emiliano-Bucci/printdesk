@@ -8,8 +8,7 @@ import { buttonSecondaryRaw, Spinner } from "../../ui";
 /** Da dove si prende: un file del Mac, lo scanner, i documenti salvati */
 export interface AddFrom {
   onFile: () => void;
-  /** Arriva con la sua finestra (T10): finché manca la voce non fa niente */
-  onScan?: () => void;
+  onScan: () => void;
   onDocument: () => void;
 }
 

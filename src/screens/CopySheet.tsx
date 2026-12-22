@@ -14,15 +14,16 @@
 // la vista dell'editor (RunPaused); alla fine quante copie sono uscite. Il
 // foglio si può chiudere durante la copia: lei continua, nella pillola.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Check, CircleAlert, Copy, Info, Minus, Plus, TriangleAlert, X } from "lucide-react";
+import { Check, Copy, Minus, Plus, X } from "lucide-react";
 import { css } from "../../styled-system/css";
-import type { AdfKind, ScanSource } from "../api";
+import type { ScanSource } from "../api";
+import { NoteRow, type Note } from "../components/NoteRow";
 import { DialogBox, Unfold } from "../components/Reveal";
 import { Segmented } from "../components/Segmented";
 import { haltFor } from "../lib/halt";
 import { MAX_COPIES } from "../lib/printOptions";
 import { isRunning, type RunState } from "../lib/printRun";
-import { feederHint, inputFor, progressText } from "../lib/scan";
+import { FEEDER_TONE, feederHint, inputFor, progressText } from "../lib/scan";
 import { loadCopyPreview, saveCopyPreview } from "../lib/storage";
 import type { CopyState } from "../lib/useCopy";
 import { useDialogKeys } from "../lib/useDialogKeys";
@@ -47,27 +48,6 @@ interface Props {
   /** "Un'altra copia": a copia finita si torna alle scelte */
   onAnother: () => void;
 }
-
-/** Il tono della riga sopra i pulsanti: ambra un avviso, rosso un blocco, null neutra */
-type Tone = "ambra" | "rosso" | null;
-
-/** La riga sopra i pulsanti: un errore, o perché ora la copia non parte */
-interface Note {
-  text: string;
-  tone: Tone;
-}
-
-/** Il tono di ogni stato dell'alimentatore: con un tono la copia non parte */
-const FEEDER_TONE: Record<AdfKind, Tone> = {
-  loaded: null,
-  empty: "ambra",
-  processing: "ambra",
-  jam: "rosso",
-  mispick: "ambra",
-  multipick: "ambra",
-  "hatch-open": "rosso",
-  other: null,
-};
 
 /** Cosa mostra il foglio a destra */
 type Step =
@@ -291,21 +271,6 @@ function Row({ label, last = false, children }: { label: ReactNode; last?: boole
     <div className={last ? rowLast : row}>
       <span className={css({ fontSize: "14px", fontWeight: 550 })}>{label}</span>
       {children}
-    </div>
-  );
-}
-
-const NOTE_ICON = { ambra: TriangleAlert, rosso: CircleAlert } as const;
-
-/** La riga sopra i pulsanti: lo stato dell'alimentatore, un errore o perché la copia non parte */
-function NoteRow({ note }: { note: Note }) {
-  const Icon = note.tone ? NOTE_ICON[note.tone] : Info;
-  return (
-    <div data-tone={note.tone ?? undefined} role={note.tone === "rosso" ? "alert" : "status"} className={noteRow}>
-      <Icon size={18} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0, color: note.tone === "rosso" ? "error" : note.tone === "ambra" ? "warning" : "muted" })} />
-      <span data-selectable className={css({ fontSize: "13.5px", fontWeight: 500, lineHeight: 1.4 })}>
-        {note.text}
-      </span>
     </div>
   );
 }
@@ -535,21 +500,6 @@ const stepButton = css({
   "&:hover:enabled": { bg: "ctl.secondaryHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.secondaryActive", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
   _disabled: { bg: "ctl.fieldOff", color: "ctl.offText", boxShadow: "inset 0 0 0 1px {colors.divider}", cursor: "not-allowed" },
-});
-
-const noteRow = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "10px",
-  px: "14px",
-  py: "10px",
-  mb: "14px",
-  borderRadius: "10px",
-  border: "1px solid",
-  bg: "zone",
-  borderColor: "divider",
-  "&[data-tone=ambra]": { bg: "band.ambra", borderColor: "band.ambraBorder" },
-  "&[data-tone=rosso]": { bg: "band.rosso", borderColor: "band.rossoBorder" },
 });
 
 // I pulsanti in fondo, centrati sulla stessa riga (Annulla è più basso di "Fai N copie")

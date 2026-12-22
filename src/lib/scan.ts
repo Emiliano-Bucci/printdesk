@@ -127,6 +127,18 @@ const FEEDER_TEXT: Record<AdfKind, string | null> = {
   other: null,
 };
 
+/** Con un tono la scansione non può partire: ambra se basta sistemare i fogli o aspettare, rosso se è un blocco */
+export const FEEDER_TONE: Record<AdfKind, "ambra" | "rosso" | null> = {
+  loaded: null,
+  empty: "ambra",
+  processing: "ambra",
+  jam: "rosso",
+  mispick: "ambra",
+  multipick: "ambra",
+  "hatch-open": "rosso",
+  other: null,
+};
+
 /** La riga sopra il pulsante con l'alimentatore scelto */
 export const feederHint = (adf: AdfKind | null) =>
   (adf && FEEDER_TEXT[adf]) ?? "Metti i fogli nell'alimentatore a faccia in su.";

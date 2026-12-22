@@ -18,10 +18,16 @@ import {
 } from "./composition";
 import type { Rect, Size } from "./crop";
 import { adjustAll, canRedo, canUndo, change, closeGesture, redo, startHistory, undo, type History } from "./history";
-import { openFiles, type FileDocument } from "./pages";
+import { filesProblem, openFiles, type FileDocument } from "./pages";
 
 /** Il foglio finché la stampante non dice le sue carte */
 const FIRST_PAPER: Composition["paper"] = { media: "iso_a4_210x297mm", width: 210, height: 297 };
+
+/**
+ * Quanti file può avere una composizione: più dei 20 dell'editor, perché una
+ * scansione dall'alimentatore ne porta uno per foglio. Il peso resta quello
+ */
+const MAX_SOURCES = 100;
 
 export interface OpenSource {
   file: File;
@@ -74,6 +80,10 @@ export interface CompositionState {
   addFiles: (files: readonly File[], area: Rect) => void;
   /** Come addFiles, per un documento salvato: `load` ne legge i file, o dice perché non si può */
   addDocument: (name: string, load: () => Promise<readonly File[] | string>, area: Rect) => void;
+  /** Come addFiles, per una scansione: non si chiede niente, e una pagina sola resta alla sua misura vera */
+  addScan: (files: readonly File[], how: PlaceHow, area: Rect) => void;
+  /** Perché questi file non entrerebbero: con quelli che ci sono sarebbero troppi, o troppo pesanti */
+  refuses: (files: readonly File[]) => string | null;
   /** Le pagine fra cui scegliere, finché non si risponde con placeAsked o cancelAsked */
   asking: { name: string; pages: readonly AskedPage[] } | null;
   /** I posti in `asking.pages` delle pagine scelte */
@@ -152,7 +162,7 @@ export function useComposition(): CompositionState {
 
   /** Mette le pagine sul foglio e chiude i file di cui non se ne usa nessuna */
   const put = useCallback(
-    ({ docs, files, onSheet }: Omit<NonNullable<typeof asked.current>, "pages">, pages: readonly AskedPage[], how: PlaceHow, area: Rect) => {
+    ({ docs, files, onSheet }: Omit<NonNullable<typeof asked.current>, "pages">, pages: readonly AskedPage[], how: PlaceHow, area: Rect, trueSize = false) => {
       const now = historyRef.current.present;
       // Il foglio può essere stato eliminato mentre i file si aprivano: vanno su quello che si guarda
       const target = now.sheets.some((x) => x.id === onSheet) ? onSheet : sheetRef.current;
@@ -171,7 +181,7 @@ export function useComposition(): CompositionState {
         // Si guarda il primo foglio riempito
         if (now.sheets.some((x) => x.id === target && x.elements.length > 0)) setSelected(sheetIds[0]);
       } else {
-        const added = arrangeNew(items, area, now.sheets.find((x) => x.id === target)?.elements);
+        const added = arrangeNew(items, area, now.sheets.find((x) => x.id === target)?.elements, trueSize);
         to = (c) => addElements(c, target, added);
       }
       const next = new Map(sourcesRef.current);
@@ -185,9 +195,19 @@ export function useComposition(): CompositionState {
     [edit, keepSources],
   );
 
-  /** Apre i file; `name` è il documento da cui vengono: allora anche più file di una pagina si scelgono */
+  /** I file degli elementi sui fogli, che contano per i limiti */
+  const inUse = useCallback(() => {
+    const used = usedSources(historyRef.current.present);
+    const kept = [...sourcesRef.current].filter(([id]) => used.has(id)).map(([, s]) => s.file);
+    return { files: kept.length, bytes: kept.reduce((n, f) => n + f.size, 0), pages: 0 };
+  }, []);
+
+  /**
+   * Apre i file; `name` è il documento da cui vengono: allora anche più file
+   * di una pagina si scelgono. Con `scanned` vanno così come dice, senza chiedere
+   */
   const open = useCallback(
-    async (load: () => Promise<readonly File[] | string>, area: Rect, name?: string) => {
+    async (load: () => Promise<readonly File[] | string>, area: Rect, name?: string, scanned?: PlaceHow) => {
       if (busy.current) return;
       busy.current = true;
       const mine = token.current;
@@ -199,9 +219,7 @@ export function useComposition(): CompositionState {
         const files = await load();
         if (typeof files === "string") throw new Error(files);
         if (token.current !== mine) return;
-        const used = usedSources(historyRef.current.present);
-        const kept = [...sourcesRef.current].filter(([id]) => used.has(id)).map(([, s]) => s.file);
-        docs = await openFiles(files, { files: kept.length, bytes: kept.reduce((n, f) => n + f.size, 0), pages: 0 });
+        docs = await openFiles(files, inUse(), MAX_SOURCES);
         const pages = await Promise.all(
           docs.flatMap((doc, i) =>
             Array.from({ length: doc.pages }, async (_, k): Promise<AskedPage> => {
@@ -211,7 +229,8 @@ export function useComposition(): CompositionState {
           ),
         );
         if (token.current !== mine) return docs.forEach((d) => d.release());
-        if (docs.some((d) => d.pages > 1) || (name && pages.length > 1)) {
+        if (scanned) put({ docs, files, onSheet }, pages, scanned, area, true);
+        else if (docs.some((d) => d.pages > 1) || (name && pages.length > 1)) {
           asked.current = { docs, files, pages, onSheet };
           setAsking({ name: name ?? (files.length > 1 ? `${files.length} file` : files[0].name), pages });
         } else put({ docs, files, onSheet }, pages, "together", area);
@@ -225,7 +244,7 @@ export function useComposition(): CompositionState {
         }
       }
     },
-    [put],
+    [put, inUse],
   );
   const addFiles = useCallback((files: readonly File[], area: Rect) => void (files.length > 0 && open(async () => files, area)), [open]);
 
@@ -307,6 +326,8 @@ export function useComposition(): CompositionState {
       moveSheet: (id, to) => edit((c) => moveSheet(c, id, to)),
       addFiles,
       addDocument: (name, load, area) => void open(load, area, name),
+      addScan: (files, how, area) => void open(async () => files, area, undefined, how),
+      refuses: (files) => filesProblem(files, inUse(), MAX_SOURCES),
       asking,
       placeAsked,
       cancelAsked,
@@ -314,6 +335,6 @@ export function useComposition(): CompositionState {
       error,
       dismissError: () => setError(null),
     }),
-    [composition, sheet, sheets, index, chosen, sources, history, edit, endGesture, adjust, addFiles, open, asking, placeAsked, cancelAsked, opening, error],
+    [composition, sheet, sheets, index, chosen, sources, history, edit, endGesture, adjust, addFiles, open, inUse, asking, placeAsked, cancelAsked, opening, error],
   );
 }

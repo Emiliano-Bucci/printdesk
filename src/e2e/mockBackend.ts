@@ -220,6 +220,8 @@ export interface E2EControl {
    * MAX_SAVED_PAGES (40) senza il limite di 20 file di openDocuments (lotto 4, T7)
    */
   tempScanPdf: boolean;
+  /** Le immagini JPEG che danno le prossime scansioni temporanee, una per pagina; finite queste, l'anteprima di sempre */
+  tempScanImages: Uint8Array[];
   /**
    * Le ricerche dello scanner ancora senza risposta (find_scanner e
    * scanner_capabilities): `settle` di e2e/fixtures.ts le aspetta, perché
@@ -883,6 +885,7 @@ export function installMockBackend() {
     scanEventsAt: [],
     tempScans: {},
     tempScanPdf: false,
+    tempScanImages: [],
     scannerSearches: 0,
     opened: [],
     revealed: [],
@@ -1443,7 +1446,7 @@ export function installMockBackend() {
           // Ogni pagina temporanea con una misura sua, nell'ordine in cui
           // arriva: così save_pages (savedPages) dice in che ordine le riceve
           const tempPages: Parameters<typeof documentEnvelope>[1] = [];
-          for (const f of temp.files) tempPages.push({ fileName: f, mime: "image/jpeg", data: await tempPageJpeg() });
+          for (const f of temp.files) tempPages.push({ fileName: f, mime: "image/jpeg", data: control.tempScanImages.shift() ?? (await tempPageJpeg()) });
           return documentEnvelope(temp.name, tempPages);
         }
         const entry = entryOf(a.id);

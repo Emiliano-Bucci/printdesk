@@ -6,7 +6,7 @@ import { boardParts, drawWindowButtons, expectPartMatches, type Box } from "./de
 const COLUMNS = ".win > div:nth-child(3)";
 const CENTER = `${COLUMNS} > div:nth-child(2)`;
 
-type Part = "bar" | "pill" | "strip" | "stripHead" | "stripFoot" | "stage" | "tools" | "footer" | "panel" | "tabs" | "fields" | "band" | "menu" | "dialogHead" | "dialogFoot";
+type Part = "bar" | "pill" | "strip" | "stripHead" | "stripFoot" | "stage" | "tools" | "footer" | "panel" | "tabs" | "fields" | "band" | "menu" | "dialogHead" | "dialogBody" | "dialogSide" | "dialogFoot";
 
 export async function expectComposeParts(page: Page, browser: Browser, board: string, parts: Part[]) {
   const { png, boxes, lights } = await boardParts(browser, `componi/${board}`, {
@@ -25,6 +25,7 @@ export async function expectComposeParts(page: Page, browser: Browser, board: st
   });
   const { bar, strip, center, footer } = boxes;
   const some = boxes as Partial<Record<string, Box>>;
+  const dialog = some.dialog ?? boxes.panel;
   const clips: Record<Part, Box> = {
     bar,
     // La pillola e il resto della barra, senza il nome del documento
@@ -43,7 +44,10 @@ export async function expectComposeParts(page: Page, browser: Browser, board: st
     band: some.band ?? boxes.panel,
     menu: some.menu ?? boxes.panel,
     // La testata senza gli angoli tondi, dietro cui c'è il foglio
-    dialogHead: { ...(some.dialog ?? boxes.panel), x: (some.dialog ?? boxes.panel).x + 16, width: 500, height: 72 },
+    dialogHead: { ...dialog, x: dialog.x + 16, width: 500, height: 72 },
+    // Fra la testata e i pulsanti; solo la colonna di destra dove a sinistra c'è una pagina disegnata
+    dialogBody: { ...dialog, x: dialog.x + 16, y: dialog.y + 72, width: dialog.width - 32, height: dialog.height - 72 - 67 },
+    dialogSide: { ...dialog, x: dialog.x + 266, y: dialog.y + 72, width: dialog.width - 282, height: dialog.height - 72 - 67 },
     dialogFoot: { ...(some.dialogEnd ?? boxes.panel), x: (some.dialogEnd ?? boxes.panel).x + 16, width: (some.dialogEnd ?? boxes.panel).width - 32 },
   };
   // Il menu si guarda con la voce illuminata, che ha il fuoco

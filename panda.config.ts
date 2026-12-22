@@ -403,6 +403,11 @@ export default defineConfig({
           guide: { value: "#C2307C" },
           outside: { value: "rgba(183,121,31,.85)" },
           outsideGap: { value: "rgba(255,248,232,.85)" },
+          // Lo scanner disegnato di «Aggiungi una scansione»
+          scanner: { value: "#E4DCD0" },
+          glassLine: { value: "#D3CABB" },
+          place: { value: "#848176" },
+          hint: { value: "#43463E" },
         },
         // Ciano, magenta e giallo solo nei puntini della tricromia
         ink: {

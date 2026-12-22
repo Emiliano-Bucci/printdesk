@@ -415,6 +415,22 @@ it("composizione: un elemento nuovo va accanto a quelli che ci sono, o sopra se 
   expect([over.cx, over.cy]).toEqual([105, 148.5]);
 });
 
+it("composizione: alla misura vera un elemento va accanto solo se ci sta intero", () => {
+  const area = { x: 3, y: 3, width: 204, height: 291 };
+  const scan = [{ id: "s", source: "s", page: 1, width: 119, height: 166 }];
+  const under = (height: number) => placeNew({ id: "p", source: "s", page: 1 }, { width: 200, height }, { x: 3, y: 3, width: 204, height });
+  for (const [height, beside] of [[100, true], [140, false]] as const) {
+    const photo = under(height);
+    const [e] = arrangeNew(scan, area, [photo], true);
+    expect([e.width, e.height]).toEqual([119, 166]);
+    expect(overlap(e, photo)).toBe(!beside);
+    expect(inside(e, area)).toBe(true);
+  }
+  // Una che non ci sta comunque si rimpicciolisce come le altre
+  const big = [{ ...scan[0], width: 210, height: 297 }];
+  expect(arrangeNew(big, area, [under(100)], true)).toEqual(arrangeNew(big, area, [under(100)]));
+});
+
 it("composizione: una pagina per foglio, dal foglio vuoto o da quello dopo, fino al massimo dei fogli", () => {
   const paper = { media: "iso_a4_210x297mm", width: 210, height: 297 };
   const area = { x: 3, y: 3, width: 204, height: 291 };

@@ -547,6 +547,17 @@ export interface Opened {
   pages: number;
 }
 
+/** Perché i file, con quelli già aperti, sono troppi o pesano troppo; null se vanno bene */
+export function filesProblem(files: readonly File[], before: Omit<Opened, "pages">, maxFiles = MAX_FILES): string | null {
+  const count = before.files + files.length;
+  if (count > maxFiles) return `Sono ${count} file: PrintDesk ne apre al massimo ${maxFiles} insieme.`;
+  const bytes = files.reduce((n, f) => n + f.size, before.bytes);
+  if (count > 1 && bytes > MAX_FILE_BYTES) {
+    return `I file insieme pesano troppo: PrintDesk ne apre fino a ${MAX_FILE_BYTES / 1024 / 1024} MB in tutto.`;
+  }
+  return null;
+}
+
 /**
  * I file aperti uno dopo l'altro. I limiti contano anche quello che è già
  * aperto (`before`): quanti file e quanto pesano si guarda prima di aprirne
@@ -554,13 +565,10 @@ export interface Opened {
  * primo che non va si chiudono quelli già aperti, e l'errore dice perché in
  * parole semplici.
  */
-export async function openFiles(files: readonly File[], before: Opened = { files: 0, bytes: 0, pages: 0 }): Promise<FileDocument[]> {
+export async function openFiles(files: readonly File[], before: Opened = { files: 0, bytes: 0, pages: 0 }, maxFiles = MAX_FILES): Promise<FileDocument[]> {
+  const tooMuch = filesProblem(files, before, maxFiles);
+  if (tooMuch) throw new Error(tooMuch);
   const count = before.files + files.length;
-  if (count > MAX_FILES) throw new Error(`Sono ${count} file: PrintDesk ne apre al massimo ${MAX_FILES} insieme.`);
-  const bytes = files.reduce((n, f) => n + f.size, before.bytes);
-  if (count > 1 && bytes > MAX_FILE_BYTES) {
-    throw new Error(`I file insieme pesano troppo: PrintDesk ne apre fino a ${MAX_FILE_BYTES / 1024 / 1024} MB in tutto.`);
-  }
   const docs: FileDocument[] = [];
   const fail = (problem: string) => {
     for (const d of docs) d.release();

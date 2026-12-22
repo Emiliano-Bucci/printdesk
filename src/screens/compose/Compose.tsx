@@ -14,9 +14,11 @@ import type { CapabilitiesState } from "../../lib/useCapabilities";
 import { useComposition } from "../../lib/useComposition";
 import { useFileDrop } from "../../lib/useFileDrop";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
+import type { ScannerState } from "../../lib/useScanner";
 import { usePrintSettings } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
 import { DocHead } from "../editor/DocHead";
+import { AddScan } from "./AddScan";
 import { ComposePanel } from "./ComposePanel";
 import { dialogLayer } from "./dialog";
 import { PickDocument } from "./PickDocument";
@@ -33,6 +35,7 @@ const paperOf = (m: MediaChoice) => ({ media: m.keyword, width: m.widthHmm / 100
 
 export function Compose({
   archive,
+  scanner,
   caps,
   borderless,
   state,
@@ -40,6 +43,7 @@ export function Compose({
   onClose,
 }: {
   archive: ArchiveState;
+  scanner: ScannerState;
   caps: CapabilitiesState;
   borderless: BorderlessState;
   state: PrinterStatusState;
@@ -89,12 +93,14 @@ export function Compose({
   const room = area ?? { x: MARGIN_MM, y: MARGIN_MM, width: size.width - 2 * MARGIN_MM, height: size.height - 2 * MARGIN_MM };
   const add = (files: readonly File[]) => work.addFiles(files, room);
   const [picking, setPicking] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const sheetsLeft = MAX_SHEETS - composition.sheets.length + (work.sheet.elements.length === 0 ? 1 : 0);
   // Chiusa una finestra: annullando il fuoco torna ad Aggiungi, mettendo qualcosa va sul foglio
   const addRef = useRef<HTMLButtonElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const leaveTo = (to: typeof addRef | typeof surface) => to.current?.focus({ preventScroll: true });
   // Sotto una finestra il foglio non riceve altro
-  const covered = picking || !!work.asking;
+  const covered = picking || scanning || !!work.asking;
   const free = !work.opening && !covered;
   const dragging = useFileDrop(free, add);
   useEffect(() => {
@@ -119,7 +125,7 @@ export function Compose({
       <Stage
         work={work}
         area={area}
-        from={{ onFile: pick, onDocument: () => setPicking(true) }}
+        from={{ onFile: pick, onScan: () => setScanning(true), onDocument: () => setPicking(true) }}
         addRef={addRef}
         surface={surface}
         locked={locked}
@@ -169,11 +175,31 @@ export function Compose({
             }}
           />
         </Dialog>
+        <Dialog open={scanning}>
+          <AddScan
+            scanner={scanner}
+            blocked={blocked}
+            sheet={work.index + 1}
+            sheetsLeft={sheetsLeft}
+            room={room}
+            refuses={work.refuses}
+            savePages={archive.savePages}
+            onCancel={() => {
+              setScanning(false);
+              leaveTo(addRef);
+            }}
+            onPlace={(files, how) => {
+              setScanning(false);
+              leaveTo(surface);
+              work.addScan(files, how, room);
+            }}
+          />
+        </Dialog>
         <Dialog open={!!work.asking}>
           {work.asking && (
             <PickPages
               {...work.asking}
-              sheetsLeft={MAX_SHEETS - composition.sheets.length + (work.sheet.elements.length === 0 ? 1 : 0)}
+              sheetsLeft={sheetsLeft}
               onCancel={() => {
                 work.cancelAsked();
                 leaveTo(addRef);

@@ -241,9 +241,10 @@ function inGrid(items: readonly NewElement[], area: Rect): Placed[] {
 /**
  * Elementi nuovi sul foglio, senza che si coprano fra loro. Se c'è già
  * qualcosa (`there`) si mettono accanto; dove verrebbero troppo piccoli stanno
- * sopra, e li si sposta.
+ * sopra, e li si sposta. Con `trueSize`, accanto solo se restano grandi come
+ * sono: una scansione non si rimpicciolisce per farle posto.
  */
-export function arrangeNew(items: readonly NewElement[], area: Rect, there: readonly Placed[] = []): Placed[] {
+export function arrangeNew(items: readonly NewElement[], area: Rect, there: readonly Placed[] = [], trueSize = false): Placed[] {
   const whole = inGrid(items, area);
   if (there.length === 0) return whole;
   const boxes = there.map(bounds);
@@ -265,7 +266,8 @@ export function arrangeNew(items: readonly NewElement[], area: Rect, there: read
     if (covered(placed) > covered(best) + 1e-6) best = placed;
   }
   // Metà lato, un quarto della superficie: meno di così non conviene
-  return covered(best) >= covered(whole) / 4 ? best : whole;
+  const natural = trueSize && whole.every((e, i) => e.width >= items[i].width - 1e-6);
+  return covered(best) >= covered(whole) * (natural ? 1 - 1e-6 : 1 / 4) ? best : whole;
 }
 
 // ——— I fogli ———
