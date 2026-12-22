@@ -1,7 +1,8 @@
-// Il tema nella barra laterale (T42, tavola cp/tema.html): Chiaro, Scuro e
+// Il tema nella barra laterale (T42, tavola cp/scrivania.html): Chiaro, Scuro e
 // Sistema, che segue il Mac. Il tema che si vede è il fondo della barra.
 import type { Page } from "@playwright/test";
-import { expect, openApp, sidebar, test } from "./fixtures";
+import { rapporto } from "../src/lib/contrasto";
+import { expect, navItem, openApp, sidebar, test } from "./fixtures";
 
 const choice = (page: Page, name: "Chiaro" | "Scuro" | "Sistema") =>
   sidebar(page).first().getByRole("group", { name: "Tema" }).getByRole("button", { name, exact: true });
@@ -67,4 +68,29 @@ test("tema: ricordato", async ({ page }) => {
   await expect(choice(page, "Scuro")).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => shown(page)).toBe("scuro");
   expect(await first(), "mai prima l'altro tema").toBe("dark");
+});
+
+test("tema: l'anello del fuoco si vede sulla scelta e sulle altre", async ({ page }) => {
+  await openApp(page);
+  /** Contrasto fra l'anello e il fondo su cui sta (l'icona se è piena, se no la guida), a transizioni finite */
+  const ring = async (name: "Chiaro" | "Scuro" | "Sistema") => {
+    const seen = await choice(page, name).evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+      const own = getComputedStyle(el);
+      return { style: own.outlineStyle, color: own.outlineColor, back: [own.backgroundColor, getComputedStyle(el.parentElement!).backgroundColor] };
+    });
+    return { outline: seen.style, contrast: rapporto(seen.color, seen.back) };
+  };
+  for (const chosen of ["Chiaro", "Scuro"] as const) {
+    await choice(page, chosen).click();
+    // Il fuoco arriva da tastiera: Tab dalla voce Stampante
+    await navItem(page, "Stampante").focus();
+    for (const name of ["Chiaro", "Scuro", "Sistema"] as const) {
+      await page.keyboard.press("Tab");
+      await expect(choice(page, name)).toBeFocused();
+      const { outline, contrast } = await ring(name);
+      expect(outline).toBe("solid");
+      expect(contrast, `${name}, tema ${chosen}`).toBeGreaterThanOrEqual(3);
+    }
+  }
 });

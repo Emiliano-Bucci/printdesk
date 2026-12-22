@@ -1,4 +1,4 @@
-// Il tema in fondo alla barra laterale (tavola cp/tema.html): sole, luna e
+// Il tema in fondo alla barra laterale (tavole cp/scrivania.html e scrivania-scura.html): sole, luna e
 // schermo per Chiaro, Scuro e Sistema. Solo icone: il nome sta
 // nell'etichetta per gli screen reader e al passaggio del mouse.
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
@@ -21,7 +21,7 @@ export function ThemePicker() {
       <span id={id} className={css({ display: "block", px: "12px", mb: "6px", fontSize: "12.5px", fontWeight: "medium", color: "onPrussian.muted" })}>
         Tema
       </span>
-      <div className={css({ display: "flex", p: "2px", borderRadius: "8px", bg: "onPrussian.hover" })}>
+      <div className={css({ display: "flex", p: "2px", borderRadius: "8px", bg: "onPrussian.edge" })}>
         {CHOICES.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -58,12 +58,13 @@ const option = css({
   bg: "transparent",
   color: "onPrussian.soft",
   transition: "background .15s, color .15s",
-  "&:hover": { bg: { base: "onPrussian.track", _dark: "onPrussian.pressed" } },
-  "&:active, &:active:hover": { bg: { base: "onPrussian.pressed", _dark: "onPrussian.track" } },
-  _focusVisible: { outline: "2px solid", outlineColor: "focusRing", outlineOffset: "-2px" },
-  "&[aria-pressed=true], &[aria-pressed=true]:hover, &[aria-pressed=true]:active:hover": {
-    bg: { base: "card", _dark: "onPrussian.track" },
+  "&:hover": { bg: { base: "onPrussian.hover", _dark: "onPrussian.pressed" } },
+  // La scelta come la voce attiva della barra; premuta un'icona la anticipa
+  "&:active, &:active:hover, &[aria-pressed=true], &[aria-pressed=true]:hover": {
+    bg: "onPrussian.track",
     color: "onPrussian.current",
-    boxShadow: { base: "0 1px 2px rgba(33,35,40,.16)", _dark: "0 1px 2px rgba(0,0,0,.4)" },
   },
+  _focusVisible: { outline: "2px solid", outlineColor: "focusRing", outlineOffset: "-2px" },
+  // Sulla scelta l'anello prende il colore dell'icona, come nella barra (Sidebar.tsx, `item`)
+  "&[aria-pressed=true]:focus-visible, &:active:focus-visible": { outlineColor: "onPrussian.current", outlineOffset: "-4px" },
 });

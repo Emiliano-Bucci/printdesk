@@ -2,9 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Prove e2e dell'interfaccia con il finto backend (src/e2e/mockBackend.ts).
 // WebKit è il motore più vicino a WKWebView, che Tauri usa su Mac.
-const PORT = 1430;
+// Un'altra porta con E2E_PORT: due worktree provano insieme senza aspettarsi
+const PORT = Number(process.env.E2E_PORT ?? 1430);
 // Il build dell'app, servito con la sua CSP (e2e/csp.spec.ts)
-const CSP_PORT = 1431;
+const CSP_PORT = PORT + 1;
 const CSP_DIST = "node_modules/.cache/e2e-csp";
 const CSP_SPEC = /csp\.spec\.ts$/;
 // Il confronto con il design (e2e/design) solo su Chromium, il motore con cui
