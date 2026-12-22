@@ -32,7 +32,7 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 - [x] T3 — Guide di allineamento | file: src/lib/guides.ts, src/lib/guides.test.ts | dipende da: T1
   - AC1: entro 6 pixel a video l'elemento si aggancia a bordi, area stampabile e centro del foglio, e a bordi e centri degli altri elementi; vince la guida più vicina → unit `guide: aggancio`
   - AC2: con Cmd premuto non si aggancia; la rotazione scatta a 0, 90, 180 e 270 entro 2°, e di 15° in 15° con Maiuscole → unit `guide: scatti`
-- [ ] T4 — Margini della stampante e pagina 1:1 | file: src-tauri/src/capabilities.rs, src-tauri/src/borderless.rs, src/api/printer.ts, src/lib/printOptions.ts e i loro test | dipende da: -
+- [x] T4 — Margini della stampante e pagina 1:1 | file: src-tauri/src/capabilities.rs, src-tauri/src/borderless.rs, src/api/printer.ts, src/lib/printOptions.ts e i loro test | dipende da: -
   - AC1: le capacità danno i quattro margini non nulli dichiarati, anche diversi fra loro; se mancano valgono 3 mm → Rust `margins_from_capabilities`
   - AC2: l'area stampabile segue formato, verso e senza bordi → unit `area stampabile`
   - INV1: la richiesta di stampa dell'editor e della fotocopia resta identica → Rust, i test di `jobs.rs` non cambiano
@@ -78,7 +78,13 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 - **Durante il lavoro:** solo i test dell'area, con Node 22 e il lock e2e prenotato (`FLOW_LANE=composizione`). La suite completa (typecheck, unit, Rust, e2e) solo alla fine.
 - **Prima di ogni commit:** review del diff su qualità, riuso, prestazioni e sicurezza.
 - **Mai:** computer-use o richieste IPP a mano. Tutto passa da Playwright e `mockIPC`.
-- **Sulla carta:** i test provano il file mandato alla stampante, non cosa ne fa la HP. Dopo T11 serve un foglio di prova con misure note da controllare con il righello, con margini normali e poi senza bordi, perché la stampante potrebbe ingrandire un po' l'immagine. Si stampa solo dopo un sì dell'utente.
+- **Sulla carta:** i test provano il file mandato alla stampante, non cosa ne fa la HP. Dopo T11 serve un foglio di prova con misure note da controllare con il righello, con margini normali e poi senza bordi, perché la stampante potrebbe ingrandire un po' l'immagine. I margini dichiarati sono quelli della carta predefinita: se sulla HP è una busta o una carta insolita, controllare anche quel caso. Si stampa solo dopo un sì dell'utente.
+
+## Stato (2026-12-22)
+- T1, T2 e T3 committati in locale (`811801d`), tavole e piano in `a5eebfe`; niente push.
+- T4 finito: fmt, clippy e test Rust verdi, review fatta.
+- Per T5: un foglio in orizzontale si manda girato di 90° in senso orario (`printableArea` in `printOptions.ts` lo dà per scontato); il JPEG è la sola area stampabile. Aggiungere elementi e fogli al modello tocca a T7, in `composition.ts`.
+- `cargo` sta in rustup, non nel PATH: vedi `tests.suite` di `.claude/flow.json`.
 
 ## Fuori dal piano
 - Testo libero.

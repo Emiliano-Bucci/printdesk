@@ -73,6 +73,16 @@ export interface Capabilities {
   /** La stampante sa togliere i margini; con quali carte lo dice printerBorderless.
    *  Manca nelle capacità salvate da una versione precedente. */
   zeroMargins?: boolean;
+  /** I margini di una stampa con i bordi. Mancano nelle capacità salvate da una versione precedente. */
+  margins?: Margins;
+}
+
+/** In centesimi di millimetro, sul foglio in verticale */
+export interface Margins {
+  topHmm: number;
+  bottomHmm: number;
+  leftHmm: number;
+  rightHmm: number;
 }
 
 /** Una carta che la stampante stampa senza bordi (mai buste e Legal) */

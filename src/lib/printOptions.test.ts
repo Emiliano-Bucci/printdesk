@@ -7,10 +7,12 @@ import {
   defaultSettings,
   genericMediaLabel,
   inkEstimate,
+  printableArea,
   sheetSummary,
   summary,
   toPrintOptions,
   validateSettings,
+  type PrintSettings,
 } from "./printOptions";
 import { planSheets } from "./printRun";
 
@@ -101,6 +103,39 @@ describe("validateSettings", () => {
     expect(validateSettings({ ...ok, color: false }, choicesFor({ ...officejet, monochrome: false }))).toMatch(/bianco e nero/);
     expect(validateSettings(ok, choicesFor({ ...officejet, jpeg: false }))).toMatch(/JPEG/);
     expect(validateSettings({ ...ok, quality: "high" }, choicesFor({ ...officejet, qualities: ["normal"] }))).toMatch(/qualità/);
+  });
+});
+
+describe("area stampabile", () => {
+  const margins = { topHmm: 300, rightHmm: 340, bottomHmm: 1250, leftHmm: 420 };
+  const c = choicesFor({ ...officejet, zeroMargins: true, margins }, [
+    { keyword: "om_small-photo_100x150mm", widthHmm: 10000, heightHmm: 15000, mediaTypes: null },
+  ]);
+  const s = defaultSettings(c);
+  const area = (patch: Partial<PrintSettings>, landscape = false) => {
+    const a = printableArea({ ...s, ...patch }, c, landscape);
+    return a && Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Math.round(v * 1000) / 1000]));
+  };
+
+  it("in verticale i margini sono quelli della carta", () => {
+    expect(area({ media: "iso_a4_210x297mm" })).toEqual({ x: 4.2, y: 3, width: 202.4, height: 281.5 });
+  });
+
+  it("in orizzontale l'alto del foglio è il lato destro della carta", () => {
+    // alto ← destra, destra ← basso, basso ← sinistra, sinistra ← alto
+    expect(area({ media: "iso_a4_210x297mm" }, true)).toEqual({ x: 3, y: 3.4, width: 281.5, height: 202.4 });
+  });
+
+  it("senza bordi è tutto il foglio, ma solo dove la carta lo permette", () => {
+    expect(area({ media: "om_small-photo_100x150mm", borderless: true })).toEqual({ x: 0, y: 0, width: 100, height: 150 });
+    expect(area({ media: "om_small-photo_100x150mm" })).toEqual({ x: 4.2, y: 3, width: 92.4, height: 134.5 });
+    expect(area({ media: "iso_a4_210x297mm", borderless: true })).toMatchObject({ x: 4.2, y: 3 });
+  });
+
+  it("le capacità salvate da una versione precedente valgono 3 mm; un formato che non c'è, niente", () => {
+    const old = choicesFor(officejet);
+    expect(printableArea({ ...s, media: "iso_a4_210x297mm" }, old, false)).toEqual({ x: 3, y: 3, width: 204, height: 291 });
+    expect(area({ media: "manca" })).toBeNull();
   });
 });
 

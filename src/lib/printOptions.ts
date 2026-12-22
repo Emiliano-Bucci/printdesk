@@ -1,6 +1,7 @@
 // Opzioni di stampa offerte solo se la stampante le dichiara
 // (document-format-supported, media-supported, media-type-supported…).
-import type { BorderlessMedia, Capabilities, MediaSize, PrintOptions, Quality } from "../api";
+import type { BorderlessMedia, Capabilities, Margins, MediaSize, PrintOptions, Quality } from "../api";
+import type { Rect } from "./crop";
 import { formatRange } from "./pageRange";
 import { plural } from "./words";
 
@@ -28,6 +29,8 @@ export interface PrintChoices {
   jpeg: boolean;
   /** La stampante sa togliere i margini (Capabilities.zeroMargins) */
   zeroMargins: boolean;
+  /** I margini di una stampa con i bordi (Capabilities.margins) */
+  margins: Margins;
   /** Le carte senza bordi, lette a parte (useBorderless): vuoto finché non arrivano */
   borderless: BorderlessMedia[];
   /** I valori predefiniti dichiarati dalla stampante */
@@ -113,6 +116,9 @@ export function genericMediaTypeLabel(keyword: string): string {
   return name ? name[0].toUpperCase() + name.slice(1) : keyword;
 }
 
+/** Come il ripiego del backend (borderless.rs), per le capacità salvate senza margini */
+const FALLBACK_MARGINS: Margins = { topHmm: 300, bottomHmm: 300, leftHmm: 300, rightHmm: 300 };
+
 /** `borderless`: le carte senza bordi, quando sono arrivate (useBorderless) */
 export function choicesFor(caps: Capabilities, borderless: BorderlessMedia[] = []): PrintChoices {
   const byKeyword = new Map(caps.media.map((m) => [m.keyword, m]));
@@ -140,6 +146,7 @@ export function choicesFor(caps: Capabilities, borderless: BorderlessMedia[] = [
     monochrome: caps.monochrome,
     jpeg: caps.jpeg,
     zeroMargins: caps.zeroMargins === true,
+    margins: caps.margins ?? FALLBACK_MARGINS,
     borderless,
     defaults: {
       defaultMedia: caps.defaultMedia,
@@ -212,6 +219,25 @@ export const canBorderless = (s: Pick<PrintSettings, "media" | "mediaType">, c: 
  * permette (la busta di oggi), e torna valida con la carta fotografica di domani.
  */
 export const borderlessFor = (s: PrintSettings, c: PrintChoices) => s.borderless && canBorderless(s, c);
+
+/**
+ * L'area che la stampante raggiunge, in millimetri sul foglio nel verso scelto;
+ * senza bordi è tutto il foglio. Un foglio in orizzontale si stampa girato di
+ * 90° in senso orario sulla carta, che entra sempre in verticale: il suo alto
+ * finisce sul lato destro della carta. null: formato che la stampante non ha.
+ */
+export function printableArea(s: PrintSettings, c: PrintChoices, landscape: boolean): Rect | null {
+  const m = findMedia(c, s.media);
+  if (!m) return null;
+  const none: Margins = { topHmm: 0, bottomHmm: 0, leftHmm: 0, rightHmm: 0 };
+  const { topHmm, bottomHmm, leftHmm, rightHmm } = borderlessFor(s, c) ? none : c.margins;
+  const paper = { width: m.widthHmm / 100, height: m.heightHmm / 100 };
+  const [width, height] = landscape ? [paper.height, paper.width] : [paper.width, paper.height];
+  const [top, right, bottom, left] = (
+    landscape ? [rightHmm, bottomHmm, leftHmm, topHmm] : [topHmm, rightHmm, bottomHmm, leftHmm]
+  ).map((hmm) => hmm / 100);
+  return { x: left, y: top, width: width - left - right, height: height - top - bottom };
+}
 
 /** Cosa non va nelle impostazioni, in parole semplici; null se si può stampare. */
 export function validateSettings(s: PrintSettings, c: PrintChoices): string | null {

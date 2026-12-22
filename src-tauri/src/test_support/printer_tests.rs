@@ -85,6 +85,8 @@ async fn reads_status_and_capabilities() {
     assert_eq!(caps.qualities, vec![Quality::Draft, Quality::Normal, Quality::High]);
     assert!(caps.color && caps.monochrome);
     assert!(caps.zero_margins, "ogni margine possibile comprende lo zero");
+    let m = caps.margins;
+    assert_eq!([m.top_hmm, m.bottom_hmm, m.left_hmm, m.right_hmm], [296; 4]);
 }
 
 fn photo_options() -> PrintOptions {

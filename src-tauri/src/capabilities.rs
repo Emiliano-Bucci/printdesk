@@ -3,7 +3,9 @@
 
 use serde::Serialize;
 
-use crate::borderless::{MARGINS_SUPPORTED, MEDIA_RANGE_HMM, media_size_hmm, zero_margins_supported};
+use crate::borderless::{
+    MARGINS_SUPPORTED, MEDIA_RANGE_HMM, Margins, media_size_hmm, printing_margins, zero_margins_supported,
+};
 use crate::endpoint::Endpoint;
 use crate::ipp::{self, Attributes, Value, first_int, strings};
 use crate::jobs::Quality;
@@ -19,7 +21,7 @@ const REQUESTED: &[&str] = &[
     "print-quality-default",
     "print-color-mode-supported",
     "print-color-mode-default",
-    // Per il senza bordi bastano i margini possibili, che costano poco. Il
+    // Per l'area stampabile e il senza bordi bastano i margini possibili, che costano poco. Il
     // database delle carte si chiede a parte, solo se serve (borderless.rs).
     MARGINS_SUPPORTED[0],
     MARGINS_SUPPORTED[1],
@@ -54,6 +56,8 @@ pub struct Capabilities {
     /// La stampante sa togliere i margini (ogni media-*-margin-supported
     /// comprende lo zero). Con quali carte lo dice `borderless::fetch`.
     pub zero_margins: bool,
+    /// I margini di una stampa con i bordi: l'area stampabile dei fogli composti
+    pub margins: Margins,
 }
 
 pub async fn fetch_capabilities(client: &reqwest::Client, target: &Endpoint) -> Result<Capabilities, StatusError> {
@@ -110,6 +114,7 @@ pub fn capabilities_from(attrs: &Attributes) -> Capabilities {
         color: color_modes.iter().any(|m| m == "color"),
         monochrome: color_modes.iter().any(|m| m == "monochrome"),
         zero_margins: zero_margins_supported(attrs),
+        margins: printing_margins(attrs),
     }
 }
 
@@ -207,6 +212,41 @@ mod tests {
         // Un margine senza lo zero: niente senza bordi
         a.insert("media-left-margin-supported".into(), vec![Value::Integer(296)]);
         assert!(!capabilities_from(&a).zero_margins);
+    }
+
+    fn margins(top_hmm: i32, bottom_hmm: i32, left_hmm: i32, right_hmm: i32) -> Margins {
+        Margins {
+            top_hmm,
+            bottom_hmm,
+            left_hmm,
+            right_hmm,
+        }
+    }
+
+    #[test]
+    fn margins_from_capabilities() {
+        // Niente di dichiarato: 3 mm per lato
+        let mut a: Attributes = BTreeMap::new();
+        assert_eq!(capabilities_from(&a).margins, margins(300, 300, 300, 300));
+
+        // Fra i possibili il più piccolo che non è zero, lato per lato; quello
+        // che manca e quello assurdo restano a 3 mm
+        a.insert(
+            MARGINS_SUPPORTED[0].into(),
+            vec![Value::Integer(0), Value::Integer(1270), Value::Integer(296)],
+        );
+        a.insert(MARGINS_SUPPORTED[1].into(), vec![Value::Integer(1250)]);
+        a.insert(MARGINS_SUPPORTED[2].into(), vec![Value::Integer(0), Value::Integer(-5)]);
+        a.insert(MARGINS_SUPPORTED[3].into(), vec![Value::Integer(20000)]);
+        assert_eq!(capabilities_from(&a).margins, margins(296, 1250, 300, 300));
+
+        // I margini della carta predefinita vincono, tranne lo zero del senza bordi
+        let mut col = BTreeMap::new();
+        col.insert("media-top-margin".to_string(), vec![Value::Integer(420)]);
+        col.insert("media-bottom-margin".to_string(), vec![Value::Integer(0)]);
+        col.insert("media-right-margin".to_string(), vec![Value::Integer(340)]);
+        a.insert("media-col-default".into(), vec![Value::Collection(col)]);
+        assert_eq!(capabilities_from(&a).margins, margins(420, 1250, 300, 340));
     }
 
     #[test]

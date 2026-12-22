@@ -161,6 +161,54 @@ pub fn zero_margins_supported(attrs: &Attributes) -> bool {
         .all(|m| attrs.get(*m).is_some_and(|v| v.iter().any(|x| x.as_int() == Some(0))))
 }
 
+/// I margini con cui la stampante stampa di solito, in centesimi di millimetro
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Margins {
+    pub top_hmm: i32,
+    pub bottom_hmm: i32,
+    pub left_hmm: i32,
+    pub right_hmm: i32,
+}
+
+/// Quando la stampante non dichiara un margine: quello solito delle HP a getto
+const FALLBACK_MARGIN_HMM: i32 = 300;
+
+/// Un margine vero: non lo zero del senza bordi, e al massimo 2 cm. Di più è una
+/// risposta strana; così resta un'area anche sulla carta più piccola (5 cm)
+const MARGIN_RANGE_HMM: std::ops::RangeInclusive<i32> = 1..=2000;
+
+/// Fin dove la stampante arriva con i bordi: lato per lato, il margine della
+/// carta predefinita (`media-col-default`), altrimenti il più piccolo fra
+/// quelli possibili, altrimenti 3 mm.
+pub fn printing_margins(attrs: &Attributes) -> Margins {
+    let default_col = attrs
+        .get("media-col-default")
+        .and_then(|v| v.first())
+        .and_then(|v| match v {
+            Value::Collection(c) => Some(c),
+            _ => None,
+        });
+    let smallest = |values: Option<&Vec<Value>>| {
+        values?
+            .iter()
+            .filter_map(Value::as_int)
+            .filter(|m| MARGIN_RANGE_HMM.contains(m))
+            .min()
+    };
+    let [top_hmm, bottom_hmm, left_hmm, right_hmm] = std::array::from_fn(|i| {
+        smallest(default_col.and_then(|c| c.get(MARGINS[i])))
+            .or_else(|| smallest(attrs.get(MARGINS_SUPPORTED[i])))
+            .unwrap_or(FALLBACK_MARGIN_HMM)
+    });
+    Margins {
+        top_hmm,
+        bottom_hmm,
+        left_hmm,
+        right_hmm,
+    }
+}
+
 /// Una carta che si stampa senza bordi
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
