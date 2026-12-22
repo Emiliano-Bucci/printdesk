@@ -15,6 +15,7 @@ import {
   shouldRotate,
   type Fit,
   type PageDocument,
+  withCrops,
 } from "./pages";
 
 describe("pagePixels", () => {
@@ -264,5 +265,25 @@ describe("borrowCopy: le copie per l'anteprima, al massimo due", () => {
     const again = borrowCopy(key, async () => ok);
     expect(await again.bitmap).toBe(ok);
     again.done();
+  });
+});
+
+describe("withCrops: i pixel della foto ritagliata", () => {
+  const image = (width: number, height: number, dpi: number): PageDocument => ({
+    pages: 1,
+    pixels: { width, height, dpi },
+    render: () => Promise.reject(new Error("non serve")),
+    measure: () => Promise.reject(new Error("non serve")),
+    release: () => undefined,
+  });
+
+  it("conta quelli della foto, non quelli del ritaglio a 300 dpi", () => {
+    // Uno screenshot del Mac a 144 dpi, ritagliato a metà
+    expect(withCrops(image(2880, 1800, 144), { 1: image(3000, 3750, 300) }).pixels).toEqual({ width: 1440, height: 1800, dpi: 144 });
+    expect(withCrops(image(4032, 3024, 300), { 1: image(2000, 3024, 300) }).pixels).toEqual({ width: 2000, height: 3024, dpi: 300 });
+  });
+
+  it("senza ritaglio restano quelli della foto", () => {
+    expect(withCrops(image(2880, 1800, 144), {}).pixels).toEqual({ width: 2880, height: 1800, dpi: 144 });
   });
 });

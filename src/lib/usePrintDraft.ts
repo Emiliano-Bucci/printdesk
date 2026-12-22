@@ -40,6 +40,14 @@ export interface PrintDraft {
   /** Il campo non si legge: la colonna resta com'era */
   rangeError: string | null;
   setRange: (text: string) => void;
+  /**
+   * Le pagine si scelgono con il campo («Scegli» nella riga Pagine). Non si
+   * capisce da `range`: lo scrivono anche le pagine tolte dalla colonna, e lì
+   * la riga dice «Tutte» (cp/editor.html), finché sono in ordine. Sta qui e non nel pannello, che si
+   * smonta durante una stampa
+   */
+  picking: boolean;
+  setPicking: (picking: boolean) => void;
   /** Toglie o rimette una pagina dalla stampa */
   toggle: (page: number) => void;
   /** Sposta una pagina al posto `to` della colonna (da 0) */
@@ -173,6 +181,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const [list, setList] = useState<PageList | null>(null);
   const [range, setRangeText] = useState("");
   const [rangeError, setRangeError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   const [fit, setFit] = useState<Fit>("fit");
   const [turns, setTurns] = useState<Readonly<Record<number, number>>>({});
   const [reopened, setReopened] = useState<Reopened | null>(null);
@@ -231,6 +240,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     setList(null);
     setRangeText("");
     setRangeError(null);
+    setPicking(false);
     setFit("fit");
     setTurns({});
     setReopened(null);
@@ -291,6 +301,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     setList(null);
     setRangeText("");
     setRangeError(null);
+    setPicking(false);
     setFit("fit");
     setTurns({});
     setReopened(null);
@@ -308,6 +319,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     setList(null);
     setRangeText("");
     setRangeError(null);
+    setPicking(false);
     setFit(record.fit ?? "fit");
     setTurns({});
     setReopened({ settings: record.settings ?? null, same: null });
@@ -459,6 +471,8 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     range,
     rangeError,
     setRange,
+    picking,
+    setPicking,
     toggle,
     move,
     fit,

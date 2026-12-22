@@ -10,6 +10,7 @@ import type { PrintRecord } from "../src/lib/printRecord";
 import type { PrintSettings } from "../src/lib/printOptions";
 import {
   backend,
+  choosePages,
   docCard,
   docPanel,
   editorTitle,
@@ -36,7 +37,7 @@ const PDF = makePdf(3);
 const JPEG = readFileSync(new URL("../src/e2e/scan-preview.jpg", import.meta.url));
 
 const SETTINGS_KEY = "printdesk.printSettings";
-const STALE = "Alcune impostazioni non sono più disponibili: controlla prima di stampare";
+const STALE = "Alcune impostazioni non ci sono più: le ho cambiate";
 const REOPEN_ERROR = "Non riesco a riaprire questa stampa";
 
 /** Le impostazioni globali di partenza, diverse da quelle delle stampe qui sotto */
@@ -111,8 +112,14 @@ async function choosePrint(page: Page, title: string) {
   await expect(docPanel(page).locator("dl")).toBeVisible();
 }
 
-/** Le capacità della stampante sono lette: il formato si sceglie */
-const capsRead = (page: Page) => expect(main(page).getByRole("combobox", { name: "Formato" })).toBeEnabled({ timeout: 10_000 });
+/**
+ * Le capacità della stampante sono lette: il formato si sceglie. Dal T13 il
+ * formato sta nel menu Carta del pannello, che si apre qui
+ */
+const capsRead = async (page: Page) => {
+  await openMoreOptions(page);
+  await expect(main(page).getByRole("combobox", { name: "Formato" })).toBeEnabled({ timeout: 10_000 });
+};
 
 /** Il tempo in cui una stampa partita da sola avrebbe già chiamato print_page */
 const AUTO_START_GRACE_MS = 1_000;
@@ -259,6 +266,57 @@ test("ristampa-non-parte-da-sola: un'impostazione che la stampante non offre pi�
   expect(await printCalls(page)).toEqual([]);
   // Si stampa a mano, dopo aver controllato
   await expect(printButton(page)).toBeEnabled();
+});
+
+test("cambia-e-stampa: con le pagine da scegliere la riga riassunta cambiata è ambra", async ({ page }) => {
+  await openDocuments(page);
+  // Legal: la stampante di oggi non ce l'ha
+  await storePrint(page, RELAZIONE.id, record({ settings: { ...GLOBAL, media: "na_legal_8.5x14in" }, order: [1, 2, 3] }), PDF);
+  await choosePrint(page, "relazione.pdf");
+  await panelButton(page, "Cambia e stampa").click();
+  await expect(main(page).getByText(STALE)).toBeVisible({ timeout: 10_000 });
+  await choosePages(page, "1-2");
+  const folded = main(page).getByRole("button", { name: /^Colore, carta, margini/ });
+  // Il colore vero della fascia ambra (band.ambra), non solo il segno sulla riga
+  await expect(folded).toHaveCSS("background-color", "rgb(255, 248, 232)");
+});
+
+test("cambia-e-stampa: se cambiano solo le pagine l'avviso non dice di aver cambiato le impostazioni", async ({ page }) => {
+  await openDocuments(page);
+  // Il record parla di quattro pagine, il file ne ha tre
+  await storePrint(page, RELAZIONE.id, record({ settings: GLOBAL, pages: 4, order: [1, 2, 3, 4] }), PDF);
+  await choosePrint(page, "relazione.pdf");
+  await panelButton(page, "Cambia e stampa").click();
+  await expect(main(page).getByText("Alcune impostazioni non sono più disponibili: controlla prima di stampare")).toBeVisible({ timeout: 10_000 });
+  await expect(main(page).getByText(STALE)).toHaveCount(0);
+});
+
+test("cambia-e-stampa: le righe che la stampante ha fatto cambiare restano evidenziate finché non si toccano", async ({ page }) => {
+  await openDocuments(page);
+  // La foto salvata era 10×15 in qualità alta: questa stampante non ha né l'una né l'altra
+  await setScenario(page, "senza-10x15");
+  await storePrint(page, FOTO_MARE.entry.id, FOTO_MARE.record, JPEG);
+  await choosePrint(page, "foto-mare.jpg");
+  await panelButton(page, "Cambia e stampa").click();
+  await expect(main(page).getByText(STALE)).toBeVisible({ timeout: 10_000 });
+  const changed = main(page).locator("[data-changed]");
+  await expect(changed).toHaveCount(2);
+  await expect(changed.nth(0)).toContainText("Carta");
+  await expect(changed.nth(1)).toContainText("Qualità");
+
+  // Toccata una riga resta l'altra, con l'avviso
+  await main(page).getByRole("group", { name: "Qualità" }).getByRole("button", { name: "Bozza" }).click();
+  await expect(changed).toHaveCount(1);
+  await expect(changed).toContainText("Carta");
+  await expect(main(page).getByText(STALE)).toBeVisible();
+  // Una riga che non era cambiata non conta
+  await main(page).getByRole("button", { name: "Una copia in più" }).click();
+  await expect(changed).toHaveCount(1);
+
+  await main(page).getByRole("button", { name: /^Carta\b/ }).click();
+  await main(page).getByRole("combobox", { name: "Formato" }).selectOption("iso_a5_148x210mm");
+  await expect(changed).toHaveCount(0);
+  await expect(main(page).getByText(STALE)).toHaveCount(0);
 });
 
 test("ristampa-non-parte-da-sola: con la stampante che non risponde l'editor si apre fermo, col motivo del pulsante Stampa", async ({ page }) => {

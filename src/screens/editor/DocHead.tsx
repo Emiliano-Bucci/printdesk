@@ -14,7 +14,7 @@ export function DocHead({
   onClose,
 }: {
   name: string;
-  /** "3 pagine, A4, dal Mac", o lo stato della stampa */
+  /** "3 pagine, A4, dal Mac", "3 pagine, PDF, da Documenti", o lo stato della stampa */
   detail: string;
   printing: boolean;
   onClose: () => void;
@@ -105,7 +105,8 @@ const closeButton = css({
   color: "text",
   fontSize: "14px",
   fontWeight: "semibold",
-  _hover: { bg: "band.blu" },
+  transition: "background .15s",
+  _hover: { bg: "ctl.ghostHover" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive" },
   _disabled: { color: "muted", cursor: "default", _hover: { bg: "transparent" } },
-  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
 });

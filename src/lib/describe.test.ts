@@ -1,6 +1,6 @@
 import { describe as suite, expect, it } from "vitest";
 import type { PrinterStatus } from "../api";
-import { blockingAlerts, describe, describeInks, formatContact } from "./describe";
+import { blockingAlerts, describe, describeInks, formatContact, printNotice } from "./describe";
 
 // Valori letti dalla HP OfficeJet 3833 vera con ipptool, il 2026-12-15
 const officejet: PrinterStatus = {
@@ -69,5 +69,26 @@ suite("formatContact", () => {
     const now = new Date(2026, 11, 15, 12, 0).getTime();
     expect(formatContact(new Date(2026, 11, 15, 9, 41).getTime(), now)).toBe("oggi alle 9:41");
     expect(formatContact(new Date(2026, 11, 14, 18, 5).getTime(), now)).toBe("ieri alle 18:05");
+  });
+});
+
+suite("printNotice", () => {
+  const ok = officejet.markers.map((m) => ({ ...m, level: 80 }));
+  const of = (over: Partial<PrinterStatus>) => printNotice(describe({ ...officejet, reasons: [], markers: ok, ...over }));
+
+  it("niente da dire con la stampante a posto", () => expect(of({})).toBeNull());
+
+  it("l'inchiostro basso in ambra, con le pagine se la cartuccia è una", () => {
+    expect(of({ markers: [{ ...ok[0], level: 12 }, ok[1]] })).toEqual({ text: "Colore quasi finito: circa 20 pagine", stops: false });
+    expect(of({ markers: ok.map((m) => ({ ...m, level: 10 })) })).toEqual({ text: "Inchiostro quasi finito", stops: false });
+  });
+
+  it("quello che ferma la stampante viene prima dell'inchiostro", () => {
+    const low = ok.map((m) => ({ ...m, level: 10 }));
+    expect(of({ state: "stopped", reasons: [{ keyword: "media-empty", severity: "error" }], markers: low })).toEqual({
+      text: "Carta finita: metti fogli A4 nel vassoio",
+      stops: true,
+    });
+    expect(of({ reasons: [{ keyword: "media-empty", severity: "report" }], markers: low })?.stops).toBe(false);
   });
 });

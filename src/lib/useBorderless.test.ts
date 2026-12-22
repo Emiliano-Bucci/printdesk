@@ -41,11 +41,11 @@ describe("useBorderless", () => {
     const { result } = renderHook(() => useBorderless({ host: "192.0.2.10" }));
     act(() => result.current.ensure());
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.media).toEqual([]);
+    expect(result.current).toMatchObject({ media: [], failed: true });
     // Il fallimento non resta qui per sempre (Rust lo ricorda per qualche minuto)
     act(() => result.current.ensure());
     expect(ask).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(result.current).toMatchObject({ media: [photo], loading: false }));
+    await waitFor(() => expect(result.current).toMatchObject({ media: [photo], loading: false, failed: false }));
   });
 
   it("una risposta del vecchio indirizzo arrivata tardi si ignora", async () => {

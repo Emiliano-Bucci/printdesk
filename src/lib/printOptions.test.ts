@@ -6,11 +6,13 @@ import {
   canBorderless,
   defaultSettings,
   genericMediaLabel,
+  inkEstimate,
   sheetSummary,
   summary,
   toPrintOptions,
   validateSettings,
 } from "./printOptions";
+import { planSheets } from "./printRun";
 
 // Valori letti dalla HP OfficeJet 3833 vera con ipptool (2026-12-15), ridotti
 const officejet: Capabilities = {
@@ -174,14 +176,15 @@ describe("sheetSummary", () => {
   const base = defaultSettings(c);
 
   it("dice quanti fogli escono, e come", () => {
-    expect(sheetSummary(base, c, [1, 2])).toEqual({ head: "2 pagine, solo fronte, a colori: 2 fogli A4.", copies: null });
-    expect(sheetSummary({ ...base, color: false }, c, [3])).toEqual({ head: "1 pagina, solo fronte, in bianco e nero: 1 foglio A4.", copies: null });
+    expect(sheetSummary(base, c, [1, 2])).toEqual({ head: "2 pagine, solo fronte, a colori: 2 fogli A4.", copies: null, sheets: 2 });
+    expect(sheetSummary({ ...base, color: false }, c, [3])).toEqual({ head: "1 pagina, solo fronte, in bianco e nero: 1 foglio A4.", copies: null, sheets: 1 });
   });
 
   it("fronte e retro con le copie: i fogli sono la metà, e le copie escono in ordine", () => {
     expect(sheetSummary({ ...base, copies: 2, duplex: true }, c, [1, 2])).toEqual({
       head: "2 copie di 2 pagine, fronte e retro, a colori: 2 fogli A4.",
       copies: "Le copie escono già in ordine (1-2, 1-2).",
+      sheets: 2,
     });
     // Pagine dispari: l'ultimo foglio ha il retro bianco
     expect(sheetSummary({ ...base, duplex: true }, c, [1, 2, 3]).head).toBe("3 pagine, fronte e retro, a colori: 2 fogli A4.");
@@ -189,6 +192,151 @@ describe("sheetSummary", () => {
 
   it("un ordine lungo non entra nella frase", () => {
     expect(sheetSummary({ ...base, copies: 3 }, c, [5, 1, 3, 2, 4]).copies).toBe("Le copie escono già in ordine.");
+  });
+});
+
+// T13/AC7: lo scontrino del pannello Stampa stima l'inchiostro che resta
+// dopo la stampa, dai livelli letti dalla stampante (INKS_OK: nero 80,
+// colore 70), con la resa dichiarata delle HP 302 (nero 190 pagine, colore
+// 165 pagine al 5% di copertura). Le cifre attese sono quelle delle tavole
+// cp/editor, cp/editor-foto e cp/editor-pagine.
+describe("stima dell'inchiostro per la stampa", () => {
+  const photo = { keyword: "om_small-photo_100x150mm", widthHmm: 10000, heightHmm: 15000, mediaTypes: ["photographic-glossy"] };
+  const c = choicesFor({ ...officejet, zeroMargins: true }, [photo]);
+  const doc = defaultSettings(c);
+  const foto = { ...doc, media: photo.keyword, mediaType: "photographic-glossy", quality: "high" as const, borderless: true };
+  const levels = { black: 80, color: 70 };
+
+  it("documento A4 comune a colori, qualità normale, 2 pagine: Nero 80 → 79, Colore 70 → 67 (cp/editor)", () => {
+    expect(inkEstimate(doc, c, 2, levels)).toEqual({ black: { before: 80, after: 79 }, color: { before: 70, after: 67 } });
+  });
+
+  it("le pagine 1-2 in fronte e retro consumano come due pagine (cp/editor-pagine)", () => {
+    expect(inkEstimate({ ...doc, duplex: true }, c, 2, levels)).toEqual({ black: { before: 80, after: 79 }, color: { before: 70, after: 67 } });
+  });
+
+  it("una foto 10×15 lucida senza bordi, qualità alta: Nero 80 → 80, Colore 70 → 66 (cp/editor-foto)", () => {
+    expect(inkEstimate(foto, c, 1, levels)).toEqual({ black: { before: 80, after: 80 }, color: { before: 70, after: 66 } });
+  });
+
+  it("arrotondata all'unità, mai sotto zero", () => {
+    for (const pages of [1, 3, 7, 13, 40, 1000]) {
+      for (const s of [doc, foto, { ...doc, color: false }, { ...doc, quality: "draft" as const }]) {
+        const e = inkEstimate(s, c, pages, { black: 63, color: 41 });
+        for (const ink of [e.black, e.color]) {
+          expect(ink).not.toBeNull();
+          expect(Number.isInteger(ink!.after)).toBe(true);
+          expect(ink!.after).toBeGreaterThanOrEqual(0);
+          expect(ink!.after).toBeLessThanOrEqual(ink!.before);
+        }
+      }
+    }
+    expect(inkEstimate(doc, c, 1000, levels)).toEqual({ black: { before: 80, after: 0 }, color: { before: 70, after: 0 } });
+  });
+
+  it("la resa dichiarata: 190 pagine in nero e 165 a colori svuotano le cartucce piene", () => {
+    const full = { black: 100, color: 100 };
+    expect(inkEstimate({ ...doc, color: false }, c, 190, full).black).toEqual({ before: 100, after: 0 });
+    expect(inkEstimate({ ...doc, color: false }, c, 150, full).black!.after).toBeGreaterThan(0);
+    expect(inkEstimate(doc, c, 165, full).color).toEqual({ before: 100, after: 0 });
+  });
+
+  it("in bianco e nero il colore non scende", () => {
+    const e = inkEstimate({ ...doc, color: false }, c, 20, levels);
+    expect(e.color).toEqual({ before: 70, after: 70 });
+    expect(e.black!.after).toBeLessThan(80);
+  });
+
+  it("per pagina: le copie contano come pagine, e più pagine consumano di più", () => {
+    expect(inkEstimate({ ...doc, copies: 2 }, c, 10, levels)).toEqual(inkEstimate(doc, c, 20, levels));
+    const few = inkEstimate(doc, c, 5, levels);
+    const many = inkEstimate(doc, c, 30, levels);
+    expect(many.black!.after).toBeLessThan(few.black!.after);
+    expect(many.color!.after).toBeLessThan(few.color!.after);
+  });
+
+  it("per qualità: la bozza consuma meno della normale, la normale meno dell'alta", () => {
+    const at = (quality: "draft" | "normal" | "high") => inkEstimate({ ...doc, quality }, c, 40, { black: 100, color: 100 });
+    const [draft, normal, high] = [at("draft"), at("normal"), at("high")];
+    expect(draft.black!.after).toBeGreaterThanOrEqual(normal.black!.after);
+    expect(normal.black!.after).toBeGreaterThanOrEqual(high.black!.after);
+    expect(draft.color!.after).toBeGreaterThan(high.color!.after);
+  });
+
+  it("senza il livello letto quella cartuccia non si stima", () => {
+    expect(inkEstimate(doc, c, 2, { black: null, color: 70 })).toEqual({ black: null, color: { before: 70, after: 67 } });
+    expect(inkEstimate(doc, c, 2, { black: 80, color: null })).toEqual({ black: { before: 80, after: 79 }, color: null });
+  });
+});
+
+// T13/INV1: le scelte inviate alla stampante restano quelle di oggi per le
+// stesse scelte dell'utente: le opzioni di ogni pagina (toPrintOptions) e i
+// fogli con copie e fronte e retro (planSheets).
+describe("impostazioni inviate invariate", () => {
+  const photo = { keyword: "om_small-photo_100x150mm", widthHmm: 10000, heightHmm: 15000, mediaTypes: ["photographic-glossy"] };
+  const c = choicesFor({ ...officejet, zeroMargins: true }, [photo]);
+  const doc = defaultSettings(c);
+
+  it("documento A4 comune a colori, qualità normale", () => {
+    expect(validateSettings(doc, c)).toBeNull();
+    expect(toPrintOptions(doc, c, "relazione.pdf")).toEqual({
+      widthHmm: 21000,
+      heightHmm: 29700,
+      mediaType: "stationery",
+      quality: "normal",
+      color: true,
+      jobName: "relazione.pdf",
+      borderless: false,
+    });
+  });
+
+  it("foto 10×15 lucida senza bordi, qualità alta", () => {
+    const s = { ...doc, media: photo.keyword, mediaType: "photographic-glossy", quality: "high" as const, borderless: true };
+    expect(validateSettings(s, c)).toBeNull();
+    expect(toPrintOptions(s, c, "mare.png")).toEqual({
+      widthHmm: 10000,
+      heightHmm: 15000,
+      mediaType: "photographic-glossy",
+      quality: "high",
+      color: true,
+      jobName: "mare.png",
+      borderless: true,
+    });
+  });
+
+  it("bianco e nero in bozza su A5, senza bordi scelto ma non permesso: con i bordi", () => {
+    const s = { ...doc, media: "iso_a5_148x210mm", quality: "draft" as const, color: false, borderless: true, copies: 3 };
+    expect(validateSettings(s, c)).toBeNull();
+    expect(toPrintOptions(s, c, "lettera.pdf")).toEqual({
+      widthHmm: 14800,
+      heightHmm: 21000,
+      mediaType: "stationery",
+      quality: "draft",
+      color: false,
+      jobName: "lettera.pdf",
+      borderless: false,
+    });
+  });
+
+  it("copie e fronte e retro: i fogli e il giro di oggi", () => {
+    expect(planSheets([1, 2], 2, null)).toEqual({
+      sheets: [
+        { page: 1, copy: 1 },
+        { page: 2, copy: 1 },
+        { page: 1, copy: 2 },
+        { page: 2, copy: 2 },
+      ],
+      turnAt: null,
+    });
+    expect(planSheets([1, 2, 3], 1, { reverse: false, upsideDown: false })).toEqual({
+      sheets: [
+        { page: 1, copy: 1 },
+        { page: 3, copy: 1 },
+        { page: 2, copy: 1, front: 1 },
+        { page: null, copy: 1, front: 3 },
+      ],
+      turnAt: 2,
+    });
   });
 });
 

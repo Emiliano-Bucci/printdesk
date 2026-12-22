@@ -385,8 +385,16 @@ export interface PageSize {
   heightHmm: number;
 }
 
+export interface ImagePixels {
+  width: number;
+  height: number;
+  dpi: number;
+}
+
 export interface PageDocument {
   readonly pages: number;
+  /** I pixel di un'immagine, raddrizzata, e la sua densità; assente per un PDF e per più file insieme */
+  readonly pixels?: ImagePixels;
   /** Pagina n (da 1) come JPEG grande quanto il foglio. */
   render: Render;
   /** Quanto è grande la pagina n alla misura vera (Reale) */
@@ -397,6 +405,7 @@ export interface PageDocument {
 
 interface Loaded {
   pages: number;
+  pixels?: ImagePixels;
   render: Render;
   measure(n: number): Promise<PageSize>;
   destroy(): void;
@@ -432,6 +441,7 @@ export async function openDocument(file: File): Promise<PageDocument> {
   let released = false;
   return {
     pages: loaded.pages,
+    pixels: loaded.pixels,
     render: (n, sheet, look, signal) => {
       if (released) return Promise.reject(new Error("documento già chiuso"));
       return loaded.render(n, sheet, look, signal);
@@ -563,6 +573,7 @@ async function loadImage(file: File): Promise<Loaded> {
   let released = false;
   return {
     pages: 1,
+    pixels: { ...size, dpi },
     async render(n, sheet, look, signal) {
       if (released) throw new Error("documento già chiuso");
       if (n !== 1) throw new RangeError(`Pagina ${n} fuori dall'immagine`);
@@ -779,6 +790,16 @@ export async function cropImage(source: ImageBitmap, spec: CropSpec, dpi: number
 }
 
 /**
+ * I pixel della foto rimasti nel ritaglio. Il ritaglio si disegna a CROP_DPI:
+ * una foto con un'altra densità ne avrebbe di più o di meno di quelli veri.
+ */
+function cropPixels(photo?: ImagePixels, crop?: ImagePixels): ImagePixels | undefined {
+  if (!photo || !crop) return crop ?? photo;
+  const scale = photo.dpi / crop.dpi;
+  return { width: Math.round(crop.width * scale), height: Math.round(crop.height * scale), dpi: photo.dpi };
+}
+
+/**
  * Il documento con alcune pagine sostituite da quelle ritagliate (documenti di
  * una pagina sola, aperti da un JPEG). Chiuderlo chiude anche quelle.
  */
@@ -786,6 +807,7 @@ export function withCrops(doc: PageDocument, crops: Readonly<Record<number, Page
   const at = (n: number): PageDocument | null => crops[n] ?? null;
   return {
     pages: doc.pages,
+    pixels: doc.pages === 1 ? cropPixels(doc.pixels, at(1)?.pixels) : undefined,
     render: (n, sheet, look, signal) => at(n)?.render(1, sheet, look, signal) ?? doc.render(n, sheet, look, signal),
     measure: (n) => at(n)?.measure(1) ?? doc.measure(n),
     release() {

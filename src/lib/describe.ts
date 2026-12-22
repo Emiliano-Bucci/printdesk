@@ -201,6 +201,25 @@ export function lowInkNotice(inks: Ink[]): { title: string; text: string } {
 }
 
 /**
+ * L'avviso più importante in una riga sola, sopra il pulsante del pannello
+ * Stampa (catalogo editor.md, «Avvisi sopra il pulsante»): prima quello che
+ * ferma la stampante, poi l'inchiostro. `stops`: rosso, altrimenti ambra
+ */
+export function printNotice(d: Description): { text: string; stops: boolean } | null {
+  const alerts = blockingAlerts(d);
+  const alert = alerts.find((a) => a.stops) ?? alerts[0];
+  if (alert) {
+    // Il rimedio della carta ci sta nella riga; gli altri li dice la Scrivania
+    const text = alert.id === "paper" ? `${alert.title}: metti fogli ${d.media} nel vassoio` : alert.title;
+    return { text, stops: alert.stops };
+  }
+  const low = d.inks.filter((i) => i.low && i.kind !== "other");
+  if (low.length === 0) return null;
+  const left = low.length === 1 ? pagesLeft(low[0]) : null;
+  return { text: [lowInkNotice(d.inks).title, left].filter(Boolean).join(": "), stops: false };
+}
+
+/**
  * L'ultimo contatto corto, per la pillola: oggi solo "alle 10.32" (tavola
  * cp/scrivania-nonrisponde), gli altri giorni come formatContact
  */

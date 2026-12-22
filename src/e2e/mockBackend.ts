@@ -1041,7 +1041,10 @@ export function installMockBackend() {
         return toPrinter(LATENCY_MS.status, () => scenario.capabilities ?? CAPABILITIES);
 
       case "printer_borderless":
-        return toPrinter(LATENCY_MS.status, () => scenario.borderless ?? []);
+        return toPrinter(LATENCY_MS.status, () => {
+          if (scenario.borderlessError) throw scenario.borderlessError;
+          return scenario.borderless ?? [];
+        });
 
       case "print_page": {
         if (!(payload instanceof ArrayBuffer)) throw new Error("print_page vuole un corpo binario");

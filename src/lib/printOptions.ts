@@ -265,17 +265,17 @@ export const mediaShort = (m: MediaChoice) => m.label.split(" · ")[0];
 /**
  * Il riepilogo sopra il pulsante: quanti fogli escono, e come.
  * "2 copie di 2 pagine, fronte e retro: 2 fogli A4." e, con le copie,
- * "Le copie escono già in ordine (1-2, 1-2)."
+ * "Le copie escono già in ordine (1-2, 1-2)." `sheets`: i fogli, per lo scontrino.
  */
-export function sheetSummary(s: PrintSettings, c: PrintChoices, order: readonly number[]): { head: string; copies: string | null } {
+export function sheetSummary(s: PrintSettings, c: PrintChoices, order: readonly number[]): { head: string; copies: string | null; sheets: number } {
   const n = order.length;
   const twoSided = s.duplex && n > 1;
-  const perCopy = twoSided ? Math.ceil(n / 2) : n;
+  const sheets = (twoSided ? Math.ceil(n / 2) : n) * s.copies;
   const media = findMedia(c, s.media);
   const pages = plural(n, "pagina", "pagine");
   const what = s.copies > 1 ? `${s.copies} copie di ${pages}` : pages;
   const how = [twoSided ? "fronte e retro" : "solo fronte", s.color ? "a colori" : "in bianco e nero"].join(", ");
-  const paper = [plural(perCopy * s.copies, "foglio", "fogli"), media && mediaShort(media), borderlessFor(s, c) ? "senza bordi" : null]
+  const paper = [plural(sheets, "foglio", "fogli"), media && mediaShort(media), borderlessFor(s, c) ? "senza bordi" : null]
     .filter(Boolean)
     .join(" ");
   let copies: string | null = null;
@@ -284,5 +284,175 @@ export function sheetSummary(s: PrintSettings, c: PrintChoices, order: readonly 
     const one = formatRange(order, 0);
     copies = one.length <= 12 ? `Le copie escono già in ordine (${one}, ${one}).` : "Le copie escono già in ordine.";
   }
-  return { head: `${what}, ${how}: ${paper}.`, copies };
+  return { head: `${what}, ${how}: ${paper}.`, copies, sheets };
+}
+
+// ——— Il pannello Stampa delle tavole cp (cp/editor, cp/editor-foto, cp/editor-pagine) ———
+
+const PHOTO_MEDIA = "om_small-photo_100x150mm";
+const PHOTO_TYPE = "photographic-glossy";
+
+// Il formato in poche lettere, come lo scrivono le tavole: "A4", "10×15"
+const MEDIA_SHORT: Record<string, string> = {
+  iso_a4_210x297mm: "A4",
+  iso_a5_148x210mm: "A5",
+  iso_a6_105x148mm: "A6",
+  [PHOTO_MEDIA]: "10×15",
+  na_5x7_5x7in: "13×18",
+  iso_b5_176x250mm: "B5",
+  "na_letter_8.5x11in": "Lettera",
+  "na_legal_8.5x14in": "Legal",
+  iso_dl_110x220mm: "Busta DL",
+  iso_c5_162x229mm: "Busta C5",
+  iso_c6_114x162mm: "Busta C6",
+};
+
+// Il tipo di carta in una parola, dopo il formato: "A4 comune", "10×15 lucida"
+const MEDIA_TYPE_WORDS: Record<string, string> = {
+  stationery: "comune",
+  [PHOTO_TYPE]: "lucida",
+  "com.hp.specialty-glossy": "lucida",
+  "com.hp.specialty-matte": "opaca",
+};
+
+/** "A4", "10×15"; gli altri formati con il nome del menu */
+export const paperSize = (m: MediaChoice) => MEDIA_SHORT[m.keyword] ?? mediaShort(m);
+
+/** La carta della riga Carta: "A4, carta comune", "10×15, fotografica lucida" */
+export function paperLabel(s: Pick<PrintSettings, "media" | "mediaType">, c: PrintChoices): string {
+  const m = findMedia(c, s.media);
+  const type = c.mediaTypes.find((t) => t.value === s.mediaType)?.label ?? mediaTypeLabel(s.mediaType);
+  return [m && paperSize(m), type.toLowerCase()].filter(Boolean).join(", ");
+}
+
+/** La carta in breve, nei preset e nei riassunti: "A4 comune", "10×15 lucida" */
+export function paperShort(s: Pick<PrintSettings, "media" | "mediaType">, c: PrintChoices): string {
+  const m = findMedia(c, s.media);
+  const type = MEDIA_TYPE_WORDS[s.mediaType] ?? mediaTypeLabel(s.mediaType).toLowerCase();
+  return [m && paperSize(m), type].filter(Boolean).join(" ");
+}
+
+/** Una busta: il senza bordi non si offre */
+export const isEnvelope = (s: Pick<PrintSettings, "media" | "mediaType">) =>
+  s.mediaType.includes("envelope") || /^(iso_(dl|c\d+)_|na_number-|.*env)/.test(s.media);
+
+/** I preset in cima al pannello: Documento (A4 comune) e Foto (10×15 lucida, senza bordi, alta) */
+export type Preset = "document" | "photo";
+
+/** La carta fotografica 10 × 15, se la stampante la dichiara (anche con un altro nome) */
+function photoMedia(c: PrintChoices): MediaChoice | undefined {
+  return (
+    findMedia(c, PHOTO_MEDIA) ??
+    [...c.media, ...c.otherMedia].find((m) => Math.abs(m.widthHmm - 10000) <= 200 && Math.abs(m.heightHmm - 15000) <= 300)
+  );
+}
+
+/** Il primo tipo di carta fotografica tra quelli offerti, la lucida prima */
+function photoType(c: PrintChoices, among: readonly string[] = c.mediaTypes.map((t) => t.value)): string | undefined {
+  return among.find((t) => t === PHOTO_TYPE) ?? among.find((t) => t.includes("photo"));
+}
+
+/** Le scelte di un preset con questa stampante; quelle che non offre restano come sono */
+export function presetSettings(preset: Preset, c: PrintChoices): Partial<PrintSettings> {
+  const has = (q: Quality) => c.qualities.some((x) => x.value === q);
+  if (preset === "document") {
+    return {
+      ...(findMedia(c, DEFAULT_MEDIA) ? { media: DEFAULT_MEDIA } : {}),
+      ...(c.mediaTypes.some((t) => t.value === "stationery") ? { mediaType: "stationery" } : {}),
+      ...(has("normal") ? { quality: "normal" as const } : {}),
+      borderless: false,
+    };
+  }
+  const media = photoMedia(c);
+  const type = photoType(c);
+  return {
+    ...(media ? { media: media.keyword } : {}),
+    ...(type ? { mediaType: type } : {}),
+    ...(has("high") ? { quality: "high" as const } : {}),
+    // Senza margini a zero il senza bordi non c'è: la foto esce con i margini
+    borderless: c.zeroMargins,
+  };
+}
+
+/** Il preset che le impostazioni rispecchiano, se uno */
+export function activePreset(s: PrintSettings, c: PrintChoices): Preset | null {
+  if (s.media === DEFAULT_MEDIA && s.mediaType === "stationery" && !s.borderless) return "document";
+  const media = photoMedia(c);
+  if (media && s.media === media.keyword && s.mediaType === photoType(c) && (s.borderless || !c.zeroMargins)) return "photo";
+  return null;
+}
+
+/**
+ * La carta per il senza bordi, quando quella scelta non lo permette: la prima
+ * carta fotografica che la stampante stampa così, nell'ordine del menu. Finché
+ * le carte senza bordi non sono arrivate, la 10 × 15 lucida (le si chiedono
+ * proprio scegliendola: borderlessMatters). null: nessuna.
+ */
+export function borderlessPaper(c: PrintChoices): Pick<PrintSettings, "media" | "mediaType"> | null {
+  if (!c.zeroMargins) return null;
+  const offered = c.mediaTypes.map((t) => t.value);
+  if (c.borderless.length === 0) {
+    const media = photoMedia(c);
+    const type = photoType(c);
+    return media && type ? { media: media.keyword, mediaType: type } : null;
+  }
+  let fallback: Pick<PrintSettings, "media" | "mediaType"> | null = null;
+  for (const m of [...c.media, ...c.otherMedia]) {
+    const b = c.borderless.find((x) => x.keyword === m.keyword);
+    if (!b) continue;
+    const types = b.mediaTypes === null ? offered : offered.filter((t) => b.mediaTypes!.includes(t));
+    const photo = photoType(c, types);
+    if (photo) return { media: m.keyword, mediaType: photo };
+    const any = types.find((t) => !t.includes("envelope"));
+    if (!fallback && any) fallback = { media: m.keyword, mediaType: any };
+  }
+  return fallback;
+}
+
+/** La resa dichiarata delle HP 302, in pagine al 5% di copertura (ISO/IEC 24711) */
+export const HP302_YIELD = { black: 190, color: 165 } as const;
+
+const A4_AREA_HMM2 = 21000 * 29700;
+/** Quanto inchiostro in più o in meno mette la stampante per qualità */
+const QUALITY_INK: Record<Quality, number> = { draft: 0.7, normal: 1, high: 1.3 };
+
+/**
+ * La copertura di una pagina rispetto alla pagina di prova della resa (5%):
+ * un documento ha il nero del testo e, a colori, titoli e figure (12,5%); una
+ * foto su carta fotografica copre tutto il foglio di colore.
+ */
+function inkCoverage(s: PrintSettings): { black: number; color: number } {
+  if (!s.color) return { black: 1, color: 0 };
+  return s.mediaType.includes("photo") ? { black: 1, color: 20 } : { black: 1, color: 2.5 };
+}
+
+export interface InkLevels {
+  black: number | null;
+  color: number | null;
+}
+
+export interface InkChange {
+  before: number;
+  after: number;
+}
+
+/**
+ * L'inchiostro prima e dopo la stampa, in percentuale e arrotondato
+ * all'unità: una stima per pagina (`pages`, per copia), colore e qualità,
+ * dalla resa dichiarata delle HP 302 e dai livelli letti dalla stampante.
+ * Il fronte e retro non cambia niente: le facciate sono le stesse. Senza il
+ * livello letto quella cartuccia non si stima (null).
+ */
+export function inkEstimate(s: PrintSettings, c: PrintChoices, pages: number, levels: InkLevels): { black: InkChange | null; color: InkChange | null } {
+  const m = findMedia(c, s.media);
+  const area = m ? (m.widthHmm * m.heightHmm) / A4_AREA_HMM2 : 1;
+  const sides = Math.max(0, pages) * s.copies;
+  const coverage = inkCoverage(s);
+  const one = (kind: keyof InkLevels): InkChange | null => {
+    const before = levels[kind];
+    if (before === null) return null;
+    const used = (sides * area * coverage[kind] * QUALITY_INK[s.quality] * 100) / HP302_YIELD[kind];
+    return { before, after: Math.min(before, Math.max(0, Math.round(before - used))) };
+  };
+  return { black: one("black"), color: one("color") };
 }

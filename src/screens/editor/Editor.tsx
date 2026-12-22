@@ -11,9 +11,11 @@
 // l'avviso sopra le schede lo dice, e lo apre a richiesta.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ArchiveEntry } from "../../api";
+import { TriangleAlert } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { MovedCard } from "../../components/MovedCard";
 import { textLink } from "../../ui";
+import { describe, printNotice } from "../../lib/describe";
 import { haltFor } from "../../lib/halt";
 import { chosenPages } from "../../lib/pageRange";
 import { effectiveFit, type PageDocument } from "../../lib/pages";
@@ -34,7 +36,7 @@ import { CropStage } from "./CropStage";
 import { DocHead } from "./DocHead";
 import { DuplexCheck } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
-import { panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
+import { isOnePhoto, panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
 import { SavePanel, useDocSave, type DocSource, type OnSaved, type ReplacePages, type SavePages } from "./panels/SavePanel";
 import { SharePanel, useDocShare } from "./panels/SharePanel";
 import { SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
@@ -87,8 +89,10 @@ interface Props {
   scan?: { scanner: ScannerState; blocked?: string; onSaved: (entry: ArchiveEntry) => void };
 }
 
-/** Il file riaperto o le sue impostazioni non sono più quelli della stampa */
-const STALE_REPRINT = "Alcune impostazioni non sono più disponibili: controlla prima di stampare";
+/** Le impostazioni della stampa riaperta che la stampante non ha più, già cambiate (catalogo editor.md) */
+const REPRINT_CHANGED = "Alcune impostazioni non ci sono più: le ho cambiate";
+/** Non torna qualcos'altro (le pagine, il senza bordi che non si sa): niente è stato cambiato, si controlla */
+const REPRINT_CHECK = "Alcune impostazioni non sono più disponibili: controlla prima di stampare";
 
 export function Editor({
   printer,
@@ -138,9 +142,10 @@ export function Editor({
   const rs = session ? null : run.state;
   const running = isRunning(rs);
   const reopened = draft.reopened;
-  const print = usePrintSettings(caps, borderless, !running && !blocked, reopened?.settings ?? null, draft.dropReopened);
+  const print = usePrintSettings(caps, borderless, !running && !blocked, reopened?.settings ?? null, draft.dropReopened, draft.files);
   // La stampa riaperta non torna tutta: impostazioni non più offerte, o pagine diverse
-  const stale = !!reopened && !draft.error && (print.stale || reopened.same === false);
+  // L'avviso resta finché una riga cambiata non è stata toccata
+  const stale = !draft.error && (print.changed.size > 0 || (!!reopened && (print.stale || reopened.same === false)));
   const [duplex, confirmDuplex] = useDuplexSetup(printer);
   const info = run.info;
   const fileName = info?.fileName ?? "";
@@ -201,6 +206,8 @@ export function Editor({
   // Ferma per un avviso o in attesa della stampante: in alto si vede dove è arrivata
   const stopped =
     rs && halt ? pausedAt(rs) : rs && running && rs.busy && rs.current ? `in attesa alla ${sheetText(rs.current, rs)}` : null;
+  // Una foto sola dice i suoi pixel (cp/editor-foto.html)
+  const photo = isOnePhoto(draft) ? draft.doc?.pixels : undefined;
   const detail = session
     ? session.detail
     : rs && info
@@ -209,9 +216,16 @@ export function Editor({
         ? "Non si può stampare"
         : draft.counting && !draft.pages
           ? "Apro il file…"
-          : [draft.pages && plural(draft.pages, "pagina", "pagine"), print.media && mediaShort(print.media), "dal Mac"]
-              .filter(Boolean)
-              .join(", ");
+          : photo
+            ? `1 foto, ${photo.width} × ${photo.height}`
+            : [
+                draft.pages && plural(draft.pages, "pagina", "pagine"),
+                // Un documento di Documenti dice com'è salvato (cp/editor-salva.html), i file del Mac
+                // la carta. Con altri file aggiunti non ha più il suo nome, e non è più quello
+                ...(source && draft.name ? [source.format.toUpperCase(), "da Documenti"] : [print.media && mediaShort(print.media), "dal Mac"]),
+              ]
+                .filter(Boolean)
+                .join(", ");
 
   let center: ReactNode;
   if (session && (session.current !== null || !draft.doc)) {
@@ -374,16 +388,22 @@ export function Editor({
               draft={draft}
               printerDown={!status && !!error}
               printerBusy={status?.state === "processing"}
+              inks={{
+                black: status?.markers.find((m) => m.kind === "black")?.level ?? null,
+                color: status?.markers.find((m) => m.kind === "color")?.level ?? null,
+              }}
               notice={
                 <>
                   <MovedCard state={state} />
                   {stale && (
                     <p role="status" className={staleNote}>
-                      {STALE_REPRINT}
+                      <TriangleAlert size={16} strokeWidth={2} aria-hidden="true" className={css({ flex: "none" })} />
+                      {print.changed.size > 0 ? REPRINT_CHANGED : REPRINT_CHECK}
                     </p>
                   )}
                 </>
               }
+              warning={status && printNotice(describe(status))}
               blocked={blocked ?? (testDone ? "Prima rispondi alle domande sul foglio di prova." : undefined)}
               duplex={duplex}
               onPrint={(settings, choices, chosen) => {
@@ -446,12 +466,16 @@ const panelRaw = css.raw({
 
 const staleNote = css({
   m: 0,
-  bg: "zone",
-  borderRadius: "12px",
-  p: "10px 12px",
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  bg: "band.ambra",
+  border: "1px solid {colors.band.ambraBorder}",
+  borderRadius: "10px",
+  p: "9px 12px",
   fontSize: "13px",
   lineHeight: 1.4,
-  color: "error",
+  color: "warningText",
 });
 
 const runCenter = css({

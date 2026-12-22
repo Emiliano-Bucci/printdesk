@@ -2,12 +2,14 @@
 // l'intervallo scritto, il fronte e retro in due giri, il senza bordi, e la
 // stampa in corso che resta nell'editor con le pagine segnate.
 import type { Page } from "@playwright/test";
+import { ARCHIVE } from "../src/e2e/scenarios";
 import {
-  BORDERLESS_NO,
   A4_300DPI,
   chooseFiles,
   choosePages,
   desk,
+  docCard,
+  docPanel,
   editorTitle,
   expect,
   expectBackendHealthy,
@@ -19,6 +21,7 @@ import {
   openApp,
   openMoreOptions,
   openPrint,
+  openSection,
   optionSwitch,
   printButton,
   printTile,
@@ -27,6 +30,7 @@ import {
   setScenario,
   sheetsBox,
   test,
+  titleBar,
   zoneWord,
 } from "./fixtures";
 
@@ -88,6 +92,9 @@ test.describe("la colonna delle pagine", () => {
     await choosePages(page, "1-3, 5");
     await expectRows(page, ["1", "2", "3", "4 · esclusa", "5"]);
     await expect(sheetsBox(page)).toHaveText("4 pagine, solo fronte, a colori: 4 fogli A4.");
+    await page.getByRole("button", { name: /^Colore, carta, margini/ }).click();
+    // La riga sparisce: il focus va al primo campo che si può usare
+    await expect(page.getByRole("group", { name: "Colore", exact: true }).getByRole("button", { name: "A colori" })).toBeFocused();
     await printButton(page).click();
     await finished(page);
     expect(await sentNames(page)).toEqual(["pagina 1 di 5", "pagina 2 di 5", "pagina 3 di 5", "pagina 5 di 5"]);
@@ -179,27 +186,45 @@ test.describe("fronte e retro", () => {
   });
 });
 
+test("barra del titolo: un documento aperto da Documenti dice il suo formato e da dove viene", async ({ page }) => {
+  // La tavola cp/editor-salva: «3 pagine, PDF, da Documenti»
+  await openSection(page, "Documenti", { scenario: "archivio" });
+  const bolletta = ARCHIVE.find((e) => e.name === "Bolletta luce")!;
+  await docCard(page, bolletta.name).click();
+  await docPanel(page).getByRole("button", { name: "Apri", exact: true }).click();
+  await expect(editorTitle(page, bolletta.name)).toBeVisible();
+  const detail = titleBar(page).getByText(`${bolletta.pages} pagine, PDF, da Documenti`, { exact: true });
+  await expect(detail).toBeVisible({ timeout: 10_000 });
+
+  // Con un file del Mac aggiunto non è più quel documento
+  const chooser = page.waitForEvent("filechooser");
+  await strip(page).getByRole("button", { name: /^Aggiungi/ }).click();
+  await (await chooser).setFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(1) });
+  await expect(titleBar(page).getByText(`${bolletta.pages + 1} pagine, A4, dal Mac`, { exact: true })).toBeVisible({ timeout: 10_000 });
+});
+
 test.describe("senza bordi", () => {
-  test("scenario senza-bordi-busta: scelto sul 10 × 15, sulla busta l'interruttore si spegne e lo spiega", async ({ page }) => {
+  // T13: il senza bordi è una scelta della riga Margini; sulla busta la riga
+  // resta con il solo «Normali» e lo spiega sotto (catalogo editor.md,
+  // «Senza bordi spento sulla busta»)
+  test("scenario senza-bordi-busta: scelto sul 10 × 15, sulla busta Margini offre solo Normali e lo spiega", async ({ page }) => {
     await openPrint(page, { scenario: "senza-bordi-busta", file: { name: "mare.png", mimeType: "image/png", buffer: makePng(1500, 1000) } });
-    await page.getByRole("combobox", { name: "Formato" }).selectOption("om_small-photo_100x150mm");
     await openMoreOptions(page);
-    const none = optionSwitch(page, "Senza bordi");
+    await page.getByRole("combobox", { name: "Formato" }).selectOption("om_small-photo_100x150mm");
+    const margins = page.getByRole("group", { name: "Margini", exact: true });
+    const none = margins.getByRole("button", { name: "Senza bordi", exact: true });
     await expect(none).toBeEnabled();
     await none.click();
+    await expect(none).toHaveAttribute("aria-pressed", "true");
     await expect(sheetsBox(page)).toHaveText("1 pagina, solo fronte, a colori: 1 foglio Foto 10 × 15 cm senza bordi.");
     // Senza bordi la pagina riempie il foglio: Adatta non si sceglie, e l'anteprima mostra Riempi
     await expect(page.getByRole("button", { name: "Adatta", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Riempi" })).toHaveAttribute("aria-pressed", "true");
 
-    await page.getByRole("button", { name: /^Copie, colore e carta/ }).click();
-    // La riga sparisce: il focus va al primo campo che si può usare (una copia sola: «in più»)
-    await expect(page.getByRole("button", { name: "Una copia in più" })).toBeFocused();
     await page.getByRole("combobox", { name: "Formato" }).selectOption("iso_dl_110x220mm");
-    await openMoreOptions(page);
-    await expect(none).toBeDisabled();
-    await expect(none).toHaveAttribute("aria-checked", "false");
-    await expect(page.getByText(BORDERLESS_NO)).toBeVisible();
+    await expect(none).toHaveCount(0);
+    await expect(margins.getByRole("button", { name: "Normali", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(margins).toHaveAccessibleDescription("Con le buste non si stampa senza bordi.");
     await expect(sheetsBox(page)).toHaveText("1 pagina, solo fronte, a colori: 1 foglio Busta DL.");
     // Sulla busta il senza bordi non parte: la pagina torna adattata, con i bordi
     await expect(page.getByRole("button", { name: "Adatta", exact: true })).toBeEnabled();

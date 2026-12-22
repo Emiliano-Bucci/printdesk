@@ -13,7 +13,8 @@ export interface SegmentOption<T extends string | number> {
 interface Props<T extends string | number> {
   label: string;
   options: SegmentOption<T>[];
-  value: T;
+  /** "" se la scelta non si sa ancora: nessuna opzione è premuta */
+  value: T | "";
   onChange: (value: T) => void;
   disabled?: boolean;
   /** L'etichetta solo per chi usa il lettore di schermo (una barra degli strumenti) */
@@ -23,17 +24,19 @@ interface Props<T extends string | number> {
   /**
    * Piccola, larga quanto le sue opzioni, a destra in una riga con l'etichetta
    * (`.seg` delle tavole cp: il foglio Fotocopia, cp/fotocopia.html, e la
-   * barra dell'anteprima dell'editor, cp/editor.html)
+   * barra dell'anteprima e le righe del pannello Stampa dell'editor, cp/editor.html)
    */
   inline?: boolean;
+  /** L'id della spiegazione del gruppo (aria-describedby), scritta fuori da qui: la riga Margini dell'editor */
+  describedBy?: string;
 }
 
-export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel, dense, inline }: Props<T>) {
+export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel, dense, inline, describedBy }: Props<T>) {
   const optionClass = (on: boolean) => (inline ? (on ? optionOnInline : optionInline) : dense ? (on ? optionOnDense : optionDense) : on ? optionOn : option);
   return (
     <div className={css({ display: "flex", flexDirection: "column", gap: "6px" })}>
       {!hideLabel && <span className={labelStyle}>{label}</span>}
-      <div role="group" aria-label={label} className={inline ? groupInline : group}>
+      <div role="group" aria-label={label} aria-describedby={describedBy} className={inline ? groupInline : group}>
         {options.map((o) => {
           const on = o.value === value;
           return (
@@ -45,7 +48,8 @@ export function Segmented<T extends string | number>({ label, options, value, on
               aria-pressed={on}
               disabled={disabled || o.disabled}
               title={o.title}
-              onClick={() => onChange(o.value)}
+              // Un'opzione già scelta non fa niente: non è una scelta nuova
+              onClick={() => !on && onChange(o.value)}
               className={optionClass(on)}
             >
               {o.label}
@@ -80,11 +84,14 @@ const optionRaw = css.raw({
   _disabled: { bg: "transparent", color: "ctl.offText", cursor: "not-allowed" },
 });
 const option = css(optionRaw);
-const optionOnRaw = css.raw(optionRaw, {
+/** Il tassello della scelta, lo stesso nelle schede del pannello dell'editor (PanelTabs) */
+export const segOnRaw = css.raw({
   bg: "ctl.segOn",
   color: "ctl.segOnText",
   fontWeight: "semibold",
   boxShadow: { base: "0 1px 2px rgba(34,38,31,.16)", _dark: "0 1px 2px rgba(0,0,0,.4)" },
+});
+const optionOnRaw = css.raw(optionRaw, segOnRaw, {
   "&:hover:enabled": { bg: "ctl.segOn", color: "ctl.segOnText" },
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.segOn", color: "ctl.segOnText" },
   // Scelta fatta ma bloccata durante la scansione: resta la scelta, leggibile

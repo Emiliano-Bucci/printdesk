@@ -238,7 +238,7 @@ export async function openPrint(page: Page, opts: OpenOptions & { file?: FilePay
   await (await chooser).setFiles(file);
   await expect(editorTitle(page, file.name)).toBeVisible();
   // Il file contato (o il motivo per cui non si apre): da qui il documento non cambia
-  await expect(page.getByRole("main").getByText(/^(\d+ pagin[ae], .*dal Mac|Non si può stampare)$/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("main").getByText(/^(\d+ pagin[ae], .*dal Mac|1 foto, \d+ × \d+|Non si può stampare)$/)).toBeVisible({ timeout: 10_000 });
   // Dalla Scrivania all'editor la barra laterale se ne va (voluto, dopo un clic): da qui in poi niente si muove
   await restartLayoutWatch(page);
 }

@@ -132,10 +132,10 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
               onDragLeave={() => setOver((o) => (o === page ? null : o))}
               onDrop={(e) => drop(page, e)}
               className={row}
-              // Trascinata, o tolta dalla stampa: sbiadita, con il numero
-              style={{ opacity: dragged === page || (!on && !marks) ? 0.45 : 1 }}
+              // Trascinata: sbiadita tutta. Tolta dalla stampa: solo la miniatura e la casella, il testo si legge
+              style={{ opacity: dragged === page ? 0.45 : 1 }}
             >
-              <div className={css({ position: "relative" })}>
+              <div className={css({ position: "relative" })} style={{ opacity: !on && !marks && dragged !== page ? 0.45 : 1 }}>
                 <Thumb
                   doc={doc}
                   page={page}
@@ -210,7 +210,7 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
             <div
               aria-hidden="true"
               className={css({ position: "relative", w: "76px", borderRadius: "sheet", overflow: "hidden", bg: "paper" })}
-              style={{ aspectRatio: String(sheet ? sheet.widthHmm / sheet.heightHmm : 210 / 297), boxShadow: `0 0 0 2px ${token.var("colors.primary")}` }}
+              style={{ aspectRatio: String(sheet ? sheet.widthHmm / sheet.heightHmm : 210 / 297), boxShadow: `0 0 0 2px ${token.var("colors.focusRing")}` }}
             >
               <Sweep />
             </div>
@@ -285,12 +285,12 @@ function Thumb({
       className={thumb}
       style={{
         aspectRatio: String(ratio),
-        // La pagina scelta ha l'anello mirtillo di 2 px, le altre il filo del foglio
+        // La pagina scelta ha l'anello di 2 px del colore della scelta, le altre il filo del foglio
         boxShadow: selected
-          ? `0 0 0 2px ${token.var("colors.primary")}`
+          ? `0 0 0 2px ${token.var("colors.focusRing")}`
           : dropHere
             ? `0 0 0 2px ${token.var("colors.softHover")}`
-            : `0 0 0 1px ${token.var("colors.ctl.line")}`,
+            : `0 0 0 1px ${token.var("colors.editor.thumbLine")}`,
       }}
     >
       {url && <img src={url} alt="" draggable={false} className={css({ w: "100%", h: "100%", display: "block", objectFit: "contain" })} />}
@@ -395,8 +395,13 @@ const pageBox = css(checkboxRaw, {
   borderRadius: "4px",
   backgroundSize: "11px",
   cursor: "pointer",
+  // Sulla carta, che resta bianca anche al buio; spuntata è più chiara del
+  // pulsante, come l'anello della pagina scelta (`--ink` di cp/editor-scuro.html)
+  bg: "paper",
+  "&:hover:enabled:not(:checked)": { boxShadow: "inset 0 0 0 1.5px {colors.editor.onThumb}" },
+  "&:checked": { bg: "focusRing" },
   // L'ultima pagina rimasta non si toglie: resta spuntata, ma si vede che non risponde
-  "&:checked:disabled": { bg: "primary", boxShadow: "none", opacity: 0.45 },
+  "&:checked:disabled": { bg: "focusRing", boxShadow: "none", opacity: 0.45 },
 });
 
 const handle = css({
@@ -411,10 +416,10 @@ const handle = css({
   border: 0,
   borderRadius: "6px",
   bg: "transparent",
-  color: "muted",
+  color: "editor.onThumb",
   cursor: "grab",
-  _hover: { bg: "zone" },
-  _focusVisible: { outline: "2px solid", outlineColor: "primary", bg: "zone" },
+  _hover: { bg: "zone", color: "muted" },
+  _focusVisible: { bg: "zone", color: "muted" },
 });
 
 // La pagina uscita: il tondo verde con la spunta, a cavallo dell'angolo della miniatura

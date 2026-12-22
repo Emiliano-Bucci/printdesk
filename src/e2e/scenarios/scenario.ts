@@ -52,6 +52,8 @@ export interface Scenario {
   capabilities?: Capabilities;
   /** Le carte senza bordi (printer_borderless); senza, nessuna */
   borderless?: BorderlessMedia[];
+  /** printer_borderless fallisce con questo errore */
+  borderlessError?: CommandError;
   /** Dettagli e manutenzione (printer_details); senza, quelli di maintenance.ts */
   details?: PrinterDetails;
   /** run_maintenance risponde con questo errore; senza, il comando parte */

@@ -10,6 +10,8 @@ export interface BorderlessState {
   loading: boolean;
   /** Sono arrivate per questo indirizzo (vuote anche se la richiesta è fallita); assente vale false */
   read?: boolean;
+  /** L'ultima richiesta è fallita: non si sa quali carte può; assente vale false */
+  failed?: boolean;
   /** Le chiede, se a questo indirizzo non sono già arrivate o in arrivo */
   ensure: () => void;
 }
@@ -21,6 +23,7 @@ interface Read {
   key: string;
   media: BorderlessMedia[];
   loading: boolean;
+  failed: boolean;
 }
 
 /**
@@ -40,17 +43,24 @@ export function useBorderless(target: Endpoint): BorderlessState {
   const ensure = useCallback(() => {
     if (asked.current === key) return;
     asked.current = key;
-    setRead({ key, media: NONE, loading: true });
+    setRead({ key, media: NONE, loading: true, failed: false });
     // Solo la risposta dell'indirizzo di adesso: una vecchia arrivata tardi si ignora
-    const done = (media: BorderlessMedia[]) => setRead((r) => (r?.key === key ? { key, media, loading: false } : r));
-    printerBorderless(targetRef.current).then(done, () => {
+    const done = (media: BorderlessMedia[], failed = false) =>
+      setRead((r) => (r?.key === key ? { key, media, loading: false, failed } : r));
+    printerBorderless(targetRef.current).then((media) => done(media), () => {
       // Si potrà chiedere di nuovo (un altro file, un'altra carta): Rust tiene
       // il fallimento per qualche minuto, quindi intanto non parte niente
       if (asked.current === key) asked.current = null;
-      done(NONE);
+      done(NONE, true);
     });
   }, [key]);
 
   const current = read?.key === key ? read : null;
-  return { media: current?.media ?? NONE, loading: current?.loading ?? false, read: !!current && !current.loading, ensure };
+  return {
+    media: current?.media ?? NONE,
+    loading: current?.loading ?? false,
+    read: !!current && !current.loading,
+    failed: current?.failed ?? false,
+    ensure,
+  };
 }

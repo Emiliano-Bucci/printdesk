@@ -1,8 +1,8 @@
 // Stampa completa nell'editor: intervallo di pagine, fronte/retro guidato
-// con il foglio di prova, senza bordi (tutti in «Altre opzioni»).
+// con il foglio di prova, senza bordi (le righe del pannello Stampa).
 import type { Locator, Page } from "@playwright/test";
+import { leggiColore, rapporto } from "../src/lib/contrasto";
 import {
-  BORDERLESS_NO,
   chooseFiles,
   choosePages,
   editorTitle,
@@ -172,18 +172,27 @@ test.describe("fronte/retro guidato", () => {
 });
 
 test.describe("senza bordi", () => {
+  // T13: il senza bordi è una scelta della riga Margini, non più un
+  // interruttore spento: con una carta che non lo permette si sceglie lo
+  // stesso, e la carta cambia da sola (editor-print-pannello.spec.ts)
+  const margins = (page: Page) => page.getByRole("group", { name: "Margini", exact: true });
+  const marginsChoice = (page: Page, name: "Normali" | "Senza bordi") => margins(page).getByRole("button", { name, exact: true });
+
   test("scenario foto-senza-bordi: sul 10 × 15 si può, e la pagina chiede i margini a zero", async ({ page }) => {
     await openPrint(page, { scenario: "foto-senza-bordi", file: { name: "mare.png", mimeType: "image/png", buffer: makePng(1500, 1000) } });
     await openMoreOptions(page);
-    const none = optionSwitch(page, "Senza bordi");
-    await expect(none).toBeDisabled();
-    // «Altre opzioni» aperto stringe copie, colore e carta in una riga: si riaprono per la carta
-    await page.getByRole("button", { name: /^Copie, colore e carta/ }).click();
+    // Sull'A4 comune si parte con i margini
+    const none = marginsChoice(page, "Senza bordi");
+    await expect(marginsChoice(page, "Normali")).toHaveAttribute("aria-pressed", "true");
+    await expect(none).toHaveAttribute("aria-pressed", "false");
     await page.getByRole("combobox", { name: "Formato" }).selectOption("om_small-photo_100x150mm");
     await page.getByRole("combobox", { name: "Tipo" }).selectOption("photographic-glossy");
-    await openMoreOptions(page);
     await none.click();
-    await expect(none).toHaveAttribute("aria-checked", "true");
+    await expect(none).toHaveAttribute("aria-pressed", "true");
+    // La carta va già bene: resta quella scelta, e la riga dice che i bordi si tagliano
+    await expect(page.getByRole("combobox", { name: "Formato" })).toHaveValue("om_small-photo_100x150mm");
+    await expect(page.getByRole("combobox", { name: "Tipo" })).toHaveValue("photographic-glossy");
+    await expect(margins(page)).toHaveAccessibleDescription("La foto riempie il foglio: i bordi si tagliano un poco");
     await expect(sheetsBox(page)).toHaveText("1 pagina, solo fronte, a colori: 1 foglio Foto 10 × 15 cm senza bordi.");
     await printButton(page).click();
     await finished(page);
@@ -194,10 +203,20 @@ test.describe("senza bordi", () => {
 
   test("scenario pronta: la stampante non lo dichiara, quindi non si offre", async ({ page }) => {
     await openPrint(page);
-    await page.getByRole("combobox", { name: "Formato" }).selectOption("om_small-photo_100x150mm");
     await openMoreOptions(page);
-    await expect(optionSwitch(page, "Senza bordi")).toBeDisabled();
-    await expect(page.getByText(BORDERLESS_NO)).toBeVisible();
+    await page.getByRole("combobox", { name: "Formato" }).selectOption("om_small-photo_100x150mm");
+    await marginsChoice(page, "Senza bordi").click();
+    // La stampante non lo dichiara: si torna ai margini, e la riga lo dice
+    await expect(margins(page)).toHaveAccessibleDescription("Questa stampante non stampa senza bordi.");
+    await expect(page.locator("#margins-help")).toHaveText("Questa stampante non stampa senza bordi.");
+    await expect(marginsChoice(page, "Normali")).toHaveAttribute("aria-pressed", "true");
+    await expect(marginsChoice(page, "Senza bordi")).toHaveAttribute("aria-pressed", "false");
+    await expect(sheetsBox(page)).toHaveText(/ 10 × 15 cm\.$/);
+    // E la stampa parte con i margini
+    await printButton(page).click();
+    await finished(page);
+    const [sent] = await sentPages(page);
+    expect(sent.options).toMatchObject({ borderless: false, widthHmm: 10000, heightHmm: 15000 });
   });
 });
 
@@ -255,6 +274,14 @@ const seenOpacity = (el: Locator) =>
     return o;
   });
 
+/** Il contrasto del numero sotto la miniatura sul fondo della colonna, contando l'opacità */
+async function numberContrast(row: Locator): Promise<number> {
+  const number = row.locator(":scope > span").last();
+  const [text, back] = await number.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el.closest("section")!).backgroundColor]);
+  const { r, g, b, a } = leggiColore(text)!;
+  return rapporto(`rgba(${r}, ${g}, ${b}, ${a * (await seenOpacity(number))})`, [back]);
+}
+
 /** Nella riga c'è un segno visibile col fondo verde del fatto */
 const hasGreenMark = (row: Locator) =>
   row.evaluate(
@@ -300,6 +327,12 @@ test("editor: colonna delle pagine", async ({ page }) => {
   await expect(rows.nth(2)).toHaveText("3 esclusa", { useInnerText: true });
   await expect.poll(() => seenOpacity(rows.nth(2).locator("img"))).toBeGreaterThanOrEqual(0.4);
   await expect.poll(() => seenOpacity(rows.nth(2).locator("img"))).toBeLessThanOrEqual(0.6);
+  // Sbiadite sono solo la miniatura e la casella: «3 esclusa» si legge
+  expect(await seenOpacity(pageBox(page, 3))).toBeLessThanOrEqual(0.6);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect.poll(() => numberContrast(rows.nth(2)), { message: `«3 esclusa», ${colorScheme}` }).toBeGreaterThanOrEqual(4.5);
+  }
   // Le altre restano piene
   expect(await seenOpacity(rows.nth(0).locator("img"))).toBe(1);
 });

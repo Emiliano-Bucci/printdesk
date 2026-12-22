@@ -72,6 +72,10 @@ export default defineConfig({
         // I titoli di sezione delle tavole (`h2.t`, 650) e i titoli grandi e i nomi (`h1.t`, `b`, 700)
         demibold: { value: "650" },
         bold: { value: "700" },
+        // Il pannello Stampa dell'editor (cp/editor.html): le etichette delle righe
+        editor: {
+          row: { value: "550" },
+        },
       },
       letterSpacings: {
         title: { value: "-0.035em" },
@@ -325,6 +329,20 @@ export default defineConfig({
           DEFAULT: { value: "#CCCFC7" },
           sky: { value: "#B3D6C9" },
           bar: { value: "#E0A84A" },
+        },
+        // Il pannello Stampa dell'editor (tavole cp/editor.html, cp/editor-foto.html,
+        // cp/editor-pagine.html e le loro scure): il filo dei preset, il
+        // fondo dello scontrino e l'inchiostro nelle barre, con la parte che si
+        // consuma tratteggiata
+        editor: {
+          presetLine: { value: { base: "#D3CABB", _dark: "#45514C" } },
+          receipt: { value: { base: "#FBF8F3", _dark: "#1A211F" } },
+          inkHatch: { value: { base: "#908C80", _dark: "#909890" } },
+          inkBlack: { value: { base: "#232720", _dark: "#66716B" } },
+          // La colonna delle pagine: il filo delle miniature, e i segni sopra
+          // una miniatura, che resta carta anche al buio
+          thumbLine: { value: { base: "#D3CABB", _dark: "#D7D8D0" } },
+          onThumb: { value: { base: "#5F6158", _dark: "#66716B" } },
         },
         // Ciano, magenta e giallo solo nei puntini della tricromia
         ink: {
