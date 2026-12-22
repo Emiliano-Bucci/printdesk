@@ -215,7 +215,7 @@ test.describe("senza bordi", () => {
 // leggono il testo intero della riga restano liberi.
 
 /** Il verde del fatto (token `success`, il `--verde` della tavola): la spunta delle pagine uscite */
-const GREEN = "rgb(47, 133, 90)";
+const GREEN = "rgb(42, 120, 80)";
 
 const strip = (page: Page) => page.getByRole("main").getByRole("region", { name: "Pagine" });
 const stripRows = (page: Page) => strip(page).getByRole("listitem");
