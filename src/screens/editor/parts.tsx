@@ -474,6 +474,7 @@ export const footPlain = css(buttonSecondaryRaw, footRaw, {
   bg: "transparent",
   color: "ctl.ghostText",
   boxShadow: "none",
+  transition: "color {durations.ctl} {easings.ctl}",
   // Un pulsante testuale: cambia solo il colore, senza sfondo
   "&:hover:enabled": { bg: "transparent", color: "ctl.ghostHover", boxShadow: "none" },
   "&:active:enabled, &:active:hover:enabled": { bg: "transparent", color: "ctl.ghostActive", boxShadow: "none" },

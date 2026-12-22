@@ -237,7 +237,8 @@ export const checkboxRaw = css.raw({
   w: "18px",
   h: "18px",
   borderRadius: "5px",
-  bg: "ctl.field",
+  // Sempre backgroundColor: `bg` azzera misura e posto della spunta, o la toglie
+  backgroundColor: "ctl.field",
   boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkLine}",
   backgroundPosition: "center",
   backgroundRepeat: "no-repeat",
@@ -245,15 +246,14 @@ export const checkboxRaw = css.raw({
   transition: "background-color {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:enabled:not(:checked)": { boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkLineHover}" },
   "&:checked": {
-    bg: "primary",
+    backgroundColor: "primary",
     boxShadow: "none",
     // File e non immagini data: la CSP dell'app (img-src) le bloccherebbe e la spunta non si vedrebbe.
     // Un disegno non può leggere un token: ogni file ha scritto il suo colore (onPrimary, ctl.offText)
     backgroundImage: { base: "url(/spunta.svg)", _dark: "url(/spunta-scura.svg)" },
   },
-  // backgroundColor e non `bg`, che toglierebbe la spunta
   "&:checked:hover:enabled": { backgroundColor: "primaryHover" },
-  _disabled: { bg: "ctl.checkOff", boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkOffLine}", cursor: "not-allowed" },
+  _disabled: { backgroundColor: "ctl.checkOff", boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkOffLine}", cursor: "not-allowed" },
   // Spenta e spuntata: il segno prende il valore di ctl.offText, chiaro e scuro
   "&:disabled:checked": { backgroundImage: { base: "url(/spunta-spenta.svg)", _dark: "url(/spunta-spenta-scura.svg)" } },
 });

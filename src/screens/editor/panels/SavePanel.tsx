@@ -369,7 +369,6 @@ export function ResultLine({ result }: { result: { text: string; error: boolean 
   );
 }
 
-
 const noteRaw = css.raw({ m: 0, mt: "12px", fontSize: "13px", color: "muted" });
 export const note = css(noteRaw);
 

@@ -276,7 +276,7 @@ function Thumb({
   fit: Fit;
   turns: number | undefined;
   selected: boolean;
-  /** La pagina in corso: la barretta mirtillo in fondo alla miniatura */
+  /** La pagina in corso: la barretta del primario in fondo alla miniatura */
   underway: boolean;
   dropHere: boolean;
   onSelect: () => void;
@@ -407,11 +407,11 @@ const pageBox = css(checkboxRaw, {
   cursor: "pointer",
   // Sulla carta, che resta bianca anche al buio; spuntata è più chiara del
   // pulsante, come l'anello della pagina scelta (`--ink` di cp/editor-scuro.html)
-  bg: "paper",
+  backgroundColor: "paper",
   "&:hover:enabled:not(:checked)": { boxShadow: "inset 0 0 0 1.5px {colors.editor.onThumb}" },
-  "&:checked": { bg: "focusRing" },
+  "&:checked": { backgroundColor: "focusRing" },
   // L'ultima pagina rimasta non si toglie: resta spuntata, ma si vede che non risponde
-  "&:checked:disabled": { bg: "focusRing", boxShadow: "none", opacity: 0.45 },
+  "&:checked:disabled": { backgroundColor: "focusRing", boxShadow: "none", opacity: 0.45 },
 });
 
 const handle = css({

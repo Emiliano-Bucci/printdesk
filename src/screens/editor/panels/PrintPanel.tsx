@@ -670,9 +670,6 @@ export const panel = css({
   borderLeft: "1px solid {colors.divider}",
 });
 
-// Il contenuto della scheda Stampa e lo scontrino, nel testo delle tavole cp
-// (15 px, interlinea 1,4); nascosto con un'altra scheda
-
 const tabList = css({ display: "flex", w: "100%", p: "2px", borderRadius: "button", bg: "soft" });
 const tabRaw = css.raw({
   flex: 1,

@@ -17,6 +17,7 @@ import { Unfold } from "../../components/Reveal";
 import type { PageDocument } from "../../lib/pages";
 import { dragRect, STRAIGHTEN_STEP, useCrop, type CropView } from "../../lib/useCrop";
 import { buttonPrimaryRaw, buttonSecondaryRaw, field, Spinner, textLink } from "../../ui";
+import { panelContent } from "./panels/MoreOptions";
 import { panel } from "./panels/PrintPanel";
 
 const RATIOS: { value: Ratio; label: string }[] = [
@@ -473,7 +474,7 @@ function Panel({ crop, ready, applying, error, onApply, onCancel }: PanelProps) 
 
   return (
     <aside ref={root} tabIndex={-1} aria-label="Ritaglio" className={cx(panel, panelText)}>
-      <div className={content}>
+      <div className={panelContent}>
         <div className={ratioBlock}>
           <span className={rowLabel}>Proporzioni</span>
           <Segmented<Ratio> label="Proporzioni" hideLabel inline options={RATIOS} value={crop.geometry?.ratio ?? "free"} disabled={busy} onChange={crop.setRatio} />
@@ -756,7 +757,6 @@ const keyName = css({ color: "crop.key", fontWeight: "bold" });
 
 // Il pannello nel testo delle tavole cp (15 px, interlinea 1,4)
 const panelText = css({ fontSize: "15px", lineHeight: 1.4 });
-const content = css({ flex: 1, minH: 0, overflowY: "auto", display: "flex", flexDirection: "column", pt: "12px", px: "18px" });
 const rowLabel = css({ fontSize: "14px", fontWeight: "editor.row" });
 
 const ratioBlock = css({
