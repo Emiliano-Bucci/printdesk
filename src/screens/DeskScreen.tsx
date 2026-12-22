@@ -13,6 +13,7 @@ import { AlertBand, LowInkBand } from "../components/Alerts";
 import { Band } from "../components/Band";
 import { MovedCard } from "../components/MovedCard";
 import { MessageLine } from "../components/MessageLine";
+import { Popover, Unfold } from "../components/Reveal";
 import { blockingAlerts, describe, type Alert } from "../lib/describe";
 import { documentTitle, isPrint, recentDetail, recentWhen } from "../lib/documents";
 import { STALLED, UNREACHABLE } from "../lib/halt";
@@ -68,6 +69,8 @@ export const RESUME_BUTTON = "riprendi";
 /** Il data-opener della scheda Fotocopia: chiudendo il foglio, Shell ci rimette il focus */
 export const COPY_TILE = "fotocopia";
 
+/** Lo spazio fra i blocchi della pagina */
+const DESK_GAP = 22;
 /** La pagina: lo spazio della `.body` delle tavole (32 × 40, 22 fra i blocchi) e il testo a 15 px */
 const deskMain = css(sectionMainRaw, { gap: "22px", fontSize: "15px", lineHeight: 1.4 });
 
@@ -117,36 +120,40 @@ export function DeskScreen({
     <main aria-label="Scrivania" className={deskMain}>
       {/* Non risponde o non stampa: la fascia con Riprova ora e Cosa controllare, il resto è
           nella pagina Stampante. Le azioni restano cliccabili: il motivo lo dice la pagina dove si arriva */}
-      {moved ? (
-        <MovedCard desk state={state} />
-      ) : block ? (
-        <AlertBand
-          desk
-          alert={block}
-          state={state}
-          text={blockText(block, view)}
-          secondary={view.silent ? [{ label: "Cosa controllare", onClick: onTrouble }] : undefined}
-          // Niente role="alert" per non risponde e non stampa: lo annuncia già la pillola (aria-live)
-          announce={!view.silent}
-        />
-      ) : (
-        lowInk && <LowInkBand desk inks={lowInk} />
-      )}
+      <Unfold open={moved || !!block || !!lowInk} gap={DESK_GAP}>
+        {moved ? (
+          <MovedCard desk state={state} />
+        ) : block ? (
+          <AlertBand
+            desk
+            alert={block}
+            state={state}
+            text={blockText(block, view)}
+            secondary={view.silent ? [{ label: "Cosa controllare", onClick: onTrouble }] : undefined}
+            // Niente role="alert" per non risponde e non stampa: lo annuncia già la pillola (aria-live)
+            announce={!view.silent}
+          />
+        ) : (
+          lowInk && <LowInkBand desk inks={lowInk} />
+        )}
+      </Unfold>
       {/* La stampa da riprendere è del documento, non della stampante: la sua fascia sta con le altre, in cima */}
-      {resumable && onResume && onDismissResume && (
-        <Band
-          tone="blu"
-          roomy
-          title={
-            <>
-              <bdi className={css({ overflowWrap: "anywhere" })}>{resumable.name}</bdi> {resumable.title}
-            </>
-          }
-          text={resumeOff ? `${resumable.text} ${resumeOff}` : resumable.text}
-          secondary={[{ label: "Lascia stare", onClick: onDismissResume, plain: true }]}
-          primary={{ label: resumable.label, onClick: onResume, opener: RESUME_BUTTON, disabled: !!resumeOff }}
-        />
-      )}
+      <Unfold open={!!(resumable && onResume && onDismissResume)} gap={DESK_GAP}>
+        {resumable && onResume && onDismissResume && (
+          <Band
+            tone="blu"
+            roomy
+            title={
+              <>
+                <bdi className={css({ overflowWrap: "anywhere" })}>{resumable.name}</bdi> {resumable.title}
+              </>
+            }
+            text={resumeOff ? `${resumable.text} ${resumeOff}` : resumable.text}
+            secondary={[{ label: "Lascia stare", onClick: onDismissResume, plain: true }]}
+            primary={{ label: resumable.label, onClick: onResume, opener: RESUME_BUTTON, disabled: !!resumeOff }}
+          />
+        )}
+      </Unfold>
       <div className={css({ display: "grid", gridTemplateColumns: "1.45fr 1fr", gap: "20px", flexShrink: 0 })}>
         <PrintZone onPrint={onPrint} />
         <div className={css({ display: "flex", flexDirection: "column", gap: "12px" })}>
@@ -155,7 +162,7 @@ export function DeskScreen({
         </div>
       </div>
       <Recents archive={archive} onDocuments={onDocuments} onEdit={onEdit} onReprint={onReprint} reprintOff={reprintOff} />
-      {dragging && <DropCover name={dragging} />}
+      <DropCover name={dragging} />
     </main>
   );
 }
@@ -367,7 +374,9 @@ function Recents({
       ) : (
         <EmptyRecents />
       )}
-      {archive.message && <MessageLine error={archive.message} />}
+      <Unfold open={!!archive.message} gap={8}>
+        <MessageLine error={archive.message} />
+      </Unfold>
     </section>
   );
 }
@@ -584,9 +593,11 @@ function RecentPrint({
  * alla barra laterale e sotto la barra del titolo, a 16 px dai bordi. Lasciando
  * il file si apre l'editor (usePrintDraft), uscendo dalla finestra se ne va.
  */
-function DropCover({ name }: { name: string }) {
+function DropCover({ name }: { name: string | false }) {
   return (
-    <div
+    <Popover
+      open={!!name}
+      from="still"
       className={css({
         position: "fixed",
         top: "calc(token(sizes.titleBar) + 16px)",
@@ -614,6 +625,6 @@ function DropCover({ name }: { name: string }) {
         </p>
         <p className={css({ mt: "6px", mb: 0, color: "muted" })}>Si apre con l'anteprima, pronta da stampare.</p>
       </div>
-    </div>
+    </Popover>
   );
 }

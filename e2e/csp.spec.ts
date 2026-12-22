@@ -128,6 +128,24 @@ test("foto PNG: misura dall'intestazione, decodifica e JPEG, sotto la CSP", asyn
   await printAndCheck(page, violations, 1);
 });
 
+test("react-spring: il riquadro della pillola si anima sotto la CSP", async ({ page }) => {
+  const violations = await openBuiltApp(page);
+  await page.getByRole("button", { name: /^Stato della stampante\b/ }).click();
+  const panel = page.locator('[role="dialog"][aria-label="Stato della stampante"]');
+  await expect(panel).toHaveCSS("opacity", "1");
+  // Nel build il movimento c'è: mentre esce il riquadro è ancora nel DOM, sfumato
+  const leaving = await panel.evaluate(async (el) => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return { there: el.isConnected, inert: (el as HTMLElement).inert, opacity: Number(getComputedStyle(el).opacity) };
+  });
+  expect(leaving).toMatchObject({ there: true, inert: true });
+  expect(leaving.opacity).toBeLessThan(1);
+  await expect(panel).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as CspWindow).__violations)).toEqual([]);
+  expect(violations).toEqual([]);
+});
+
 test("la CSP è attiva: una richiesta verso internet viene bloccata", async ({ page }) => {
   await openBuiltApp(page);
   const blocked = await page.evaluate(async () => {

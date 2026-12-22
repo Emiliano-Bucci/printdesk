@@ -7,6 +7,7 @@ import { Printer, Search } from "lucide-react";
 import { css } from "../../styled-system/css";
 import { asCommandError, discoverPrinters, type Endpoint, type FoundPrinter, type PrinterStatus } from "../api";
 import { ManualAddress } from "../components/ManualAddress";
+import { Unfold } from "../components/Reveal";
 import { SearchPanel } from "../components/SearchPanel";
 import { buttonPrimaryRaw, buttonSecondaryRaw, Spinner } from "../ui";
 
@@ -116,7 +117,9 @@ export function SearchScreen({ onChoose, onManual, onCancel }: Props) {
               ))}
             </ul>
             {again}
-            {manualOpen && <ManualAddress title="Conosci l'indirizzo?" hint autoFocus onConnected={onManual} />}
+            <Unfold open={manualOpen} gap={14}>
+              <ManualAddress title="Conosci l'indirizzo?" hint autoFocus onConnected={onManual} />
+            </Unfold>
           </>
         )}
 

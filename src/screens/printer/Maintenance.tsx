@@ -5,9 +5,10 @@
 // comando: la conferma che dice quanto inchiostro usa, l'avanzamento mentre la
 // stampante ci lavora (maintenance.rs) e com'è andata, con «Chiudi».
 import { CircleAlert, Droplet, FileText, MoveHorizontal, TriangleAlert, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { css, cx } from "../../../styled-system/css";
 import type { MaintenanceCommand } from "../../api";
+import { Unfold } from "../../components/Reveal";
 import { commandOffered, maintenanceErrorText, maintenanceTone, type Doing } from "../../lib/details";
 import { maintenanceProgress, minutesLeft } from "../../lib/maintenanceTime";
 import type { MaintenanceRun, PrinterDetailsState } from "../../lib/usePrinterDetails";
@@ -133,8 +134,9 @@ export function Maintenance({
 
   // Una scansione o una stampa chiude la conferma aperta: finita, non si riapre
   // da sola. Se il focus era dentro, torna sulla riga invece di perdersi nel body
+  // (nel layout: la conferma che esce perde il fuoco subito dopo)
   const openBlocked = open !== null && blocked(open) !== null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!openBlocked || !open) return;
     if (focusInConfirm.current) close(open);
     else setOpen(null);
@@ -202,15 +204,16 @@ export function Maintenance({
             {progress !== null && (
               <span role="progressbar" aria-label={step.doing} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className={css({ srOnly: true })} />
             )}
-            {expanded && (
-              <div
-                id={confirmId}
-                role="group"
-                aria-label={`Conferma: ${step.title.toLowerCase()}`}
-                onFocus={() => (focusInConfirm.current = true)}
-                onBlur={() => (focusInConfirm.current = false)}
-                className={css({ p: "12px 16px 16px 48px" })}
-              >
+            <Unfold
+              open={expanded}
+              swap={ROW_SWAP}
+              id={confirmId}
+              role="group"
+              aria-label={`Conferma: ${step.title.toLowerCase()}`}
+              onFocus={() => (focusInConfirm.current = true)}
+              onBlur={() => (focusInConfirm.current = false)}
+            >
+              <div className={css({ p: "12px 16px 16px 48px" })}>
                 {/* Sul rigo della riga (15 px × 1,4), come l'aiuto, anche se il testo è più piccolo */}
                 <p id={`${confirmId}-text`} className={css({ m: 0, fontSize: "13px", lineHeight: "21px", color: "band.text" })}>
                   {step.confirm}
@@ -225,20 +228,19 @@ export function Maintenance({
                   </button>
                 </div>
               </div>
-            )}
+            </Unfold>
             {/* Una sola regione di stato, nella riga del comando: c'è già con
                 la conferma aperta, così gli screen reader leggono quello che
                 arriva dopo. Mentre lavora la riga dice «In corso» con la
-                barra, e la frase qui è solo per loro */}
-            {host === step.command && (
-              <div role="status">
-                {mine?.phase === "running" ? (
-                  <span className={css({ srOnly: true })}>{runText(mine, step, now)}</span>
-                ) : (
-                  mine && <RunLine run={mine} text={runText(mine, step, now)} onClose={details.dismiss} />
-                )}
-              </div>
-            )}
+                barra, e la frase qui è solo per loro. Nelle altre righe il
+                contenitore resta senza ruolo: l'esito chiuso, o di prima quando
+                parte un altro comando, ci finisce di uscire */}
+            <div role={host === step.command ? "status" : undefined}>
+              {mine?.phase === "running" && <span className={css({ srOnly: true })}>{runText(mine, step, now)}</span>}
+              <Unfold open={host === step.command && !!mine && mine.phase !== "running"}>
+                {mine && <RunLine run={mine} text={runText(mine, step, now)} onClose={details.dismiss} />}
+              </Unfold>
+            </div>
           </li>
         );
       })}
@@ -309,6 +311,8 @@ const row = css(rowPressRaw);
  * due classi atomiche della stessa proprietà non si scavalcano
  */
 const rowOpen = css(rowPressRaw, { alignItems: "flex-start", minH: 0, p: "14px 16px 0" });
+/** Di quanto si abbassa la riga con la conferma aperta: perde l'aiuto (21 px) e 6 px di spazio sotto e sopra */
+const ROW_SWAP = 27;
 const iconOpen = css({ display: "flex", flexShrink: 0, color: "primary" });
 
 /** Il pulsante secondario della conferma (`.btn.g`) */

@@ -20,6 +20,7 @@ import type {
 } from "../api";
 import { isValidDocumentName } from "../lib/documents";
 import { readImageSize } from "../lib/imageSize";
+import { skipMotion } from "../lib/motion";
 // L'anteprima che archive.rs ricava dalla prima pagina: un JPEG vero
 import previewUrl from "./scan-preview.jpg";
 import {
@@ -288,6 +289,8 @@ declare global {
     /** I file già in coda all'avvio, arrivati prima della finestra (vedi `incoming`) */
     __E2E_INCOMING__?: IncomingFile[];
     __E2E_SCENARIO__?: string;
+    /** Le animazioni dell'app (lib/motion.ts): spente, tranne in animazioni.spec.ts */
+    __E2E_MOTION__?: boolean;
     __e2e: E2EControl;
   }
 }
@@ -714,6 +717,7 @@ function readPage(body: ArrayBuffer) {
 }
 
 export function installMockBackend() {
+  if (!window.__E2E_MOTION__) skipMotion();
   const initial = window.__E2E_SCENARIO__;
   let scenario: Scenario = SCENARIOS[isScenario(initial) ? initial : "pronta"];
   let held = false;

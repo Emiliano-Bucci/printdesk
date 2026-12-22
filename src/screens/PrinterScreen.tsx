@@ -11,6 +11,7 @@ import { useId, useState } from "react";
 import { css, cva } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { Endpoint, PrinterStatus } from "../api";
+import { Unfold } from "../components/Reveal";
 import { TRICOLOR } from "../components/StatusPill";
 import { formatContact, inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import { networkText, readValue, thousandsText } from "../lib/details";
@@ -111,7 +112,9 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
           <Trouble state={state} onScan={onScan} onSearch={onSearch} onManual={onManual} locked={locked} network={networkName} />
         ) : (
           <>
-            {hasAlerts(state) && <AlertTrouble state={state} />}
+            <Unfold open={hasAlerts(state)} gap={20}>
+              <AlertTrouble state={state} />
+            </Unfold>
             <Maintenance details={details} locked={locked} now={now} />
             <PowerSettings details={d} failed={details.failed} webPanel={webPanel} />
             <Connection
@@ -300,20 +303,18 @@ function Connection({
           </span>
         </button>
       </li>
-      {open && (
-        <li id={panelId}>
-          <Technical
-            state={state}
-            details={details}
-            webPanel={webPanel}
-            label={printer.label}
-            onRefresh={() => {
-              state.refresh();
-              details.refresh();
-            }}
-          />
-        </li>
-      )}
+      <Unfold open={open} as="li" id={panelId}>
+        <Technical
+          state={state}
+          details={details}
+          webPanel={webPanel}
+          label={printer.label}
+          onRefresh={() => {
+            state.refresh();
+            details.refresh();
+          }}
+        />
+      </Unfold>
     </PrinterList>
   );
 }

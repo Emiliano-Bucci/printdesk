@@ -7,6 +7,7 @@ import { CircleAlert } from "lucide-react";
 import { css, cx } from "../../styled-system/css";
 import { asCommandError, parsePrinterAddress, printerStatus, type Endpoint, type PrinterStatus } from "../api";
 import { buttonSecondaryRaw, Spinner } from "../ui";
+import { Unfold } from "./Reveal";
 
 interface Props {
   title: string;
@@ -97,11 +98,11 @@ export function ManualAddress({ title, hint, autoFocus, disabled, onConnected, p
             Collega
           </button>
         </div>
-        {error && (
+        <Unfold open={!!error}>
           <p id={`${id}-err`} role="alert" className={css({ m: 0, mt: "10px", fontSize: "14px", color: "error", lineHeight: 1.45 })}>
             {error}
           </p>
-        )}
+        </Unfold>
         {plain.footer}
       </form>
     );
@@ -114,12 +115,12 @@ export function ManualAddress({ title, hint, autoFocus, disabled, onConnected, p
       <div className={css({ display: "flex", gap: "10px", alignItems: "flex-start" })}>
         <div className={css({ flex: 1, minW: 0 })}>
           {input(searchField, { label: FIELD_LABEL })}
-          {error && (
+          <Unfold open={!!error}>
             <p id={`${id}-err`} role="alert" className={searchError}>
               <CircleAlert size={14} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
               {error}
             </p>
-          )}
+          </Unfold>
         </div>
         <button type="submit" className={searchConnect} disabled={busy || !value.trim() || !!disabled} title={disabled}>
           {busy && <Spinner />}

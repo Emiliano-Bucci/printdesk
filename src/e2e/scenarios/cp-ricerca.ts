@@ -21,6 +21,11 @@ const BROTHER: FoundPrinter = {
 export const CP_RICERCA_SCENARIOS = {
   /** La ricerca trova la OfficeJet e la Brother (tavola cp/ricerca) */
   "cp-ricerca-due": { ...ready, found: [FOUND, BROTHER] },
+  /** Quattro stampanti: con la finestra più bassa l'indirizzo a mano si apre sotto il bordo (animazioni.spec.ts) */
+  "ricerca-quattro": {
+    ...ready,
+    found: [FOUND, BROTHER, ...[78, 79].map((n) => ({ ...BROTHER, name: `Brother ${n}`, address: `192.168.1.${n}`, uuid: `${BROTHER.uuid}-${n}` }))],
+  },
   /** Nessuna stampante in rete, e l'indirizzo scritto a mano non risponde (tavola cp/ricerca-nessuna) */
   "cp-ricerca-nessuna": { status: null, found: [] },
 } satisfies Record<string, Scenario>;

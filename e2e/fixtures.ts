@@ -57,6 +57,8 @@ interface OpenOptions {
    * riquadro, si apre l'app e poi `page.goto` con il parametro.
    */
   path?: string;
+  /** Con true le animazioni dell'app si vedono (animazioni.spec.ts); di solito si saltano */
+  motion?: boolean;
 }
 
 /** La stampante come la salva l'app dopo averla scelta (lib/storage.ts) */
@@ -68,15 +70,16 @@ const SAVED_PRINTER = {
 
 /** Apre l'app con il finto backend nello scenario scelto e avvia la misura del layout. */
 export async function openApp(page: Page, opts: OpenOptions = {}) {
-  const { scenario = "pronta", savedPrinter = true, savedStatus = savedPrinter, path = "/" } = opts;
+  const { scenario = "pronta", savedPrinter = true, savedStatus = savedPrinter, path = "/", motion = false } = opts;
   const last = savedStatus === false ? null : SCENARIOS[savedStatus === true ? scenario : savedStatus].status;
   await page.addInitScript(
-    ({ scenario, printer, last }) => {
+    ({ scenario, printer, last, motion }) => {
       window.__E2E_SCENARIO__ = scenario;
+      window.__E2E_MOTION__ = motion;
       if (printer) localStorage.setItem("printdesk.printer", JSON.stringify(printer));
       if (last) localStorage.setItem("printdesk.lastStatus", JSON.stringify({ ...last, checkedAt: Date.now() - 60_000 }));
     },
-    { scenario, printer: savedPrinter ? SAVED_PRINTER : null, last },
+    { scenario, printer: savedPrinter ? SAVED_PRINTER : null, last, motion },
   );
   await page.addInitScript(watchLayout);
   await page.goto(path);

@@ -17,6 +17,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, CircleAlert, Copy, Info, Minus, Plus, TriangleAlert, X } from "lucide-react";
 import { css } from "../../styled-system/css";
 import type { AdfKind, ScanSource } from "../api";
+import { DialogBox, Unfold, useDialogLeaving } from "../components/Reveal";
 import { Segmented } from "../components/Segmented";
 import { haltFor } from "../lib/halt";
 import { MAX_COPIES } from "../lib/printOptions";
@@ -101,6 +102,7 @@ export function CopySheet({ scanner, copy, run, state, onClose, onAnother }: Pro
   const [color, setColor] = useState(false);
   const [preview, setPreview] = useState(loadCopyPreview);
   const box = useRef<HTMLDivElement>(null);
+  const leaving = useDialogLeaving();
   const ids = useId();
   const titleId = `${ids}-titolo`;
 
@@ -126,6 +128,8 @@ export function CopySheet({ scanner, copy, run, state, onClose, onAnother }: Pro
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
+    // Mentre esce i tasti sono già della Scrivania
+    if (leaving) return;
     box.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -145,7 +149,7 @@ export function CopySheet({ scanner, copy, run, state, onClose, onAnother }: Pro
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [leaving]);
   // Cambiando vista il pulsante premuto sparisce o si spegne: il focus resta nel foglio
   useEffect(() => {
     const sheet = box.current;
@@ -262,7 +266,7 @@ export function CopySheet({ scanner, copy, run, state, onClose, onAnother }: Pro
             </button>
           </Row>
         </div>
-        {note && <NoteRow note={note} />}
+        <Unfold open={!!note}>{note && <NoteRow note={note} />}</Unfold>
         <div className={footer}>
           <button type="button" className={ghostButton} onClick={onClose}>
             Annulla
@@ -277,40 +281,34 @@ export function CopySheet({ scanner, copy, run, state, onClose, onAnother }: Pro
   }
 
   return (
-    <div
-      className={css({ position: "fixed", inset: 0, zIndex: 10, bg: "scrim" })}
-      // Un clic sul velo non toglie il focus al foglio
-      onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
-    >
-      <div ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={sheet}>
-        <div className={illustration}>
-          {source === "platen" ? (
-            <>
-              <Glass />
-              <p className={hint}>
-                Foglio sul vetro a faccia in giù, nell'angolo con la freccia.{hasFeeder && " Più fogli? Usa l'alimentatore."}
-              </p>
-            </>
-          ) : (
-            <>
-              <Feeder />
-              <p className={hint}>Fogli a faccia in su nell'alimentatore, fino a 35.</p>
-            </>
-          )}
-        </div>
-
-        <div className={css({ flex: 1, minW: 0, display: "flex", flexDirection: "column", p: "26px 26px 22px", overflowY: "auto" })}>
-          <h2 id={titleId} className={css(titleRaw, { m: 0, fontSize: "26px", fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.1, fontVariationSettings: '"opsz" 72' })}>
-            Fotocopia
-          </h2>
-          {side}
-        </div>
-
-        <button type="button" aria-label="Chiudi" title="Chiudi" onClick={onClose} className={closeButton}>
-          <X size={18} strokeWidth={2} aria-hidden="true" />
-        </button>
+    <DialogBox ref={box} aria-labelledby={titleId} className={sheet}>
+      <div className={illustration}>
+        {source === "platen" ? (
+          <>
+            <Glass />
+            <p className={hint}>
+              Foglio sul vetro a faccia in giù, nell'angolo con la freccia.{hasFeeder && " Più fogli? Usa l'alimentatore."}
+            </p>
+          </>
+        ) : (
+          <>
+            <Feeder />
+            <p className={hint}>Fogli a faccia in su nell'alimentatore, fino a 35.</p>
+          </>
+        )}
       </div>
-    </div>
+
+      <div className={css({ flex: 1, minW: 0, display: "flex", flexDirection: "column", p: "26px 26px 22px", overflowY: "auto" })}>
+        <h2 id={titleId} className={css(titleRaw, { m: 0, fontSize: "26px", fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.1, fontVariationSettings: '"opsz" 72' })}>
+          Fotocopia
+        </h2>
+        {side}
+      </div>
+
+      <button type="button" aria-label="Chiudi" title="Chiudi" onClick={onClose} className={closeButton}>
+        <X size={18} strokeWidth={2} aria-hidden="true" />
+      </button>
+    </DialogBox>
   );
 }
 

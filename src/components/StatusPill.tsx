@@ -8,6 +8,7 @@ import { css, cva, cx } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import { inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import type { StatusView } from "../lib/statusView";
+import { Popover } from "./Reveal";
 
 interface Props {
   view: StatusView;
@@ -128,67 +129,65 @@ export function StatusPill({ view, onOpenJob, style, wide = false }: Props) {
         </span>
       </button>
 
-      {open && (
-        <div id={panelId} role="dialog" aria-label="Stato della stampante" className={panelClass}>
-          {job && (
-            <div className={jobClass}>
-              {/* Il foglio disegnato: una riga di titolo e tre di testo */}
-              <span aria-hidden="true" className={sheetClass}>
-                <span data-drawn className={css({ h: "3px", w: "60%", bg: "popover.sheetHeading", borderRadius: "1px" })} />
-                <span data-drawn className={sheetLine} />
-                <span data-drawn className={sheetLine} />
-                <span data-drawn className={sheetLine} style={{ width: "70%" }} />
+      <Popover open={open} centered id={panelId} role="dialog" aria-label="Stato della stampante" className={panelClass}>
+        {job && (
+          <div className={jobClass}>
+            {/* Il foglio disegnato: una riga di titolo e tre di testo */}
+            <span aria-hidden="true" className={sheetClass}>
+              <span data-drawn className={css({ h: "3px", w: "60%", bg: "popover.sheetHeading", borderRadius: "1px" })} />
+              <span data-drawn className={sheetLine} />
+              <span data-drawn className={sheetLine} />
+              <span data-drawn className={sheetLine} style={{ width: "70%" }} />
+            </span>
+            <span className={css({ flex: 1, minW: 0, display: "flex", flexDirection: "column" })}>
+              <b className={css({ fontSize: "14px", fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" })}>
+                <bdi>{job.name}</bdi>
+              </b>
+              {/* Sul rigo del riquadro (15 px × 1,4), anche se il testo è più piccolo */}
+              <span className={css({ display: "block" })}>
+                <span className={css({ fontSize: "13px", color: "muted", fontVariantNumeric: "tabular-nums" })}>{job.text}</span>
               </span>
-              <span className={css({ flex: 1, minW: 0, display: "flex", flexDirection: "column" })}>
-                <b className={css({ fontSize: "14px", fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" })}>
-                  <bdi>{job.name}</bdi>
-                </b>
-                {/* Sul rigo del riquadro (15 px × 1,4), anche se il testo è più piccolo */}
-                <span className={css({ display: "block" })}>
-                  <span className={css({ fontSize: "13px", color: "muted", fontVariantNumeric: "tabular-nums" })}>{job.text}</span>
+              {progress !== null && (
+                <span className={css({ display: "block", mt: "6px", h: "4px", borderRadius: "2px", bg: "popover.jobTrack", overflow: "hidden" })}>
+                  <span
+                    className={css({ display: "block", h: "100%", bg: "pill.progress", borderRadius: "2px", transition: "width .4s ease" })}
+                    style={{ width: `${Math.round(progress * 100)}%` }}
+                  />
                 </span>
-                {progress !== null && (
-                  <span className={css({ display: "block", mt: "6px", h: "4px", borderRadius: "2px", bg: "popover.jobTrack", overflow: "hidden" })}>
-                    <span
-                      className={css({ display: "block", h: "100%", bg: "pill.progress", borderRadius: "2px", transition: "width .4s ease" })}
-                      style={{ width: `${Math.round(progress * 100)}%` }}
-                    />
-                  </span>
-                )}
-              </span>
-              {job.open && (
-                <button
-                  type="button"
-                  className={openClass}
-                  onClick={() => {
-                    close(false);
-                    onOpenJob();
-                  }}
-                >
-                  Apri
-                </button>
               )}
+            </span>
+            {job.open && (
+              <button
+                type="button"
+                className={openClass}
+                onClick={() => {
+                  close(false);
+                  onOpenJob();
+                }}
+              >
+                Apri
+              </button>
+            )}
+          </div>
+        )}
+        {showInks ? (
+          <>
+            <div className={css({ display: "flex", flexDirection: "column", gap: "14px" })}>
+              {inks.map((ink) => (
+                <InkRow key={ink.label} ink={ink} />
+              ))}
             </div>
-          )}
-          {showInks ? (
-            <>
-              <div className={css({ display: "flex", flexDirection: "column", gap: "14px" })}>
-                {inks.map((ink) => (
-                  <InkRow key={ink.label} ink={ink} />
-                ))}
-              </div>
-              <p className={css({ m: 0, mt: "14px", pt: "12px", borderTop: "1px solid {colors.popover.divider}", fontSize: "13px", color: "muted" })}>
-                Le pagine sono una stima sulla resa dichiarata delle cartucce HP 302. La linea tratteggiata è il {LOW_INK_PERCENT}%: lì
-                ti avvisiamo.
-              </p>
-            </>
-          ) : (
-            <p className={css({ m: 0, fontSize: "13px", color: "muted" })}>
-              {stale ? "I livelli dell'inchiostro tornano quando la stampante risponde." : "Leggo i livelli dell'inchiostro."}
+            <p className={css({ m: 0, mt: "14px", pt: "12px", borderTop: "1px solid {colors.popover.divider}", fontSize: "13px", color: "muted" })}>
+              Le pagine sono una stima sulla resa dichiarata delle cartucce HP 302. La linea tratteggiata è il {LOW_INK_PERCENT}%: lì
+              ti avvisiamo.
             </p>
-          )}
-        </div>
-      )}
+          </>
+        ) : (
+          <p className={css({ m: 0, fontSize: "13px", color: "muted" })}>
+            {stale ? "I livelli dell'inchiostro tornano quando la stampante risponde." : "Leggo i livelli dell'inchiostro."}
+          </p>
+        )}
+      </Popover>
     </div>
   );
 }

@@ -291,3 +291,50 @@ test("documenti-selezione: Esc chiude la domanda sul Cestino senza toccare il do
   await expect(docCards(page)).toHaveCount(24);
   expect(await page.evaluate(() => window.__e2e.trashed)).toEqual([]);
 });
+
+test("documenti-selezione: la domanda sul Cestino si chiude con il suo documento", async ({ page }) => {
+  await openSection(page, "Documenti", { scenario: "documenti" });
+  const panel = docPanel(page);
+  const question = page.getByRole("alertdialog", { name: "Spostare nel Cestino?" });
+  const ask = () => panel.getByRole("button", { name: "Elimina", exact: true }).click();
+  const gas = byName("Bolletta gas");
+
+  // Scelto un altro documento la domanda si chiude, e tornando non si riapre
+  await docCard(page, "Bolletta gas").click();
+  await ask();
+  await expect(question).toBeVisible();
+  await docCard(page, "Ricetta nonna").click();
+  await expect(question).toHaveCount(0);
+  await docCard(page, "Bolletta gas").click();
+  await expect(panel.getByRole("heading", { name: "Bolletta gas", exact: true })).toBeVisible();
+  await expect(question).toHaveCount(0);
+
+  // Sparito dal Finder (l'elenco si rilegge con «Tienile per»), poi tornato: niente domanda
+  await ask();
+  await expect(question).toBeVisible();
+  const keep = page.getByRole("combobox", { name: "Tienile per" });
+  await page.evaluate((id) => void window.__e2e.archive.splice(window.__e2e.archive.findIndex((e) => e.id === id), 1), gas.id);
+  await keep.selectOption("90");
+  await expect(docCard(page, "Bolletta gas")).toHaveCount(0);
+  await expect(question).toHaveCount(0);
+  await page.evaluate((entry) => void window.__e2e.archive.push(entry), gas);
+  await keep.selectOption("30");
+  await expect(docCard(page, "Bolletta gas")).toHaveCount(1);
+  await expect(question).toHaveCount(0);
+});
+
+test("documenti-selezione: rinominato con la domanda sul Cestino aperta, vale il nome nuovo", async ({ page }) => {
+  await openSection(page, "Documenti", { scenario: "documenti" });
+  const panel = docPanel(page);
+  const question = page.getByRole("alertdialog", { name: "Spostare nel Cestino?" });
+  await docCard(page, "Bolletta gas").click();
+  await panel.getByRole("button", { name: "Elimina", exact: true }).click();
+  await panel.getByRole("button", { name: "Rinomina", exact: true }).click();
+  await panel.getByRole("textbox", { name: "Nome", exact: true }).fill("Bolletta del gas");
+  await page.keyboard.press("Enter");
+  await expect(panel.getByRole("heading", { name: "Bolletta del gas", exact: true })).toBeVisible();
+  await expect(question).toContainText("Bolletta del gas va nel Cestino del Mac");
+  await question.getByRole("button", { name: "Sposta nel Cestino" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page.getByText("Bolletta del gas è nel Cestino", { exact: true })).toBeVisible();
+});

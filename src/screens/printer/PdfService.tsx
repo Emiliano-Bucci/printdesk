@@ -6,6 +6,7 @@
 import { Check, Printer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { css } from "../../../styled-system/css";
+import { Unfold } from "../../components/Reveal";
 import { asCommandError, installPdfService, pdfServiceInstalled } from "../../api";
 import { withCause } from "../../lib/scan";
 import { Spinner } from "../../ui";
@@ -61,11 +62,11 @@ export function PdfService() {
           <b className={rowTitle}>Stampa con PrintDesk</b>
           {/* Finché non si sa se c'è, niente frase: potrebbe essere falsa */}
           {installed !== null && <span className={rowHint}>{installed ? PRESENT : MISSING}</span>}
-          {error && (
+          <Unfold as="span" open={!!error}>
             <span role="alert" data-selectable className={css({ display: "block", mt: "4px", fontSize: "13px", color: "error", lineHeight: 1.45 })}>
               {error}
             </span>
-          )}
+          </Unfold>
         </span>
         {installed === false && (
           <button type="button" className={rowButton} onClick={install} disabled={installing} aria-busy={installing}>

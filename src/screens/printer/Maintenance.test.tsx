@@ -56,6 +56,8 @@ describe("Maintenance", () => {
     const { rerender } = render(<Maintenance details={{ ...state, run: done }} now={2} />);
     expect(status().textContent).toContain("Dovrebbe aver finito");
     rerender(<Maintenance details={{ ...state, run: done, starting: "align" }} now={2} />);
+    // L'esito di prima esce subito, senza aspettare quello nuovo
+    expect(screen.queryByText(/^Dovrebbe aver finito/)?.closest("[inert]") ?? null).not.toBeNull();
     const region = status();
     expect(align().contains(region)).toBe(true);
     expect(region.textContent).toBe("");

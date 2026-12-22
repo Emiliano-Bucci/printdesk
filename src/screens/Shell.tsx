@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
+import { Dialog } from "../components/Reveal";
 import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusPill } from "../components/StatusPill";
 import { IMAGE_ACCEPT } from "../lib/imageSize";
@@ -563,9 +564,9 @@ export function Shell(props: {
           {content}
         </div>
       )}
-      {copyOpen && page === "scrivania" && (
+      <Dialog open={copyOpen && page === "scrivania"}>
         <CopySheet scanner={scanner} copy={copy} run={run} state={state} onClose={closeCopy} onAnother={anotherCopy} />
-      )}
+      </Dialog>
     </div>
   );
 }

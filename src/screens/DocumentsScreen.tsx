@@ -6,9 +6,10 @@
 // e stampa; per tutti e due Condividi, Mostra nel Finder ed Elimina, che
 // chiede prima di spostarlo nel Cestino e lascia 6 secondi per Annulla. In
 // fondo all'elenco lo spazio delle copie delle stampe e «Tienile per».
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, CircleAlert, FolderOpen, Layers, Printer, ScanLine, Search, Share, SlidersHorizontal, Trash } from "lucide-react";
 import { MessageLine } from "../components/MessageLine";
+import { Popover, Unfold } from "../components/Reveal";
 import { css, cx } from "../../styled-system/css";
 import { anchorOf, archiveUsage, printSettings, type ArchiveEntry, type ArchiveUsage } from "../api";
 import {
@@ -76,6 +77,11 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
   const [filter, setFilter] = useState<DocumentFilter>("tutti");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [trashed, setTrashed] = useState<Trashed | null>(null);
+  // Il documento per cui si chiede del Cestino. La domanda sta qui e non nel suo
+  // pannello, che sparisce con il sì: lei finisce di uscire. Solo l'id: il nome
+  // può cambiare con la domanda aperta (Rinomina)
+  const [askingId, setAskingId] = useState<string | null>(null);
+  const askedFrom = useRef<HTMLButtonElement>(null);
 
   // All'apertura si rilegge l'archivio (file cancellati dal Finder);
   // dopo ogni scansione la lista si aggiorna da sola.
@@ -96,7 +102,13 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
   const groups = useMemo(() => groupByDay(visibleDocuments(entries ?? [], { filter, query }), now), [entries, filter, query, now]);
   // Un documento eliminato (anche dal Finder) non resta scelto
   const selected = entries?.find((e) => e.id === selectedId) ?? null;
+  // Scelto un altro documento, o sparito il suo, la domanda si chiude e non torna con lui
+  if (askingId !== null && askingId !== selected?.id) setAskingId(null);
 
+  const ask = (entry: ArchiveEntry, button: HTMLButtonElement) => {
+    askedFrom.current = button;
+    setAskingId(entry.id);
+  };
   const moveToTrash = (entry: ArchiveEntry) => {
     archive.trash(entry.id);
     thumbs.drop(entry.id);
@@ -108,7 +120,20 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
     archive.undoTrash(trashed.id);
     setTrashed(null);
   };
-  const notice = trashed && <TrashNotice name={trashed.name} onUndo={undo} />;
+  // Con la stessa chiave nei due `main`: eliminato l'ultimo documento, sono ancora loro
+  const overlays = (
+    <Fragment key="sopra">
+      <TrashQuestion
+        entry={askingId !== null && askingId === selected?.id ? selected : null}
+        onCancel={() => {
+          setAskingId(null);
+          askedFrom.current?.focus();
+        }}
+        onConfirm={moveToTrash}
+      />
+      <TrashNotice trashed={trashed} onUndo={undo} />
+    </Fragment>
+  );
 
   // Ancora da leggere (succede solo nei primi istanti dopo l'avvio): solo il titolo
   if (entries === null || entries.length === 0) {
@@ -118,9 +143,11 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
           <h2 className={pageTitle}>Documenti</h2>
           {entries !== null && <FirstUse onScan={onScan} onPrint={onPrint} />}
           {/* Solo un errore: la riga di dove stanno le scansioni la dice già lo stato vuoto */}
-          {archive.message && <MessageLine error={archive.message} />}
+          <Unfold open={!!archive.message} gap={22}>
+            <MessageLine error={archive.message} />
+          </Unfold>
         </section>
-        {notice}
+        {overlays}
       </main>
     );
   }
@@ -187,20 +214,22 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
           </div>
         )}
 
-        {archive.message && <MessageLine error={archive.message} />}
+        <Unfold open={!!archive.message} gap={18}>
+          <MessageLine error={archive.message} />
+        </Unfold>
         <SpaceRow archive={archive} />
       </section>
 
       {selected ? (
         isPrint(selected) ? (
-          <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} onReprint={onReprint} reprintOff={reprintOff} onTrash={moveToTrash} />
+          <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} onReprint={onReprint} reprintOff={reprintOff} onTrash={ask} />
         ) : (
-          <ScanDetails key={selected.id} entry={selected} archive={archive} now={now} onOpen={onOpen} openOff={reprintOff} onTrash={moveToTrash} />
+          <ScanDetails key={selected.id} entry={selected} archive={archive} now={now} onOpen={onOpen} openOff={reprintOff} onTrash={ask} />
         )
       ) : (
         <Invite />
       )}
-      {notice}
+      {overlays}
     </main>
   );
 }
@@ -368,7 +397,8 @@ interface DetailsProps {
   entry: ArchiveEntry;
   archive: ArchiveState;
   now: number;
-  onTrash: (entry: ArchiveEntry) => void;
+  /** Elimina: chiede prima del Cestino. `button` riprende il fuoco con Annulla */
+  onTrash: (entry: ArchiveEntry, button: HTMLButtonElement) => void;
 }
 
 /**
@@ -387,9 +417,7 @@ function DetailsPanel({
 }: DetailsProps & { rows: ReactNode; note?: ReactNode; primary: ReactNode; secondary: ReactNode }) {
   const title = documentTitle(entry);
   const [renaming, setRenaming] = useState(false);
-  const [asking, setAsking] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
-  const deleteButton = useRef<HTMLButtonElement>(null);
   const when = <span className={css({ fontSize: "13px", color: "muted" })}>{whenLine(entry, now)}</span>;
   return (
     <section aria-label="Documento scelto" className={panel}>
@@ -429,21 +457,11 @@ function DetailsPanel({
           <button type="button" className={iconButton} aria-label="Mostra nel Finder" title="Mostra nel Finder" onClick={() => void revealEntry(entry.id).then(archive.report)}>
             <FolderOpen size={16} strokeWidth={2} aria-hidden="true" />
           </button>
-          <button ref={deleteButton} type="button" className={iconButtonDanger} aria-label="Elimina" title="Elimina" onClick={() => setAsking(true)}>
+          <button type="button" className={iconButtonDanger} aria-label="Elimina" title="Elimina" onClick={(e) => onTrash(entry, e.currentTarget)}>
             <Trash size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
       </div>
-      {asking && (
-        <TrashQuestion
-          name={title}
-          onCancel={() => {
-            setAsking(false);
-            deleteButton.current?.focus();
-          }}
-          onConfirm={() => onTrash(entry)}
-        />
-      )}
     </section>
   );
 }
@@ -529,11 +547,11 @@ function PrintDetails({ onReprint, reprintOff, ...props }: DetailsProps & { onRe
       note={
         <>
           <p className={css({ m: 0, fontSize: "12.5px", color: "muted" })}>Ne ho tenuto una copia: la ristampi anche se sposti o cancelli il file originale.</p>
-          {error && (
+          <Unfold open={!!error} gap={14}>
             <p role="alert" data-selectable className={css({ m: 0, fontSize: "13px", color: "error" })}>
               {error}
             </p>
-          )}
+          </Unfold>
         </>
       }
       primary={
@@ -652,12 +670,12 @@ function RenameForm({ entry, archive, onClose }: { entry: ArchiveEntry; archive:
         aria-invalid={shown ? true : undefined}
         aria-describedby={shown ? `${id}-errore` : undefined}
       />
-      {shown && (
+      <Unfold open={!!shown}>
         <p id={`${id}-errore`} role="alert" data-selectable className={fieldError}>
           <CircleAlert size={14} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
           {shown}
         </p>
-      )}
+      </Unfold>
       <div className={css({ display: "flex", gap: "8px", mt: "8px" })}>
         <button type="button" className={buttonGhostTight} disabled={saving} onClick={onClose}>
           Annulla
@@ -676,14 +694,25 @@ function RenameForm({ entry, archive, onClose }: { entry: ArchiveEntry; archive:
  * La domanda prima del Cestino, in basso a destra sopra il pannello: Annulla
  * o Esc la chiudono senza toccare il documento.
  */
-function TrashQuestion({ name, onCancel, onConfirm }: { name: string; onCancel: () => void; onConfirm: () => void }) {
+function TrashQuestion({
+  entry,
+  onCancel,
+  onConfirm,
+}: {
+  entry: ArchiveEntry | null;
+  onCancel: () => void;
+  onConfirm: (entry: ArchiveEntry) => void;
+}) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
+  const open = entry !== null;
   useEffect(() => {
-    box.current?.focus({ preventScroll: true });
-  }, []);
+    if (open) box.current?.focus({ preventScroll: true });
+  }, [open]);
   return (
-    <div
+    <Popover
+      open={open}
+      from="below"
       ref={box}
       role="alertdialog"
       aria-labelledby={`${id}-titolo`}
@@ -701,30 +730,30 @@ function TrashQuestion({ name, onCancel, onConfirm }: { name: string; onCancel: 
         Spostare nel Cestino?
       </b>
       <span id={`${id}-testo`} className={css({ fontSize: "13px", color: "muted" })}>
-        {name} va nel Cestino del Mac: la recuperi da lì finché non lo svuoti.
+        {entry && documentTitle(entry)} va nel Cestino del Mac: la recuperi da lì finché non lo svuoti.
       </span>
       <div className={css({ display: "flex", justifyContent: "flex-end", gap: "8px", mt: "14px" })}>
         <button type="button" className={buttonGhost} onClick={onCancel}>
           Annulla
         </button>
-        <button type="button" className={buttonDanger} onClick={onConfirm}>
+        <button type="button" className={buttonDanger} onClick={() => entry && onConfirm(entry)}>
           Sposta nel Cestino
         </button>
       </div>
-    </div>
+    </Popover>
   );
 }
 
 /** In basso, per 6 secondi: il documento è nel Cestino, con Annulla che lo rimette */
-function TrashNotice({ name, onUndo }: { name: string; onUndo: () => void }) {
+function TrashNotice({ trashed, onUndo }: { trashed: Trashed | null; onUndo: () => void }) {
   return (
-    <div role="status" className={toast}>
+    <Popover open={trashed !== null} from="below" centered role="status" className={toast}>
       <Trash size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0, color: "onPrimary.muted" })} />
-      <span>{name} è nel Cestino</span>
+      <span>{trashed?.name} è nel Cestino</span>
       <button type="button" className={toastButton} onClick={onUndo}>
         Annulla
       </button>
-    </div>
+    </Popover>
   );
 }
 
@@ -811,6 +840,8 @@ function FirstUse({ onScan, onPrint }: { onScan: () => void; onPrint: () => void
 
 /** La pagina accanto alla barra laterale, sotto la barra del titolo: l'elenco e il pannello largo 320 px */
 const page = css({
+  // La domanda sul Cestino si appoggia al suo angolo in basso a destra
+  position: "relative",
   display: "flex",
   h: "100%",
   minW: 0,

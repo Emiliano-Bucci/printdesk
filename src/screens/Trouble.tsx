@@ -12,6 +12,7 @@ import type { Endpoint, PrinterStatus } from "../api";
 import { AlertBand } from "../components/Alerts";
 import { ManualAddress } from "../components/ManualAddress";
 import { MovedCard } from "../components/MovedCard";
+import { Unfold } from "../components/Reveal";
 import { blockingAlerts, describe } from "../lib/describe";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { buttonPrimary, buttonSoft, Spinner } from "../ui";
@@ -102,7 +103,9 @@ export function Trouble({ state, onScan, onSearch, onManual, locked, network }: 
 
   return (
     <section aria-labelledby={headingId} className={column}>
-      <MovedCard state={state} />
+      <Unfold open={!!state.moved} gap={20}>
+        <MovedCard state={state} />
+      </Unfold>
       <div>
         <h3 id={headingId} className={heading}>
           Proviamo a ritrovarla
