@@ -1045,7 +1045,9 @@ const renameIcon = css({
   bg: "transparent",
   color: "muted",
   borderRadius: "4px",
-  "&:hover": { color: "text" },
+  // Sopra e premuto cambiano anche lo sfondo, come i pulsanti fantasma della tavola Stati
+  "&:hover": { color: "text", bg: "ctl.ghostHover" },
+  "&:active, &:active:hover": { color: "text", bg: "ctl.ghostActive" },
 });
 
 // I pulsanti delle tavole (`.btn`): 38 px, 14 px semibold, angoli di 8

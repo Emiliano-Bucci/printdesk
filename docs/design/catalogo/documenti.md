@@ -19,6 +19,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: elenco a griglia di tre colonne con le schede di miniatura alta 124 px, pannello largo 320 px a destra con l'anteprima alta 226 px, le righe e i pulsanti
 - Componenti: campo di ricerca, segmenti dei filtri, schede con il badge delle copie, pannello del documento scelto, riga dello spazio con il menu dei giorni
 - Stati: la scheda scelta ha l'anello mirtillo di 2 px
+- Note: voce scura fatta in T33, confronto `cp/documenti-scuro` e leggibilità verdi
 
 ### Una scansione scelta
 - Tavola: `cp/documenti-scansione.html`
@@ -34,6 +35,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Componenti: pannello del documento scelto con due pulsanti, menu a tre punti per Rinomina, Mostra nel Finder e Sposta nel Cestino
 - Stati: la scheda scelta ha l'anello mirtillo
 - Test: documenti con una scansione scelta
+- Note: voce scura fatta in T33, confronto `cp/documenti-scansione-scuro` e leggibilità verdi
 
 ### Rinomina con un nome già usato
 - Tavola: `cp/documenti-rinomina.html`
@@ -48,6 +50,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: il nome nel pannello diventa un campo, con i pulsanti sotto
 - Componenti: campo in errore, pulsante secondario e primario
 - Stati: Rinomina spento finché il nome è già usato; Esc annulla
+- Note: voce scura fatta in T33, confronto `cp/documenti-rinomina-scuro` e leggibilità verdi
 
 ### Spostare nel Cestino
 - Tavola: `cp/documenti-elimina.html`
@@ -62,6 +65,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: riquadro largo 290 px in basso a destra, sopra il pannello
 - Componenti: riquadro di conferma con pulsante secondario e pulsante rosso
 - Stati: Esc o «No» chiudono senza toccare il documento
+- Note: voce scura fatta in T33, confronto `cp/documenti-elimina-scuro` e leggibilità verdi
 
 ### Eliminazione annullabile
 - Tavola: `cp/documenti-annullabile.html`
@@ -76,6 +80,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: avviso scuro centrato in basso sull'elenco, il pannello vuoto a destra
 - Componenti: avviso con un pulsante, pannello vuoto
 - Stati: «Annulla» rimette il documento al suo posto; dopo 6 secondi l'avviso sparisce
+- Note: voce scura fatta in T33, confronto `cp/documenti-annullabile-scuro` e leggibilità verdi
 
 ### Al primo uso
 - Tavola: `cp/documenti-vuoti.html`
@@ -91,6 +96,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Componenti: stato vuoto con pulsante primario e secondario
 - Stati: niente ricerca né filtri finché l'archivio è vuoto
 - Test: documenti vuoti
+- Note: voce scura fatta in T33, confronto `cp/documenti-vuoti-scuro` e leggibilità verdi
 
 ### Ricerca senza risultati
 - Tavola: `cp/documenti-nessunrisultato.html`
@@ -105,6 +111,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: messaggio al posto dell'elenco, pannello vuoto a destra
 - Componenti: stato vuoto con pulsante fantasma
 - Stati: «Cerca in Tutti» passa al filtro Tutti con lo stesso testo
+- Note: voce scura fatta in T33, confronto `cp/documenti-nessunrisultato-scuro` e leggibilità verdi
 
 ### Elenco senza un documento scelto
 - Tavola: nessuna
