@@ -1,4 +1,4 @@
-// Le icone dell'app nei colori Mirtillo (T35 del piano contro-proposta): ogni
+// Le icone dell'app nei colori Argilla e pino (T35 del piano contro-proposta): ogni
 // PNG di src-tauri/icons/ si disegna in una pagina, e il colore più frequente
 // dei suoi pixel opachi (senza il bianco quasi puro della stampante, che
 // vincerebbe sempre e non dice niente dei colori) è vicino (meno di 10 per canale) a un colore di
@@ -10,7 +10,7 @@ const ROOT = new URL("../", import.meta.url);
 const ICONS = new URL("src-tauri/icons/", ROOT);
 
 /** I blu del logo di prima */
-const OLD_BLUES = ["#12305C", "#1E4A86", "#0E2749", "#1F4F96", "#2F6CC7", "#E8F0F9", "#CFE0F5", "#CFDDEE", "#4A6488", "#A3B7D3", "#EAF1FA"];
+const OLD_BLUES = ["#12305C", "#1E4A86", "#0E2749", "#1F4F96", "#2F6CC7", "#E8F0F9", "#CFE0F5", "#CFDDEE", "#4A6488", "#A3B7D3", "#EAF1FA", "#3C5DDE", "#304CCC", "#1E31B1", "#121A8C", "#6C91FE", "#C3D4FE"];
 
 type Rgb = [number, number, number];
 const toRgb = (hex: string): Rgb => {
@@ -30,13 +30,13 @@ const PALETTE = [
   ),
 ];
 
-test("logo: icone nei colori Mirtillo", async ({ page }) => {
+test("logo: icone nei colori Argilla e pino", async ({ page }) => {
   const pngs = readdirSync(ICONS)
     .filter((name) => name.endsWith(".png"))
     .sort();
   // Le icone di Tauri ci sono tutte, anche quelle di Windows (Square*Logo, StoreLogo)
   expect(pngs).toEqual(expect.arrayContaining(["32x32.png", "128x128.png", "128x128@2x.png", "icon.png", "StoreLogo.png", "Square150x150Logo.png"]));
-  expect(PALETTE).toContain("#3C5DDE");
+  expect(PALETTE).toContain("#2E5B44");
 
   await page.setContent("<!doctype html><body></body>");
   const results: { name: string; color: string; problem?: string }[] = [];
@@ -82,7 +82,7 @@ test("logo: icone nei colori Mirtillo", async ({ page }) => {
     const color = toHex(rgb);
     const old = OLD_BLUES.find((h) => near(rgb, toRgb(h)));
     if (old) results.push({ name, color, problem: `vicino al blu di prima ${old}` });
-    else if (!PALETTE.some((h) => near(rgb, toRgb(h)))) results.push({ name, color, problem: "lontano dalla palette Mirtillo" });
+    else if (!PALETTE.some((h) => near(rgb, toRgb(h)))) results.push({ name, color, problem: "lontano dalla palette Argilla e pino" });
     else results.push({ name, color });
   }
 

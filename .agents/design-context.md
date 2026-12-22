@@ -75,7 +75,7 @@ Regole del colore:
 - **Tone:** Amichevole e diretto, frasi brevi in italiano
 
 ## Brand Marks
-- **Logo:** Stampante frontale «pronta» (design/logo/01a-pronta-frontale-*.svg), oggi in blu prussia: da ricolorare con la palette scelta
+- **Logo:** Stampante frontale «pronta» (design/logo/01a-pronta-frontale-*.svg), pino #2E5B44 → #1D3F2E, carta argilla #E5DCCF, spia verde #5FC08E
 - **Logo Files:** design/logo/01a-pronta-frontale-logotipo.svg, design/logo/01a-pronta-frontale-logotipo-scuro.svg, design/logo/01a-pronta-frontale-icona.svg
 - **Reference Images:** canvas Design, pagine «Contro-proposta» e «Contro-proposta, scura»
 - **Icon Style:** Lucide, tratto 2px, angoli arrotondati

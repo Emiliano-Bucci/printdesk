@@ -1,4 +1,4 @@
-// Il logo e le icone dell'app nei colori Mirtillo (T35 del piano contro-proposta):
+// Il logo e le icone dell'app nei colori Argilla e pino (T35 del piano contro-proposta):
 // gli SVG di design/logo/ usano solo colori della palette di
 // .agents/design-context.md (più il bianco), e le icone dell'app (src-tauri/icons/,
 // public/) sono le stesse di design/logo/export/, byte per byte.
@@ -25,8 +25,8 @@ const ROOT = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT));
 const readText = (path: string) => read(path).toString("utf8");
 
-/** I blu del logo di prima: non devono comparire più */
-const OLD_BLUES = ["#12305C", "#1E4A86", "#0E2749", "#1F4F96", "#2F6CC7", "#E8F0F9", "#CFE0F5", "#CFDDEE", "#4A6488", "#A3B7D3", "#EAF1FA"];
+/** I blu dei loghi di prima (Prussia e Mirtillo): non devono comparire più */
+const OLD_BLUES = ["#12305C", "#1E4A86", "#0E2749", "#1F4F96", "#2F6CC7", "#E8F0F9", "#CFE0F5", "#CFDDEE", "#4A6488", "#A3B7D3", "#EAF1FA", "#3C5DDE", "#304CCC", "#1E31B1", "#121A8C", "#6C91FE", "#C3D4FE"];
 
 /** "#abc" → "#AABBCC", "#aabbcc" → "#AABBCC" */
 const normHex = (hex: string) => {
@@ -76,10 +76,10 @@ const colorsOf = (svg: string) => {
 };
 
 describe("logo", () => {
-  it("logo: solo colori Mirtillo", () => {
+  it("logo: solo colori Argilla e pino", () => {
     const allowed = allowedColors();
-    // La palette Mirtillo c'è davvero, altrimenti il confronto non vale
-    expect(allowed.has("#3C5DDE")).toBe(true);
+    // La palette Argilla e pino c'è davvero, altrimenti il confronto non vale
+    expect(allowed.has("#2E5B44")).toBe(true);
 
     const files = [...svgsIn("design/logo/").filter((p) => !p.includes("/sorgente/"))];
     expect(files.filter((p) => !p.includes("/export/")).length).toBeGreaterThan(0);
@@ -109,7 +109,7 @@ describe("logo", () => {
     const different = pairs.filter(([app, exported]) => !read(app).equals(read(exported))).map(([app]) => app);
     expect(different, "icone dell'app diverse da design/logo/export/").toEqual([]);
 
-    // Le icone copiate sono quelle nuove: la favicon dell'app è nei colori Mirtillo
+    // Le icone copiate sono quelle nuove: la favicon dell'app è nei colori Argilla e pino
     const allowed = allowedColors();
     const favicon = new Set(colorsOf(readText("public/favicon.svg")));
     expect([...favicon].filter((c) => OLD_BLUES.includes(c)), "public/favicon.svg: blu di prima").toEqual([]);

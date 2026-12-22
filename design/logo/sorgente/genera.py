@@ -26,17 +26,17 @@ HERE = Path(__file__).resolve().parent
 LOGO = HERE.parent
 DESIGN = LOGO.parent
 
-# --- Palette Mirtillo (.agents/design-context.md, panda.config.ts) -----------
-PRUSSIA = "#1E31B1"      # testo chiaro / mirtillo profondo
-ZONE_A, ZONE_B, ZONE_C = "#304CCC", "#1E31B1", "#121A8C"  # sfumato della zona stampante
-PRIMARY = "#3C5DDE"
-PRIMARY_D = "#6C91FE"
-LIGHT = "#F1F5FF"        # zona chiara
-TEXT_D = "#E8ECF7"
-SUB = "#5B5D65"
-SUB_D = "#AAAEB8"
-AZZURRO = "#C3D4FE"      # azzurro su scuro
-HAIR = "#D2D4D8"
+# --- Palette Argilla e pino (.agents/design-context.md, panda.config.ts) -----------
+PRUSSIA = "#264E3A"      # testo in chiaro / pino profondo
+ZONE_A, ZONE_B, ZONE_C = "#2E5B44", "#264E3A", "#1D3F2E"  # sfumato della zona stampante
+PRIMARY = "#2E5B44"
+PRIMARY_D = "#5FC08E"    # la spia «pronta»
+LIGHT = "#F3EEE6"        # zona chiara
+TEXT_D = "#E9E8E0"
+SUB = "#5F6158"
+SUB_D = "#A3AAA2"
+ARGILLA = "#E5DCCF"      # la carta e le righe sul pino
+HAIR = "#DCD3C4"
 WHITE = "#FFFFFF"
 
 # Il font dei logotipi: lo stesso dell'app (Bricolage Grotesque, peso 700)
@@ -155,29 +155,29 @@ def out_sheet(x, y, w, h, r, fill=WHITE) -> str:
 
 
 def spia(cx, cy, r) -> str:
-    """La spia accesa: un punto blu con l'alone azzurro."""
-    return f'<circle cx="{f1(cx)}" cy="{f1(cy)}" r="{f1(r * 1.7)}" fill="{AZZURRO}"/><circle cx="{f1(cx)}" cy="{f1(cy)}" r="{f1(r)}" fill="{PRIMARY_D}"/>'
+    """La spia accesa: un punto verde con l'alone argilla."""
+    return f'<circle cx="{f1(cx)}" cy="{f1(cy)}" r="{f1(r * 1.7)}" fill="{ARGILLA}"/><circle cx="{f1(cx)}" cy="{f1(cy)}" r="{f1(r)}" fill="{PRIMARY_D}"/>'
 
 
 def v1_frontale(pid, hp, grid):
     """Pronta · Frontale: «HP» grande sul frontale, spia accesa, foglio che esce."""
     defs, bg = radial(pid + "g")
     if grid == "big":
-        c = [rect(362, 206, 300, 200, 28, AZZURRO),
+        c = [rect(362, 206, 300, 200, 28, ARGILLA),
              rect(192, 346, 640, 330, 92, WHITE),
              spia(742, 470, 28),
              out_sheet(342, 606, 340, 222, 36),
-             line(412, 700, 612, 700, AZZURRO, 22), line(412, 752, 552, 752, AZZURRO, 22),
+             line(412, 700, 612, 700, ARGILLA, 22), line(412, 752, 552, 752, ARGILLA, 22),
              rect(282, 588, 460, 36, 18, PRUSSIA)]
         c += [hp_letters(462, 466, 128, 36, PRIMARY)] if hp else [
-            rect(282, 424, 300, 88, 32, PRIMARY), line(332, 468, 452, 468, AZZURRO, 18)]
+            rect(282, 424, 300, 88, 32, PRIMARY), line(332, 468, 452, 468, ARGILLA, 18)]
     elif grid == "small":
-        c = [rect(10, 3, 12, 7, 1.5, AZZURRO), rect(3, 8, 26, 15, 4, WHITE),
+        c = [rect(10, 3, 12, 7, 1.5, ARGILLA), rect(3, 8, 26, 15, 4, WHITE),
              f'<circle cx="25" cy="13" r="1.9" fill="{PRIMARY_D}"/>',
              out_sheet(9, 22, 14, 8, 1.5), rect(7, 21, 18, 2, 1, PRUSSIA)]
         c += [hp_pixels(6, 10, 2, PRIMARY, .5)] if hp else [rect(6, 12, 13, 5, 2, PRIMARY)]
     else:
-        c = [rect(4, 1, 8, 4, 1, AZZURRO), rect(1, 4, 14, 8, 2, WHITE),
+        c = [rect(4, 1, 8, 4, 1, ARGILLA), rect(1, 4, 14, 8, 2, WHITE),
              rect(12, 6, 2, 2, .5, PRIMARY_D), out_sheet(4, 12, 8, 4, .5), rect(3, 11, 10, 1, .5, PRUSSIA)]
         c += [hp_pixels(3, 5, 1, PRIMARY)] if hp else [rect(3, 6, 7, 3, 1, PRIMARY)]
     return defs, bg, "".join(c)
