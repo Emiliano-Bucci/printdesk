@@ -207,6 +207,9 @@ describe("runPrint", () => {
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/non risponde/);
     expect(end.resumeFrom).toBe(0);
+    // Il lavoro era già della stampante: il foglio può uscire, non si riprende con un clic
+    expect(end.cause).toBe("unsure");
+    expect(end.error).toMatch(/Guarda nel vassoio prima di riprendere\.$/);
     // Annullata da sola: non passa durante l'attesa della stampa bloccata
     expect(log).toContain("cancel 100 da sola");
     expect(log.filter((l) => l.startsWith("send"))).toHaveLength(1);
@@ -418,11 +421,19 @@ describe("pagina partita senza risposta", () => {
     expect(end.printed).toBe(3);
   });
 
+  it("con una risposta che non si legge la pagina può essere partita", async () => {
+    const { deps } = fakePrinter({ sendErrors: { 2: { kind: "protocol", message: "risposta non valida" } } });
+    const end = await run(plan(3), deps);
+    expect(end.error).toBe("La pagina 2 potrebbe essere partita: risposta non valida. Guarda nel vassoio prima di riprendere.");
+    expect(end.cause).toBe("unsure");
+  });
+
   it("se non la ritrova dice che potrebbe essere partita, non che non è partita", async () => {
     const { deps, sent } = fakePrinter({ sendErrors: { 2: lost } });
     const end = await run(plan(3), deps);
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/^La pagina 2 potrebbe essere partita/);
+    expect(end.cause).toBe("unsure");
     expect(end.resumeFrom).toBe(1);
     expect(sent()).toEqual(["p1"]);
   });

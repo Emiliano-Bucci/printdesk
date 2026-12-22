@@ -3,7 +3,7 @@
 import { Check, RotateCw, X } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
-import type { ArchiveOutcome, RunState, Sheet } from "../../lib/printRun";
+import type { ArchiveOutcome, RunState, Sheet, StopCause } from "../../lib/printRun";
 import { plural } from "../../lib/words";
 import { accent, buttonPrimary, buttonSoft, cardRaw, iconTile, panelTitle } from "../../ui";
 import { FileLine, sideWords } from "./parts";
@@ -46,6 +46,37 @@ export function resumeLabel(run: Resumable, sheet: Sheet | null): string | null 
   if (onBack(run)) return "Riprendi da questo retro";
   const page = sheet.page === null ? "Riprendi dalla pagina bianca" : `Riprendi da pagina ${sheet.page}`;
   return run.copies > 1 ? `${page}, copia ${sheet.copy}` : page;
+}
+
+/** La causa detta in breve dopo quanto è uscito, sulla Scrivania */
+const CAUSE_TEXT: Record<Exclude<StopCause, "unsure">, string> = {
+  rejected: "la stampante ha rifiutato il documento",
+  interrupted: "la stampante ha interrotto la stampa",
+  unreachable: "la stampante non ha più risposto",
+};
+
+/**
+ * La fascia della stampa da riprendere sulla Scrivania (cp/scrivania-ripresa):
+ * quanto è uscito e perché si è fermata («È uscito 1 foglio su 3, poi la
+ * stampante ha rifiutato il documento.»), e il pulsante. `auto`: il pulsante
+ * riprende da solo; fermata su un retro, o su un foglio che forse è partito,
+ * no: prima va guardato nel vassoio (lo dice l'editor, dove porta), se no
+ * uscirebbe due volte.
+ */
+export function deskResume(run: Resumable & Pick<RunState, "phase" | "printed" | "skipped" | "cause">): { text: string; label: string; auto: boolean } | null {
+  if (run.phase !== "failed" || run.resumeFrom === null) return null;
+  const sheets = outcomeText(run).replace(/\.$/, "");
+  if (run.cause === "unsure") {
+    // Sui retro l'indice conta le facciate, non i fogli di carta
+    const which = onBack(run) ? "Un retro" : `Il foglio ${run.resumeFrom + 1}`;
+    const doubt = `${which} forse è partito: guarda nel vassoio prima di riprendere.`;
+    return { text: run.printed === 0 ? doubt : `${sheets}. ${doubt}`, label: "Controlla e riprendi", auto: false };
+  }
+  const cause = run.cause ? CAUSE_TEXT[run.cause] : null;
+  const text = !cause ? `${sheets}.` : run.printed === 0 ? `${sheets}: ${cause}.` : `${sheets}, poi ${cause}.`;
+  if (run.resumeFrom === 0) return { text, label: "Riprova", auto: true };
+  if (onBack(run)) return { text, label: "Riprendi da questo retro", auto: false };
+  return { text, label: `Riprendi dal foglio ${run.resumeFrom + 1}`, auto: true };
 }
 
 /**

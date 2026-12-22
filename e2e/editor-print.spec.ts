@@ -278,21 +278,28 @@ test.describe("la stampa in corso resta nell'editor", () => {
 
   test("scenario pronta: stampa fallita, Chiudi tiene la ripresa e la Scrivania la offre", async ({ page }) => {
     await openPrint(page);
-    await page.evaluate(() => window.__e2e.faults.push({ send: 2, error: { kind: "rejected", message: "documento non valido" } }));
+    // Rifiutata due volte: anche il primo tentativo di riprendere si ferma
+    await page.evaluate(() => {
+      const error = { kind: "rejected" as const, message: "documento non valido" };
+      window.__e2e.faults.push({ send: 2, error }, { send: 3, error });
+    });
     await printButton(page).click();
     const panel = page.getByRole("complementary", { name: "Pannello" });
     await expect(panel.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true }).click();
-    const card = page.getByRole("region", { name: "La stampa di relazione.pdf non è finita" });
-    await expect(card).toContainText("È uscito 1 foglio su 3.");
-    await card.getByRole("button", { name: "Torna alla stampa" }).click();
-    // Il focus va sul titolo del pannello, e chiudendo torna su chi ha aperto l'editor
-    await expect(panel.getByRole("heading", { name: "Stampa non riuscita" })).toBeFocused();
+    // La fascia della Scrivania: riprende da sola, senza un altro clic nell'editor
+    const band = page.getByRole("alert", { name: "relazione.pdf non è finita", exact: true });
+    const resume = band.getByRole("button", { name: "Riprendi dal foglio 2", exact: true });
+    await expect(band).toContainText("È uscito 1 foglio su 3, poi la stampante ha rifiutato il documento.");
+    await resume.click();
+    // L'editor si apre già sull'avanzamento, con il focus sul titolo; il secondo rifiuto lo ferma
+    await expect(panel.getByRole("heading", { name: "Stampa in corso" })).toBeFocused();
+    await expect(panel.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
+    // Chiudendo, il focus torna su chi ha aperto l'editor
     await page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true }).click();
-    await expect(card.getByRole("button", { name: "Torna alla stampa" })).toBeFocused();
-    await card.getByRole("button", { name: "Torna alla stampa" }).click();
-    await resumeRun(page, "Riprendi da pagina 2").click();
+    await expect(resume).toBeFocused();
+    await resume.click();
     await finished(page);
     expect(await sentNames(page)).toEqual(["pagina 1 di 3", "pagina 2 di 3", "pagina 3 di 3"]);
   });
@@ -313,7 +320,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
     await expect(resumeRun(page)).toHaveCount(0);
     await expect(printButton(page)).toBeEnabled();
     await goTo(page, "Scrivania");
-    await expect(page.getByRole("region", { name: /non è finita$/ })).toHaveCount(0);
+    await expect(page.getByRole("alert", { name: /non è finita$/ })).toHaveCount(0);
   });
 
   test("scenario pronta: il focus va sul nome del file aprendo, e torna sul riquadro chiudendo", async ({ page }) => {

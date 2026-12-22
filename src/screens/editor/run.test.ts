@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunState } from "../../lib/printRun";
-import { backResume, outcomeText, resumeLabel } from "./RunResult";
+import { backResume, deskResume, outcomeText, resumeLabel } from "./RunResult";
 import { turnSteps } from "./TurnSheets";
 
 describe("turnSteps", () => {
@@ -85,5 +85,58 @@ describe("outcomeText", () => {
   it("dice i retro saltati riprendendo dal successivo", () => {
     expect(outcomeText(rs("done", 8, 8, 4, 1))).toBe("Sono usciti tutti i 4 fogli, fronte e retro, un retro saltato.");
     expect(outcomeText(rs("done", 8, 8, 4, 2))).toBe("Sono usciti tutti i 4 fogli, fronte e retro, 2 retro saltati.");
+  });
+});
+
+describe("deskResume", () => {
+  const failed = (printed: number, total: number, more: Partial<RunState> = {}) => ({
+    phase: "failed" as const,
+    printed,
+    total,
+    turnAt: null,
+    skipped: 0,
+    copies: 1,
+    resumeFrom: printed,
+    ...more,
+  });
+
+  it("dice quanto è uscito e perché, e da quale foglio riprende", () => {
+    expect(deskResume(failed(1, 3, { cause: "rejected" }))).toEqual({
+      text: "È uscito 1 foglio su 3, poi la stampante ha rifiutato il documento.",
+      label: "Riprendi dal foglio 2",
+      auto: true,
+    });
+    expect(deskResume(failed(2, 4, { cause: "unreachable" }))?.text).toBe("Sono usciti 2 fogli su 4, poi la stampante non ha più risposto.");
+    // Senza una causa da dire in breve, solo quanto è uscito
+    expect(deskResume(failed(2, 4))?.text).toBe("Sono usciti 2 fogli su 4.");
+  });
+
+  it("un foglio che forse è partito si guarda prima nell'editor: non riparte da sola", () => {
+    expect(deskResume(failed(1, 3, { cause: "unsure" }))).toEqual({
+      text: "È uscito 1 foglio su 3. Il foglio 2 forse è partito: guarda nel vassoio prima di riprendere.",
+      label: "Controlla e riprendi",
+      auto: false,
+    });
+    // Quattro pagine fronte e retro, ferma sul primo retro: i fogli di carta sono due, non tre
+    expect(deskResume(failed(2, 4, { cause: "unsure", turnAt: 2 }))).toEqual({
+      text: "Sono uscite 2 facciate su 4. Un retro forse è partito: guarda nel vassoio prima di riprendere.",
+      label: "Controlla e riprendi",
+      auto: false,
+    });
+    expect(deskResume(failed(0, 3, { cause: "unsure" }))?.text).toBe("Il foglio 1 forse è partito: guarda nel vassoio prima di riprendere.");
+  });
+
+  it("dall'inizio riprova; fermata su un retro non riparte da sola", () => {
+    expect(deskResume(failed(0, 3, { cause: "rejected" }))).toEqual({
+      text: "Non è uscito nessun foglio: la stampante ha rifiutato il documento.",
+      label: "Riprova",
+      auto: true,
+    });
+    expect(deskResume(failed(3, 4, { turnAt: 2 }))).toMatchObject({ label: "Riprendi da questo retro", auto: false });
+  });
+
+  it("niente se non si può riprendere", () => {
+    expect(deskResume(failed(1, 3, { resumeFrom: null }))).toBeNull();
+    expect(deskResume({ ...failed(3, 3), phase: "done" })).toBeNull();
   });
 });

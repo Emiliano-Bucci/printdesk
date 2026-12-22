@@ -77,3 +77,28 @@ export async function printHeldAtSheet(page: Page, { name, pages, sheet }: { nam
   await expect(pillDetail(page)).toHaveText(`foglio ${sheet} di ${pages}`, { timeout: 15_000 });
   await expect(pillWord(page)).toHaveText(`Stampa ${name}`);
 }
+
+/**
+ * Dalla Scrivania stampa `name` (un PDF di `pages` pagine) e fa rifiutare dalla
+ * stampante il foglio `sheet` (codice IPP 0x040B, come lo scenario
+ * "stampa-rifiutata"): escono `sheet - 1` fogli, l'editor dice «Stampa non
+ * riuscita». Poi `Chiudi` riporta alla Scrivania, con la stampa da riprendere
+ * dal foglio `sheet` (catalogo, scrivania.md, «Stampa da riprendere»).
+ */
+export async function printRejectedAtSheet(page: Page, { name, pages, sheet }: { name: string; pages: number; sheet: number }) {
+  const chooser = page.waitForEvent("filechooser");
+  await printTile(page).click();
+  await (await chooser).setFiles({ name, mimeType: "application/pdf", buffer: makePdf(pages) });
+  await expect(printButton(page)).toBeEnabled({ timeout: 10_000 });
+  await page.evaluate((send) => {
+    window.__e2e.faults.push({
+      send,
+      error: { kind: "rejected", message: "la stampante non accetta queste opzioni o questo formato (codice IPP 0x040B)" },
+    });
+  }, sheet);
+  await printButton(page).click();
+  const panel = page.getByRole("complementary", { name: "Pannello" });
+  await expect(panel.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
+  await editorClose(page).click();
+  await expect(desk(page)).toBeVisible();
+}

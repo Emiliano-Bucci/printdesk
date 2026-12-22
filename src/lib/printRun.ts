@@ -70,7 +70,12 @@ export interface RunState {
   skipped: number;
   /** Per "done": com'è andata in Documenti; assente finché non si sa, o se non conta (foglio di prova) */
   archive?: ArchiveOutcome;
+  /** Per "failed": perché, quando la Scrivania lo dice in breve; assente per le altre cause */
+  cause?: StopCause;
 }
+
+/** Perché una stampa si è fermata, per la frase corta della Scrivania (`unsure`: il foglio forse è partito) */
+export type StopCause = "rejected" | "interrupted" | "unreachable" | "unsure";
 
 /** La stampa è in corso: anche ferma ad aspettare i fogli girati */
 export const isRunning = (s: RunState | null) =>
@@ -256,6 +261,8 @@ class Stop extends Error {
     message = "",
     /** Per "failed": il foglio da cui riprendere (indice) */
     readonly resumeFrom: number | null = null,
+    /** Per "failed": la causa che la Scrivania dice in breve (non Error.cause) */
+    readonly stopCause?: StopCause,
   ) {
     super(message);
   }
@@ -369,6 +376,7 @@ export async function runPrint<P>(
       phase: stop.phase,
       error: failed ? stop.message : null,
       resumeFrom: failed ? stop.resumeFrom : null,
+      cause: failed ? stop.stopCause : undefined,
       unreachable: false,
       busy: false,
     });
@@ -429,6 +437,7 @@ export async function runPrint<P>(
             "failed",
             `${capitalize(what)} potrebbe essere partita: la stampante non ha risposto dopo l'invio. Guarda nel vassoio prima di riprendere.`,
             i,
+            "unsure",
           );
         }
         if (err.retryInMs !== undefined) {
@@ -438,13 +447,18 @@ export async function runPrint<P>(
             "failed",
             `${capitalize(what)} non è partita: la stampante ${why}. Aspetta qualche minuto, poi riprendi.`,
             i,
+            "unreachable",
           );
         }
         if (err.kind === "scanning") {
           // Stampa e scansione si escludono (activity.rs): niente è partito
           throw new Stop("failed", `${capitalize(what)} non è partita: c'è una scansione in corso. Riprova quando è finita.`, i);
         }
-        throw new Stop("failed", `${capitalize(what)} non è partita: ${err.message}`, i);
+        if (err.kind === "protocol") {
+          // Una risposta che non si legge: la pagina è arrivata, e può uscire
+          throw new Stop("failed", `${capitalize(what)} potrebbe essere partita: ${err.message}. Guarda nel vassoio prima di riprendere.`, i, "unsure");
+        }
+        throw new Stop("failed", `${capitalize(what)} non è partita: ${err.message}`, i, err.kind === "rejected" ? "rejected" : undefined);
       }
     }
   }
@@ -490,7 +504,8 @@ export async function runPrint<P>(
             asCommandError(e).kind === "stalled"
               ? "La stampante è accesa ma non risponde più alla stampa. Aspetta qualche minuto: se resta così, spegnila con il suo tasto e riaccendila."
               : "La stampante non risponde più. Controlla che sia accesa e sul Wi‑Fi.";
-          throw new Stop("failed", message, i);
+          // Il lavoro era già suo: il foglio può uscire lo stesso
+          throw new Stop("failed", `${message} Guarda nel vassoio prima di riprendere.`, i, "unsure");
         }
         if (!state.unreachable) update({ unreachable: true });
         continue;
@@ -504,7 +519,7 @@ export async function runPrint<P>(
       if (job.state === "canceled") throw new Stop("canceled");
       if (job.state === "aborted") {
         const why = job.message ? `: ${job.message}` : ".";
-        throw new Stop("failed", `La stampante ha interrotto ${pageWords(sheet)}${why}`, i);
+        throw new Stop("failed", `La stampante ha interrotto ${pageWords(sheet)}${why}`, i, "interrupted");
       }
       return;
     }

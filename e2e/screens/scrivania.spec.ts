@@ -1,7 +1,9 @@
 // Screenshot di confronto della Scrivania.
+import type { Locator, Page } from "@playwright/test";
 import {
   copyTile,
   desk,
+  editorTitle,
   expect,
   goTo,
   navItem,
@@ -11,13 +13,50 @@ import {
   printTile,
   SCAN_NOW,
   scanTile,
+  sentPages,
   setScenario,
   sidebar,
   test,
   zoneWord,
 } from "../fixtures";
-import { printHeldAtSheet } from "../aiuti/scrivania";
+import { printHeldAtSheet, printRejectedAtSheet } from "../aiuti/scrivania";
 import { snap } from "./aiuti";
+
+/** Le tavole della Scrivania disegnano i pulsanti delle fasce alti 38 px (la variante `roomy` di Band) */
+const DESK_BUTTON_HEIGHT = 38;
+
+/** Una fascia della Scrivania per titolo o etichetta: con role="alert" se si annuncia, altrimenti una regione */
+const deskBand = (page: Page, name: string) =>
+  desk(page).getByRole("alert", { name, exact: true }).or(desk(page).getByRole("region", { name, exact: true }));
+
+/** I nomi dei lavori mandati, senza il nome del file e il riferimento della stampa */
+const sentNames = async (page: Page) =>
+  (await sentPages(page)).map((p) => p.jobName.replace(/^relazione\.pdf · | · #[0-9a-f]{4}$/g, ""));
+
+/**
+ * La fascia sta in cima alla Scrivania (niente sopra, a parte il margine),
+ * sopra le tre azioni, e i recenti, se ci sono, sotto le azioni; i suoi
+ * pulsanti sono quelli da 38 px delle tavole della Scrivania
+ */
+async function expectBandOnTop(page: Page, band: Locator, buttons: string[]) {
+  const bandBox = (await band.boundingBox())!;
+  const deskTop = (await desk(page).boundingBox())!.y;
+  expect(bandBox.y - deskTop).toBeLessThanOrEqual(40);
+  let tilesBottom = 0;
+  for (const tile of [printTile(page), copyTile(page), scanTile(page)]) {
+    await expect(tile).toBeVisible();
+    const box = (await tile.boundingBox())!;
+    expect(bandBox.y + bandBox.height).toBeLessThanOrEqual(box.y);
+    tilesBottom = Math.max(tilesBottom, box.y + box.height);
+  }
+  const recents = desk(page).getByRole("region", { name: "Recenti" });
+  if (await recents.count()) expect((await recents.boundingBox())!.y).toBeGreaterThanOrEqual(tilesBottom);
+  for (const name of buttons) {
+    const button = band.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    expect(Math.round((await button.boundingBox())!.height), `l'altezza di «${name}»`).toBe(DESK_BUTTON_HEIGHT);
+  }
+}
 
 test.describe("schermate", () => {
   test("scrivania: pronta, con i recenti", async ({ page }) => {
@@ -90,6 +129,75 @@ test.describe("schermate", () => {
     }
     await band.getByRole("button", { name: "Cosa controllare" }).click();
     await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  });
+
+  // T9/AC1 (catalogo, scrivania.md, «Stampa da riprendere»): la stampante
+  // rifiuta relazione.pdf (3 pagine) al foglio 2. Chiuso l'editor, in cima alla
+  // Scrivania la fascia blu «relazione.pdf non è finita» con «È uscito 1 foglio
+  // su 3, poi la stampante ha rifiutato il documento.», «Lascia stare» e
+  // «Riprendi dal foglio 2», al posto della scheda di oggi («La stampa di … non
+  // è finita» con «Torna alla stampa»). «Riprendi dal foglio 2» apre l'editor e
+  // riparte da lì, senza altri clic.
+  test("scrivania: stampa da riprendere", async ({ page }) => {
+    await openApp(page, { scenario: "pronta" });
+    await expect(zoneWord(page)).toHaveText("Pronta");
+    await printRejectedAtSheet(page, { name: "relazione.pdf", pages: 3, sheet: 2 });
+
+    const band = deskBand(page, "relazione.pdf non è finita");
+    await expect(band).toBeVisible();
+    await expect(band).toContainText("È uscito 1 foglio su 3, poi la stampante ha rifiutato il documento.");
+    await expectBandOnTop(page, band, ["Lascia stare", "Riprendi dal foglio 2"]);
+    // La scheda di oggi non c'è più
+    await expect(page.getByRole("region", { name: "La stampa di relazione.pdf non è finita" })).toHaveCount(0);
+    await expect(desk(page).getByRole("button", { name: /^Torna alla stampa/ })).toHaveCount(0);
+
+    await band.getByRole("button", { name: "Riprendi dal foglio 2", exact: true }).click();
+    await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
+    expect(await sentNames(page)).toEqual(["pagina 1 di 3", "pagina 2 di 3", "pagina 3 di 3"]);
+  });
+
+  // T9/AC1: «Lascia stare» chiude la fascia della stampa da riprendere, e
+  // tornando alla Scrivania da un'altra pagina non c'è più
+  test("scrivania: stampa da riprendere, Lascia stare", async ({ page }) => {
+    await openApp(page, { scenario: "pronta" });
+    await expect(zoneWord(page)).toHaveText("Pronta");
+    await printRejectedAtSheet(page, { name: "relazione.pdf", pages: 3, sheet: 2 });
+
+    const band = deskBand(page, "relazione.pdf non è finita");
+    await expect(band).toBeVisible();
+    await band.getByRole("button", { name: "Lascia stare", exact: true }).click();
+    await expect(band).toHaveCount(0);
+    // Il pulsante cliccato non c'è più: il focus passa a «Scegli un file», non si perde
+    await expect(printTile(page)).toBeFocused();
+    await goTo(page, "Documenti");
+    await goTo(page, "Scrivania");
+    await expect(printTile(page)).toBeVisible();
+    await expect(band).toHaveCount(0);
+    expect(await sentNames(page)).toEqual(["pagina 1 di 3"]);
+  });
+
+  // T9/AC2 (catalogo, scrivania.md, «Inchiostro in esaurimento» e «Nuovo
+  // indirizzo»): la fascia ambra «Colore quasi finito» e quella blu del nuovo
+  // indirizzo stanno in cima alla Scrivania, sopra le tre azioni, con i recenti
+  // sotto; i loro pulsanti sono quelli da 38 px delle tavole della Scrivania
+  test("scrivania: avvisi in cima", async ({ page }) => {
+    await openApp(page, { scenario: "inchiostro-basso-documenti" });
+    await expect(zoneWord(page)).toHaveText("Pronta");
+    const ink = deskBand(page, "Colore quasi finito");
+    await expect(ink).toBeVisible({ timeout: 10_000 });
+    await expect(ink).toContainText("Restano circa 20 pagine a colori.");
+    await expect(desk(page).getByRole("region", { name: "Recenti" })).toBeVisible();
+    await expectBandOnTop(page, ink, ["Compra cartucce"]);
+
+    await openApp(page, { scenario: "nuovo-indirizzo-documenti", savedStatus: "pronta" });
+    await expect(zoneWord(page)).toHaveText("Non risponde");
+    const moved = deskBand(page, "Nuovo indirizzo");
+    await expect(moved).toBeVisible({ timeout: 10_000 });
+    await expect(moved).toContainText("La stampante ha un indirizzo nuovo");
+    await expect(moved).toContainText("192.168.1.57");
+    await expect(desk(page).getByRole("region", { name: "Recenti" })).toBeVisible();
+    await expectBandOnTop(page, moved, ["No, lascia stare", "Usa il nuovo indirizzo"]);
   });
 
   test("scrivania: stampa bloccata", async ({ page }) => {

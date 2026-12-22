@@ -68,6 +68,9 @@ const SCRIVANIA = [
   "scrivania: pronta, con i recenti",
   "scrivania: carta finita",
   "scrivania: non risponde",
+  "scrivania: stampa da riprendere",
+  "scrivania: stampa da riprendere, Lascia stare",
+  "scrivania: avvisi in cima",
   "scrivania: stampa bloccata",
   "barra stretta: serve carta",
 ];

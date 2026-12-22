@@ -87,6 +87,17 @@ describe("statusView", () => {
     expect(v.stale).toBe(true);
   });
 
+  it("non risponde ma ritrovata altrove: la pillola dice all'indirizzo vecchio", () => {
+    const error = { kind: "unreachable" as const, message: "timeout" };
+    const moved = { target: { host: "192.168.1.57" }, label: "OfficeJet 3833", uuid: "u1" };
+    expect(statusView({ status: null, lastGood: ready, error, moved }, idle, null).pill).toEqual({
+      word: "Non risponde",
+      detail: "all'indirizzo vecchio",
+      tone: "idle",
+    });
+    expect(statusView({ status: null, lastGood: ready, error, moved: null }, idle, null).pill.detail).toMatch(/^ultimo contatto /);
+  });
+
   it("scansione in corso: rotella e avanzamento", () => {
     const v = statusView({ status: ready, lastGood: ready, error: null }, idle, { step: "scanning", page: 1 });
     expect(v.word).toBe("In scansione");

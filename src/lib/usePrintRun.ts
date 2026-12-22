@@ -396,6 +396,10 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
       // stampante rimonta le sezioni (App.tsx), e questo giro con loro.
       const next = { ...j, printer: printerRef.current, skipped: (j.skipped ?? 0) + (skip ? 1 : 0) };
       job.current = next;
+      // Subito in preparazione, senza aspettare che il documento si riapra: chi
+      // riprende dalla Scrivania trova nell'editor l'avanzamento, non l'errore di prima
+      const toPrepare = new Set(next.plan.sheets.slice(from).map((s) => s.page)).size;
+      setState(startState({ ...next.plan, pages: next.pages, copies: next.copies, start: from, skipped: next.skipped }, toPrepare));
       go(next, from);
     },
     [go, resumeFrom],

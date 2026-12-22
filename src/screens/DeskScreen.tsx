@@ -3,12 +3,14 @@
 // alto la zona «Stampa un file» con accanto Fotocopia e Scansiona, sotto i
 // Recenti (o, ad archivio vuoto, il riquadro del primo uso). Mentre si
 // trascina un file la zona di rilascio copre la pagina. Se la stampante ha un
-// problema, in cima c'è la fascia con il rimedio (un problema alla volta).
+// problema, in cima c'è la fascia con il rimedio (un problema alla volta), e
+// sotto quella della stampa da riprendere (cp/scrivania-ripresa.html).
 import { useState, type ReactNode } from "react";
 import { ArrowRight, ChevronRight, Copy, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
 import type { ArchiveEntry } from "../api";
 import { AlertBand, LowInkBand } from "../components/Alerts";
+import { Band } from "../components/Band";
 import { MovedCard } from "../components/MovedCard";
 import { MessageLine } from "../components/MessageLine";
 import { blockingAlerts, describe, type Alert } from "../lib/describe";
@@ -20,7 +22,7 @@ import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { usePreview } from "../lib/usePreview";
 import { useReprint, type OnReprint, type ReprintBusy } from "../lib/useReprint";
 import type { StatusView } from "../lib/statusView";
-import { buttonPrimaryRaw, buttonSecondaryRaw, buttonSoft, card, sectionMainRaw, Spinner, textLink } from "../ui";
+import { buttonPrimaryRaw, buttonSecondaryRaw, sectionMainRaw, Spinner, textLink } from "../ui";
 import { shownStatus } from "./Trouble";
 
 /** Quanti documenti recenti: una fila */
@@ -46,10 +48,18 @@ interface Props {
   reprintOff?: string;
   /** «Cosa fare» della scheda corta: porta dove c'è (Stampante, o Stampa con una stampa in corso) */
   onTrouble: () => void;
-  /** Una stampa non riuscita che si può riprendere: il file e quanto è uscito */
-  resumable?: { name: string; outcome: string } | null;
-  /** Torna all'editor, dove c'è «Riprendi» */
+  /**
+   * Una stampa non riuscita che si può riprendere: il file, quanto è uscito e
+   * perché (`text`), e il pulsante che la riprende (`label`). `title` segue il
+   * nome: «non è finita» la stampa, «non è finito» il foglio di prova
+   */
+  resumable?: { name: string; title: string; text: string; label: string } | null;
+  /** Riprendi dal foglio N: l'editor, con la stampa che riparte da lì */
   onResume?: () => void;
+  /** Perché ora non si riprende (una scansione in corso): lo dice la fascia */
+  resumeOff?: string;
+  /** Lascia stare: la stampa da riprendere se ne va */
+  onDismissResume?: () => void;
 }
 
 /** I data-opener dei pulsanti che aprono l'editor: chiudendolo, Shell ci rimette il focus */
@@ -91,6 +101,8 @@ export function DeskScreen({
   onTrouble,
   resumable,
   onResume,
+  resumeOff,
+  onDismissResume,
 }: Props) {
   // Un problema alla volta, in una fascia in cima: la domanda del nuovo
   // indirizzo, se no il blocco (non risponde e non stampa seguono il blocco di
@@ -106,7 +118,7 @@ export function DeskScreen({
       {/* Non risponde o non stampa: la fascia con Riprova ora e Cosa controllare, il resto è
           nella pagina Stampante. Le azioni restano cliccabili: il motivo lo dice la pagina dove si arriva */}
       {moved ? (
-        <MovedCard state={state} />
+        <MovedCard desk state={state} />
       ) : block ? (
         <AlertBand
           desk
@@ -118,7 +130,22 @@ export function DeskScreen({
           announce={!view.silent}
         />
       ) : (
-        lowInk && <LowInkBand inks={lowInk} />
+        lowInk && <LowInkBand desk inks={lowInk} />
+      )}
+      {/* La stampa da riprendere è del documento, non della stampante: la sua fascia sta con le altre, in cima */}
+      {resumable && onResume && onDismissResume && (
+        <Band
+          tone="blu"
+          roomy
+          title={
+            <>
+              <bdi className={css({ overflowWrap: "anywhere" })}>{resumable.name}</bdi> {resumable.title}
+            </>
+          }
+          text={resumeOff ? `${resumable.text} ${resumeOff}` : resumable.text}
+          secondary={[{ label: "Lascia stare", onClick: onDismissResume }]}
+          primary={{ label: resumable.label, onClick: onResume, opener: RESUME_BUTTON, disabled: !!resumeOff }}
+        />
       )}
       <div className={css({ display: "grid", gridTemplateColumns: "1.45fr 1fr", gap: "20px", flexShrink: 0 })}>
         <PrintZone onPrint={onPrint} />
@@ -127,7 +154,6 @@ export function DeskScreen({
           <ActionCard icon={ScanLine} title="Scansiona" text="In PDF o JPG, anche più pagine" onClick={onScan} />
         </div>
       </div>
-      {resumable && onResume && <ResumeCard {...resumable} onResume={onResume} />}
       <Recents archive={archive} onDocuments={onDocuments} onEdit={onEdit} onReprint={onReprint} reprintOff={reprintOff} />
       {dragging && <DropCover name={dragging} />}
     </main>
@@ -587,26 +613,5 @@ function DropCover({ name }: { name: string }) {
         <p className={css({ mt: "6px", mb: 0, color: "muted" })}>Si apre con l'anteprima, pronta da stampare.</p>
       </div>
     </div>
-  );
-}
-
-/**
- * Una stampa si è fermata e l'editor è stato chiuso: la ripresa resta, e si
- * ritrova da qui. Scegliere un altro file la lascia andare.
- */
-function ResumeCard({ name, outcome, onResume }: { name: string; outcome: string; onResume: () => void }) {
-  return (
-    <section className={card} aria-labelledby="da-riprendere">
-      <h3 id="da-riprendere" className={css({ m: 0, fontSize: "16px", fontWeight: "semibold" })}>
-        La stampa di <bdi>{name}</bdi> non è finita
-      </h3>
-      <p className={css({ m: 0, fontSize: "14px", color: "muted", lineHeight: 1.45 })}>{outcome} Puoi riprendere da dove si è fermata.</p>
-      <div>
-        <button type="button" className={buttonSoft} data-opener={RESUME_BUTTON} onClick={onResume}>
-          Torna alla stampa
-          <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
-        </button>
-      </div>
-    </section>
   );
 }

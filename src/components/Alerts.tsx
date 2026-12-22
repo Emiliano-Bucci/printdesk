@@ -90,7 +90,16 @@ export function AlertBand({
 }
 
 /** L'inchiostro basso come fascia ambra: la cartuccia, le pagine rimaste e «Compra cartucce» */
-export function LowInkBand({ inks, onClose }: { inks: Ink[]; onClose?: () => void }) {
+export function LowInkBand({
+  inks,
+  onClose,
+  desk = false,
+}: {
+  inks: Ink[];
+  onClose?: () => void;
+  /** Sulla Scrivania (cp/scrivania-inchiostro): la fascia larga (Band roomy), con il pulsante in alto */
+  desk?: boolean;
+}) {
   const { title, text } = lowInkNotice(inks);
-  return <Band tone="ambra" title={title} text={text} secondary={[buyCartridges(false)]} onClose={onClose} />;
+  return <Band tone="ambra" title={title} text={text} secondary={[buyCartridges(false)]} onClose={onClose} roomy={desk} />;
 }

@@ -74,7 +74,8 @@ export interface StatusView {
   paused?: { name: string; sheet: number } | null;
 }
 
-type Shown = Pick<PrinterStatusState, "status" | "lastGood" | "error">;
+/** `moved`: ritrovata a un altro indirizzo, la pillola dice che non risponde a quello vecchio */
+type Shown = Pick<PrinterStatusState, "status" | "lastGood" | "error"> & Partial<Pick<PrinterStatusState, "moved">>;
 
 /** Lavori dell'app che la pillola racconta, oltre a stampa e scansione */
 export interface Activity {
@@ -270,7 +271,8 @@ export function statusView(
         ? { word: "Non stampa", detail: "la stampa non parte", tone: "block" }
         : {
             word: "Non risponde",
-            detail: lastGood ? `ultimo contatto ${shortContact(lastGood.checkedAt)}` : "nessuna risposta",
+            // Ritrovata altrove (cp/scrivania-nuovoindirizzo): la fascia chiede se passare al nuovo
+            detail: state.moved ? "all'indirizzo vecchio" : lastGood ? `ultimo contatto ${shortContact(lastGood.checkedAt)}` : "nessuna risposta",
             tone: "idle",
           },
     };

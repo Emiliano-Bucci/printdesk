@@ -1,6 +1,6 @@
 // Gli scenari della corsia Scrivania (contro-proposta).
 import { ARCHIVE_24, PRINTS, PRINTS_NOW } from "./archive";
-import { ready } from "./printer";
+import { FOUND, PRINTER_SCENARIOS, ready } from "./printer";
 import type { Scenario } from "./scenario";
 
 /**
@@ -22,4 +22,15 @@ export const CP_SCRIVANIA_SCENARIOS = {
    * con i 24 documenti delle tavole: la Scrivania di cp/scrivania-nonrisponde
    */
   "non-risponde-documenti": { status: null, found: [], ...DOCUMENTS },
+  /**
+   * Il colore al 12% e il nero al 30% (come "inchiostro-basso") con i 24
+   * documenti delle tavole: la Scrivania di cp/scrivania-inchiostro (T9)
+   */
+  "inchiostro-basso-documenti": { ...PRINTER_SCENARIOS["inchiostro-basso"], ...DOCUMENTS },
+  /**
+   * Non risponde al vecchio indirizzo e la ricerca la ritrova a 192.168.1.57,
+   * l'indirizzo scritto nella tavola, con i 24 documenti delle tavole: la
+   * Scrivania di cp/scrivania-nuovoindirizzo (T9)
+   */
+  "nuovo-indirizzo-documenti": { status: null, found: [{ ...FOUND, address: "192.168.1.57" }], ...DOCUMENTS },
 } satisfies Record<string, Scenario>;

@@ -33,7 +33,7 @@ import type { OnReprint } from "../lib/useReprint";
 import { PrinterScreen } from "./PrinterScreen";
 import { Editor } from "./editor/Editor";
 import type { DocSource } from "./editor/panels/SavePanel";
-import { outcomeText } from "./editor/RunResult";
+import { deskResume } from "./editor/RunResult";
 import { pagePill, statusView } from "../lib/statusView";
 
 type Page = Place | "editor";
@@ -115,7 +115,7 @@ export function Shell(props: {
   const pageRef = useRef(page);
   pageRef.current = page;
   // Chi ha aperto l'editor, per tornarci alla chiusura: il data-opener del
-  // pulsante (il riquadro, "Torna alla stampa"), detto da chi apre. Non dal
+  // pulsante (il riquadro, "Riprendi dal foglio N"), detto da chi apre. Non dal
   // focus: WebKit non lo dà al pulsante cliccato, e il pulsante si ridisegna
   const opener = useRef<{ from: Page; id: string } | null>(null);
   const goInside = useCallback((p: Page, openedBy: string | null = null) => {
@@ -339,6 +339,9 @@ export function Shell(props: {
   // Così anche una stampa fallita che si può riprendere: la Scrivania la offre.
   // Altrimenti il documento si chiude, col risultato dell'ultima
   const resumable = run.state?.phase === "failed" && run.resumeSheet !== null;
+  // La fascia della Scrivania per la stampa da riprendere: il file, quanto è uscito e il pulsante
+  const resumeBand = resumable && run.state ? deskResume(run.state) : null;
+  const deskResumable = resumeBand ? { name: run.info?.fileName ?? "", title: run.info?.testSheet ? "non è finito" : "non è finita", ...resumeBand } : null;
   const closeEditor = useCallback(() => {
     // Le pagine della modalità scansione si lasciano qui (le toglie l'effetto
     // più sotto): la stampa in corso, se c'è, è di un altro documento
@@ -472,8 +475,18 @@ export function Shell(props: {
           reprintOff={reprintOff}
           // Con una stampa in corso il suo avviso è nell'editor
           onTrouble={() => goInside(printing ? "editor" : "stampante")}
-          resumable={resumable && run.state ? { name: run.info?.fileName ?? "", outcome: outcomeText(run.state) } : null}
-          onResume={() => goInside("editor", RESUME_BUTTON)}
+          resumable={deskResumable}
+          onResume={() => {
+            goInside("editor", RESUME_BUTTON);
+            if (deskResumable?.auto) run.resume();
+          }}
+          resumeOff={scanning ? "Puoi riprendere quando la scansione è finita." : undefined}
+          onDismissResume={() => {
+            run.dismiss();
+            draft.clear();
+            // La fascia se ne va con il suo pulsante: il focus passa a «Scegli un file»
+            document.querySelector<HTMLElement>(`main [data-opener="${PRINT_TILE}"]`)?.focus({ preventScroll: true });
+          }}
         />
       );
   }

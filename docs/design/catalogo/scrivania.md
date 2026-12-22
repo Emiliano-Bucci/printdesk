@@ -86,23 +86,23 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Task: T9
 - Task scuro: T27
 - Dati: `INKS_LOW` (`level: 12` colore, `level: 30` nero), motivo `marker-supply-low`
-- Testi: pillola «Pronta · colore al 12%»; fascia ambra «Colore quasi finito» con «Restano circa 20 pagine a colori. Stampa pure: ti avvisiamo di nuovo quando serve cambiarla.» e «Compra cartucce»; oggi l'avviso dell'inchiostro sta nel blocco di stato
-- Layout: fascia ambra in cima al contenuto
-- Componenti: fascia ambra (avviso) con un pulsante e la chiusura
+- Testi: pillola «Pronta · colore al 12%»; fascia ambra «Colore quasi finito» con «Restano circa 20 pagine a colori. Stampa pure: ti avvisiamo di nuovo quando serve cambiarla.» e «Compra cartucce»
+- Layout: fascia ambra in cima al contenuto, sopra le tre azioni, i recenti sotto (e2e: lo scenario `inchiostro-basso-documenti`, con i 24 documenti delle tavole)
+- Componenti: fascia ambra (avviso) con un pulsante, `LowInkBand` con `desk` (Band `roomy`, il pulsante da 38 px in alto)
 - Stati: la fascia si chiude e torna solo alla soglia successiva
 
 ### Stampa da riprendere
 - Tavola: `cp/scrivania-ripresa.html`
 - Tavola scura: `cp/scrivania-ripresa-scuro.html`
-- Scenario: stampa-rifiutata
-- Passi: aprire `relazione.pdf` di 3 pagine, stampare, lasciare che il lavoro venga rifiutato, chiudere l'editor e tornare alla Scrivania
+- Scenario: documenti-stampe-24
+- Passi: aprire `relazione.pdf` di 3 pagine, stampare, lasciare che il secondo foglio venga rifiutato, chiudere l'editor e tornare alla Scrivania
 - Regione: 0,0,1120,470
 - Task: T9
 - Task scuro: T27
 - Dati: `relazione.pdf` di `makePdf(3)`, il rifiuto `codice IPP 0x040B`
-- Testi: fascia mirtillo «relazione.pdf non è finita» con «È uscito 1 foglio su 3, poi la stampante ha rifiutato il documento.», «Lascia stare» e «Riprendi dal foglio 2»; oggi la ripresa si offre solo nell'editor
-- Layout: fascia in cima al contenuto, pillola «Pronta · A4 nel vassoio»
-- Componenti: fascia mirtillo (domanda) con pulsante secondario e primario
+- Testi: fascia mirtillo «relazione.pdf non è finita» con «È uscito 1 foglio su 3, poi la stampante ha rifiutato il documento.», «Lascia stare» e «Riprendi dal foglio 2» (`deskResume` in `RunResult.tsx`: la causa in breve solo per rifiuto, interruzione e stampante che non risponde; fermata su un retro «Riprendi da questo retro», che apre l'editor senza ripartire; se il foglio forse è partito «Il foglio 2 forse è partito: guarda nel vassoio prima di riprendere.» e «Controlla e riprendi», che apre l'editor senza ripartire; dal primo foglio «Riprova»)
+- Layout: fascia in cima al contenuto, sotto quella della stampante se c'è, pillola «Pronta · A4 nel vassoio» (e2e: lo scenario `documenti-stampe-24`)
+- Componenti: fascia mirtillo (domanda) con pulsante secondario e primario, Band `roomy` composta in `DeskScreen.tsx`; nella tavola «Lascia stare» è di solo testo (`.btn.g`), nell'app il secondario con filetto di Band
 - Stati: «Lascia stare» chiude la fascia; «Riprendi dal foglio 2» apre l'editor e riparte da lì
 
 ### Nuovo indirizzo
@@ -114,9 +114,9 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Task: T9
 - Task scuro: T27
 - Dati: il vecchio indirizzo `192.168.1.20`, il nuovo `192.168.1.40`
-- Testi: pillola «Non risponde · all'indirizzo vecchio»; fascia mirtillo «La stampante ha un indirizzo nuovo» con «L'ho ritrovata in rete a 192.168.1.40: succede quando il router le assegna un indirizzo diverso.», «No, lascia stare» e «Usa il nuovo indirizzo»; oggi la scheda «Nuovo indirizzo» con un altro testo
-- Layout: fascia in cima al contenuto al posto della scheda di oggi
-- Componenti: fascia mirtillo con due pulsanti (via `MovedCard` come scheda a parte)
+- Testi: pillola «Non risponde · all'indirizzo vecchio»; fascia mirtillo «La stampante ha un indirizzo nuovo» con «L'ho ritrovata in rete a 192.168.1.40: succede quando il router le assegna un indirizzo diverso.», «No, lascia stare» e «Usa il nuovo indirizzo» (la tavola scrive 192.168.1.57: lo scenario e2e `nuovo-indirizzo-documenti`)
+- Layout: fascia in cima al contenuto, sopra le tre azioni, i recenti sotto
+- Componenti: fascia mirtillo con due pulsanti, `MovedCard` con `desk` (Band `roomy`); nella tavola «No, lascia stare» è di solo testo (`.btn.g`), nell'app il secondario con filetto di Band (lo vuole `e2e/tronco-scuro.spec.ts`)
 - Stati: «Usa il nuovo indirizzo» salva l'indirizzo e la pillola torna «Pronta»
 
 ### Non stampa
