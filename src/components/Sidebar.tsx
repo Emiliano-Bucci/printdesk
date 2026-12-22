@@ -122,6 +122,9 @@ const item = css({
     color: "onPrussian.current",
     fontWeight: "semibold",
   },
+  // Sulla voce scelta l'anello prende il colore del testo e sta 2 px dentro il
+  // bordo: attaccato alla barra, al buio, si confonderebbe con il suo fondo
+  "&[aria-current]:focus-visible": { outlineColor: "onPrussian.current", outlineOffset: "-4px" },
   _disabled: { color: "onPrussian.muted", cursor: "not-allowed" },
 });
 

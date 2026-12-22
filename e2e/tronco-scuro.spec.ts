@@ -28,16 +28,16 @@ import {
   type ScenarioName,
 } from "./fixtures";
 
-/** Il pulsante principale della tavola: `.w.dark .btn.p{background:#3c5dde;color:#ffffff}` */
-const PRIMARY = { bg: "#3C5DDE", color: "#FFFFFF" };
+/** Il pulsante principale della tavola: `.win.w .btn.p:not(.is-off):not(:disabled){background:#a9d0c1;color:#10201a}` */
+const PRIMARY = { bg: "#A9D0C1", color: "#10201A" };
 /**
  * Il pulsante secondario della tavola:
- * `.w.dark .btn.s{background:#1c2338;color:var(--testo);box-shadow:inset 0 0 0 1px #434c63}`,
- * con `--testo:#e8ecf7` (`.w.dark{…}`)
+ * `.w.dark .btn.s{background:#242e2b;color:var(--testo);box-shadow:inset 0 0 0 1px #4c5753}`,
+ * con `--testo:#e9e8e0` (`.w.dark{…}`)
  */
-const SECONDARY = { bg: "#1C2338", color: "#E8ECF7", ring: "#434C63" };
-/** Il pulsante di solo testo della tavola: `.w.dark .btn.g{color:#80a1fe}`, senza fondo né filo */
-const PLAIN = { color: "#80A1FE" };
+const SECONDARY = { bg: "#242E2B", color: "#E9E8E0", ring: "#4C5753" };
+/** Il pulsante di solo testo della tavola: `.w.dark .btn.g{color:#b3d6c9}`, senza fondo né filo */
+const PLAIN = { color: "#B3D6C9" };
 
 type Tone = "rosso" | "ambra" | "blu";
 
@@ -45,21 +45,21 @@ type Tone = "rosso" | "ambra" | "blu";
  * Le fasce al buio. Fondo e bordo da
  * `.w.dark .band.err{background:#2a1a14;border-color:#7a3a22}` (rossa),
  * `.w.dark .band.warn{background:#2a2212;border-color:#7a5d20}` (ambra),
- * `.w.dark .band.info{background:#162249;border-color:#2034b3}` (mirtillo);
- * il titolo (`.band b`) eredita `--testo:#e8ecf7` di `.w.dark`.
+ * `.w.dark .band.info{background:#263430;border-color:#4c6d61}` (domanda);
+ * il titolo (`.band b`) eredita `--testo:#e9e8e0` di `.w.dark`.
  */
 const BAND_DARK: Record<Tone, { bg: string; border: string; title: string }> = {
-  rosso: { bg: "#2A1A14", border: "#7A3A22", title: "#E8ECF7" },
-  ambra: { bg: "#2A2212", border: "#7A5D20", title: "#E8ECF7" },
-  blu: { bg: "#162249", border: "#2034B3", title: "#E8ECF7" },
+  rosso: { bg: "#2A1A14", border: "#7A3A22", title: "#E9E8E0" },
+  ambra: { bg: "#2A2212", border: "#7A5D20", title: "#E9E8E0" },
+  blu: { bg: "#263430", border: "#4C6D61", title: "#E9E8E0" },
 };
 
 /**
- * La pillola al buio: `.w.dark .pill{background:#1c2338;border-color:#31394f}`,
- * la parola (`.pill b`) in `--testo:#e8ecf7`, il dettaglio (`.pill .s`) in
- * `--grafite:#aaaeb8`, la barra di avanzamento `.w.dark .pill .pr{background:#80a1fe}`.
+ * La pillola al buio: `.w.dark .pill{background:#242e2b;border-color:#3b4743}`,
+ * la parola (`.pill b`) in `--testo:#e9e8e0`, il dettaglio (`.pill .s`) in
+ * `--grafite:#a3aaa2`, la barra di avanzamento `.w.dark .pill .pr{background:#b3d6c9}`.
  */
-const PILL_DARK = { bg: "#1C2338", border: "#31394F", word: "#E8ECF7", detail: "#AAAEB8", progress: "#80A1FE" };
+const PILL_DARK = { bg: "#242E2B", border: "#3B4743", word: "#E9E8E0", detail: "#A3AAA2", progress: "#B3D6C9" };
 
 /**
  * Il pallino di ogni stato, dai `.dot` delle pillole della tavola Sistema
@@ -68,14 +68,14 @@ const PILL_DARK = { bg: "#1C2338", border: "#31394F", word: "#E8ECF7", detail: "
 const DOT_DARK = {
   /** Pronta: `.dot` `background:#2f9e6b` */
   ok: "#2F9E6B",
-  /** Stampa relazione.pdf: `background:#3c5dde` */
-  busy: "#3C5DDE",
+  /** Stampa relazione.pdf: `background:#a9d0c1` */
+  busy: "#A9D0C1",
   /** Gira i fogli: `background:#d69e2e` */
   warn: "#D69E2E",
-  /** Serve carta: `background:#c2410c` */
-  block: "#C2410C",
-  /** A riposo e Non risponde: `background:#9498a2` */
-  idle: "#9498A2",
+  /** Serve carta: `background:#f08a5d` */
+  block: "#F08A5D",
+  /** A riposo e Non risponde: `background:#909890` */
+  idle: "#909890",
 } as const;
 
 /** "rgb(…)", "rgba(…)" o "color(srgb …)" come #RRGGBB (con trasparenza: null) */
