@@ -95,7 +95,7 @@ async function openScanModeShim(page: Page) {
 }
 
 /**
- * La barra laterale: solo le voci (T6, il blocco di stato non c'è più). La
+ * La barra laterale: le voci e in fondo il tema (T6, il blocco di stato non c'è più). La
  * prima `complementary` della pagina: nell'editor è nascosta, e la
  * `complementary` che resta è il pannello dell'editor
  */

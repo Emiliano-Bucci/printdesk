@@ -160,6 +160,17 @@ test("la favicon c'è nel build, in SVG e in ICO", async ({ page, request }) => 
   expect(violations).toEqual([]);
 });
 
+// T42/AC3 sulla build: il tema scelto lo mette tema.js, prima dello script
+// dell'app (qui bloccato), e la CSP lo lascia passare
+test("tema: nella build c'è prima dello script dell'app", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.addInitScript(() => localStorage.setItem("printdesk.theme", JSON.stringify("dark")));
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("#root")).toBeEmpty();
+});
+
 // T2/INV1: i file aperti dal Mac arrivano dalla parte Rust, senza permessi
 // nuovi per il webview. Le due CSP e i permessi sono quelli di oggi, scritti
 // qui così come sono: nessun permesso `dialog:` o `fs:`, nessuna origine nuova.

@@ -27,7 +27,7 @@ test.describe("schermate", () => {
     await snap(page, "stampante-pulizia");
   });
 
-  // Da T6 la barra laterale ha solo le voci: il risparmio energetico è la
+  // Da T6 la barra laterale non ha lo stato: il risparmio energetico è la
   // parola «A riposo» della pillola, e lo screenshot è la barra senza blocco
   // (catalogo, sistema.md, «Risparmio energetico nella barra»)
   test("barra: risparmio energetico", async ({ page }) => {

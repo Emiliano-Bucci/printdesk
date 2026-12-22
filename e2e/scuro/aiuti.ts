@@ -1,7 +1,7 @@
 // Gli aiuti comuni del modo scuro (lotto 6, T1), divisi per area in
-// e2e/scuro/<area>.spec.ts: l'app segue il Mac. Con `colorScheme: "dark"`
-// (prefers-color-scheme) i ruoli dei colori prendono i valori `_dark` di
-// panda.config.ts, senza attributi né preferenze nell'app.
+// e2e/scuro/<area>.spec.ts: senza una scelta nella barra laterale
+// l'app segue il Mac. Con `colorScheme: "dark"` `data-theme` su <html> diventa
+// `dark` e i ruoli dei colori prendono i valori `_dark` di panda.config.ts.
 //
 // Cosa si controlla, come colori calcolati dal browser (palette Mirtillo):
 // - `body`: sfondo #0F1629 (zone scuro) e testo #E8ECF7 (text scuro);

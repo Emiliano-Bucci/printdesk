@@ -198,7 +198,7 @@ Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una
 - Task: T6
 - Dati: `powerSave: true`
 - Testi: «Risparmio energetico» sparisce dalla barra laterale; la pillola dice «A riposo · si sveglia da sola»
-- Layout: la barra laterale ha solo le tre voci (Scrivania, Documenti, Stampante), senza blocco in fondo
+- Layout: la barra laterale ha solo le tre voci (Scrivania, Documenti, Stampante), e in fondo solo il tema (Chiaro, Scuro, Sistema; T42)
 - Componenti: via il blocco di stato (`src/components/StatusBlock.tsx`, non più usato da T6)
 - Stati: lo screenshot della barra diventa quello della barra senza blocco (T6: il test resta perché `src/lib/aree.test.ts` lo elenca fra gli screenshot della Stampante)
 - Test: barra: risparmio energetico

@@ -2,8 +2,9 @@ import { defineConfig } from "@pandacss/dev";
 
 // Colori e regole della contro-proposta, palette Mirtillo (tavole Sistema e
 // Sistema scuro, design/proposte-ux/cp/sistema.html e sistema-scuro.html).
-// Ogni ruolo ha un valore chiaro e uno scuro: il modo scuro segue il Mac
-// (prefers-color-scheme), senza attributi né preferenze nell'app.
+// Ogni ruolo ha un valore chiaro e uno scuro: quale vale lo dice
+// `data-theme` su <html>, dalla scelta nella barra laterale o dal Mac
+// (src/lib/themeChoice.ts).
 export default defineConfig({
   presets: ["@pandacss/preset-base"],
   preflight: true,
@@ -14,7 +15,7 @@ export default defineConfig({
 
   conditions: {
     extend: {
-      dark: "@media (prefers-color-scheme: dark)",
+      dark: "[data-theme=dark] &",
     },
   },
 
@@ -30,8 +31,9 @@ export default defineConfig({
 
   globalCss: {
     "html, body, #root": { height: "100%" },
-    // Campi e barre di scorrimento nativi seguono il modo del Mac
-    html: { colorScheme: "light dark" },
+    // Campi e barre di scorrimento nativi seguono il tema della pagina
+    html: { colorScheme: "light" },
+    "html[data-theme=dark]": { colorScheme: "dark" },
     body: {
       fontFamily: "body",
       color: "text",
