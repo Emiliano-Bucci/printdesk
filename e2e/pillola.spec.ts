@@ -2,31 +2,8 @@
 // (T5, tavole cp/scrivania-stato.html, cp/scrivania-instampa.html e
 // cp/sistema.html). Le parti della pillola: fixtures.ts, `pill`.
 import type { Page } from "@playwright/test";
-import {
-  backend,
-  copyTile,
-  editorTitle,
-  expect,
-  goTo,
-  holdJobs,
-  navItem,
-  openApp,
-  openMoreOptions,
-  openPrint,
-  optionSwitch,
-  pill,
-  PILL_DOT,
-  pillDetail,
-  pillDotColor,
-  pillPanel,
-  pillPart,
-  pillWord,
-  printButton,
-  runSteps,
-  scanButton,
-  sidebar,
-  test,
-} from "./fixtures";
+import { backend, copyTile, editorTitle, expect, goTo, holdJobs, navItem, openApp, openMoreOptions, openPrint, optionSwitch, pill, PILL_DOT, pillDetail, pillDotColor, pillPanel, pillPart, pillWord, printButton, runSteps, scanButton, setScenario, sidebar, test, zoneWord } from "./fixtures";
+import { printHeldAtSheet } from "./aiuti/scrivania";
 
 /** Il pallino della pillola ha il colore della tavola Sistema */
 async function expectDot(page: Page, color: string) {
@@ -208,4 +185,25 @@ test.describe("pillola: gli stati", () => {
     await expect(pillWord(page)).toHaveText("Pulisce le testine");
     await expectDot(page, PILL_DOT.busy);
   });
+});
+
+// Con un nome lungo si accorcia il nome: il foglio da cui riparte si legge sempre
+test("pillola: carta finita, con un nome di file lungo", async ({ page }) => {
+  const name = "Bolletta della luce di ottobre 2026, seconda copia.pdf";
+  await openApp(page, { scenario: "pronta" });
+  await expect(zoneWord(page)).toHaveText("Pronta");
+  await printHeldAtSheet(page, { name, pages: 3, sheet: 2 });
+  await setScenario(page, "carta-finita");
+  await goTo(page, "Scrivania");
+  await expect(pillWord(page)).toHaveText("Serve carta", { timeout: 5_000 });
+
+  const detail = pillDetail(page);
+  await expect(detail).toHaveText(`${name} in pausa al foglio 2`);
+  const cut = (el: Element) => el.scrollWidth > el.clientWidth;
+  expect(await detail.locator("bdi").evaluate(cut), "il nome è accorciato").toBe(true);
+  // La coda resta dentro il dettaglio, tutta intera
+  const box = (await detail.boundingBox())!;
+  const tail = (await detail.locator("span").boundingBox())!;
+  expect(tail.x + tail.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  expect(await pillWord(page).evaluate(cut), "la parola resta intera").toBe(false);
 });

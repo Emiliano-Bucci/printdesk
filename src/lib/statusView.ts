@@ -3,7 +3,7 @@
 // barra del titolo. Mette insieme la stampa in corso, la scansione in corso,
 // la fotocopia, la manutenzione e l'ultima lettura dello stato.
 import type { MaintenanceCommand } from "../api";
-import { blockingAlerts, describe, formatContact, type Description, type Ink } from "./describe";
+import { blockingAlerts, describe, formatContact, shortContact, type Description, type Ink } from "./describe";
 import { isRunning, type RunState } from "./printRun";
 import { progressText, type ScanPhase } from "./scan";
 import type { PrinterStatusState } from "./usePrinterStatus";
@@ -22,6 +22,8 @@ export interface PillView {
   word: string;
   detail: string;
   tone: PillTone;
+  /** Il nome del file prima del dettaglio: si accorcia solo lui, il dettaglio resta intero */
+  file?: string;
 }
 
 /** La stampa in corso nel riquadro della pillola */
@@ -65,6 +67,11 @@ export interface StatusView {
   progress: number | null;
   /** La stampa in corso, per il riquadro della pillola */
   job: PillJob | null;
+  /**
+   * La stampa di un file ferma da un blocco: il file e il foglio da cui
+   * riparte (la fascia della Scrivania lo dice). Assente senza blocco
+   */
+  paused?: { name: string; sheet: number } | null;
 }
 
 type Shown = Pick<PrinterStatusState, "status" | "lastGood" | "error">;
@@ -107,6 +114,19 @@ export function timeLeft(sheets: number): string {
 function sheetNumber(rs: RunState): number {
   const n = rs.phase === "sending" ? rs.sent + 1 : rs.sent;
   return Math.min(Math.max(n, 1), Math.max(rs.total, 1));
+}
+
+/**
+ * La pillola fuori dall'editor: con una stampa ferma da un blocco dice il file
+ * e il foglio da cui riparte, «relazione.pdf in pausa al foglio 2» (tavola
+ * cp/scrivania-cartafinita). Nell'editor resta `view.pill`, accanto ai passi
+ * della stampa che dicono già la pagina.
+ */
+export function pagePill(view: StatusView): PillView {
+  if (!view.paused) return view.pill;
+  // «In pausa» può essere già la parola della pillola: non si ripete
+  const sheet = `al foglio ${view.paused.sheet}`;
+  return { ...view.pill, file: view.paused.name, detail: view.pill.word === "In pausa" ? sheet : `in pausa ${sheet}` };
 }
 
 /** La pillola da ferma, dall'ultima lettura dello stato */
@@ -178,6 +198,8 @@ export function statusView(
       // L'avviso della stampante dice cosa la ferma ("Carta inceppata")
       const cause = halt !== UNREACHABLE && halt !== STALLED && d ? blockingAlerts(d)[0] : undefined;
       const pillWord = cause ? (cause.id === "paper" ? "Serve carta" : cause.title) : word;
+      // La stampa di un file: il foglio da cui riparte (fascia e pillola della Scrivania)
+      const paused = !run.copy && rs.current ? { name: fileName, sheet: sheetNumber(rs) } : null;
       return {
         ...base,
         word,
@@ -187,6 +209,7 @@ export function statusView(
         silent: halt === UNREACHABLE ? "unreachable" : halt === STALLED ? "stalled" : null,
         pill: { word: pillWord, detail: pausedAt(rs), tone: halt === UNREACHABLE ? "idle" : "block" },
         job: { name: fileName, text: capital(pausedAt(rs)), open: !run.copy },
+        paused,
       };
     }
     if (rs.phase === "turn") {
@@ -247,7 +270,7 @@ export function statusView(
         ? { word: "Non stampa", detail: "la stampa non parte", tone: "block" }
         : {
             word: "Non risponde",
-            detail: lastGood ? `ultimo contatto ${formatContact(lastGood.checkedAt)}` : "nessuna risposta",
+            detail: lastGood ? `ultimo contatto ${shortContact(lastGood.checkedAt)}` : "nessuna risposta",
             tone: "idle",
           },
     };

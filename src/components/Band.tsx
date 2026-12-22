@@ -45,16 +45,29 @@ const iconColor: Record<BandTone, string> = {
 };
 
 const small = { minH: "36px", px: "14px", fontSize: "14px" } as const;
+/** Il `.btn` delle tavole della Scrivania: 38 px di altezza, 16 di lato */
+const roomyButton = { minH: "38px", h: "38px", px: "16px", fontSize: "14px" } as const;
 const primaryButton = css(buttonPrimaryRaw, small);
 // Il pulsante secondario comune (`.btn.s`): fondo e filetto degli stati dei controlli
 const secondaryButton = css(buttonSecondaryRaw, small);
+const primaryRoomy = css(buttonPrimaryRaw, roomyButton);
+const secondaryRoomy = css(buttonSecondaryRaw, roomyButton);
 
-function ActionButton({ action, primary }: { action: BandAction; primary?: boolean }) {
+const textSmall = css({ fontSize: "13px", lineHeight: 1.45, color: "band.text" });
+// Il fattore 1.4 anche sul testo (come nelle tavole): con 21 px la sua riga sporgerebbe da quella del titolo
+const textRoomyLine = css({ fontSize: "15px", lineHeight: 1.4 });
+const textRoomy = css({ fontSize: "13px", lineHeight: 1.4, color: "band.text" });
+
+const actionsRaw = { display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end", flexShrink: 0, ml: "auto" } as const;
+const actionsCenter = css(actionsRaw, { alignSelf: "center" });
+const actionsTop = css(actionsRaw, { alignSelf: "flex-start" });
+
+function ActionButton({ action, primary, roomy }: { action: BandAction; primary?: boolean; roomy?: boolean }) {
   const Icon = action.icon;
   return (
     <button
       type="button"
-      className={primary ? primaryButton : secondaryButton}
+      className={roomy ? (primary ? primaryRoomy : secondaryRoomy) : primary ? primaryButton : secondaryButton}
       data-part={primary ? "primary" : undefined}
       data-opener={action.opener}
       onClick={action.onClick}
@@ -76,6 +89,7 @@ export function Band({
   onClose,
   label,
   announce = tone !== "ambra",
+  roomy = false,
 }: {
   tone: BandTone;
   title: ReactNode;
@@ -95,6 +109,12 @@ export function Band({
    * l'avviso no. Spento quando lo annuncia già la pillola di stato.
    */
   announce?: boolean;
+  /**
+   * Come nelle tavole della Scrivania (cp/scrivania-cartafinita,
+   * cp/scrivania-nonrisponde): i pulsanti `.btn` da 38 px in alto, accanto al
+   * titolo, e il testo sulle righe da 21 px del titolo
+   */
+  roomy?: boolean;
 }) {
   const Icon = icon ?? TONE_ICON[tone];
   const titleId = useId();
@@ -108,22 +128,30 @@ export function Band({
       aria-labelledby={label ? undefined : titleId}
     >
       <Icon size={20} strokeWidth={2} aria-hidden="true" className={iconColor[tone]} style={{ flexShrink: 0, marginTop: 1 }} />
-      <div className={css({ flex: "1 1 220px", minW: 0, display: "flex", flexDirection: "column", gap: "2px" })}>
+      <div className={css({ flex: "1 1 220px", minW: 0, display: "flex", flexDirection: "column", gap: roomy ? 0 : "2px" })}>
         <strong id={titleId} data-part="title" className={css({ display: "block", fontSize: "15px", fontWeight: "semibold", color: "text" })}>
           {title}
         </strong>
-        {text && (
-          <span data-part="text" data-selectable className={css({ fontSize: "13px", lineHeight: 1.45, color: "band.text" })}>
-            {text}
-          </span>
-        )}
+        {text &&
+          (roomy ? (
+            // Il testo piccolo sulle righe del titolo (15 px, 21 di riga), come lo `.sm` in linea delle tavole
+            <div className={textRoomyLine}>
+              <span data-part="text" data-selectable className={textRoomy}>
+                {text}
+              </span>
+            </div>
+          ) : (
+            <span data-part="text" data-selectable className={textSmall}>
+              {text}
+            </span>
+          ))}
       </div>
       {(secondary.length > 0 || primary) && (
-        <div className={css({ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end", alignSelf: "center", flexShrink: 0, ml: "auto" })}>
+        <div className={roomy ? actionsTop : actionsCenter}>
           {secondary.map((a) => (
-            <ActionButton key={a.label} action={a} />
+            <ActionButton key={a.label} action={a} roomy={roomy} />
           ))}
-          {primary && <ActionButton action={primary} primary />}
+          {primary && <ActionButton action={primary} primary roomy={roomy} />}
         </div>
       )}
       {onClose && (

@@ -4,14 +4,14 @@
 // Recenti (o, ad archivio vuoto, il riquadro del primo uso). Mentre si
 // trascina un file la zona di rilascio copre la pagina. Se la stampante ha un
 // problema, in cima c'è la fascia con il rimedio (un problema alla volta).
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowRight, ChevronRight, Copy, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
 import type { ArchiveEntry } from "../api";
 import { AlertBand, LowInkBand } from "../components/Alerts";
 import { MovedCard } from "../components/MovedCard";
 import { MessageLine } from "../components/MessageLine";
-import { blockingAlerts, describe } from "../lib/describe";
+import { blockingAlerts, describe, type Alert } from "../lib/describe";
 import { documentTitle, isPrint, recentDetail, recentWhen } from "../lib/documents";
 import { STALLED, UNREACHABLE } from "../lib/halt";
 import { fileLabel } from "../lib/scan";
@@ -109,8 +109,10 @@ export function DeskScreen({
         <MovedCard state={state} />
       ) : block ? (
         <AlertBand
+          desk
           alert={block}
           state={state}
+          text={blockText(block, view)}
           secondary={view.silent ? [{ label: "Cosa controllare", onClick: onTrouble }] : undefined}
           // Niente role="alert" per non risponde e non stampa: lo annuncia già la pillola (aria-live)
           announce={!view.silent}
@@ -129,6 +131,20 @@ export function DeskScreen({
       <Recents archive={archive} onDocuments={onDocuments} onEdit={onEdit} onReprint={onReprint} reprintOff={reprintOff} />
       {dragging && <DropCover name={dragging} />}
     </main>
+  );
+}
+
+/**
+ * Il testo della fascia: con la carta finita durante la stampa di un file,
+ * anche da dove riparte («Metti fogli A4 nel vassoio: la stampa di
+ * relazione.pdf riparte da sola dal foglio 2.»); se no quello dell'avviso
+ */
+function blockText(alert: Alert, view: StatusView): ReactNode {
+  if (alert.id !== "paper" || !view.paused) return undefined;
+  return (
+    <>
+      {alert.action.replace(/\.$/, "")}: la stampa di <bdi className={css({ overflowWrap: "anywhere" })}>{view.paused.name}</bdi> riparte da sola dal foglio {view.paused.sheet}.
+    </>
   );
 }
 

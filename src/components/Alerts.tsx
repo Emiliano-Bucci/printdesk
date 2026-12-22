@@ -17,6 +17,9 @@ const ALERT_ICONS: Record<AlertIcon, LucideIcon> = {
   info: Info,
 };
 
+/** I blocchi che le tavole della Scrivania disegnano con l'icona del blocco; gli altri tengono la loro */
+const ON_BOARDS = new Set(["paper", "unreachable", "stalled"]);
+
 const buyCartridges = (primary: boolean): BandAction => ({
   label: "Compra cartucce",
   icon: primary ? undefined : ExternalLink,
@@ -57,6 +60,7 @@ export function AlertBand({
   text,
   secondary,
   announce,
+  desk = false,
 }: {
   alert: Alert;
   state: Pick<PrinterStatusState, "refresh" | "refreshing">;
@@ -64,16 +68,23 @@ export function AlertBand({
   secondary?: BandAction[];
   /** Spento quando lo annuncia già la pillola di stato (non risponde, non stampa) */
   announce?: boolean;
+  /**
+   * Sulla Scrivania (cp/scrivania-cartafinita, cp/scrivania-nonrisponde):
+   * l'icona del blocco nei due casi disegnati, il rimedio senza icona e la fascia larga (Band roomy)
+   */
+  desk?: boolean;
 }) {
+  const fix = remedy(alert, state);
   return (
     <Band
       tone="rosso"
       announce={announce}
-      icon={ALERT_ICONS[alert.icon]}
+      icon={desk && ON_BOARDS.has(alert.id) ? CircleAlert : ALERT_ICONS[alert.icon]}
       title={alert.title}
       text={text ?? alert.action}
-      primary={remedy(alert, state)}
+      primary={desk && fix ? { ...fix, icon: undefined } : fix}
       secondary={secondary}
+      roomy={desk}
     />
   );
 }

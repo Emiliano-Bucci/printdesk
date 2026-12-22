@@ -34,7 +34,7 @@ import { PrinterScreen } from "./PrinterScreen";
 import { Editor } from "./editor/Editor";
 import type { DocSource } from "./editor/panels/SavePanel";
 import { outcomeText } from "./editor/RunResult";
-import { statusView } from "../lib/statusView";
+import { pagePill, statusView } from "../lib/statusView";
 
 type Page = Place | "editor";
 
@@ -515,7 +515,8 @@ export function Shell(props: {
       {page !== "editor" && <Sidebar current={page} go={setPage} documents={archive.entries?.length ?? 0} />}
       {/* Al centro della barra del titolo, nello spazio accanto alla barra laterale */}
       <StatusPill
-        view={view}
+        view={page === "editor" ? view : { ...view, pill: pagePill(view) }}
+        wide={page !== "editor"}
         onPrinter={() => goInside("stampante")}
         onOpenJob={() => goInside("editor")}
         // Metà finestra più metà barra: lo spostamento quando l'editor prende

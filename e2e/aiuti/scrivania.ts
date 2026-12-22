@@ -2,8 +2,8 @@
 // all'altra. I testi dei riquadri si cercano solo da qui (e dagli spec della
 // Scrivania): gli altri spec passano da questi aiuti.
 import { expect, type Page } from "@playwright/test";
-import { navItem, sections, type Place } from "../fixtures";
-import { editorClose } from "./editor";
+import { makePdf, navItem, pillDetail, pillWord, sections, type Place } from "../fixtures";
+import { editorClose, printButton } from "./editor";
 
 /** I nomi interi delle schede Fotocopia e Scansiona, come li legge un lettore di schermo */
 export const TILE_NAMES = {
@@ -50,4 +50,30 @@ export async function goTo(page: Page, where: Place | "Stampa" | "Scansione") {
   }
   await navItem(page, where).click();
   await expect(navItem(page, where)).toHaveAttribute("aria-current", "page");
+}
+
+/**
+ * Dalla Scrivania stampa `name` (un PDF di `pages` pagine) e la ferma al foglio
+ * `sheet`: i lavori si trattengono nel fotogramma in cui la pillola dice
+ * «foglio <sheet> di <pages>», come nella tavola cp/scrivania-instampa. Si
+ * resta nell'editor, con la stampa ferma lì: chi chiama la libera
+ * (holdJobs(page, false)) o la lascia ferma.
+ */
+export async function printHeldAtSheet(page: Page, { name, pages, sheet }: { name: string; pages: number; sheet: number }) {
+  const chooser = page.waitForEvent("filechooser");
+  await printTile(page).click();
+  await (await chooser).setFiles({ name, mimeType: "application/pdf", buffer: makePdf(pages) });
+  await expect(printButton(page)).toBeEnabled({ timeout: 10_000 });
+  await page.evaluate((at) => {
+    const observer = new MutationObserver(() => {
+      const detail = document.querySelector('button[aria-label^="Stato della stampante"] [data-part="detail"]');
+      if (detail?.textContent !== at) return;
+      window.__e2e.hold(true);
+      observer.disconnect();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  }, `foglio ${sheet} di ${pages}`);
+  await printButton(page).click();
+  await expect(pillDetail(page)).toHaveText(`foglio ${sheet} di ${pages}`, { timeout: 15_000 });
+  await expect(pillWord(page)).toHaveText(`Stampa ${name}`);
 }

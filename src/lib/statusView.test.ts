@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PrinterStatus } from "../api";
 import type { RunState } from "./printRun";
-import { statusView, timeLeft } from "./statusView";
+import { pagePill, statusView, timeLeft } from "./statusView";
 
 const ready: PrinterStatus = {
   state: "idle",
@@ -199,6 +199,38 @@ describe("statusView", () => {
     const v = statusView({ status: null, lastGood: sleeping, error: null }, idle, null);
     expect(v.word).toBe("Un attimo");
     expect(v.powerSave).toBe(true);
+  });
+});
+
+describe("pagePill", () => {
+  const empty = { ...ready, state: "stopped" as const, reasons: [{ keyword: "media-empty", severity: "error" as const }] };
+
+  it("carta finita durante una stampa: fuori dall'editor il file e il foglio da cui riparte", () => {
+    const v = statusView({ status: empty, lastGood: empty, error: null }, run({ phase: "sending", sent: 1, current: { page: 2, copy: 1, jobId: null, job: null } }), null);
+    expect(v.paused).toEqual({ name: "relazione.pdf", sheet: 2 });
+    expect(pagePill(v)).toEqual({ word: "Serve carta", file: "relazione.pdf", detail: "in pausa al foglio 2", tone: "block" });
+    // Nell'editor la pillola di sempre
+    expect(v.pill.detail).toBe("in pausa alla pagina 2 di 3");
+  });
+
+  it("la parola «In pausa» non si ripete nel dettaglio", () => {
+    const v = statusView({ status: empty, lastGood: empty, error: null }, run({ phase: "sending", sent: 1, current: { page: 2, copy: 1, jobId: null, job: null } }), null);
+    expect(pagePill({ ...v, pill: { ...v.pill, word: "In pausa" } }).detail).toBe("al foglio 2");
+  });
+
+  it("senza una stampa ferma è la pillola di sempre", () => {
+    const v = statusView({ status: empty, lastGood: empty, error: null }, idle, null);
+    expect(v.paused).toBeFalsy();
+    expect(pagePill(v)).toBe(v.pill);
+  });
+
+  it("non risponde: l'ultimo contatto di oggi è solo l'ora, «alle 10.32»", () => {
+    // Oggi alle 10.32: stesso giorno di adesso
+    const at = new Date();
+    at.setHours(10, 32, 0, 0);
+    const lastGood = { ...ready, checkedAt: at.getTime() };
+    const v = statusView({ status: null, lastGood, error: { kind: "unreachable", message: "timeout" } }, idle, null);
+    expect(v.pill.detail).toBe("ultimo contatto alle 10.32");
   });
 });
 

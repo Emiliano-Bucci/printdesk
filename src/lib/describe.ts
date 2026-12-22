@@ -202,6 +202,16 @@ export function lowInkNotice(inks: Ink[]): { title: string; text: string } {
   return { title, text: `${left} Stampa pure: ti avvisiamo di nuovo quando serve ${next}.` };
 }
 
+/**
+ * L'ultimo contatto corto, per la pillola: oggi solo "alle 10.32" (tavola
+ * cp/scrivania-nonrisponde), gli altri giorni come formatContact
+ */
+export function shortContact(ms: number, now = Date.now()): string {
+  const d = new Date(ms);
+  if (d.toDateString() !== new Date(now).toDateString()) return formatContact(ms, now);
+  return `alle ${d.getHours()}.${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 /** "9:41" oppure "ieri alle 9:41" */
 export function formatContact(ms: number, now = Date.now()): string {
   const d = new Date(ms);

@@ -19,6 +19,9 @@ interface Props {
   onOpenJob: () => void;
   /** Posizione e misura: la pillola sta al centro dello spazio accanto alla barra laterale */
   style?: CSSProperties;
+  /** Fuori dall'editor il pulsante è più largo: c'è posto per la pillola più
+   *  lunga delle pagine. Nell'editor resta stretto, accanto al nome del file */
+  wide?: boolean;
 }
 
 /** Quello che prende il fuoco col clic */
@@ -37,8 +40,9 @@ const dot = cva({
   },
 });
 
-export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
+export function StatusPill({ view, onPrinter, onOpenJob, style, wide = false }: Props) {
   const [open, setOpen] = useState(false);
+  const spoken = [view.pill.file, view.pill.detail].filter(Boolean).join(" ");
   const button = useRef<HTMLButtonElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -79,12 +83,12 @@ export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
       <button
         ref={button}
         type="button"
-        aria-label={`Stato della stampante: ${pill.word}${pill.detail ? `, ${pill.detail}` : ""}`}
+        aria-label={`Stato della stampante: ${pill.word}${spoken ? `, ${spoken}` : ""}`}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((o) => !o)}
-        className={pillClass}
+        className={pillButton({ wide })}
       >
         {/* La pillola che si vede, larga quanto le sue parole (almeno 300 px) e
             centrata nel pulsante, che ha una misura fissa */}
@@ -92,19 +96,21 @@ export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
           <span data-part="dot" className={dot({ tone: pill.tone })} />
           {/* Un nodo nuovo per ogni stato: le parole e le cartucce accanto si
               ridispongono, quello che c'era non si sposta */}
-          <span key={`${pill.word}|${pill.detail}`} className={css({ display: "flex", gap: "10px", minW: 0, overflow: "hidden" })}>
-            <b data-part="word" className={css({ fontWeight: 650, minW: 0, overflow: "hidden", textOverflow: "ellipsis" })}>
+          <span key={`${pill.word}|${spoken}`} className={css({ display: "flex", gap: "10px", minW: 0, overflow: "hidden" })}>
+            {/* Accanto al nome di un file cede solo il nome: anche una frazione di pixel tolta alla parola le metterebbe i puntini */}
+            <b data-part="word" className={css({ fontWeight: 650, minW: 0, flexShrink: pill.file ? 0 : 1, overflow: "hidden", textOverflow: "ellipsis" })}>
               {pill.word}
             </b>
             {pill.detail && (
               // Si accorcia per primo: la parola resta intera finché il dettaglio ha spazio da cedere
-              <span data-part="detail" className={css({ color: "muted", minW: 0, flexShrink: 100, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" })}>
-                {pill.detail}
+              <span data-part="detail" className={pill.file ? detailWithFile : detailClass}>
+                {pill.file && <bdi className={css({ minW: 0, overflow: "hidden", textOverflow: "ellipsis" })}>{pill.file}</bdi>}
+                {pill.file ? <span className={css({ flexShrink: 0, whiteSpace: "pre" })}> {pill.detail}</span> : pill.detail}
               </span>
             )}
           </span>
           <span
-            key={`${pill.word}|${pill.detail}|${showInks}`}
+            key={`${pill.word}|${spoken}|${showInks}`}
             className={css({ ml: "auto", display: "flex", gap: "4px", alignItems: "center", flexShrink: 0 })}
           >
             {showInks &&
@@ -262,22 +268,36 @@ function Cartridge({ ink, size, part }: { ink: Ink; size: "mini" | "big"; part?:
 
 /**
  * Il pulsante: misura fissa, così quello che sta intorno non si muove quando
- * le parole cambiano; trasparente, quello che si vede è la faccia
+ * le parole cambiano; trasparente, quello che si vede è la faccia. Fuori
+ * dall'editor è largo quanto basta alla pillola più lunga delle tavole
+ * («Serve carta · relazione.pdf in pausa al foglio 2»,
+ * cp/scrivania-cartafinita: 392 px); nell'editor resta a 360 px, così il nome
+ * del file a finestra intera le sta a sinistra
  */
-const pillClass = css({
-  position: "relative",
-  display: "block",
-  h: "34px",
-  w: "360px",
-  p: 0,
-  border: 0,
-  bg: "transparent",
-  color: "text",
-  fontSize: "13.5px",
-  whiteSpace: "nowrap",
-  cursor: "pointer",
-  outline: "none",
+const pillButton = cva({
+  base: {
+    position: "relative",
+    display: "block",
+    h: "34px",
+    w: "360px",
+    p: 0,
+    border: 0,
+    bg: "transparent",
+    color: "text",
+    fontSize: "13.5px",
+    whiteSpace: "nowrap",
+    cursor: "pointer",
+    outline: "none",
+  },
+  variants: {
+    wide: { true: { w: "420px" }, false: {} },
+  },
 });
+
+const detailRaw = css.raw({ color: "muted", minW: 0, flexShrink: 100, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
+const detailClass = css(detailRaw);
+/** Con il nome di un file: l'ellissi va sul nome, «in pausa al foglio 2» resta intero */
+const detailWithFile = css(detailRaw, { display: "flex" });
 
 /** La pillola che si vede (`.pill` delle tavole): almeno 300 px, al massimo il pulsante */
 const faceClass = css({
