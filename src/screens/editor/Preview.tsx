@@ -4,8 +4,8 @@
 // sul foglio (Adatta · Reale · Riempi); sotto: quale foglio si vede, con le
 // pagine escluse, e lo zoom; durante la stampa, dov'è arrivata. Le
 // pagine si sfogliano dalla colonna a sinistra.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Crop, Minus, Plus, RotateCcw, RotateCw, Trash } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Crop, RotateCcw, RotateCw, Trash } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { Segmented } from "../../components/Segmented";
 import { noRepeat, onceAGesture } from "../../lib/gesture";
@@ -13,16 +13,13 @@ import { Popover } from "../../components/Reveal";
 import { FITS, placement, type Fit, type PageDocument, type PageSize } from "../../lib/pages";
 import { mediaShort, type MediaChoice } from "../../lib/printOptions";
 import { usePageImage } from "../../lib/usePageImage";
-import { buttonSecondaryRaw, Spinner } from "../../ui";
+import { Spinner } from "../../ui";
+import { useZoom, ZoomButtons } from "./Zoom";
 
 const FIT_LABELS: Record<Fit, string> = { fit: "Adatta", actual: "Reale", fill: "Riempi" };
 
 /** Il margine che una stampante con i bordi non raggiunge, in millimetri (quello comune) */
 const MARGIN_MM = 3;
-const CSS_PX_PER_MM = 96 / 25.4;
-const ZOOM_MIN = 0.25;
-const ZOOM_MAX = 2;
-const ZOOM_STEP = 0.1;
 
 interface Props {
   doc: PageDocument | null;
@@ -62,27 +59,12 @@ function overflows(size: PageSize, media: MediaChoice, turns: number | undefined
 
 export function Preview({ doc, order, page, excluded, media, borderless, fit, onFit, turns, onRotate, locked, runText, running = false, onCrop, scan }: Props) {
   const stage = useRef<HTMLDivElement>(null);
-  const [area, setArea] = useState<{ w: number; h: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = stage.current;
-    if (!el) return;
-    const measure = () => setArea({ w: el.clientWidth, h: el.clientHeight });
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // null: il foglio intero nello spazio che c'è
-  const [chosenZoom, setZoom] = useState<number | null>(null);
   const sheetW = (media?.widthHmm ?? 21000) / 100;
   const sheetH = (media?.heightHmm ?? 29700) / 100;
-  const fitZoom = area ? Math.max(ZOOM_MIN, Math.min(1, (area.w - 64) / (sheetW * CSS_PX_PER_MM), (area.h - 64) / (sheetH * CSS_PX_PER_MM))) : 0.5;
   // Durante e dopo la stampa i pulsanti dello zoom non ci sono: si vede il foglio
   // intero. Tornati alle opzioni vale di nuovo lo zoom scelto
-  const zoom = runText === undefined ? (chosenZoom ?? fitZoom) : fitZoom;
-  const scale = zoom * CSS_PX_PER_MM;
+  const view = useZoom(stage, { width: sheetW, height: sheetH }, { whole: runText !== undefined });
+  const { zoom, scale } = view;
   // Abbastanza punti per lo schermo, a gradini: lo zoom non ridisegna a ogni clic
   const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
   // Durante la stampa la pagina si guarda appena: un disegno leggero, che non
@@ -111,7 +93,6 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
   const at = page === null ? -1 : order.indexOf(page);
   // In scansione la pagina si chiama con il suo posto, come nella colonna
   const pageNumber = scan ? at + 1 : page;
-  const zoomBy = (by: number) => setZoom(Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom + by)) * 100) / 100);
 
   return (
     <section aria-label="Anteprima" className={stageColumn}>
@@ -229,23 +210,7 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
                 ? `La pagina ${page} non si stampa`
                 : `${scan ? "Pagina" : "Foglio"} ${at + 1} di ${order.length}${scan ? "" : excludedText(excluded)}`}
           </span>
-          <span className={css({ display: "flex", alignItems: "center", gap: "8px" })}>
-            <button type="button" className={zoomButton} aria-label="Rimpicciolisci" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(-ZOOM_STEP)}>
-              <Minus size={16} strokeWidth={2} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={zoomValue}
-              title="Tutto il foglio"
-              aria-label={`Zoom ${Math.round(zoom * 100)}%: mostra tutto il foglio`}
-              onClick={() => setZoom(null)}
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button type="button" className={zoomButton} aria-label="Ingrandisci" disabled={zoom >= ZOOM_MAX} onClick={() => zoomBy(ZOOM_STEP)}>
-              <Plus size={16} strokeWidth={2} aria-hidden="true" />
-            </button>
-          </span>
+          <ZoomButtons view={view} />
         </div>
       )}
     </section>
@@ -279,7 +244,7 @@ const oversize = css({
 });
 
 // La colonna dell'anteprima, sul tavolo: la barra in alto al centro, il foglio, la riga in fondo
-const stageColumn = css({
+export const stageColumnRaw = css.raw({
   position: "relative",
   display: "flex",
   flexDirection: "column",
@@ -293,11 +258,12 @@ const stageColumn = css({
   bg: "zone",
   lineHeight: 1.4,
 });
+const stageColumn = css(stageColumnRaw);
 
 const toolbar = css({ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 });
 
 // Il pulsante di testo della tavola (`.btn.g`) col colore del testo: Ritaglia e le rotazioni
-const toolButtonRaw = css.raw({
+export const toolButtonRaw = css.raw({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
@@ -325,9 +291,10 @@ const deleteButton = css(toolButtonRaw, {
   "&:hover:enabled": { bg: "ctl.dangerHover", color: "error" },
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.dangerActive", color: "error" },
 });
-const divider = css({ flexShrink: 0, w: "1px", h: "20px", mx: "4px", bg: "divider", "&[hidden]": { display: "none" } });
+export const dividerRaw = css.raw({ flexShrink: 0, w: "1px", h: "20px", mx: "4px", bg: "divider", "&[hidden]": { display: "none" } });
+const divider = css(dividerRaw);
 
-const footer = css({
+export const footer = css({
   alignSelf: "stretch",
   display: "flex",
   justifyContent: "space-between",
@@ -338,20 +305,4 @@ const footer = css({
   fontSize: "13px",
   color: "muted",
   fontVariantNumeric: "tabular-nums",
-});
-
-// Il pulsante secondario piccolo della tavola (`.btn.s`, 28 × 28)
-const zoomButton = css(buttonSecondaryRaw, { w: "28px", h: "28px", minH: "28px", px: 0 });
-
-const zoomValue = css({
-  border: 0,
-  p: 0,
-  bg: "transparent",
-  color: "muted",
-  fontSize: "13px",
-  fontVariantNumeric: "tabular-nums",
-  borderRadius: "6px",
-  transition: "color {durations.ctl} {easings.ctl}",
-  "&:hover:enabled": { color: "ctl.ghostHover" },
-  "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
 });

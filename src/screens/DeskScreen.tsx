@@ -11,9 +11,10 @@ import { css } from "../../styled-system/css";
 import type { ArchiveEntry } from "../api";
 import { AlertBand, LowInkBand } from "../components/Alerts";
 import { Band } from "../components/Band";
+import { bigTitleRaw, DrawnSheet, drawnSheet, DropCover } from "../components/DropCover";
 import { MovedCard } from "../components/MovedCard";
 import { MessageLine } from "../components/MessageLine";
-import { Popover, Unfold } from "../components/Reveal";
+import { Unfold } from "../components/Reveal";
 import { blockingAlerts, describe, type Alert } from "../lib/describe";
 import { documentTitle, isPrint, recentDetail, recentWhen } from "../lib/documents";
 import { STALLED, UNREACHABLE } from "../lib/halt";
@@ -74,16 +75,6 @@ const DESK_GAP = 22;
 /** La pagina: lo spazio della `.body` delle tavole (32 × 40, 22 fra i blocchi) e il testo a 15 px */
 const deskMain = css(sectionMainRaw, { gap: "22px", fontSize: "15px", lineHeight: 1.4 });
 
-/** Il titolo grande della tavola (`h1.t`): «Stampa un file», «Lascia qui …» */
-const bigTitleRaw = css.raw({
-  m: 0,
-  fontSize: "30px",
-  fontWeight: "bold",
-  letterSpacing: "-0.02em",
-  lineHeight: 1.1,
-  fontVariationSettings: '"opsz" 72',
-  color: "text",
-});
 const bigTitle = css(bigTitleRaw);
 
 /** Il titolo di sezione (`h2.t`): «Recenti» */
@@ -162,7 +153,7 @@ export function DeskScreen({
         </div>
       </div>
       <Recents archive={archive} onDocuments={onDocuments} onEdit={onEdit} onReprint={onReprint} reprintOff={reprintOff} />
-      <DropCover name={dragging} />
+      <DropCover name={dragging} text="Si apre con l'anteprima, pronta da stampare." />
     </main>
   );
 }
@@ -181,21 +172,6 @@ function blockText(alert: Alert, view: StatusView): ReactNode {
   );
 }
 
-/** Un foglio disegnato con le righe del testo: nella zona Stampa un file e in quella di rilascio */
-function DrawnSheet({ lines, gap, className }: { lines: string[]; gap: number; className: string }) {
-  return (
-    <div className={className} aria-hidden="true">
-      <div data-drawn className={css({ display: "flex", flexDirection: "column" })} style={{ gap }}>
-        <span className={css({ display: "block", h: "9px", w: "48%", mb: "6px", borderRadius: "1px", bg: "desk.sheetHeading" })} />
-        {lines.map((w, i) => (
-          <span key={i} className={css({ display: "block", h: "4px", borderRadius: "1px", bg: "desk.sheetLine" })} style={{ width: w }} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-const drawnSheet = { position: "absolute", bg: "paper", borderRadius: "sheet", boxShadow: "deskSheet", flex: "none" } as const;
 
 /**
  * La zona «Stampa un file»: due fogli disegnati, il titolo, come trascinare e
@@ -585,46 +561,5 @@ function RecentPrint({
         </button>
       </span>
     </li>
-  );
-}
-
-/**
- * La zona di rilascio mentre si trascina un file: copre la pagina accanto
- * alla barra laterale e sotto la barra del titolo, a 16 px dai bordi. Lasciando
- * il file si apre l'editor (usePrintDraft), uscendo dalla finestra se ne va.
- */
-function DropCover({ name }: { name: string | false }) {
-  return (
-    <Popover
-      open={!!name}
-      from="still"
-      className={css({
-        position: "fixed",
-        top: "calc(token(sizes.titleBar) + 16px)",
-        left: "calc(token(sizes.sidebar) + 16px)",
-        right: "16px",
-        bottom: "16px",
-        zIndex: 5,
-        borderRadius: "14px",
-        border: "2.5px dashed {colors.focusRing}",
-        bg: "desk.cover",
-        display: "grid",
-        placeItems: "center",
-      })}
-    >
-      <div className={css({ textAlign: "center" })}>
-        <div className={css({ display: "inline-flex" })}>
-          <DrawnSheet
-            lines={["100%", "92%", "96%", "70%", "100%", "88%", "94%", "60%", "100%"]}
-            gap={10}
-            className={css({ w: "96px", h: "128px", p: "12px", boxSizing: "border-box", bg: "paper", borderRadius: "sheet", boxShadow: "deskSheet", transform: "rotate(-4deg)" })}
-          />
-        </div>
-        <p className={css(bigTitleRaw, { mt: "22px" })}>
-          Lascia qui <bdi>{name}</bdi>
-        </p>
-        <p className={css({ mt: "6px", mb: 0, color: "muted" })}>Si apre con l'anteprima, pronta da stampare.</p>
-      </div>
-    </Popover>
   );
 }

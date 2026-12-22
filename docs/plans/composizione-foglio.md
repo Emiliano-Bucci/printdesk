@@ -47,7 +47,7 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
   - AC2: un salvataggio interrotto lascia intera la versione di prima → Rust `composition_save_is_atomic`
   - AC3: percorsi, collegamenti simbolici e dati troppo grandi o malformati sono rifiutati → Rust `composition_rejects_bad_input`
   - INV1: rinomina, Cestino e spazio occupato valgono anche per le composizioni; la pulizia delle stampe vecchie non le tocca → Rust `composition_in_index`
-- [ ] T7 — Schermata, foglio vuoto e colonna dei fogli | file: src/screens/compose/, src/App.tsx, e2e/componi.spec.ts, e2e/design/componi-*.spec.ts | tavole: vuoto, stampa | dipende da: T2, T5
+- [x] T7 — Schermata, foglio vuoto e colonna dei fogli | file: src/screens/compose/, src/App.tsx, e2e/componi.spec.ts, e2e/design/componi-*.spec.ts | tavole: vuoto, stampa | dipende da: T2, T5
   - AC1: dal foglio vuoto si aggiunge un file, trascinandolo o scegliendolo, e compare sul foglio → e2e `componi: primo elemento`
   - AC2: si aggiungono, scelgono, spostano ed eliminano fogli; cambiare formato o verso tiene gli elementi e avvisa se escono → e2e `componi: fogli e formato`
 - [ ] T8 — Gesti, tastiera e pannello Elemento | file: src/screens/compose/, e2e/componi-gesti.spec.ts | tavole: elemento, ruota, piu-elementi, fuori-area | dipende da: T3, T7
@@ -92,6 +92,12 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 - T6 finito. Lo «spazio occupato» di una composizione è quello di tutta la sua cartella, in `bytes` della voce; `archive_usage` resta solo delle stampe, perché in Documenti sta accanto a «Copie delle stampe» e a «Tienile per».
 - Per T12: `saveComposition` una chiamata alla volta (vale quella che finisce per ultima; due prime volte senza id fanno due composizioni), poi con l'id e gli id dei file già salvati.
 - Per T12 e T13: `src/lib/documents.ts` tratta ancora una composizione come scansione (filtro «Scansioni», «Scansionata», nome del file nei Recenti, «0 dpi», «Apri»): va insegnato il tipo `composition` prima che se ne possa salvare una.
+- T7 finito: schermata, foglio vuoto, colonna dei fogli, carta e verso, primo elemento da file. Si apre solo nelle prove, con `/?componi` (`FIRST_PAGE` in `Shell.tsx`): lo toglie T13. I pezzi comuni con l'editor stanno in `PrintRows.tsx`, `Zoom.tsx`, `useReorder.ts`, `useVisible.ts`, `useFileDrop.ts` e `DropCover.tsx`.
+- Per T8: l'avviso «fuori area» parla di tutti gli elementi e «Riporta dentro» li sposta tutti; con un elemento scelto va detto il suo nome e di quanto esce (tavola `fuori-area`). ⌘Z non c'è ancora, solo i pulsanti. `useComposition().edit(…, gesture)` unisce un gesto in un passo solo.
+- Per T9: «Aggiungi» e «Un file» aprono subito la scelta del file; di un PDF entra solo la prima pagina, e più file insieme finiscono uno sopra l'altro al centro. «Una scansione» (T10) e «Un documento» (T9) nel foglio vuoto non fanno ancora niente.
+- Per T9: di ogni PDF contano tutte le pagine per il limite di 100, anche se ne entra una; con la scelta delle pagine va contato quello che si usa. I file dei fogli eliminati restano aperti finché Annulla può riportarli, e il limite di 200 MB non li conta.
+- Per T13: un file arrivato con «Apri con» mentre si compone aspetta senza dirlo fino a Chiudi, e la pillola di una stampa (`onOpenJob`) chiuderebbe il foglio: vanno decisi insieme agli ingressi.
+- Per T11: il pulsante Stampa del pannello è acceso ma non ha ancora un'azione.
 - Limite noto, come per le stampe: una composizione che `index.json` non nomina più (elenco rovinato, app chiusa a metà del primo salvataggio) resta sul disco ma non torna in elenco.
 - `cargo` sta in rustup, non nel PATH: vedi `tests.suite` di `.claude/flow.json`.
 

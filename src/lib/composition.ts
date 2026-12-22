@@ -33,6 +33,8 @@ export interface Composition {
   sheets: readonly CompositionSheet[];
 }
 
+/** Quanti fogli al massimo, come l'archivio (compositions.rs) */
+export const MAX_SHEETS = 100;
 /** Il lato più corto a cui si può ridurre un elemento */
 export const MIN_SIDE_MM = 5;
 /** Di quanto si sposta una copia, per vederla sopra l'originale */
@@ -203,7 +205,75 @@ export const centerOn = (e: Placed, sheet: Size): Placed => withGeometry(e, { cx
 export const fillArea = (e: Placed, area: Rect): Placed =>
   withGeometry(e, { ...scaledBy(e, scaleToFit(e, area)), cx: area.x + area.width / 2, cy: area.y + area.height / 2 });
 
+/** Un elemento nuovo in mezzo all'area, alla sua misura vera se ci sta, se no il più grande che ci sta */
+export function placeNew(source: Pick<Placed, "id" | "source" | "page">, size: Size, area: Rect): Placed {
+  const e: Placed = { kind: "page", ...source, cx: area.x + area.width / 2, cy: area.y + area.height / 2, ...size, angle: 0 };
+  return withGeometry(e, scaledBy(e, Math.min(1, scaleToFit(e, area))));
+}
+
+// ——— I fogli ———
+
+export const startComposition = (paper: Composition["paper"], sheetId: string): Composition => ({
+  paper,
+  landscape: false,
+  sheets: [{ id: sheetId, elements: [] }],
+});
+
+/** Un foglio vuoto subito dopo `after` */
+export function addSheet(c: Composition, id: string, after: string): Composition {
+  if (c.sheets.length >= MAX_SHEETS) return c;
+  const at = c.sheets.findIndex((s) => s.id === after);
+  const place = at < 0 ? c.sheets.length : at + 1;
+  return { ...c, sheets: [...c.sheets.slice(0, place), { id, elements: [] }, ...c.sheets.slice(place)] };
+}
+
+/** L'ultimo foglio rimasto non si toglie */
+export function removeSheet(c: Composition, id: string): Composition {
+  const sheets = c.sheets.filter((s) => s.id !== id);
+  return sheets.length === 0 || sheets.length === c.sheets.length ? c : { ...c, sheets };
+}
+
+/** Il foglio al posto `to` (da 0) */
+export function moveSheet(c: Composition, id: string, to: number): Composition {
+  const from = c.sheets.findIndex((s) => s.id === id);
+  const place = Math.max(0, Math.min(c.sheets.length - 1, to));
+  if (from < 0 || from === place) return c;
+  const sheets = c.sheets.filter((s) => s.id !== id);
+  sheets.splice(place, 0, c.sheets[from]);
+  return { ...c, sheets };
+}
+
+/** Un'altra carta, per tutti i fogli: gli elementi restano dove sono */
+export function setPaper(c: Composition, paper: Composition["paper"]): Composition {
+  const same = paper.media === c.paper.media && paper.width === c.paper.width && paper.height === c.paper.height;
+  return same ? c : { ...c, paper };
+}
+
+export const setLandscape = (c: Composition, landscape: boolean): Composition => (c.landscape === landscape ? c : { ...c, landscape });
+
+/** I file che la composizione usa */
+export const usedSources = (c: Composition): Set<string> => new Set(c.sheets.flatMap((s) => s.elements.map((e) => e.source)));
+
+/** Riporta dentro l'area tutti gli elementi che ne escono, su ogni foglio */
+export function bringAllInside(c: Composition, area: Rect): Composition {
+  if (!c.sheets.some((s) => s.elements.some((e) => isOutside(e, area)))) return c;
+  return {
+    ...c,
+    sheets: c.sheets.map((s) =>
+      s.elements.some((e) => isOutside(e, area)) ? { ...s, elements: s.elements.map((e) => bringInside(e, area)) } : s,
+    ),
+  };
+}
+
 // ——— Gli elementi nella composizione ———
+
+/** Gli elementi in cima al foglio `sheetId` */
+export function addElements(c: Composition, sheetId: string, added: readonly Placed[]): Composition {
+  const n = c.sheets.findIndex((s) => s.id === sheetId);
+  if (n < 0 || added.length === 0) return c;
+  const sheet = c.sheets[n];
+  return { ...c, sheets: replaceAt(c.sheets, n, { ...sheet, elements: [...sheet.elements, ...added] }) };
+}
 
 const replaceAt = <T>(items: readonly T[], index: number, item: T): T[] => items.map((x, i) => (i === index ? item : x));
 

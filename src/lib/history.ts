@@ -34,6 +34,14 @@ export function change<T>(h: History<T>, next: T, gesture: string | null = null)
   return { past: [...h.past, h.present].slice(-MAX_STEPS), present: next, future: [], gesture };
 }
 
+/** Un cambio che non è dell'utente e vale da sempre: tocca anche gli stati di prima e quelli annullati, così Annulla non lo disfa */
+export const adjustAll = <T>(h: History<T>, to: (state: T) => T): History<T> => ({
+  ...h,
+  past: h.past.map(to),
+  present: to(h.present),
+  future: h.future.map(to),
+});
+
 /** Il gesto è finito: il prossimo cambio è un passo nuovo, anche con lo stesso nome */
 export const closeGesture = <T>(h: History<T>): History<T> => (h.gesture === null ? h : { ...h, gesture: null });
 

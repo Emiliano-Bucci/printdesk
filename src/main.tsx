@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import "./index.css";
 import App from "./App";
 import { followMacTheme } from "./lib/themeChoice";
-import { preventFileNavigation } from "./lib/usePrintDraft";
+import { preventFileNavigation } from "./lib/useFileDrop";
 
 /**
  * Il primo disegno aspetta il font, così il testo non cambia larghezza dopo

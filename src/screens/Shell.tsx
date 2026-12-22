@@ -13,7 +13,7 @@ import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
 import { Dialog } from "../components/Reveal";
 import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusPill } from "../components/StatusPill";
-import { IMAGE_ACCEPT } from "../lib/imageSize";
+import { FILE_ACCEPT } from "../lib/imageSize";
 import { choicesFor } from "../lib/printOptions";
 import { useNow } from "../lib/maintenanceTime";
 import { isRunning } from "../lib/printRun";
@@ -33,14 +33,17 @@ import { COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
 import { DocumentsScreen, type OnOpenDocument } from "./DocumentsScreen";
 import type { OnReprint } from "../lib/useReprint";
 import { PrinterScreen } from "./PrinterScreen";
+import { Compose } from "./compose/Compose";
 import { Editor } from "./editor/Editor";
 import type { DocSource } from "./editor/panels/SavePanel";
 import { deskResume } from "./editor/RunResult";
 import { pagePill, statusView } from "../lib/statusView";
 
-type Page = Place | "editor";
+type Page = Place | "editor" | "componi";
 
-const FILE_ACCEPT = `application/pdf,.pdf,${IMAGE_ACCEPT}`;
+/** Solo nelle prove e2e, finché il foglio da comporre non ha la sua scheda sulla Scrivania: `/?componi` lo apre subito */
+const FIRST_PAGE: Page =
+  import.meta.env.DEV && import.meta.env.MODE === "e2e" && new URLSearchParams(location.search).has("componi") ? "componi" : "scrivania";
 
 /** Il documento di Documenti aperto nell'editor, legato al primo dei suoi file */
 const sourceOf = (entry: ArchiveEntry | undefined, file: File | undefined): (DocSource & { file: File }) | null =>
@@ -90,7 +93,7 @@ export function Shell(props: {
   const state = usePrinterStatus(props.printer, props.onMoved, !!locked);
   const caps = useCapabilities(props.printer);
   const borderless = useBorderless(props.printer.target);
-  const [page, setPage] = useState<Page>("scrivania");
+  const [page, setPage] = useState<Page>(FIRST_PAGE);
   // L'editor in modalità scansione: le sue pagine arrivano dallo scanner
   const [scanMode, setScanMode] = useState(false);
   // Il foglio Fotocopia, sopra la Scrivania: lasciandola si chiude
@@ -172,7 +175,7 @@ export function Shell(props: {
   }, [goInside]);
   // Il foglio Fotocopia è modale: sotto non si trascinano file. In modalità
   // scansione le pagine arrivano dallo scanner, non dal Mac
-  const draft = usePrintDraft({ enabled: canChoose && !copyOpen && !scanMode, onChosen });
+  const draft = usePrintDraft({ enabled: canChoose && !copyOpen && !scanMode && page !== "componi", onChosen });
   unreadable.current = !!draft.error;
   const onSearch = locked ? undefined : props.onSearch;
   // Un solo campo per scegliere il file: il riquadro "Stampa un file" e ⌘O lo
@@ -329,8 +332,9 @@ export function Shell(props: {
   const unsavedCrop = Object.keys(draft.crops).length > 0 && draft.crops !== savedCrops;
   const scanPages = scanMode && (scanning || draft.files.length > 0);
   // Una stampa, una copia, una scansione con le sue pagine o la ricerca della
-  // stampante (canChoose) non si interrompono; un ritaglio non salvato aspetta l'utente
-  const busyElsewhere = !canChoose || copyBusy || scanning || scanPages;
+  // stampante (canChoose) non si interrompono, né il foglio che si sta componendo;
+  // un ritaglio non salvato aspetta l'utente
+  const busyElsewhere = !canChoose || copyBusy || scanning || scanPages || page === "componi";
   const arrivedWaits = busyElsewhere || unsavedCrop;
   const { choose } = draft;
   const openArrived = useCallback(() => {
@@ -350,7 +354,8 @@ export function Shell(props: {
   const autoPrint = autoFile !== null && draft.files.length === 1 && draft.files[0] === autoFile;
   const autoPrinted = useCallback(() => setAutoFile(null), []);
   const pick = useCallback(() => {
-    if (canChooseRef.current && !copyOpenRef.current) input.current?.click();
+    // Sul foglio da comporre ⌘O aggiunge un file al foglio (Compose)
+    if (canChooseRef.current && !copyOpenRef.current && pageRef.current !== "componi") input.current?.click();
   }, []);
   // Stampa un file: prima la scelta del file, e l'editor solo quando c'è
   // (onChange del campo); annullata la scelta, si resta dov'eri. Durante una
@@ -429,9 +434,9 @@ export function Shell(props: {
     setScanMode(true);
     goInside("editor");
   };
-  // L'editor è a finestra intera: niente barra laterale, e la barra del
-  // titolo (con Chiudi, nome e dettaglio) è la sua
-  const fullWindow = page === "editor";
+  // L'editor e il foglio da comporre sono a finestra intera: niente barra
+  // laterale, e la barra del titolo (con Chiudi, nome e dettaglio) è la loro
+  const fullWindow = page === "editor" || page === "componi";
   const side = fullWindow ? "0px" : token.var("sizes.sidebar");
 
   if (props.search) return props.search;
@@ -470,6 +475,11 @@ export function Shell(props: {
               : undefined
           }
         />
+      );
+      break;
+    case "componi":
+      content = (
+        <Compose caps={caps} borderless={borderless} state={state} blocked={locked} onClose={() => goInside("scrivania")} />
       );
       break;
     case "documenti":
@@ -565,11 +575,11 @@ export function Shell(props: {
           e.target.value = "";
         }}
       />
-      {page !== "editor" && <Sidebar current={page} go={setPage} documents={archive.entries?.length ?? 0} />}
+      {page !== "editor" && page !== "componi" && <Sidebar current={page} go={setPage} documents={archive.entries?.length ?? 0} />}
       {/* Al centro della barra del titolo, nello spazio accanto alla barra laterale */}
       <StatusPill
-        view={page === "editor" ? view : { ...view, pill: pagePill(view) }}
-        wide={page !== "editor"}
+        view={fullWindow ? view : { ...view, pill: pagePill(view) }}
+        wide={!fullWindow}
         onOpenJob={() => goInside("editor")}
         // Metà finestra più metà barra: lo spostamento quando l'editor prende
         // la finestra intera è una trasformazione, che arriva con il cambio di pagina

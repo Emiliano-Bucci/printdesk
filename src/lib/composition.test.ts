@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  addElements,
+  addSheet,
   angleTo,
+  bringAllInside,
   bounds,
   bringInside,
   centerOn,
@@ -9,19 +12,27 @@ import {
   fillArea,
   frame,
   isOutside,
+  MAX_SHEETS,
   MIN_SIDE_MM,
   moveElement,
+  moveSheet,
   normalizeAngle,
   outside,
+  placeNew,
   removeElement,
+  removeSheet,
   replaceElement,
   resizeFromCorner,
   resizeTo,
   rotateTo,
+  setLandscape,
+  setPaper,
   sheetSize,
+  startComposition,
   stepBackward,
   stepForward,
   turnQuarter,
+  usedSources,
   type Composition,
   type Corner,
   type Placed,
@@ -281,5 +292,74 @@ describe("composizione: fuori area", () => {
     const turned = fillArea(photo({ width: 30, height: 20, angle: 90 }), AREA);
     near(bounds(turned).height, 291);
     expect(isOutside(turned, AREA)).toBe(false);
+  });
+});
+
+describe("composizione: fogli e formato", () => {
+  const paper = { media: "iso_a4_210x297mm", ...A4 };
+  const start = startComposition(paper, "a");
+  const three = addSheet(addSheet(start, "b", "a"), "c", "b");
+  const ids = (c: Composition) => c.sheets.map((s) => s.id).join("");
+
+  it("un foglio nuovo va dopo quello scelto, fino al massimo", () => {
+    expect(ids(three)).toBe("abc");
+    expect(ids(addSheet(three, "d", "a"))).toBe("adbc");
+    let full = start;
+    for (let i = 1; i < MAX_SHEETS; i++) full = addSheet(full, `f${i}`, "a");
+    expect(full.sheets).toHaveLength(MAX_SHEETS);
+    expect(addSheet(full, "troppi", "a")).toBe(full);
+  });
+
+  it("un foglio si toglie, l'ultimo rimasto no", () => {
+    expect(ids(removeSheet(three, "b"))).toBe("ac");
+    expect(removeSheet(three, "x")).toBe(three);
+    expect(removeSheet(start, "a")).toBe(start);
+  });
+
+  it("un foglio si sposta con i suoi elementi, senza uscire dall'elenco", () => {
+    const full = addElements(three, "a", [photo()]);
+    const moved = moveSheet(full, "a", 2);
+    expect(ids(moved)).toBe("bca");
+    expect(moved.sheets[2]).toBe(full.sheets[0]);
+    expect(ids(moveSheet(three, "c", -4))).toBe("cab");
+    expect(moveSheet(three, "a", 0)).toBe(three);
+    expect(moveSheet(three, "x", 1)).toBe(three);
+  });
+
+  it("cambiare carta o verso tiene gli elementi dove sono", () => {
+    const c = addElements(start, "a", [photo()]);
+    const a5 = setPaper(c, { media: "iso_a5_148x210mm", width: 148, height: 210 });
+    expect(a5.sheets).toBe(c.sheets);
+    expect(setPaper(c, { ...paper })).toBe(c);
+    const wide = setLandscape(c, true);
+    expect(wide.sheets).toBe(c.sheets);
+    expect(sheetSize(wide)).toEqual({ width: 297, height: 210 });
+    expect(setLandscape(c, false)).toBe(c);
+  });
+
+  it("gli elementi nuovi vanno in cima; su un foglio che non c'è non cambia niente", () => {
+    const c = addElements(addElements(start, "a", [photo()]), "a", [photo({ id: "due", source: "s2" })]);
+    expect(c.sheets[0].elements.map((e) => e.id)).toEqual(["foto", "due"]);
+    expect([...usedSources(c)]).toEqual(["s1", "s2"]);
+    expect(addElements(c, "x", [photo()])).toBe(c);
+    expect(addElements(c, "a", [])).toBe(c);
+  });
+
+  it("un elemento nuovo sta in mezzo all'area, alla misura vera o il più grande che ci sta", () => {
+    const from = { id: "e", source: "s1", page: 2 };
+    expect(placeNew(from, { width: 90, height: 60 }, AREA)).toEqual({ ...from, kind: "page", cx: 105, cy: 148.5, width: 90, height: 60, angle: 0 });
+    const big = placeNew(from, { width: 420, height: 297 }, AREA);
+    near(big.width, 204);
+    near(big.height, (204 * 297) / 420);
+    expect(isOutside(big, AREA)).toBe(false);
+  });
+
+  it("riporta dentro tutti gli elementi che escono, e lascia gli altri fogli", () => {
+    const c = addElements(addElements(three, "a", [photo({ cx: 190 }), photo({ id: "ok" })]), "b", [photo()]);
+    const inside = bringAllInside(c, AREA);
+    expect(inside.sheets[0].elements.some((e) => isOutside(e, AREA))).toBe(false);
+    expect(inside.sheets[0].elements[1]).toBe(c.sheets[0].elements[1]);
+    expect(inside.sheets[1]).toBe(c.sheets[1]);
+    expect(bringAllInside(inside, AREA)).toBe(inside);
   });
 });

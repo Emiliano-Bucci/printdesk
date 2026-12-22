@@ -17,6 +17,8 @@ export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic
 export const IMAGE_EXTENSIONS = /\.(jpe?g|png|webp|heic|heif)$/i;
 /** Per l'attributo accept del selettore di file */
 export const IMAGE_ACCEPT = [...IMAGE_TYPES, ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"].join(",");
+/** Tutto quello che PrintDesk apre: PDF e foto */
+export const FILE_ACCEPT = `application/pdf,.pdf,${IMAGE_ACCEPT}`;
 
 const u16 = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1];
 const u16le = (b: Uint8Array, i: number) => b[i] | (b[i + 1] << 8);

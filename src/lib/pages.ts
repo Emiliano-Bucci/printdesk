@@ -548,20 +548,20 @@ export interface Opened {
 }
 
 /**
- * I file aperti uno dopo l'altro, come un documento solo (joinDocuments). I
- * limiti contano anche quello che è già aperto (`before`): quanti file e quanto
- * pesano si guarda prima di aprirne uno; le pagine mentre si aprono, così ci si
- * ferma appena sono troppe. Al primo che non va si chiudono quelli già aperti, e
- * l'errore dice perché in parole semplici.
+ * I file aperti uno dopo l'altro. I limiti contano anche quello che è già
+ * aperto (`before`): quanti file e quanto pesano si guarda prima di aprirne
+ * uno; le pagine mentre si aprono, così ci si ferma appena sono troppe. Al
+ * primo che non va si chiudono quelli già aperti, e l'errore dice perché in
+ * parole semplici.
  */
-export async function openDocuments(files: readonly File[], before: Opened = { files: 0, bytes: 0, pages: 0 }): Promise<PageDocument> {
+export async function openFiles(files: readonly File[], before: Opened = { files: 0, bytes: 0, pages: 0 }): Promise<FileDocument[]> {
   const count = before.files + files.length;
   if (count > MAX_FILES) throw new Error(`Sono ${count} file: PrintDesk ne apre al massimo ${MAX_FILES} insieme.`);
   const bytes = files.reduce((n, f) => n + f.size, before.bytes);
   if (count > 1 && bytes > MAX_FILE_BYTES) {
     throw new Error(`I file insieme pesano troppo: PrintDesk ne apre fino a ${MAX_FILE_BYTES / 1024 / 1024} MB in tutto.`);
   }
-  const docs: PageDocument[] = [];
+  const docs: FileDocument[] = [];
   const fail = (problem: string) => {
     for (const d of docs) d.release();
     return new Error(problem);
@@ -570,7 +570,7 @@ export async function openDocuments(files: readonly File[], before: Opened = { f
   for (const f of files) {
     const problem = fileProblem(f);
     if (problem) throw fail(count > 1 ? `${f.name}: ${problem}` : problem);
-    let doc: PageDocument;
+    let doc: FileDocument;
     try {
       doc = await openDocument(f);
     } catch (e) {
@@ -582,8 +582,12 @@ export async function openDocuments(files: readonly File[], before: Opened = { f
   }
   const none = pagesProblem(pages);
   if (none) throw fail(none);
-  return joinDocuments(docs);
+  return docs;
 }
+
+/** I file aperti come un documento solo (joinDocuments), con gli stessi limiti di openFiles */
+export const openDocuments = async (files: readonly File[], before?: Opened): Promise<PageDocument> =>
+  joinDocuments(await openFiles(files, before));
 
 function sheetSettings(sheet: SheetOptions) {
   const { dpi = 300, quality = 0.92, maxBytes = PRINTER_MAX_JPEG_BYTES } = sheet;

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { moveElement, replaceElement, type Composition, type Placed } from "./composition";
-import { canRedo, canUndo, change, closeGesture, MAX_STEPS, redo, startHistory, undo, type History } from "./history";
+import { adjustAll, canRedo, canUndo, change, closeGesture, MAX_STEPS, redo, startHistory, undo, type History } from "./history";
 
 const run = (...values: string[]) => values.reduce((h, v) => change(h, v), startHistory("0"));
 
@@ -79,4 +79,13 @@ it(`storia: al massimo ${MAX_STEPS} passi`, () => {
   }
   expect(steps).toBe(MAX_STEPS);
   expect(h.present).toBe(20);
+});
+
+it("storia: un cambio che vale da sempre resta dopo Annulla e Ripeti, e non è un passo", () => {
+  const h = undo(change(change(startHistory("0"), "a"), "b"));
+  const all = adjustAll(h, (s) => `${s}!`);
+  expect(all.present).toBe("a!");
+  expect(undo(all).present).toBe("0!");
+  expect(redo(all).present).toBe("b!");
+  expect(all.past).toHaveLength(h.past.length);
 });

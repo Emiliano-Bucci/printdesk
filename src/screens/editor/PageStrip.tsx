@@ -6,7 +6,7 @@
 // quella in corso, e la parola solo per chi usa il lettore di schermo. In modalità
 // scansione le pagine si riordinano e basta, i numeri sono i posti nel PDF, in fondo c'è la pagina in corso,
 // e finché non ce n'è nessuna la colonna dice che arrivano lì.
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useRef } from "react";
 import { Check, GripVertical, Plus } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
@@ -15,13 +15,15 @@ import type { PageMark } from "../../lib/printRun";
 import { Unfold } from "../../components/Reveal";
 import type { Fit, PageDocument, SheetOptions } from "../../lib/pages";
 import { usePageImage } from "../../lib/usePageImage";
+import { useReorder } from "../../lib/useReorder";
+import { useVisible } from "../../lib/useVisible";
 import { buttonSecondaryRaw, checkboxRaw, Spinner } from "../../ui";
 import { Sweep } from "./panels/ScanPanel";
 
 const MARK_WORDS: Record<PageMark, string> = { printed: "stampata", printing: "in stampa", waiting: "in attesa", todo: "da stampare" };
 
 /** Risoluzione delle miniature: un foglio A4 largo 100 px circa */
-const THUMB_DPI = 14;
+export const THUMB_DPI = 14;
 /** Il tipo del trascinamento interno: un file trascinato porta "Files", e lo prende la finestra */
 const DRAG_TYPE = "application/x-printdesk-page";
 
@@ -54,18 +56,6 @@ interface Props {
 const LAST_PAGE = "Almeno una pagina va stampata";
 
 export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onToggle, onMove, marks, ended, onAdd, adding, addError, scan }: Props) {
-  const [dragged, setDragged] = useState<number | null>(null);
-  const [over, setOver] = useState<number | null>(null);
-  const [said, setSaid] = useState("");
-  // Spostata con la tastiera, la maniglia resta a fuoco nel posto nuovo
-  const refocus = useRef<number | null>(null);
-  const handles = useRef(new Map<number, HTMLButtonElement>());
-  useEffect(() => {
-    if (refocus.current === null) return;
-    handles.current.get(refocus.current)?.focus();
-    refocus.current = null;
-  });
-
   const order = list?.order ?? [];
   // L'ultima pagina rimasta non si toglie: la casella lo dice, invece di non rispondere
   const onCount = order.length - (list?.off.size ?? 0);
@@ -75,37 +65,19 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
   // In scansione il numero è il posto, come nel PDF che uscirà; altrove è la pagina del documento
   const numberOf = (page: number) => (scan ? order.indexOf(page) + 1 : page);
 
-  const move = (page: number, to: number) => {
-    const max = order.length - 1;
-    const dest = Math.max(0, Math.min(max, to));
-    const from = order.indexOf(page);
-    if (dest === from) return;
-    onMove(page, dest);
-    // In scansione spostarla le cambia numero: si dice quello della maniglia prima e dopo
-    if (scan) return setSaid(`Pagina ${from + 1} spostata al posto ${dest + 1} di ${order.length}: ora è la pagina ${dest + 1}.`);
-    // Lasciata su un'altra pagina finisce dopo, se scendeva, o prima, se saliva: lo si dice
-    const next = order[dest];
-    const where = next === undefined ? "" : dest > from ? `, dopo la pagina ${next}` : `, prima della pagina ${next}`;
-    setSaid(`Pagina ${page} spostata al posto ${dest + 1} di ${order.length}${where}.`);
-  };
-
-  const onKey = (page: number, e: KeyboardEvent) => {
-    const at = order.indexOf(page);
-    const to =
-      e.key === "ArrowUp" ? at - 1 : e.key === "ArrowDown" ? at + 1 : e.key === "Home" ? 0 : e.key === "End" ? order.length - 1 : null;
-    if (to === null) return;
-    e.preventDefault();
-    refocus.current = page;
-    move(page, to);
-  };
-
-  const drop = (page: number, e: DragEvent) => {
-    e.preventDefault();
-    setOver(null);
-    const from = Number(e.dataTransfer.getData(DRAG_TYPE) || dragged);
-    if (from && from !== page) move(from, order.indexOf(page));
-    setDragged(null);
-  };
+  const { dragged, over, said, rowProps, handleProps } = useReorder({
+    order,
+    type: DRAG_TYPE,
+    onMove,
+    say: (page, from, dest) => {
+      // In scansione spostarla le cambia numero: si dice quello della maniglia prima e dopo
+      if (scan) return `Pagina ${from + 1} spostata al posto ${dest + 1} di ${order.length}: ora è la pagina ${dest + 1}.`;
+      // Lasciata su un'altra pagina finisce dopo, se scendeva, o prima, se saliva: lo si dice
+      const next = order[dest];
+      const where = next === undefined ? "" : dest > from ? `, dopo la pagina ${next}` : `, prima della pagina ${next}`;
+      return `Pagina ${page} spostata al posto ${dest + 1} di ${order.length}${where}.`;
+    },
+  });
 
   return (
     <section aria-label="Pagine" className={column}>
@@ -119,24 +91,8 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
           return (
             <li
               key={page}
+              {...rowProps(page)}
               draggable={!marks}
-              onDragStart={(e) => {
-                e.dataTransfer.setData(DRAG_TYPE, String(page));
-                e.dataTransfer.effectAllowed = "move";
-                setDragged(page);
-              }}
-              onDragEnd={() => {
-                setDragged(null);
-                setOver(null);
-              }}
-              onDragOver={(e) => {
-                if (dragged === null) return;
-                e.preventDefault();
-                e.dataTransfer.dropEffect = "move";
-                setOver(page);
-              }}
-              onDragLeave={() => setOver((o) => (o === page ? null : o))}
-              onDrop={(e) => drop(page, e)}
               className={row}
               // Trascinata: sbiadita tutta. Tolta dalla stampa: solo la miniatura e la casella, il testo si legge
               style={{ opacity: dragged === page ? 0.45 : 1 }}
@@ -170,14 +126,10 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
                     )}
                     <button
                       type="button"
-                      ref={(el) => {
-                        if (el) handles.current.set(page, el);
-                        else handles.current.delete(page);
-                      }}
+                      {...handleProps(page)}
                       aria-label={`Sposta la pagina ${numberOf(page)}`}
                       aria-describedby="strip-move-help"
                       className={handle}
-                      onKeyDown={(e) => onKey(page, e)}
                     >
                       <GripVertical size={14} strokeWidth={2} aria-hidden="true" />
                     </button>
@@ -295,12 +247,7 @@ function Thumb({
       className={thumb}
       style={{
         aspectRatio: String(ratio),
-        // La pagina scelta ha l'anello di 2 px del colore della scelta, le altre il filo del foglio
-        boxShadow: selected
-          ? `0 0 0 2px ${token.var("colors.focusRing")}`
-          : dropHere
-            ? `0 0 0 2px ${token.var("colors.softHover")}`
-            : `0 0 0 1px ${token.var("colors.editor.thumbLine")}`,
+        boxShadow: thumbRing(selected, dropHere),
       }}
     >
       {url && <img src={url} alt="" draggable={false} className={css({ w: "100%", h: "100%", display: "block", objectFit: "contain" })} />}
@@ -309,27 +256,15 @@ function Thumb({
   );
 }
 
-/** L'elemento è nella colonna visibile: le miniature lontane si disegnano quando ci si arriva */
-function useVisible(ref: React.RefObject<HTMLElement | null>): boolean {
-  const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) {
-        setVisible(true);
-        io.disconnect();
-      }
-    }, { rootMargin: "200px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [ref]);
-  return visible;
+/** La miniatura scelta ha l'anello di 2 px del colore della scelta, le altre il filo del foglio */
+export function thumbRing(selected: boolean, dropHere: boolean): string {
+  if (selected) return `0 0 0 2px ${token.var("colors.focusRing")}`;
+  return dropHere ? `0 0 0 2px ${token.var("colors.softHover")}` : `0 0 0 1px ${token.var("colors.editor.thumbLine")}`;
 }
 
 // La colonna della tavola cp/editor.html: larga 124 px (la griglia dell'editor),
 // «Pagine» in alto a sinistra, le miniature al centro, «Aggiungi» in fondo
-const column = css({
+export const column = css({
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
@@ -343,13 +278,13 @@ const column = css({
   lineHeight: 1.4,
 });
 
-const heading = css({ alignSelf: "flex-start", m: 0, fontSize: "13px", fontWeight: "semibold", lineHeight: 1.4, color: "text" });
+export const heading = css({ alignSelf: "flex-start", m: 0, fontSize: "13px", fontWeight: "semibold", lineHeight: 1.4, color: "text" });
 
 // Vicina al titolo quanto nella tavola cp/scansione: 12 px, non i 14 della colonna
 const emptyNote = css({ alignSelf: "stretch", m: 0, mt: "-2px", fontSize: "12.5px", lineHeight: 1.4, color: "muted" });
 
 // Scorre da bordo a bordo della colonna: gli anelli, il fuoco e le spunte delle miniature non si tagliano
-const pageList = css({
+export const pageList = css({
   alignSelf: "stretch",
   flex: 1,
   minH: 0,
@@ -366,9 +301,9 @@ const pageList = css({
 });
 
 // Larga quanto la colonna: un'etichetta che cambia durante la stampa non sposta la miniatura
-const row = css({ alignSelf: "stretch", flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" });
+export const row = css({ alignSelf: "stretch", flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" });
 
-const pageNumber = css({
+export const pageNumber = css({
   position: "relative",
   alignSelf: "stretch",
   display: "flex",
@@ -382,7 +317,7 @@ const pageNumber = css({
   whiteSpace: "nowrap",
 });
 
-const thumb = css({
+export const thumb = css({
   position: "relative",
   display: "block",
   w: "76px",
@@ -414,7 +349,7 @@ const pageBox = css(checkboxRaw, {
   "&:checked:disabled": { backgroundColor: "focusRing", boxShadow: "none", opacity: 0.45 },
 });
 
-const handle = css({
+export const handleRaw = css.raw({
   position: "absolute",
   top: "2px",
   right: "2px",
@@ -432,6 +367,7 @@ const handle = css({
   _hover: { bg: "zone", color: "muted" },
   _focusVisible: { bg: "zone", color: "muted" },
 });
+const handle = css(handleRaw);
 
 // La pagina uscita: il tondo verde con la spunta, a cavallo dell'angolo della miniatura
 const printedBadge = css({
@@ -450,4 +386,4 @@ const printedBadge = css({
 const underwayBar = css({ position: "absolute", inset: "auto 0 0 0", h: "3px", bg: "primary" });
 
 // Il pulsante secondario piccolo della tavola (`.btn.s`, alto 34 px)
-const addButton = css(buttonSecondaryRaw, { w: "100%", h: "34px", minH: "34px", px: "12px", fontSize: "13px" });
+export const addButton = css(buttonSecondaryRaw, { w: "100%", h: "34px", minH: "34px", px: "12px", fontSize: "13px" });

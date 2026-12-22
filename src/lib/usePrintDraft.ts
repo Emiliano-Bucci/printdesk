@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { allPages, extendList, listFromRange, movePage, parseRange, rangeOf, togglePage, type PageList } from "./pageRange";
 import { joinDocuments, openDocument, openDocuments, pageImage, shownTurns, withCrops, type Fit, type Opened, type PageDocument, type PageSize } from "./pages";
 import type { PrintSettings } from "./printOptions";
+import { useFileDrop } from "./useFileDrop";
 import type { PrintRecord } from "./printRecord";
 
 /** Una stampa archiviata riaperta nell'editor (Ristampa così, Cambia e stampa) */
@@ -123,32 +124,6 @@ interface Cropped {
   doc: PageDocument;
 }
 
-const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
-
-/**
- * Come chiamare quello che passa sopra la finestra: il nome se è un file solo,
- * "3 file" se sono di più. Durante il trascinamento WebKit spesso non dà i
- * file ma solo quanti sono (gli item): allora "il file".
- */
-function dragLabel(e: DragEvent): string {
-  const files = e.dataTransfer?.files;
-  if (files && files.length === 1) return files[0].name;
-  const count = files?.length || Array.from(e.dataTransfer?.items ?? []).filter((i) => i.kind === "file").length;
-  return count > 1 ? `${count} file` : "il file";
-}
-
-/**
- * Da chiamare all'avvio: un file lasciato sulla finestra non deve mai aprirsi al
- * posto dell'app, anche nelle schermate senza usePrintDraft (la ricerca).
- */
-export function preventFileNavigation() {
-  const stop = (e: DragEvent) => {
-    if (hasFiles(e)) e.preventDefault();
-  };
-  window.addEventListener("dragover", stop);
-  window.addEventListener("drop", stop);
-}
-
 /**
  * La colonna della stampa riaperta: le pagine del record nel suo ordine, con
  * quelle fuori dal documento scartate (tutte, se non ne resta nessuna), e le
@@ -190,7 +165,6 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const [counting, setCounting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
-  const [dragging, setDragging] = useState<string | false>(false);
   const [list, setList] = useState<PageList | null>(null);
   const [range, setRangeText] = useState("");
   const [rangeError, setRangeError] = useState<string | null>(null);
@@ -435,51 +409,10 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     [],
   );
 
-  // Trascinamento su tutta la finestra (tauri.conf.json: dragDropEnabled false,
-  // così il webview riceve i File). Il drop va sempre fermato, altrimenti il
-  // webview aprirebbe il file al posto dell'app.
-  const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
-  const onChosenRef = useRef(onChosen);
-  onChosenRef.current = onChosen;
-  useEffect(() => {
-    let depth = 0;
-    const enter = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      depth += 1;
-      if (enabledRef.current) setDragging(dragLabel(e));
-    };
-    const leave = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) setDragging(false);
-    };
-    const over = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = enabledRef.current ? "copy" : "none";
-    };
-    const drop = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      depth = 0;
-      setDragging(false);
-      const dropped = Array.from(e.dataTransfer?.files ?? []);
-      if (dropped.length === 0 || !enabledRef.current) return;
-      choose(dropped);
-      onChosenRef.current?.();
-    };
-    window.addEventListener("dragenter", enter);
-    window.addEventListener("dragleave", leave);
-    window.addEventListener("dragover", over);
-    window.addEventListener("drop", drop);
-    return () => {
-      window.removeEventListener("dragenter", enter);
-      window.removeEventListener("dragleave", leave);
-      window.removeEventListener("dragover", over);
-      window.removeEventListener("drop", drop);
-    };
-  }, [choose]);
+  const dragging = useFileDrop(enabled, (dropped) => {
+    choose(dropped);
+    onChosen?.();
+  });
 
   return {
     files,

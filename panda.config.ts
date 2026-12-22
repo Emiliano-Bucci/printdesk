@@ -382,6 +382,21 @@ export default defineConfig({
           thumbLine: { value: { base: "#D3CABB", _dark: "#D7D8D0" } },
           onThumb: { value: { base: "#5F6158", _dark: "#66716B" } },
         },
+        // Quello che sta sul foglio da comporre (design/proposte-ux/componi): il foglio
+        // resta bianco anche al buio, e così il riquadro del foglio vuoto
+        compose: {
+          margin: { value: "rgba(94,96,87,.13)" },
+          dash: { value: "#ABA496" },
+          empty: { value: "#FBF8F3" },
+          ink: { value: "#22261F" },
+          text: { value: "#50534A" },
+          muted: { value: "#5E6057" },
+          icon: { value: "#2E5B44" },
+          line: { value: "#CFC6B7" },
+          lineHover: { value: "#BFB6A7" },
+          hover: { value: "#F5F1EA" },
+          active: { value: "#E8E1D6" },
+        },
         // Ciano, magenta e giallo solo nei puntini della tricromia
         ink: {
           cyan: { value: "#1EA7D6" },
