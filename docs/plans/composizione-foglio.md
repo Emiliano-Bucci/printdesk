@@ -4,7 +4,8 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 
 - **Tavole:** confermate dall'utente il 2026-12-22. Stanno in `design/proposte-ux/componi/` (13 schermate, chiare e `-scuro`) e nel canvas Design, pagina «Componi un foglio».
 - **Piano:** approvato dall'utente il 2026-12-22.
-- **Quando parte il codice:** solo dopo che il redesign (`claude/contro-proposta`) è unito. Prima di T1 il branch `claude/composizione-foglio` si riallinea a quella base.
+- **Base:** il redesign completo, `claude/contro-proposta` @ 8ffaa54, portato qui con un merge locale il 2026-12-22. L'utente ha detto di partire senza aspettare l'unione in `main`; se il redesign cambia ancora prima di allora, il branch si riallinea.
+- **Palette:** le tavole sono in Argilla e pino, come l'app. Disposizione e funzioni sono quelle confermate.
 
 ## Scelte dell'utente (2026-12-22)
 - Si apre dalla Scrivania («Componi un foglio») e dall'editor («Componi», con le pagine già aperte).
@@ -18,17 +19,17 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 - **Millimetri veri sulla carta:** oggi `jobs.rs` manda il foglio intero con `print-scaling: fit`, e la stampante lo rimpicciolisce per farlo stare nei margini. La composizione manda solo l'area stampabile, che la stampante non deve più ridurre. Per questo servono i margini dichiarati, che oggi le capacità non espongono.
 - **Memoria:** una sorgente alla volta, ridotta alla misura che occupa sul foglio e chiusa appena disegnata. Restano i limiti di `pages.ts` (20 file, 200 MB, 100 megapixel).
 - **Archivio a file, senza database:** `composizioni/<id>/` con `composizione.json`, le copie delle sorgenti e la miniatura, più una voce in `index.json`.
-- **Si riusa:** `openDocument`, `measure` e i limiti (`pages.ts`), la ricerca dei bordi (`edges.ts`), `scanTemp` (`useScanner.ts`), `planSheets` e `runPrint` (`printRun.ts`), le righe del pannello Stampa, la fascia `Band`.
-- **Nessuna libreria nuova.** I gesti usano gli eventi puntatore, come `CropStage`. Konva e react-moveable sono stati scartati: il primo porta un secondo motore di disegno, che può divergere dalla stampa; il secondo copre solo le maniglie, che qui sono poche. Per le animazioni si usa `src/lib/motion.ts` del redesign (react-spring).
+- **Si riusa:** `openDocument`, `measure` e i limiti (`pages.ts`), la ricerca dei bordi (`edges.ts`), `scanTemp` (`useScanner.ts`), `planSheets` e `runPrint` (`printRun.ts`), le righe del pannello Stampa (`PrintPanel.tsx`, da estrarre in un file comune senza cambiarle), gli avanzamenti di stampa (`parts.tsx`), la fascia `Band`.
+- **Nessuna libreria nuova.** I gesti usano gli eventi puntatore, come `CropStage`. Konva e react-moveable sono stati scartati: il primo porta un secondo motore di disegno, che può divergere dalla stampa; il secondo copre solo le maniglie, che qui sono poche. Le animazioni sono quelle del redesign: `Popover`, `Unfold` e `Dialog` di `src/components/Reveal.tsx`, con le molle di `src/lib/motion.ts`.
 
 ## Task
-- [ ] T1 — Modello e geometria in millimetri | file: src/lib/composition.ts, src/lib/composition.test.ts | dipende da: -
+- [x] T1 — Modello e geometria in millimetri | file: src/lib/composition.ts, src/lib/composition.test.ts | dipende da: -
   - AC1: spostare, ridimensionare da un angolo (anche con l'elemento ruotato) e ruotare danno le misure attese; l'angolo opposto resta fermo e le proporzioni restano, se bloccate → unit `composizione: spostare, ridimensionare, ruotare`
   - AC2: duplicare, eliminare, avanti e dietro cambiano solo l'elemento scelto e il suo posto → unit `composizione: ordine e copie`
   - AC3: per un elemento ruotato si sa di quanti millimetri esce dall'area stampabile, lato per lato; «Riporta dentro» lo fa rientrare, rimpicciolendolo solo se è troppo grande → unit `composizione: fuori area`
-- [ ] T2 — Annulla e ripeti | file: src/lib/history.ts, src/lib/history.test.ts | dipende da: T1
+- [x] T2 — Annulla e ripeti | file: src/lib/history.ts, src/lib/history.test.ts | dipende da: T1
   - AC1: un gesto intero è un passo solo; dopo un cambio nuovo «Ripeti» si svuota; si tengono al massimo 100 passi → unit `storia: un gesto, un passo`
-- [ ] T3 — Guide di allineamento | file: src/lib/guides.ts, src/lib/guides.test.ts | dipende da: T1
+- [x] T3 — Guide di allineamento | file: src/lib/guides.ts, src/lib/guides.test.ts | dipende da: T1
   - AC1: entro 6 pixel a video l'elemento si aggancia a bordi, area stampabile e centro del foglio, e a bordi e centri degli altri elementi; vince la guida più vicina → unit `guide: aggancio`
   - AC2: con Cmd premuto non si aggancia; la rotazione scatta a 0, 90, 180 e 270 entro 2°, e di 15° in 15° con Maiuscole → unit `guide: scatti`
 - [ ] T4 — Margini della stampante e pagina 1:1 | file: src-tauri/src/capabilities.rs, src-tauri/src/borderless.rs, src/api/printer.ts, src/lib/printOptions.ts e i loro test | dipende da: -
@@ -66,10 +67,11 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
   - AC2: se il salvataggio fallisce lo dice, non perde il lavoro aperto e riprova alla modifica dopo; un foglio mai riempito non si salva → e2e `componi: salvataggio non riuscito`
 - [ ] T13 — Ingressi dalla Scrivania e dall'editor | file: src/screens/DeskScreen.tsx, src/screens/editor/Preview.tsx, e2e/componi-ingressi.spec.ts | tavole: scrivania, editor | dipende da: T9, T12
   - AC1: la scheda della Scrivania apre un foglio vuoto; una composizione fra i Recenti si riapre → e2e `componi: dalla Scrivania`
-  - AC2: «Componi» nell'editor porta le pagine non escluse, con ritagli e rotazioni → e2e `componi: dall'editor`
-- [ ] T14 — Animazioni, transizioni e leggibilità | file: src/screens/compose/, e2e/leggibilita/componi.spec.ts, docs/design/catalogo/componi.md | dipende da: T8, T9, T10, T11, T12, T13
+  - AC2: «Componi» nell'editor porta le pagine non escluse, con ritagli e rotazioni (`withCrops`, `shownTurns` e `pageImage` di `pages.ts`) → e2e `componi: dall'editor`
+- [ ] T14 — Animazioni, transizioni e leggibilità | file: src/screens/compose/, e2e/leggibilita/componi.spec.ts, docs/design/catalogo/componi.md, src/lib/catalogo.test.ts | dipende da: T8, T9, T10, T11, T12, T13
   - AC1: finestre, menu e selezione si animano con react-spring, e ogni controllo ha la sua transizione; con «Riduci movimento» cambiano subito, e durante un gesto l'elemento segue il mouse senza ritardo → e2e `componi: animazioni`
   - AC2: in chiaro e in scuro il testo ha almeno 4,5:1 e il fuoco si vede → e2e `leggibilità componi`
+  - `catalogo.test.ts` oggi conosce solo le tavole di `cp/` e i task del redesign: si allarga a `componi/`, senza allentare i controlli che ci sono
 
 ## Verifiche
 - **Tavole:** ogni task con `tavole:` confronta le sue schermate, chiare e scure, con uno spec in `e2e/design/` alla tolleranza dello 0,5%, lasciando fuori il contenuto dei fogli.
