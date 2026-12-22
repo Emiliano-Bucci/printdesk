@@ -1,0 +1,285 @@
+import { describe, expect, it } from "vitest";
+import {
+  angleTo,
+  bounds,
+  bringInside,
+  centerOn,
+  corners,
+  duplicateElement,
+  fillArea,
+  frame,
+  isOutside,
+  MIN_SIDE_MM,
+  moveElement,
+  normalizeAngle,
+  outside,
+  removeElement,
+  replaceElement,
+  resizeFromCorner,
+  resizeTo,
+  rotateTo,
+  sheetSize,
+  stepBackward,
+  stepForward,
+  turnQuarter,
+  type Composition,
+  type Corner,
+  type Placed,
+} from "./composition";
+
+// Tutto in millimetri sul foglio, con l'origine in alto a sinistra; gli angoli in gradi, in senso orario.
+
+const A4 = { width: 210, height: 297 };
+/** L'area stampabile di un A4 con 3 mm di margine */
+const AREA = { x: 3, y: 3, width: 204, height: 291 };
+
+const photo = (patch: Partial<Placed> = {}): Placed => ({
+  id: "foto",
+  kind: "page",
+  source: "s1",
+  page: 1,
+  cx: 105,
+  cy: 110,
+  width: 150,
+  height: 100,
+  angle: 0,
+  ...patch,
+});
+
+const near = (actual: number, expected: number) => expect(actual).toBeCloseTo(expected, 6);
+const nearPoint = (actual: { x: number; y: number }, expected: { x: number; y: number }) => {
+  near(actual.x, expected.x);
+  near(actual.y, expected.y);
+};
+
+const CORNERS: Corner[] = ["nw", "ne", "se", "sw"];
+const OPPOSITE: Record<Corner, Corner> = { nw: "se", ne: "sw", se: "nw", sw: "ne" };
+
+describe("composizione: spostare, ridimensionare, ruotare", () => {
+  it("la posizione è quella del rettangolo non girato", () => {
+    expect(frame(photo())).toEqual({ x: 30, y: 60, width: 150, height: 100 });
+    expect(frame(photo({ angle: 12 }))).toEqual({ x: 30, y: 60, width: 150, height: 100 });
+  });
+
+  it("spostare cambia solo il centro", () => {
+    expect(moveElement(photo({ angle: 12 }), 10, -5)).toEqual(photo({ angle: 12, cx: 115, cy: 105 }));
+  });
+
+  it("gli angoli di un elemento girato di 90° in senso orario", () => {
+    const c = corners(photo({ angle: 90 }));
+    // L'angolo in alto a sinistra finisce in alto a destra
+    nearPoint(c.nw, { x: 155, y: 35 });
+    nearPoint(c.ne, { x: 155, y: 185 });
+    nearPoint(c.se, { x: 55, y: 185 });
+    nearPoint(c.sw, { x: 55, y: 35 });
+  });
+
+  it("l'ingombro di un elemento girato", () => {
+    const b = bounds(photo({ angle: 90 }));
+    near(b.x, 55);
+    near(b.y, 35);
+    near(b.width, 100);
+    near(b.height, 150);
+    const t = (12 * Math.PI) / 180;
+    near(bounds(photo({ angle: 12 })).width, 150 * Math.cos(t) + 100 * Math.sin(t));
+  });
+
+  it.each(CORNERS)("dall'angolo %s, a ogni rotazione, quello opposto resta fermo e le proporzioni restano", (corner) => {
+    for (const angle of [0, 12, 90, -135, 180]) {
+      const before = photo({ angle });
+      const at = corners(before)[corner];
+      const still = corners(before)[OPPOSITE[corner]];
+      // Sulla diagonale, a 1,2 volte la misura
+      const to = { x: still.x + (at.x - still.x) * 1.2, y: still.y + (at.y - still.y) * 1.2 };
+      const after = resizeFromCorner(before, corner, to, true);
+      near(after.width, 180);
+      near(after.height, 120);
+      expect(after.angle).toBe(angle);
+      nearPoint(corners(after)[OPPOSITE[corner]], still);
+      nearPoint(corners(after)[corner], to);
+    }
+  });
+
+  it("fuori dalla diagonale le proporzioni restano lo stesso", () => {
+    const after = resizeFromCorner(photo(), "se", { x: 200, y: 160 }, true);
+    near(after.width / after.height, 1.5);
+    nearPoint(corners(after).nw, { x: 30, y: 60 });
+  });
+
+  it("con le proporzioni libere l'angolo segue il mouse", () => {
+    const before = photo({ angle: 30 });
+    const still = corners(before).nw;
+    const to = { x: 170, y: 200 };
+    const after = resizeFromCorner(before, "se", to, false);
+    nearPoint(corners(after).se, to);
+    nearPoint(corners(after).nw, still);
+  });
+
+  it("non si rovescia né sparisce: sotto la misura minima si ferma", () => {
+    const locked = resizeFromCorner(photo(), "se", { x: 0, y: 0 }, true);
+    near(locked.height, MIN_SIDE_MM);
+    near(locked.width, MIN_SIDE_MM * 1.5);
+    nearPoint(corners(locked).nw, { x: 30, y: 60 });
+    const free = resizeFromCorner(photo(), "se", { x: 0, y: 0 }, false);
+    near(free.width, MIN_SIDE_MM);
+    near(free.height, MIN_SIDE_MM);
+  });
+
+  it("la misura scritta a mano tiene fermi «da sinistra» e «dall'alto»", () => {
+    expect(resizeTo(photo(), { width: 120 }, true)).toEqual(photo({ width: 120, height: 80, cx: 90, cy: 100 }));
+    expect(resizeTo(photo(), { height: 50 }, true)).toEqual(photo({ width: 75, height: 50, cx: 67.5, cy: 85 }));
+    expect(resizeTo(photo(), { width: 120 }, false)).toEqual(photo({ width: 120, cx: 90 }));
+    // Un numero che non è una misura non cambia niente
+    for (const width of [0, -3, NaN, Infinity]) expect(resizeTo(photo(), { width }, true)).toEqual(photo());
+  });
+
+  it("una misura scritta sotto il minimo si ferma lì", () => {
+    const locked = resizeTo(photo(), { width: 0.001 }, true);
+    near(locked.height, MIN_SIDE_MM);
+    near(locked.width, MIN_SIDE_MM * 1.5);
+    near(resizeTo(photo(), { width: 6 }, true).height, MIN_SIDE_MM);
+    expect(resizeTo(photo(), { height: 1 }, false)).toMatchObject({ width: 150, height: MIN_SIDE_MM });
+  });
+
+  it("una striscia già più sottile del minimo non salta al primo tocco", () => {
+    const strip = photo({ width: 200, height: 3 });
+    const at = corners(strip).se;
+    expect(resizeFromCorner(strip, "se", at, true)).toBe(strip);
+    expect(resizeFromCorner(strip, "se", at, false)).toBe(strip);
+    near(resizeFromCorner(strip, "se", { x: at.x + 20, y: at.y }, false).height, 3);
+    near(resizeFromCorner(strip, "se", { x: 0, y: 0 }, true).height, 3);
+  });
+
+  it("chi non cambia niente resta lo stesso oggetto, anche con gli arrotondamenti", () => {
+    const e = photo({ angle: 12.3, width: 150.1, height: 70.7, cx: 101.3, cy: 99.7 });
+    expect(moveElement(e, 0, 0)).toBe(e);
+    expect(rotateTo(e, 12.3)).toBe(e);
+    expect(rotateTo(e, 372.3)).toBe(e);
+    expect(resizeTo(e, { width: 150.1 }, true)).toBe(e);
+    expect(resizeFromCorner(e, "nw", corners(e).nw, true)).toBe(e);
+    const centered = centerOn(e, A4);
+    expect(centerOn(centered, A4)).toBe(centered);
+    const full = fillArea(e, AREA);
+    expect(fillArea(full, AREA)).toBe(full);
+    expect(bringInside(full, AREA)).toBe(full);
+  });
+
+  it("un numero che non è valido non cambia niente", () => {
+    const e = photo();
+    expect(moveElement(e, NaN, 5)).toBe(e);
+    expect(resizeFromCorner(e, "se", { x: Infinity, y: 10 }, true)).toBe(e);
+    expect(resizeFromCorner(e, "se", { x: NaN, y: 10 }, false)).toBe(e);
+  });
+
+  it("ruotare tiene fermo il centro, con l'angolo fra -180 (escluso) e 180", () => {
+    expect(rotateTo(photo(), 12)).toEqual(photo({ angle: 12 }));
+    expect(turnQuarter(photo({ angle: 100 }), 1)).toEqual(photo({ angle: -170 }));
+    expect(turnQuarter(photo(), -1)).toEqual(photo({ angle: -90 }));
+    expect([0, 180, -180, 181, 360, -360, 725].map(normalizeAngle)).toEqual([0, 180, 180, -179, 0, 0, 5]);
+    expect(rotateTo(photo({ angle: 7 }), NaN)).toEqual(photo({ angle: 7 }));
+  });
+
+  it("l'angolo verso il mouse: la maniglia sta sopra l'elemento", () => {
+    near(angleTo(photo(), { x: 105, y: 0 }), 0);
+    near(angleTo(photo(), { x: 200, y: 110 }), 90);
+    near(angleTo(photo(), { x: 105, y: 250 }), 180);
+    near(angleTo(photo(), { x: 0, y: 110 }), -90);
+  });
+
+  it("il foglio in orizzontale scambia i lati", () => {
+    const paper = { media: "iso_a4_210x297mm", ...A4 };
+    expect(sheetSize({ paper, landscape: false })).toEqual(A4);
+    expect(sheetSize({ paper, landscape: true })).toEqual({ width: 297, height: 210 });
+  });
+});
+
+describe("composizione: ordine e copie", () => {
+  const a = photo({ id: "a" });
+  const b = photo({ id: "b" });
+  const c = photo({ id: "c" });
+  const other = { id: "f2", elements: [photo({ id: "d" })] };
+  const comp: Composition = {
+    paper: { media: "iso_a4_210x297mm", ...A4 },
+    landscape: false,
+    sheets: [{ id: "f1", elements: [a, b, c] }, other],
+  };
+  const ids = (x: Composition) => x.sheets.map((s) => s.elements.map((e) => e.id).join(""));
+
+  it("avanti e dietro di un posto; in cima e in fondo non cambia niente", () => {
+    expect(ids(stepForward(comp, "a"))).toEqual(["bac", "d"]);
+    expect(ids(stepBackward(comp, "c"))).toEqual(["acb", "d"]);
+    expect(stepForward(comp, "c")).toBe(comp);
+    expect(stepBackward(comp, "a")).toBe(comp);
+    expect(stepForward(comp, "manca")).toBe(comp);
+  });
+
+  it("la copia sta subito sopra, spostata di 5 mm, e il resto non cambia", () => {
+    const next = duplicateElement(comp, "b", "b2");
+    expect(ids(next)).toEqual(["abb2c", "d"]);
+    expect(next.sheets[0].elements[2]).toEqual({ ...b, id: "b2", cx: b.cx + 5, cy: b.cy + 5 });
+    expect(next.sheets[0].elements[1]).toBe(b);
+    expect(next.sheets[1]).toBe(other);
+    expect(ids(comp)).toEqual(["abc", "d"]);
+  });
+
+  it("eliminare e cambiare toccano solo l'elemento scelto", () => {
+    expect(ids(removeElement(comp, "b"))).toEqual(["ac", "d"]);
+    expect(removeElement(comp, "manca")).toBe(comp);
+    const next = replaceElement(comp, "b", (e) => moveElement(e, 1, 0));
+    expect(next.sheets[0].elements[1].cx).toBe(b.cx + 1);
+    expect(next.sheets[0].elements[0]).toBe(a);
+    expect(next.sheets[1]).toBe(other);
+    // Chi non cambia l'elemento non cambia la composizione: niente passi vuoti da annullare
+    expect(replaceElement(comp, "b", (e) => e)).toBe(comp);
+  });
+});
+
+describe("composizione: fuori area", () => {
+  it("quanti millimetri escono, lato per lato", () => {
+    expect(outside(photo(), AREA)).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
+    // Come la tavola: a 69 mm da sinistra esce di 12 mm a destra
+    expect(outside(photo({ cx: 144 }), AREA)).toEqual({ left: 0, top: 0, right: 12, bottom: 0 });
+    expect(outside(photo({ cx: 70, cy: 40 }), AREA)).toEqual({ left: 8, top: 13, right: 0, bottom: 0 });
+  });
+
+  it("un elemento girato conta con il suo ingombro", () => {
+    // 45°: l'ingombro è 250/√2 mm per lato
+    const half = 250 / Math.SQRT2 / 2;
+    const o = outside(photo({ cx: 80, angle: 45 }), AREA);
+    near(o.left, 3 - (80 - half));
+    expect(o.right).toBe(0);
+  });
+
+  it("un errore di calcolo non è uscire", () => {
+    expect(isOutside(photo({ cx: 132 + 1e-9 }), AREA)).toBe(false);
+    expect(isOutside(photo({ cx: 132.2 }), AREA)).toBe(true);
+  });
+
+  it("riporta dentro spostando il meno possibile", () => {
+    expect(bringInside(photo({ cx: 144 }), AREA)).toEqual(photo({ cx: 132 }));
+    const inside = photo();
+    expect(bringInside(inside, AREA)).toBe(inside);
+    const turned = bringInside(photo({ cx: 0, cy: 300, angle: 45 }), AREA);
+    expect(turned).toMatchObject({ width: 150, height: 100, angle: 45 });
+    expect(isOutside(turned, AREA)).toBe(false);
+  });
+
+  it("rimpicciolisce solo quello che è troppo grande, con le stesse proporzioni", () => {
+    const big = bringInside(photo({ width: 300, height: 200, angle: 12 }), AREA);
+    near(big.width / big.height, 1.5);
+    near(bounds(big).width, AREA.width);
+    expect(isOutside(big, AREA)).toBe(false);
+  });
+
+  it("centra sul foglio e riempi l'area stampabile", () => {
+    expect(centerOn(photo({ cx: 10, cy: 10 }), A4)).toEqual(photo({ cx: 105, cy: 148.5 }));
+    const full = fillArea(photo({ width: 30, height: 20, cx: 10 }), AREA);
+    near(full.width, 204);
+    near(full.height, 136);
+    near(full.cx, 105);
+    near(full.cy, 148.5);
+    const turned = fillArea(photo({ width: 30, height: 20, angle: 90 }), AREA);
+    near(bounds(turned).height, 291);
+    expect(isOutside(turned, AREA)).toBe(false);
+  });
+});
