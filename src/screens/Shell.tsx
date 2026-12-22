@@ -275,19 +275,32 @@ export function Shell(props: {
   const copy = useCopy(scanner, run, copyChoices, openCopy);
   const { busy: copyBusy, clear: clearCopy } = copy;
   const copyPrinted = copy.outcome?.kind === "printed";
-  const openCopySheet = useCallback(() => {
-    if (!copyBusy) clearCopy();
-    setCopyOpen(true);
-  }, [copyBusy, clearCopy]);
-  // Chiuso il foglio, il focus torna sul riquadro che l'ha aperto. La copia
-  // stampata lascia il posto: il suo esito non resta nell'editor né sulla Scrivania
+  // La copia che scansiona o stampa (anche partita, prima che il giro dica a
+  // che punto è): il foglio si può chiudere e lei continua
+  const copyWorking = copyBusy || (copyPrinted && (!run.state || printing));
+  // La copia stampata lascia il posto: il suo esito non resta nell'editor né sulla Scrivania
   const { dismiss: dismissRun } = run;
-  const closeCopy = useCallback(() => {
-    document.querySelector<HTMLElement>(`main [data-opener="${COPY_TILE}"]`)?.focus({ preventScroll: true });
+  const forgetCopy = useCallback(() => {
     if (copyPrinted) dismissRun();
     clearCopy();
-    setCopyOpen(false);
   }, [copyPrinted, dismissRun, clearCopy]);
+  // Riaperto durante la copia, il foglio la mostra a che punto è
+  const openCopySheet = useCallback(() => {
+    if (!copyWorking) forgetCopy();
+    setCopyOpen(true);
+  }, [copyWorking, forgetCopy]);
+  // Chiuso il foglio, il focus torna sul riquadro che l'ha aperto
+  const closeCopy = useCallback(() => {
+    document.querySelector<HTMLElement>(`main [data-opener="${COPY_TILE}"]`)?.focus({ preventScroll: true });
+    if (!copyWorking) forgetCopy();
+    setCopyOpen(false);
+  }, [copyWorking, forgetCopy]);
+  // La copia finita (o annullata) a foglio chiuso: la pillola torna allo stato
+  // della stampante. Una copia non riuscita resta, finché non si riapre il foglio
+  const copyRunPhase = copyPrinted ? run.state?.phase : undefined;
+  useEffect(() => {
+    if (!copyOpen && (copyRunPhase === "done" || copyRunPhase === "canceled")) forgetCopy();
+  }, [copyOpen, copyRunPhase, forgetCopy]);
   const anotherCopy = useCallback(() => {
     dismissRun();
     clearCopy();
