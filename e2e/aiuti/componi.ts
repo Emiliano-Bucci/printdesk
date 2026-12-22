@@ -95,3 +95,16 @@ export function makePng(width: number, height: number, dpi = 100): Buffer {
 }
 
 export const PHOTO = { name: "mare.png", mimeType: "image/png", buffer: makePng(400, 200) };
+
+/** Una foto da 150 × 100 mm, scelta, alla posizione data: quella delle tavole elemento e fuori-area */
+export async function placePhoto(page: Page, at: { left: string; top: string }) {
+  await composeInput(page).setInputFiles({ name: "foto-mare.jpg", mimeType: "image/png", buffer: makePng(1500, 1000, 254) });
+  await expectDrawn(page, 1);
+  await theSheet(page).getByRole("button", { name: "Scegli foto-mare.jpg" }).click();
+  for (const [label, value] of [["Da sinistra", at.left], ["Dall'alto", at.top]]) {
+    const input = composePanel(page).getByLabel(new RegExp(`^${label},`));
+    await input.fill(value);
+    await input.press("Enter");
+  }
+  await expect(composePanel(page).getByLabel(/^Larghezza,/)).toHaveValue("150");
+}

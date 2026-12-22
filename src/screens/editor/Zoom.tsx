@@ -14,6 +14,8 @@ export interface ZoomView {
   zoom: number;
   /** Pixel della finestra per millimetro del foglio */
   scale: number;
+  /** Il foglio ci sta tutto, senza scorrere */
+  fitted: boolean;
   zoomBy: (by: number) => void;
   /** Tutto il foglio nello spazio che c'è */
   showAll: () => void;
@@ -48,10 +50,13 @@ export function useZoom(
         Math.min(1, (area.width - room.width) / (sheet.width * CSS_PX_PER_MM), (area.height - room.height) / (sheet.height * CSS_PX_PER_MM)),
       )
     : 0.5;
+  // Alla misura minima il foglio può uscire dallo spazio che c'è
+  const fits = !!area && sheet.width * fit * CSS_PX_PER_MM <= area.width && sheet.height * fit * CSS_PX_PER_MM <= area.height;
   const zoom = whole ? fit : (chosen ?? fit);
   return {
     zoom,
     scale: zoom * CSS_PX_PER_MM,
+    fitted: fits && zoom <= fit,
     zoomBy: (by) => setZoom(Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom + by)) * 100) / 100),
     showAll: () => setZoom(null),
   };

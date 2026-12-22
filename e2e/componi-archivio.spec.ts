@@ -1,9 +1,11 @@
 // Il finto backend tiene le composizioni come archive/compositions.rs: le buste vere di api/archive.ts, con un PDF e un PNG
 // veri, nel browser (dove TextDecoder e Blob non sono quelli di Node).
-import { expect, makePdf, openApp, test } from "./fixtures";
+import { expect, makePdf, openApp, pillWord, test } from "./fixtures";
 
 test("componi: il finto archivio salva, risalva, rinomina e riapre", async ({ page }) => {
   await openApp(page);
+  // Il finto backend si installa mentre l'app si avvia: prima non c'è nessuno a rispondere
+  await expect(pillWord(page)).toHaveText("Pronta");
   const pdf = Array.from(makePdf(1));
   const out = await page.evaluate(async (pdf) => {
     const api = await import("/src/api/index.ts" as string);

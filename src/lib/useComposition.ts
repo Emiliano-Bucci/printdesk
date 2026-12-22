@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   addElements,
   addSheet,
+  duplicateElement,
   moveSheet,
   placeNew,
   removeSheet,
@@ -13,7 +14,7 @@ import {
   type Placed,
 } from "./composition";
 import type { Rect } from "./crop";
-import { adjustAll, canRedo, canUndo, change, redo, startHistory, undo, type History } from "./history";
+import { adjustAll, canRedo, canUndo, change, closeGesture, redo, startHistory, undo, type History } from "./history";
 import { openFiles, type FileDocument } from "./pages";
 
 /** Il foglio finché la stampante non dice le sue carte */
@@ -31,8 +32,17 @@ export interface CompositionState {
   index: number;
   sources: ReadonlyMap<string, OpenSource>;
   select: (sheetId: string) => void;
+  /** L'elemento scelto, se sta sul foglio che si guarda */
+  chosen: Placed | null;
+  choose: (elementId: string | null) => void;
+  /** Una copia, che diventa quella scelta */
+  duplicate: (elementId: string) => void;
   /** Un cambio, che si può annullare; con `gesture` i cambi di fila sono un passo solo */
   edit: (to: (c: Composition) => Composition, gesture?: string) => void;
+  /** Il gesto è finito: il prossimo cambio è un passo nuovo */
+  endGesture: () => void;
+  /** Un gesto è in corso: niente disegni pesanti finché dura */
+  busy: boolean;
   /** Un cambio che non è dell'utente: vale per tutta la storia, e Annulla non lo disfa */
   adjust: (to: (c: Composition) => Composition) => void;
   /** Annulla e Ripeti: la composizione a cui si arriva, o null se non c'è niente */
@@ -78,6 +88,9 @@ export function useComposition(): CompositionState {
   const sheetRef = useRef(sheet.id);
   sheetRef.current = sheet.id;
 
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const chosen = sheet.elements.find((e) => e.id === chosenId) ?? null;
+
   const [sources, setSources] = useState<ReadonlyMap<string, OpenSource>>(new Map());
   const sourcesRef = useRef(sources);
   const keepSources = useCallback((next: ReadonlyMap<string, OpenSource>) => {
@@ -90,12 +103,17 @@ export function useComposition(): CompositionState {
   const edit = useCallback((to: (c: Composition) => Composition, gesture?: string) => {
     setHistory((h) => change(h, to(h.present), gesture));
   }, []);
+  const endGesture = useCallback(() => setHistory(closeGesture), []);
   const adjust = useCallback((to: (c: Composition) => Composition) => {
     setHistory((h) => adjustAll(h, to));
   }, []);
   const travel = (step: typeof undo) => () => {
+    const before = historyRef.current.present.sheets;
     const next = step(historyRef.current);
     setHistory(next);
+    // Cambiato un foglio che non si guarda: si va a vederlo
+    const changed = next.present.sheets.filter((s) => before.some((b) => b.id === s.id && b.elements !== s.elements));
+    if (changed.length > 0 && !changed.some((s) => s.id === sheetRef.current)) setSelected(changed[0].id);
     return next.present;
   };
 
@@ -165,8 +183,20 @@ export function useComposition(): CompositionState {
       sheet,
       index,
       sources,
-      select: setSelected,
+      select: (id) => {
+        setSelected(id);
+        setChosenId(null);
+      },
+      chosen,
+      choose: setChosenId,
+      duplicate: (id) => {
+        const copy = newId();
+        edit((c) => duplicateElement(c, id, copy));
+        setChosenId(copy);
+      },
       edit,
+      endGesture,
+      busy: history.gesture !== null,
       adjust,
       undo: canUndo(history) ? travel(undo) : null,
       redo: canRedo(history) ? travel(redo) : null,
@@ -186,6 +216,6 @@ export function useComposition(): CompositionState {
       error,
       dismissError: () => setError(null),
     }),
-    [composition, sheet, sheets, index, sources, history, edit, adjust, addFiles, opening, error],
+    [composition, sheet, sheets, index, chosen, sources, history, edit, endGesture, adjust, addFiles, opening, error],
   );
 }

@@ -46,8 +46,9 @@ export const TABS = ["Stampa", "Salva", "Condividi"] as const;
 export type EditorTab = (typeof TABS)[number];
 
 /** Gli id di una scheda e del suo contenuto, per legarli (aria-controls, aria-labelledby) */
-export const tabId = (name: EditorTab) => `scheda-${name.toLowerCase()}`;
-export const tabPanelId = (name: EditorTab) => `pannello-${name.toLowerCase()}`;
+const slug = (name: string) => name.toLowerCase().replace(/ /g, "-");
+export const tabId = (name: string) => `scheda-${slug(name)}`;
+export const tabPanelId = (name: string) => `pannello-${slug(name)}`;
 
 /** Le frecce passano da una scheda all'altra */
 function onTabKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -61,11 +62,21 @@ function onTabKey(e: KeyboardEvent<HTMLDivElement>) {
 }
 
 /** La riga delle schede, una sola in cima al pannello (la `.seg` larga delle tavole): con la scheda scelta cambia solo il suo contenuto */
-export function PanelTabs({ current, onChange }: { current: EditorTab; onChange: (tab: EditorTab) => void }) {
+export function PanelTabs<T extends string>({
+  label,
+  tabs,
+  current,
+  onChange,
+}: {
+  label: string;
+  tabs: readonly T[];
+  current: T;
+  onChange: (tab: T) => void;
+}) {
   return (
     <div className={css({ px: "18px", pt: "14px" })}>
-      <div role="tablist" aria-label="Cosa fare col documento" onKeyDown={onTabKey} className={tabList}>
-        {TABS.map((name) => (
+      <div role="tablist" aria-label={label} onKeyDown={onTabKey} className={tabList}>
+        {tabs.map((name) => (
           <button
             key={name}
             type="button"

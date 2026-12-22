@@ -2,11 +2,12 @@
 // del pannello Stampa dell'editor, e in fondo quanti fogli escono.
 import { useState } from "react";
 import { Printer } from "lucide-react";
-import { css } from "../../../styled-system/css";
+import { css, cx } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
 import { Unfold } from "../../components/Reveal";
 import { Segmented } from "../../components/Segmented";
 import { setLandscape } from "../../lib/composition";
+import type { Rect } from "../../lib/crop";
 import { inkEstimate, sheetSummary } from "../../lib/printOptions";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
 import type { CompositionState } from "../../lib/useComposition";
@@ -14,8 +15,13 @@ import type { PrinterStatusState } from "../../lib/usePrinterStatus";
 import type { PrintSettingsState } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
 import { panelBody, panelContent, panelFooter, Row, RowSwitch } from "../editor/panels/MoreOptions";
-import { hintRow, panel, printButton } from "../editor/panels/PrintPanel";
+import { hintRow, panel, PanelTabs, printButton, tabId, tabPanelId } from "../editor/panels/PrintPanel";
 import { ColorRow, CopiesRow, MarginsNews, marginsOf, MarginsRow, PaperRow, printerProblem, QualityRow, Receipt } from "../editor/panels/PrintRows";
+import { ElementPanel } from "./ElementPanel";
+
+/** Le schede, quando c'è un elemento scelto */
+const TABS = ["Elemento", "Foglio e stampa"] as const;
+type Tab = (typeof TABS)[number];
 
 const BORDERLESS_FILLS = "Si stampa fino al bordo del foglio";
 const EMPTY = "Metti qualcosa sul foglio per stamparlo.";
@@ -34,6 +40,9 @@ export function ComposePanel({
   print,
   state: { status, error },
   blocked,
+  area,
+  locked,
+  onLock,
 }: {
   work: CompositionState;
   caps: CapabilitiesState;
@@ -41,8 +50,16 @@ export function ComposePanel({
   print: PrintSettingsState;
   state: PrinterStatusState;
   blocked?: string;
+  /** Dove la stampante arriva; null finché non si sa */
+  area: Rect | null;
+  /** Le proporzioni degli elementi sono bloccate */
+  locked: boolean;
+  onLock: (locked: boolean) => void;
 }) {
-  const { composition, edit } = work;
+  const { composition, chosen, edit } = work;
+  // Scelto un altro elemento si torna alla sua scheda
+  const [picked, setPicked] = useState<{ element: string; tab: Tab } | null>(null);
+  const tab: Tab = !chosen ? "Foglio e stampa" : picked?.element === chosen.id ? picked.tab : "Elemento";
   const { settings, choices, media, change } = print;
   const [paperOpen, setPaperOpen] = useState(false);
   const margins = marginsOf(print, borderlessLoading, BORDERLESS_FILLS);
@@ -62,9 +79,22 @@ export function ComposePanel({
 
   return (
     <aside aria-label="Pannello" className={panel}>
+      {chosen && (
+        <PanelTabs<Tab> label="Elemento o foglio" tabs={TABS} current={tab} onChange={(t) => setPicked({ element: chosen.id, tab: t })} />
+      )}
       <div className={panelBody}>
-        <div className={panelContent}>
-          <h2 className={title}>Foglio e stampa</h2>
+        {chosen && tab === "Elemento" && (
+          <div role="tabpanel" id={tabPanelId("Elemento")} aria-labelledby={tabId("Elemento")} className={panelContent}>
+            {/* Un altro elemento, altri campi: quello che si stava scrivendo non passa da uno all'altro */}
+            <ElementPanel key={chosen.id} work={work} element={chosen} area={area} locked={locked} onLock={onLock} />
+          </div>
+        )}
+        <div
+          hidden={tab !== "Foglio e stampa"}
+          {...(chosen && { role: "tabpanel", id: tabPanelId("Foglio e stampa"), "aria-labelledby": tabId("Foglio e stampa") })}
+          className={sheetContent}
+        >
+          {!chosen && <h2 className={title}>Foglio e stampa</h2>}
           <PaperRow print={print} open={paperOpen} onOpen={setPaperOpen} />
           <Row label="Verso">
             <Segmented<"portrait" | "landscape">
@@ -117,4 +147,5 @@ export function ComposePanel({
   );
 }
 
+const sheetContent = cx(panelContent, css({ "&[hidden]": { display: "none" } }));
 const title = css({ m: 0, mt: "4px", mb: "6px", fontSize: "18px", fontWeight: "demibold", letterSpacing: "-0.005em", lineHeight: 1.4 });

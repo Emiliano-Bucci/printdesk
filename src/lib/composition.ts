@@ -298,6 +298,27 @@ export const replaceElement = (c: Composition, id: string, change: (e: Placed) =
     return next === elements[i] ? elements : replaceAt(elements, i, next);
   });
 
+/**
+ * Un passo di un gesto: l'elemento `id` diventa `next`, il resto è quello di
+ * adesso (`now`), anche se è cambiato a gesto cominciato (un file aggiunto, la
+ * carta della stampante). Se non è cambiato altro si parte da `before`, com'era
+ * all'inizio: tornando al punto di partenza torna lo stesso oggetto.
+ */
+export function gestureStep(now: Composition, before: Composition, id: string, next: Placed): Composition {
+  const untouched =
+    now.paper === before.paper &&
+    now.landscape === before.landscape &&
+    now.sheets.length === before.sheets.length &&
+    now.sheets.every((s, i) => {
+      const was = before.sheets[i];
+      return (
+        s === was ||
+        (s.id === was.id && s.elements.length === was.elements.length && s.elements.every((e, k) => e === was.elements[k] || (e.id === id && was.elements[k].id === id)))
+      );
+    });
+  return replaceElement(untouched ? before : now, id, () => next);
+}
+
 export const removeElement = (c: Composition, id: string): Composition =>
   editSheet(c, id, (elements, i) => elements.filter((_, k) => k !== i));
 

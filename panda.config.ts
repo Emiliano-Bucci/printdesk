@@ -396,6 +396,12 @@ export default defineConfig({
           lineHover: { value: "#BFB6A7" },
           hover: { value: "#F5F1EA" },
           active: { value: "#E8E1D6" },
+          // La scelta, le guide e quello che resta fuori dall'area stampabile
+          select: { value: "#2E5B44" },
+          badge: { value: "#1D3F2E" },
+          guide: { value: "#C2307C" },
+          outside: { value: "rgba(183,121,31,.85)" },
+          outsideGap: { value: "rgba(255,248,232,.85)" },
         },
         // Ciano, magenta e giallo solo nei puntini della tricromia
         ink: {

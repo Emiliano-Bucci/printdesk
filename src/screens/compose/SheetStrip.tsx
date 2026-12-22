@@ -11,11 +11,14 @@ import { noRepeat, onceAGesture } from "../../lib/gesture";
 import type { CompositionState, OpenSource } from "../../lib/useComposition";
 import { useDrawnImage } from "../../lib/usePageImage";
 import { useReorder } from "../../lib/useReorder";
+import { useSettled } from "../../lib/useSettled";
 import { useVisible } from "../../lib/useVisible";
 import { addButton, column, handleRaw, heading, pageList, pageNumber, row, thumb, thumbRing, THUMB_DPI } from "../editor/PageStrip";
 
 export function SheetStrip({ work }: { work: CompositionState }) {
-  const { composition, sheet: current, sources } = work;
+  const { sheet: current, sources } = work;
+  // Durante un gesto le miniature restano com'erano: si ridisegnano una volta, alla fine
+  const composition = useSettled(work.composition, work.busy);
   const { sheets } = composition;
   const size = sheetSize(composition);
   const root = useRef<HTMLElement>(null);

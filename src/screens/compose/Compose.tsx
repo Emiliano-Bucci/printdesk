@@ -1,6 +1,6 @@
 // Il foglio da comporre (tavole design/proposte-ux/componi/vuoto.html e stampa.html), a finestra intera come
 // l'editor: a sinistra i fogli, al centro quello che si guarda con i suoi elementi, a destra il pannello.
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { css } from "../../../styled-system/css";
 import { DropCover } from "../../components/DropCover";
 import { setPaper, sheetSize } from "../../lib/composition";
@@ -75,7 +75,11 @@ export function Compose({
 
   const input = useRef<HTMLInputElement>(null);
   const pick = useCallback(() => input.current?.click(), []);
-  const add = (files: readonly File[]) => work.addFiles(
+  // Le proporzioni valgono per tutti gli elementi, dal pannello e trascinando un angolo
+  const [locked, setLocked] = useState(true);
+
+  const add = (files: readonly File[]) =>
+    work.addFiles(
       files,
       area ?? { x: MARGIN_MM, y: MARGIN_MM, width: size.width - 2 * MARGIN_MM, height: size.height - 2 * MARGIN_MM },
     );
@@ -99,8 +103,18 @@ export function Compose({
         onClose={onClose}
       />
       <SheetStrip work={work} />
-      <Stage work={work} area={area} onPick={pick} undo={travel(work.undo)} redo={travel(work.redo)} />
-      <ComposePanel work={work} caps={caps} borderlessLoading={borderless.loading} print={print} state={state} blocked={blocked} />
+      <Stage work={work} area={area} onPick={pick} locked={locked} undo={travel(work.undo)} redo={travel(work.redo)} />
+      <ComposePanel
+        work={work}
+        caps={caps}
+        borderlessLoading={borderless.loading}
+        print={print}
+        state={state}
+        blocked={blocked}
+        area={area}
+        locked={locked}
+        onLock={setLocked}
+      />
       <input
         ref={input}
         type="file"

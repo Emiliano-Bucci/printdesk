@@ -39,7 +39,7 @@ import { CropStage } from "./CropStage";
 import { DocHead } from "./DocHead";
 import { type Answers, DuplexCheck, DuplexSide, NO_ANSWERS } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
-import { isOnePhoto, panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
+import { isOnePhoto, panel as panelStyle, PanelTabs, PrintPanel, TABS, type EditorTab } from "./panels/PrintPanel";
 import { SavePanel, useDocSave, type DocSource, type OnSaved, type ReplacePages, type SavePages } from "./panels/SavePanel";
 import { SharePanel, useDocShare } from "./panels/SharePanel";
 import { lastOf, SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
@@ -444,7 +444,7 @@ export function Editor({
         ) : (
           <aside aria-label="Pannello" className={panelStyle}>
             <Unfold open={!!onOpenArrived}>{onOpenArrived && <ArrivedNotice onOpen={onOpenArrived} />}</Unfold>
-            <PanelTabs current={tab} onChange={(t) => setTabPick({ doc: docKey, tab: t })} />
+            <PanelTabs<EditorTab> label="Cosa fare col documento" tabs={TABS} current={tab} onChange={(t) => setTabPick({ doc: docKey, tab: t })} />
             {tab === "Salva" && <SavePanel save={save} />}
             {tab === "Condividi" && <SharePanel share={share} />}
             {/* Con un'altra scheda il pannello Stampa resta montato, nascosto: tiene il suo stato */}

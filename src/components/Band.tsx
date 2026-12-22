@@ -74,6 +74,8 @@ const plainRoomy = css(buttonSecondaryRaw, roomyButton, {
 
 const titleText = css({ display: "block", fontSize: "15px", fontWeight: "semibold", color: "text" });
 const titleCompact = css({ display: "block", fontSize: "14px", lineHeight: 1.3, fontWeight: "bold", color: "text" });
+// La riga è quella del testo della tavola (15 px × 1,3), più alta del carattere
+const textCompact = css({ fontSize: "12.5px", lineHeight: "19.5px", color: "muted", fontVariantNumeric: "tabular-nums" });
 const textSmall = css({ fontSize: "13px", lineHeight: 1.45, color: "band.text" });
 // Il fattore 1.4 anche sul testo (come nelle tavole): con 21 px la sua riga sporgerebbe da quella del titolo
 const textRoomyLine = css({ fontSize: "15px", lineHeight: 1.4 });
@@ -150,7 +152,7 @@ export function Band({
       aria-labelledby={label ? undefined : titleId}
     >
       <Icon size={20} strokeWidth={2} aria-hidden="true" className={iconColor[tone]} style={{ flexShrink: 0, marginTop: 1 }} />
-      <div className={css({ flex: "1 1 220px", minW: 0, display: "flex", flexDirection: "column", gap: roomy ? 0 : "2px" })}>
+      <div className={css({ flex: "1 1 220px", minW: 0, display: "flex", flexDirection: "column", gap: roomy || compact ? 0 : "2px" })}>
         <strong id={titleId} data-part="title" className={compact ? titleCompact : titleText}>
           {title}
         </strong>
@@ -163,7 +165,7 @@ export function Band({
               </span>
             </div>
           ) : (
-            <span data-part="text" data-selectable className={textSmall}>
+            <span data-part="text" data-selectable className={compact ? textCompact : textSmall}>
               {text}
             </span>
           ))}

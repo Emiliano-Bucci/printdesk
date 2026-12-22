@@ -154,7 +154,7 @@ export const buttonSoft = css(buttonSoftRaw);
  * diventa del primario con un alone (anche col clic: si scrive lì), con un errore
  * (`aria-invalid`) è rosso
  */
-export const field = css({
+export const fieldRaw = css.raw({
   boxSizing: "border-box",
   minH: "touch",
   border: "1px solid",
@@ -175,6 +175,7 @@ export const field = css({
   "&[aria-invalid=true], &[aria-invalid=true]:hover:enabled:not(:focus)": { borderColor: "error" },
   _disabled: { bg: "ctl.fieldOff", borderColor: "divider", color: "ctl.offText", cursor: "not-allowed" },
 });
+export const field = css(fieldRaw);
 
 /** Un menu che si apre (pulsante con la freccia): "A4, comune". Aperto (`aria-expanded`) ha il filetto del primario */
 export const menuButton = css({

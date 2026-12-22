@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  gestureStep,
   addElements,
   addSheet,
   angleTo,
@@ -362,4 +363,19 @@ describe("composizione: fogli e formato", () => {
     expect(inside.sheets[1]).toBe(c.sheets[1]);
     expect(bringAllInside(inside, AREA)).toBe(inside);
   });
+});
+
+it("composizione: un gesto cambia solo il suo elemento, e tornando indietro torna la composizione di partenza", () => {
+  const paper = { media: "iso_a4_210x297mm", width: 210, height: 297 };
+  const a = placeNew({ id: "a", source: "s", page: 1 }, { width: 40, height: 30 }, { x: 0, y: 0, width: 210, height: 297 });
+  const before = addElements(startComposition(paper, "f1"), "f1", [a]);
+  const moved = gestureStep(before, before, "a", moveElement(a, 10, 0));
+  expect(moved.sheets[0].elements[0].cx).toBe(a.cx + 10);
+  expect(gestureStep(moved, before, "a", a)).toBe(before);
+  // A metà gesto arrivano un altro elemento e un'altra carta: restano
+  const small = { media: "piccola", width: 100, height: 150 };
+  const now = setPaper(addElements(moved, "f1", [{ ...a, id: "b" }]), small);
+  const next = gestureStep(now, before, "a", moveElement(a, 20, 0));
+  expect(next.sheets[0].elements.map((e) => [e.id, e.cx])).toEqual([["a", a.cx + 20], ["b", a.cx]]);
+  expect(next.paper).toBe(small);
 });

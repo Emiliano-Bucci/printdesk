@@ -1,22 +1,57 @@
 // Il foglio che si guarda, al centro: sopra Aggiungi, Annulla e Ripeti, sotto quale foglio è e lo zoom. Gli elementi
 // stanno al loro posto in millimetri, con il bordo che la stampante non raggiunge disegnato sopra.
-import { useRef } from "react";
-import { ChevronDown, Plus, Redo2, TriangleAlert, Undo2 } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  BringToFront,
+  ChevronDown,
+  Copy,
+  Plus,
+  Redo2,
+  RotateCcw,
+  RotateCw,
+  SendToBack,
+  Trash,
+  TriangleAlert,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { Band } from "../../components/Band";
 import { Popover } from "../../components/Reveal";
-import { bringAllInside, isOutside, sheetSize, type Composition, type Placed } from "../../lib/composition";
+import {
+  bringAllInside,
+  bringInside,
+  bounds,
+  isOutside,
+  outside,
+  removeElement,
+  replaceElement,
+  sheetSize,
+  stepBackward,
+  stepForward,
+  turnQuarter,
+  type Composition,
+  type Placed,
+} from "../../lib/composition";
 import type { Rect } from "../../lib/crop";
 import type { CompositionState, OpenSource } from "../../lib/useComposition";
+import { formatTenths } from "../../lib/mm";
 import { useElementImage } from "../../lib/useElementImage";
+import { useSettled } from "../../lib/useSettled";
 import { plural } from "../../lib/words";
 import { buttonSecondaryRaw, Spinner } from "../../ui";
 import { dividerRaw, footer, stageColumnRaw, toolButtonRaw } from "../editor/Preview";
 import { useZoom, ZoomButtons } from "../editor/Zoom";
 import { EmptySheet } from "./EmptySheet";
+import { OutsideHatch, placedStyle, Selection } from "./Selection";
+import { useSheetGestures, type SheetGestures } from "./useSheetGestures";
+import { useSheetKeys } from "./useSheetKeys";
 
 /** Lo spazio intorno al foglio: ai lati quello dell'editor, sopra e sotto anche quello della fascia */
 const ROOM = { width: 64, height: 107 };
+
+/** Quanto sporge la maniglia per girare, sopra l'elemento */
+const ROTATE_REACH = 46;
 
 interface Props {
   work: CompositionState;
@@ -24,18 +59,42 @@ interface Props {
   area: Rect | null;
   /** Apre la scelta di un file da mettere sul foglio */
   onPick: () => void;
+  /** Trascinando un angolo le proporzioni restano */
+  locked: boolean;
   undo: (() => void) | null;
   redo: (() => void) | null;
 }
 
-export function Stage({ work, area, onPick, undo, redo }: Props) {
-  const { composition, sheet, index, sources } = work;
+export function Stage({ work, area, onPick, locked, undo, redo }: Props) {
+  const { composition, sheet, index, sources, chosen, busy } = work;
   const stage = useRef<HTMLDivElement>(null);
   const size = sheetSize(composition);
   const view = useZoom(stage, size, { room: ROOM });
   const { scale } = view;
   const { elements } = sheet;
-  const out = area ? outsideText(composition, area) : null;
+  const surface = useRef<HTMLDivElement>(null);
+  const gestures = useSheetGestures(work, surface, { scale, area, locked });
+  // Tolto l'elemento, il suo pulsante non c'è più: il fuoco resta sul foglio
+  const focusSheet = () => surface.current?.focus({ preventScroll: true });
+  const [said, setSaid] = useState("");
+  const remove = (e: Placed) => {
+    work.edit((c) => removeElement(c, e.id));
+    setSaid(`${names.get(e.id)} eliminato dal foglio.`);
+    focusSheet();
+  };
+  const names = elementNames(elements, sources);
+  useSheetKeys({ work, gestures, undo, redo, onRemove: remove });
+  // Durante un gesto la fascia non va e viene: si guarda com'era prima, e si aggiorna alla fine
+  const calm = useSettled({ composition, chosen }, busy);
+  const out = area ? outsideNews(calm.composition, calm.chosen, area, (e) => sources.get(e.source)?.file.name ?? "") : null;
+  const bringBack = () => {
+    if (area && out) work.edit((c) => out.bring(c, area));
+    focusSheet();
+  };
+  // La fascia non copre le maniglie dell'elemento che esce in alto: passa in fondo
+  const handlesTop = calm.chosen ? bounds(calm.chosen).y * scale - ROTATE_REACH : 0;
+  const low = !work.error && !!calm.chosen && handlesTop < 0 && (bounds(calm.chosen).y + bounds(calm.chosen).height) * scale < size.height * scale - ROTATE_REACH;
+  const hint = gestures.active?.kind === "rotate" ? ROTATE_HINT : chosen && !gestures.active && !out ? CHOSEN_HINT : null;
 
   return (
     <section aria-label="Foglio" className={center}>
@@ -52,22 +111,50 @@ export function Stage({ work, area, onPick, undo, redo }: Props) {
         <button type="button" className={stepButton} aria-label="Ripeti" title="Ripeti" disabled={!redo} onClick={() => redo?.()}>
           <Redo2 size={16} strokeWidth={2} aria-hidden="true" />
         </button>
+        {chosen && <ElementTools work={work} element={chosen} onRemove={remove} onDone={focusSheet} />}
       </div>
 
       <div className={css({ position: "relative", flex: 1, minH: 0, alignSelf: "stretch", display: "flex" })}>
-        <div ref={stage} className={css({ flex: 1, minW: 0, overflow: "auto", display: "flex", p: "32px" })}>
-          <div data-sheet className={paper} style={{ width: size.width * scale, height: size.height * scale }}>
+        <div
+          ref={stage}
+          className={table}
+          // Se il foglio ci sta tutto non si scorre: un elemento che esce non deve far comparire le barre
+          style={{ overflow: view.fitted ? "clip" : "auto" }}
+          onPointerDown={(e) => {
+            // Un clic fuori dagli elementi; un campo che si stava scrivendo vale lo stesso
+            if (e.button !== 0 || e.ctrlKey) return;
+            // Sulle barre di scorrimento si scorre soltanto
+            const box = e.currentTarget.getBoundingClientRect();
+            if (e.clientX - box.left >= e.currentTarget.clientWidth || e.clientY - box.top >= e.currentTarget.clientHeight) return;
+            (document.activeElement as HTMLElement | null)?.blur();
+            work.choose(null);
+          }}
+        >
+          <div ref={surface} data-sheet role="group" aria-label={`Foglio ${index + 1}`} tabIndex={-1} className={paper} style={{ width: size.width * scale, height: size.height * scale }}>
             <div className={css({ position: "absolute", inset: 0, overflow: "hidden" })}>
               {elements.map((e) => (
-                <Element key={e.id} element={e} source={sources.get(e.source)} scale={scale} />
+                <Element key={e.id} element={e} source={sources.get(e.source)} scale={scale} busy={busy} />
               ))}
             </div>
             {area && <Margins area={area} width={size.width} height={size.height} scale={scale} />}
+            {elements.map((e) => (
+              <ElementButton
+                key={e.id}
+                element={e}
+                name={names.get(e.id) ?? ""}
+                chosen={e.id === chosen?.id}
+                scale={scale}
+                gestures={gestures}
+                onChoose={() => work.choose(e.id)}
+              />
+            ))}
+            {area && <OutsideHatch elements={elements.filter((e) => isOutside(e, area))} area={area} scale={scale} />}
+            {chosen && <Selection element={chosen} scale={scale} sheet={size} gestures={gestures} />}
             {elements.length === 0 && <EmptySheet opening={work.opening} onFile={onPick} />}
           </div>
         </div>
         {/* Sopra il foglio, nello spazio libero: comparendo non lo sposta e non lo rimpicciolisce */}
-        <Popover open={!!work.error || !!out} className={notice}>
+        <Popover open={!!work.error || !!out} className={low ? noticeLow : notice}>
           {work.error ? (
             <Band
               compact
@@ -86,7 +173,7 @@ export function Stage({ work, area, onPick, undo, redo }: Props) {
                 icon={TriangleAlert}
                 title={out.title}
                 text={out.text}
-                secondary={[{ label: "Riporta dentro", onClick: () => work.edit((c) => bringAllInside(c, area)) }]}
+                secondary={[{ label: "Riporta dentro", onClick: bringBack }]}
               />
             )
           )}
@@ -95,49 +182,157 @@ export function Stage({ work, area, onPick, undo, redo }: Props) {
 
       <div className={footer}>
         <span>
-          Foglio {index + 1} di {composition.sheets.length}
-          {elements.length > 0 && `, ${plural(elements.length, "elemento", "elementi")}`}
+          {hint ?? `Foglio ${index + 1} di ${composition.sheets.length}${elements.length > 0 ? `, ${plural(elements.length, "elemento", "elementi")}` : ""}`}
         </span>
         <ZoomButtons view={view} />
       </div>
+      <p aria-live="polite" className={css({ srOnly: true })}>
+        {said}
+      </p>
     </section>
   );
 }
 
-/** Quanti elementi escono dall'area stampabile, e su quali fogli se sono più di uno; null se nessuno */
-function outsideText(c: Composition, area: Rect): { title: string; text: string } | null {
+const CHOSEN_HINT = "Frecce per spostare, Canc per eliminare";
+const ROTATE_HINT = "Tieni premuto Maiuscole per girare di 15° alla volta";
+
+interface OutsideNews {
+  title: string;
+  text: string;
+  bring: (c: Composition, area: Rect) => Composition;
+}
+
+/** "a", "a e b", "a, b e c" */
+const listed = (words: readonly (string | number)[]) =>
+  words.length > 1 ? `${words.slice(0, -1).join(", ")} e ${words[words.length - 1]}` : `${words[0]}`;
+
+/** Che cosa non si stampa: dell'elemento scelto si dice il nome e di quanto esce, se no quanti sono e dove; null se niente esce */
+function outsideNews(c: Composition, chosen: Placed | null, area: Rect, nameOf: (e: Placed) => string): OutsideNews | null {
+  if (chosen && isOutside(chosen, area)) {
+    const o = outside(chosen, area);
+    const sides = ([[o.left, "a sinistra"], [o.top, "in alto"], [o.right, "a destra"], [o.bottom, "in basso"]] as const)
+      .filter(([mm]) => mm > 0)
+      // Un decimo almeno: "0 mm" direbbe che non esce
+      .map(([mm, where]) => `${formatTenths(Math.max(mm, 0.1))} mm ${where}`);
+    return {
+      title: `Una parte di ${nameOf(chosen)} non si stampa`,
+      text: `Esce di ${listed(sides)}, dove la stampante non arriva.`,
+      bring: (now) => replaceElement(now, chosen.id, (e) => bringInside(e, area)),
+    };
+  }
   const counts = c.sheets.map((s) => s.elements.filter((e) => isOutside(e, area)).length);
   const total = counts.reduce((a, b) => a + b, 0);
   if (!total) return null;
   const on = counts.flatMap((n, i) => (n ? [i + 1] : []));
-  let where = "";
-  if (c.sheets.length > 1) where = on.length > 1 ? `, sui fogli ${on.slice(0, -1).join(", ")} e ${on[on.length - 1]}` : `, sul foglio ${on[0]}`;
+  const where = c.sheets.length > 1 ? `, ${on.length > 1 ? "sui fogli" : "sul foglio"} ${listed(on)}` : "";
   return {
     title: total === 1 ? "Una parte di un elemento non si stampa" : `Una parte di ${total} elementi non si stampa`,
     text: `Esce dove la stampante non arriva${where}.`,
+    bring: bringAllInside,
   };
 }
 
-/** Un elemento al suo posto: la sua immagine, larga e alta in millimetri, girata intorno al centro */
-function Element({ element: e, source, scale }: { element: Placed; source: OpenSource | undefined; scale: number }) {
-  const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
-  const image = useElementImage(source?.doc, e.page, Math.max(e.width, e.height) * scale * dpr, e.width / e.height);
+/** I comandi dell'elemento scelto, nella barra */
+function ElementTools({
+  work,
+  element,
+  onRemove,
+  onDone,
+}: {
+  work: CompositionState;
+  element: Placed;
+  onRemove: (e: Placed) => void;
+  /** Il pulsante premuto si spegne: il fuoco va altrove */
+  onDone: () => void;
+}) {
+  const { id } = element;
+  const { elements } = work.sheet;
+  const at = elements.findIndex((e) => e.id === id);
+  const tools: { label: string; icon: LucideIcon; disabled?: boolean; run: () => void }[] = [
+    { label: "Gira a sinistra di 90°", icon: RotateCcw, run: () => work.edit((c) => replaceElement(c, id, (e) => turnQuarter(e, -1))) },
+    { label: "Gira a destra di 90°", icon: RotateCw, run: () => work.edit((c) => replaceElement(c, id, (e) => turnQuarter(e, 1))) },
+    { label: "Porta avanti", icon: BringToFront, disabled: at === elements.length - 1, run: () => { work.edit((c) => stepForward(c, id)); if (at + 1 === elements.length - 1) onDone(); } },
+    { label: "Porta dietro", icon: SendToBack, disabled: at === 0, run: () => { work.edit((c) => stepBackward(c, id)); if (at === 1) onDone(); } },
+    { label: "Duplica", icon: Copy, run: () => work.duplicate(id) },
+    { label: "Elimina", icon: Trash, run: () => onRemove(element) },
+  ];
+  return (
+    <>
+      <span aria-hidden="true" className={separator} />
+      {tools.map(({ label, icon: Icon, disabled, run }) => (
+        <button key={label} type="button" className={stepButton} aria-label={label} title={label} disabled={disabled} onClick={run}>
+          <Icon size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+      ))}
+    </>
+  );
+}
+
+const elementName = (e: Placed, source: OpenSource | undefined) => {
   const name = source?.file.name ?? "";
+  return source && source.doc.pages > 1 ? `${name}, pagina ${e.page}` : name;
+};
+
+/** Il nome di ogni elemento del foglio; più copie della stessa pagina si distinguono con un numero */
+function elementNames(elements: readonly Placed[], sources: CompositionState["sources"]): Map<string, string> {
+  const plain = elements.map((e) => elementName(e, sources.get(e.source)));
+  return new Map(
+    elements.map((e, i) => {
+      const same = plain.filter((n) => n === plain[i]).length;
+      const nth = plain.slice(0, i + 1).filter((n) => n === plain[i]).length;
+      return [e.id, same > 1 ? `${plain[i]}, ${nth} di ${same}` : plain[i]];
+    }),
+  );
+}
+
+/** L'immagine di un elemento al suo posto, larga e alta in millimetri, girata intorno al centro */
+function Element({ element: e, source, scale, busy }: { element: Placed; source: OpenSource | undefined; scale: number; busy: boolean }) {
+  const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+  // Ridimensionando, l'immagine si allarga: si ridisegna più fitta alla fine del gesto
+  const longSide = useSettled(Math.max(e.width, e.height) * scale * dpr, busy);
+  const image = useElementImage(source?.doc, e.page, longSide, e.width / e.height);
   return (
     <canvas
       ref={image}
       width={0}
       height={0}
       role="img"
-      aria-label={source && source.doc.pages > 1 ? `${name}, pagina ${e.page}` : name}
+      aria-label={elementName(e, source)}
       className={css({ position: "absolute" })}
-      style={{
-        left: (e.cx - e.width / 2) * scale,
-        top: (e.cy - e.height / 2) * scale,
-        width: e.width * scale,
-        height: e.height * scale,
-        transform: e.angle ? `rotate(${e.angle}deg)` : undefined,
-      }}
+      style={placedStyle(e, scale)}
+    />
+  );
+}
+
+/** Dove si prende un elemento, con il mouse o arrivandoci con Tab: sta sopra tutte le immagini, nello stesso ordine */
+function ElementButton({
+  element: e,
+  name,
+  chosen,
+  scale,
+  gestures,
+  onChoose,
+}: {
+  element: Placed;
+  name: string;
+  chosen: boolean;
+  scale: number;
+  gestures: SheetGestures;
+  onChoose: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-element
+      aria-label={`Scegli ${name}`}
+      aria-pressed={chosen}
+      // Esplicito: senza, WebKit su Mac salta i pulsanti con Tab
+      tabIndex={0}
+      className={grabArea}
+      style={placedStyle(e, scale)}
+      onFocus={onChoose}
+      onClick={onChoose}
+      {...gestures.grab(e, { kind: "move" })}
     />
   );
 }
@@ -159,7 +354,12 @@ const tools = css({ display: "flex", alignItems: "center", gap: "4px", h: "38px"
 const addButton = css(buttonSecondaryRaw, { h: "34px", minH: "34px", px: "16px", fontSize: "14px" });
 const separator = css(dividerRaw, { mx: "6px" });
 const stepButton = css(toolButtonRaw, { h: "34px", _disabled: { color: "text", opacity: 0.4 } });
-const paper = css({ position: "relative", m: "auto", flexShrink: 0, bg: "paper", borderRadius: "sheet", boxShadow: "deskSheet" });
+const table = css({ flex: 1, minW: 0, display: "flex", p: "32px" });
+// Il fuoco si vede dal bordo della scelta, che arriva con lui; tolta la scelta con Esc, dal suo anello
+const grabArea = css({ position: "absolute", p: 0, border: 0, bg: "transparent", cursor: "move", touchAction: "none", _focusVisible: { outlineColor: "compose.select" }, "&[aria-pressed=true]:focus-visible": { outline: "none" } });
+const paper = css({ position: "relative", m: "auto", flexShrink: 0, bg: "paper", borderRadius: "sheet", boxShadow: "deskSheet", outline: "none" });
 const veil = css({ position: "absolute", inset: 0, borderStyle: "solid", borderColor: "compose.margin", pointerEvents: "none" });
 const reach = css({ position: "absolute", border: "1px dashed {colors.compose.dash}", pointerEvents: "none" });
-const notice = css({ position: "absolute", top: 0, left: 0, right: 0, zIndex: 3 });
+const noticeRaw = css.raw({ position: "absolute", left: 0, right: 0, zIndex: 3 });
+const notice = css(noticeRaw, { top: 0 });
+const noticeLow = css(noticeRaw, { bottom: 0 });

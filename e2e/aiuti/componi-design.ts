@@ -6,7 +6,7 @@ import { boardParts, drawWindowButtons, expectPartMatches, type Box } from "./de
 const COLUMNS = ".win > div:nth-child(3)";
 const CENTER = `${COLUMNS} > div:nth-child(2)`;
 
-type Part = "bar" | "pill" | "strip" | "stripHead" | "stripFoot" | "stage" | "tools" | "footer" | "panel";
+type Part = "bar" | "pill" | "strip" | "stripHead" | "stripFoot" | "stage" | "tools" | "footer" | "panel" | "tabs" | "fields" | "band";
 
 export async function expectComposeParts(page: Page, browser: Browser, board: string, parts: Part[]) {
   const { png, boxes, lights } = await boardParts(browser, `componi/${board}`, {
@@ -17,6 +17,8 @@ export async function expectComposeParts(page: Page, browser: Browser, board: st
     sheet: `${CENTER} .sheet`,
     footer: `${CENTER} > div:last-child > span:first-child`,
     panel: ".insp",
+    // La fascia c'è solo in fuori-area: nelle altre tavole la parte non si chiede
+    ...(parts.includes("band") && { band: `${CENTER} > .band` }),
   });
   const { bar, strip, center, footer } = boxes;
   const clips: Record<Part, Box> = {
@@ -31,6 +33,10 @@ export async function expectComposeParts(page: Page, browser: Browser, board: st
     tools: { ...center, height: 56 },
     footer: { ...center, y: footer.y - 4, width: 300, height: footer.height + 8 },
     panel: boxes.panel,
+    tabs: { ...boxes.panel, height: 56 },
+    // Dalle misure in giù, scontrino compreso: sopra ci sono la foto e il suo nome
+    fields: { ...boxes.panel, y: boxes.panel.y + 126, height: boxes.panel.height - 126 },
+    band: (boxes as Partial<Record<string, Box>>).band ?? boxes.panel,
   };
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   // Sul tavolo, lontano dai controlli
