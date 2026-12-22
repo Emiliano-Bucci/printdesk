@@ -373,10 +373,10 @@ test("ristampa-non-cambia-le-impostazioni-globali: aperta una stampa, le imposta
   await expect(panelButton(page, "Cambia e stampa")).toBeEnabled();
   await panelButton(page, "Cambia e stampa").click();
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-  await capsRead(page);
-  // L'editor mostra le impostazioni della stampa…
-  await expect(main(page).getByRole("combobox", { name: "Formato" })).toHaveValue("iso_a5_148x210mm");
+  // L'editor mostra le impostazioni della stampa… Prima le pagine: quando arrivano, le righe della carta si richiudono nel riassunto
   await expect(sheetsBox(page)).toContainText("3 copie di 2 pagine");
+  await capsRead(page);
+  await expect(main(page).getByRole("combobox", { name: "Formato" })).toHaveValue("iso_a5_148x210mm");
   // …e quelle globali restano le stesse
   expect(JSON.parse((await globalSettings(page)) ?? "null")).toEqual(GLOBAL);
 

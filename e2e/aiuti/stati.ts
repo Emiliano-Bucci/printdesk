@@ -253,7 +253,7 @@ export async function aspetto(el: Locator): Promise<Aspetto> {
  * Porta il controllo della riga nello stato e confronta sfondo, bordo e testo
  * con il catalogo. Restituisce le differenze trovate, a parole.
  */
-export async function differenze(page: Page, tema: Tema, a: Atteso): Promise<string[]> {
+export async function differenze(page: Page, tema: Tema, a: Atteso, attendi?: (page: Page) => Promise<void>): Promise<string[]> {
   const chi = `${a.controllo} ${a.stato} ${NOME_TEMA[tema]}`;
   const base = ["sopra", "premuto", "fuoco"].includes(a.stato) ? "riposo" : a.stato;
   const el = esemplare(page, a.controllo, base);
@@ -267,6 +267,8 @@ export async function differenze(page: Page, tema: Tema, a: Atteso): Promise<str
   }
   if (a.stato === "fuoco" && !(await fuocoDaTastiera(page, el))) return [`${chi}: non prende il fuoco dalla tastiera`];
 
+  // Con le transizioni accese (e2e/transizioni.spec.ts) si legge a transizioni concluse
+  await attendi?.(page);
   const visto = await aspetto(el);
   if (a.stato === "premuto") {
     // Si lascia il tasto fuori dal controllo: niente clic

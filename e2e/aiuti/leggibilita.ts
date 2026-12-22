@@ -34,7 +34,7 @@ type ConFreno = Window & { __senzaClic?: boolean };
  * in cattura lo ferma prima dell'app, così lo stato resta com'è (una conferma
  * aperta non si conferma da sola).
  */
-async function frenaClic(page: Page) {
+export async function frenaClic(page: Page) {
   await page.evaluate(() => {
     document.addEventListener(
       "click",
@@ -48,7 +48,7 @@ async function frenaClic(page: Page) {
   });
 }
 
-const senzaClic = (page: Page, acceso: boolean) =>
+export const senzaClic = (page: Page, acceso: boolean) =>
   page.evaluate((on) => {
     (window as ConFreno).__senzaClic = on;
   }, acceso);
