@@ -1,0 +1,88 @@
+# Componi un foglio
+
+Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si sistemano con il mouse e si stampa quello che si vede.
+
+- **Tavole:** confermate dall'utente il 2026-12-22. Stanno in `design/proposte-ux/componi/` (13 schermate, chiare e `-scuro`) e nel canvas Design, pagina «Componi un foglio».
+- **Piano:** approvato dall'utente il 2026-12-22.
+- **Quando parte il codice:** solo dopo che il redesign (`claude/contro-proposta`) è unito. Prima di T1 il branch `claude/composizione-foglio` si riallinea a quella base.
+
+## Scelte dell'utente (2026-12-22)
+- Si apre dalla Scrivania («Componi un foglio») e dall'editor («Componi», con le pagine già aperte).
+- Si salva da sola in Documenti e si riapre modificabile.
+- Più fogli per composizione, tutti dello stesso formato.
+- Niente testo libero per ora.
+
+## Come è fatta
+- **Modello in millimetri** (`src/lib/composition.ts`): formato, verso, fogli. Ogni elemento ha sorgente, pagina, centro, larghezza, altezza e angolo; l'ordine nell'elenco è l'ordine di sovrapposizione. Ogni elemento ha un `kind`, così il testo si potrà aggiungere senza cambiare i salvataggi.
+- **Un solo disegno per anteprima e stampa** (`src/lib/composeSheet.ts`): lo stesso codice disegna il foglio a video (pochi dpi) e per la stampa (300 dpi, entro `MAX_SHEET_PIXELS`). Maniglie e guide sono uno strato sopra, mai nel disegno.
+- **Millimetri veri sulla carta:** oggi `jobs.rs` manda il foglio intero con `print-scaling: fit`, e la stampante lo rimpicciolisce per farlo stare nei margini. La composizione manda solo l'area stampabile, che la stampante non deve più ridurre. Per questo servono i margini dichiarati, che oggi le capacità non espongono.
+- **Memoria:** una sorgente alla volta, ridotta alla misura che occupa sul foglio e chiusa appena disegnata. Restano i limiti di `pages.ts` (20 file, 200 MB, 100 megapixel).
+- **Archivio a file, senza database:** `composizioni/<id>/` con `composizione.json`, le copie delle sorgenti e la miniatura, più una voce in `index.json`.
+- **Si riusa:** `openDocument`, `measure` e i limiti (`pages.ts`), la ricerca dei bordi (`edges.ts`), `scanTemp` (`useScanner.ts`), `planSheets` e `runPrint` (`printRun.ts`), le righe del pannello Stampa, la fascia `Band`.
+- **Nessuna libreria nuova.** I gesti usano gli eventi puntatore, come `CropStage`. Konva e react-moveable sono stati scartati: il primo porta un secondo motore di disegno, che può divergere dalla stampa; il secondo copre solo le maniglie, che qui sono poche. Per le animazioni si usa `src/lib/motion.ts` del redesign (react-spring).
+
+## Task
+- [ ] T1 — Modello e geometria in millimetri | file: src/lib/composition.ts, src/lib/composition.test.ts | dipende da: -
+  - AC1: spostare, ridimensionare da un angolo (anche con l'elemento ruotato) e ruotare danno le misure attese; l'angolo opposto resta fermo e le proporzioni restano, se bloccate → unit `composizione: spostare, ridimensionare, ruotare`
+  - AC2: duplicare, eliminare, avanti e dietro cambiano solo l'elemento scelto e il suo posto → unit `composizione: ordine e copie`
+  - AC3: per un elemento ruotato si sa di quanti millimetri esce dall'area stampabile, lato per lato; «Riporta dentro» lo fa rientrare, rimpicciolendolo solo se è troppo grande → unit `composizione: fuori area`
+- [ ] T2 — Annulla e ripeti | file: src/lib/history.ts, src/lib/history.test.ts | dipende da: T1
+  - AC1: un gesto intero è un passo solo; dopo un cambio nuovo «Ripeti» si svuota; si tengono al massimo 100 passi → unit `storia: un gesto, un passo`
+- [ ] T3 — Guide di allineamento | file: src/lib/guides.ts, src/lib/guides.test.ts | dipende da: T1
+  - AC1: entro 6 pixel a video l'elemento si aggancia a bordi, area stampabile e centro del foglio, e a bordi e centri degli altri elementi; vince la guida più vicina → unit `guide: aggancio`
+  - AC2: con Cmd premuto non si aggancia; la rotazione scatta a 0, 90, 180 e 270 entro 2°, e di 15° in 15° con Maiuscole → unit `guide: scatti`
+- [ ] T4 — Margini della stampante e pagina 1:1 | file: src-tauri/src/capabilities.rs, src-tauri/src/borderless.rs, src/api/printer.ts, src/lib/printOptions.ts e i loro test | dipende da: -
+  - AC1: le capacità danno i quattro margini non nulli dichiarati, anche diversi fra loro; se mancano valgono 3 mm → Rust `margins_from_capabilities`
+  - AC2: l'area stampabile segue formato, verso e senza bordi → unit `area stampabile`
+  - INV1: la richiesta di stampa dell'editor e della fotocopia resta identica → Rust, i test di `jobs.rs` non cambiano
+- [ ] T5 — Disegno del foglio | file: src/lib/composeSheet.ts, src/lib/pages.ts (solo aggiunte), e2e/componi-resa.spec.ts, src/e2e/scenarios/componi.ts | dipende da: T1, T4
+  - AC1: nel JPEG mandato a `print_page`, riportato in millimetri, gli angoli di una foto e di una pagina PDF a 0°, 90° e 12° distano al massimo 0,2 mm dal modello → e2e `componi resa: millimetri`
+  - AC2: anteprima e stampa dello stesso foglio danno gli stessi angoli entro un pixel dell'anteprima → e2e `componi resa: anteprima uguale alla stampa`
+  - AC3: un foglio orizzontale e uno con margini diversi rispettano la stessa tolleranza → e2e `componi resa: verso e margini`
+  - AC4: con quattro foto da 48 megapixel è aperta al massimo una foto intera per volta, il foglio resta entro `MAX_SHEET_PIXELS` e il JPEG entro 12 MB → e2e `componi resa: foto grandi`
+- [ ] T6 — Archivio delle composizioni | file: src-tauri/src/archive/compositions.rs, src-tauri/src/archive.rs, src-tauri/src/commands/archive.rs, src-tauri/src/lib.rs, src/api/archive.ts, src/e2e/mockBackend.ts | dipende da: T1
+  - AC1: salvata e riletta, la composizione ha gli stessi dati e le sorgenti byte per byte → Rust `composition_round_trip`
+  - AC2: un salvataggio interrotto lascia intera la versione di prima → Rust `composition_save_is_atomic`
+  - AC3: percorsi, collegamenti simbolici e dati troppo grandi o malformati sono rifiutati → Rust `composition_rejects_bad_input`
+  - INV1: rinomina, Cestino e spazio occupato valgono anche per le composizioni; la pulizia delle stampe vecchie non le tocca → Rust `composition_in_index`
+- [ ] T7 — Schermata, foglio vuoto e colonna dei fogli | file: src/screens/compose/, src/App.tsx, e2e/componi.spec.ts, e2e/design/componi-*.spec.ts | tavole: vuoto, stampa | dipende da: T2, T5
+  - AC1: dal foglio vuoto si aggiunge un file, trascinandolo o scegliendolo, e compare sul foglio → e2e `componi: primo elemento`
+  - AC2: si aggiungono, scelgono, spostano ed eliminano fogli; cambiare formato o verso tiene gli elementi e avvisa se escono → e2e `componi: fogli e formato`
+- [ ] T8 — Gesti, tastiera e pannello Elemento | file: src/screens/compose/, e2e/componi-gesti.spec.ts | tavole: elemento, ruota, piu-elementi, fuori-area | dipende da: T3, T7
+  - AC1: trascinare, ridimensionare e ruotare con il mouse cambia le misure del pannello, e «Annulla» le riporta com'erano → e2e `componi: gesti`
+  - AC2: da tastiera: Tab sceglie, frecce spostano di 1 mm (10 con Maiuscole), Canc elimina, Cmd+D duplica, Esc deseleziona, Cmd+Z e Maiusc+Cmd+Z; dentro un campo i tasti restano del campo → e2e `componi: tastiera`
+  - AC3: un elemento fuori area mostra la fascia con i millimetri e «Riporta dentro»; la stampa resta possibile → e2e `componi: fuori area`
+- [ ] T9 — Aggiungere pagine di PDF e documenti salvati | file: src/screens/compose/, e2e/componi-aggiungi.spec.ts | tavole: aggiungi, aggiungi-pdf, aggiungi-documento | dipende da: T7
+  - AC1: le pagine scelte vanno insieme sul foglio senza sovrapporsi, o una per foglio; un file di una pagina entra senza domande → e2e `componi: pagine di un PDF`
+  - AC2: un documento dell'archivio entra sul foglio; un file illeggibile, protetto o troppo grande dice perché e il foglio resta com'era → e2e `componi: documenti ed errori`
+- [ ] T10 — Aggiungere una scansione | file: src/screens/compose/, e2e/componi-scansione.spec.ts | tavole: aggiungi-scansione, aggiungi-scansione-fatta | dipende da: T7
+  - AC1: la scansione dal vetro arriva ritagliata ai bordi e alla sua misura vera; senza bordi trovati arriva intera, e lo dice → e2e `componi: scansione`
+  - AC2: dall'alimentatore ogni pagina diventa un elemento; annullare o un errore non cambiano il foglio → e2e `componi: alimentatore e annulla`
+- [ ] T11 — Stampa | file: src/lib/usePrintRun.ts, src/screens/compose/, e2e/componi-stampa.spec.ts | tavola: stampa | dipende da: T5, T7
+  - AC1: due fogli in due copie, con fronte e retro, mandano a `print_page` le pagine nell'ordine di `planSheets`; pausa, ripresa e annulla funzionano come nell'editor → e2e `componi: stampa`
+  - INV1: le stampe dell'editor e della fotocopia non cambiano → e2e, `print.spec.ts` e `copy-run.spec.ts` restano verdi
+- [ ] T12 — Salvataggio automatico e ripresa | file: src/lib/useComposition.ts, src/screens/DocumentsScreen.tsx, src/screens/compose/, e2e/componi-salva.spec.ts | dipende da: T6, T8
+  - AC1: dopo una modifica si salva entro un secondo e prima di chiudere; riaperta da Documenti ha gli stessi elementi, ancora spostabili → e2e `componi: salva e riapri`
+  - AC2: se il salvataggio fallisce lo dice, non perde il lavoro aperto e riprova alla modifica dopo; un foglio mai riempito non si salva → e2e `componi: salvataggio non riuscito`
+- [ ] T13 — Ingressi dalla Scrivania e dall'editor | file: src/screens/DeskScreen.tsx, src/screens/editor/Preview.tsx, e2e/componi-ingressi.spec.ts | tavole: scrivania, editor | dipende da: T9, T12
+  - AC1: la scheda della Scrivania apre un foglio vuoto; una composizione fra i Recenti si riapre → e2e `componi: dalla Scrivania`
+  - AC2: «Componi» nell'editor porta le pagine non escluse, con ritagli e rotazioni → e2e `componi: dall'editor`
+- [ ] T14 — Animazioni, transizioni e leggibilità | file: src/screens/compose/, e2e/leggibilita/componi.spec.ts, docs/design/catalogo/componi.md | dipende da: T8, T9, T10, T11, T12, T13
+  - AC1: finestre, menu e selezione si animano con react-spring, e ogni controllo ha la sua transizione; con «Riduci movimento» cambiano subito, e durante un gesto l'elemento segue il mouse senza ritardo → e2e `componi: animazioni`
+  - AC2: in chiaro e in scuro il testo ha almeno 4,5:1 e il fuoco si vede → e2e `leggibilità componi`
+
+## Verifiche
+- **Tavole:** ogni task con `tavole:` confronta le sue schermate, chiare e scure, con uno spec in `e2e/design/` alla tolleranza dello 0,5%, lasciando fuori il contenuto dei fogli.
+- **Durante il lavoro:** solo i test dell'area, con Node 22 e il lock e2e prenotato (`FLOW_LANE=composizione`). La suite completa (typecheck, unit, Rust, e2e) solo alla fine.
+- **Prima di ogni commit:** review del diff su qualità, riuso, prestazioni e sicurezza.
+- **Mai:** computer-use o richieste IPP a mano. Tutto passa da Playwright e `mockIPC`.
+- **Sulla carta:** i test provano il file mandato alla stampante, non cosa ne fa la HP. Dopo T11 serve un foglio di prova con misure note da controllare con il righello, con margini normali e poi senza bordi, perché la stampante potrebbe ingrandire un po' l'immagine. Si stampa solo dopo un sì dell'utente.
+
+## Fuori dal piano
+- Testo libero.
+- Correggere la stessa riduzione nelle stampe normali dell'editor: cambierebbe il risultato di «Adatta» e «Reale», quindi è una decisione a parte.
+
+## Autorizzazioni
+- Commit su `claude/composizione-foglio`: solo dopo un sì esplicito.
+- Push: solo dopo un sì esplicito, mai su `main`.
+- Stampe vere: solo dopo un sì esplicito.
