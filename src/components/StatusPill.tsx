@@ -361,8 +361,9 @@ const openClass = css({
   fontWeight: "semibold",
   cursor: "pointer",
   borderRadius: "button",
-  // Sopra e premuto hanno un fondo, come `.btn.g` delle tavole Stati
-  _hover: { textDecoration: "underline", bg: "ctl.ghostHover" },
-  _active: { bg: "ctl.ghostActive" },
+  transition: "color .15s",
+  // Sopra e premuto cambia solo il colore, come `.btn.g` delle tavole Stati
+  _hover: { color: "ctl.ghostHover" },
+  _active: { color: "ctl.ghostActive" },
   _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
 });

@@ -58,7 +58,8 @@ export const card = css(cardRaw);
 // Gli stati dei controlli seguono le tavole cp/stati.html e cp/stati-scuro.html
 // (valori nel catalogo, docs/design/catalogo/sistema.md, «Stati dei controlli»):
 // sopra, premuto, scelto e spento cambiano sempre uno sfondo o un bordo, mai
-// solo il colore del testo; spento è un fondo piatto con il testo a 4,5:1,
+// solo il colore del testo (salvo i pulsanti testuali, `textLink`: sopra e
+// premuto cambiano solo quello); spento è un fondo piatto con il testo a 4,5:1,
 // senza trasparenze. L'anello del fuoco da tastiera è quello globale
 // (panda.config.ts, `:focus-visible`). I selettori sono scritti per esteso
 // così premuto vince su sopra (una pseudoclasse in più) e lo stato scelto resta
@@ -82,7 +83,7 @@ const buttonBase = {
   _disabled: { bg: "ctl.off", color: "ctl.offText", boxShadow: "none", cursor: "not-allowed" },
 } as const;
 
-/** Pulsante di testo: "Tutti i documenti", "Cambia stampante", "Dettagli". Sopra e premuto hanno un fondo */
+/** Pulsante di testo: "Tutti i documenti", "Cambia stampante", "Dettagli". Sopra e premuto cambia solo il colore di testo e icona */
 export const textLink = cva({
   base: {
     minH: "touch",
@@ -92,17 +93,17 @@ export const textLink = cva({
     border: 0,
     borderRadius: "button",
     bg: "transparent",
-    // Il fondo di sopra e premuto sporge di 8 px: il testo resta dov'era
+    // 8 px di lato per il bersaglio e l'anello del fuoco; il margine negativo tiene il testo dov'era
     px: "8px",
     mx: "-8px",
     fontWeight: "semibold",
-    transition: "background .15s",
+    transition: "color .15s",
     _disabled: { color: "ctl.offText", bg: "transparent", cursor: "default" },
   },
   variants: {
     surface: {
-      card: { fontSize: "14px", color: "ctl.ghostText", "&:hover:enabled": { bg: "ctl.ghostHover" }, "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive" } },
-      prussian: { fontSize: "13px", color: "onPrussian.sky", "&:hover:enabled": { bg: "onPrussian.hover" }, "&:active:enabled, &:active:hover:enabled": { bg: "onPrussian.pressed" } },
+      card: { fontSize: "14px", color: "ctl.ghostText", "&:hover:enabled": { color: "ctl.ghostHover" }, "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" } },
+      prussian: { fontSize: "13px", color: "onPrussian.sky", "&:hover:enabled": { color: "ctl.ghostHover" }, "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" } },
     },
   },
   defaultVariants: { surface: "card" },

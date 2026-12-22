@@ -111,8 +111,9 @@ export const ghostRaw = css.raw(buttonBaseRaw, {
   fontSize: "14px",
   bg: "transparent",
   color: "ctl.ghostText",
-  "&:hover:enabled": { bg: "ctl.ghostHover" },
-  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive" },
+  transition: "color .15s",
+  "&:hover:enabled": { color: "ctl.ghostHover" },
+  "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
   _disabled: { color: "ctl.offText", bg: "transparent", cursor: "not-allowed" },
 });
 export const ghost = css(ghostRaw);

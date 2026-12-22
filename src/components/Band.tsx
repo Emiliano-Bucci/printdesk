@@ -55,16 +55,15 @@ const primaryButton = css(buttonPrimaryRaw, small);
 const secondaryButton = css(buttonSecondaryRaw, small);
 const primaryRoomy = css(buttonPrimaryRaw, roomyButton);
 const secondaryRoomy = css(buttonSecondaryRaw, roomyButton);
-// Il pulsante di testo (`.btn.g`). In chiaro lo sfondo di chi ci passa sopra è
-// uguale alla fascia blu: si usa quello più intenso
+// Il pulsante di testo (`.btn.g`): sopra e premuto cambia solo il colore
 const plainRoomy = css(buttonSecondaryRaw, roomyButton, {
   px: "8px",
   bg: "transparent",
   color: "ctl.ghostText",
   boxShadow: "none",
-  "&:hover:enabled": { bg: { base: "ctl.ghostActive", _dark: "ctl.ghostHover" }, boxShadow: "none" },
-  // Premuto, in chiaro il fondo è lo stesso di sopra: scurisce il testo
-  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive", color: { base: "primaryHover", _dark: "ctl.ghostText" }, boxShadow: "none" },
+  transition: "color .15s",
+  "&:hover:enabled": { bg: "transparent", color: "ctl.ghostHover", boxShadow: "none" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "transparent", color: "ctl.ghostActive", boxShadow: "none" },
 });
 
 const textSmall = css({ fontSize: "13px", lineHeight: 1.45, color: "band.text" });

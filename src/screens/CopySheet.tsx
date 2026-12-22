@@ -600,9 +600,9 @@ const ghostButton = css({
   fontSize: "14px",
   fontWeight: "semibold",
   whiteSpace: "nowrap",
-  transition: "background .15s",
-  "&:hover:enabled": { bg: "ctl.ghostHover" },
-  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive" },
+  transition: "color .15s",
+  "&:hover:enabled": { color: "ctl.ghostHover" },
+  "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
 });
 
 const stepMark = css({

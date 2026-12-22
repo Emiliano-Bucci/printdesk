@@ -237,7 +237,8 @@ export default defineConfig({
         focusRing: { value: { base: "#2E5B44", _dark: "#B3D6C9" } },
         // Gli stati dei controlli (tavole cp/stati.html e cp/stati-scuro.html,
         // valori nel catalogo docs/design/catalogo/sistema.md, «Stati dei controlli»).
-        // Ogni stato cambia uno sfondo o un bordo, mai solo il colore del testo;
+        // Ogni stato cambia uno sfondo o un bordo, mai solo il colore del testo (salvo
+        // i pulsanti di testo);
         // da spento il fondo diventa piatto e il testo resta a 4,5:1.
         ctl: {
           primaryActive: { value: { base: "#1D3F2E", _dark: "#8FBBAA" } },
@@ -256,8 +257,10 @@ export default defineConfig({
           dangerLineActive: { value: { base: "#E9B49B", _dark: "#7A3A22" } },
           // Il pulsante di testo
           ghostText: { value: { base: "#2E5B44", _dark: "#B3D6C9" } },
-          ghostHover: { value: { base: "#EFF3EE", _dark: "#222F2B" } },
-          ghostActive: { value: { base: "#E2EAE1", _dark: "#3A4D47" } },
+          // Sopra e premuto cambia solo il colore del testo e dell'icona: più
+          // scuro del riposo in chiaro, più chiaro in scuro
+          ghostHover: { value: { base: "#1D3F2E", _dark: "#D3EAE1" } },
+          ghostActive: { value: { base: "#0F2419", _dark: "#F0F9F5" } },
           // La scelta a segmenti: veli bianchi sulla guida `soft`
           segText: { value: { base: "#5E6057", _dark: "#ADB3AB" } },
           segHover: { value: { base: "rgba(255,255,255,.55)", _dark: "rgba(255,255,255,.06)" } },

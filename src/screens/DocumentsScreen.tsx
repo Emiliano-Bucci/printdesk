@@ -1052,9 +1052,10 @@ const renameIcon = css({
   bg: "transparent",
   color: "muted",
   borderRadius: "4px",
-  // Sopra e premuto cambiano anche lo sfondo, come i pulsanti fantasma della tavola Stati
-  "&:hover": { color: "text", bg: "ctl.ghostHover" },
-  "&:active, &:active:hover": { color: "text", bg: "ctl.ghostActive" },
+  transition: "color .15s",
+  // Sopra e premuto cambia il colore dell'icona, come i pulsanti di testo della tavola Stati
+  "&:hover": { color: "ctl.ghostHover" },
+  "&:active, &:active:hover": { color: "ctl.ghostActive" },
 });
 
 // I pulsanti delle tavole (`.btn`): 38 px, 14 px semibold, angoli di 8
@@ -1102,8 +1103,9 @@ const ghostRaw = css.raw(btnRaw, {
   bg: "transparent",
   color: "ctl.ghostText",
   px: "8px",
-  "&:hover:enabled": { bg: "ctl.ghostHover" },
-  "&:active:enabled": { bg: "ctl.ghostActive" },
+  transition: "color .15s",
+  "&:hover:enabled": { color: "ctl.ghostHover" },
+  "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
 });
 const buttonGhost = css(ghostRaw);
 /** Annulla accanto a Rinomina: senza margini, come nella tavola */

@@ -9,7 +9,9 @@
 //   (anche `radice` stessa, se è un controllo) sopra, premuto e a fuoco da
 //   tastiera; in ogni stato ripete il controllo del contrasto dei suoi testi e
 //   confronta sfondo, bordo, `outline` e `box-shadow` calcolati con quelli a
-//   riposo: segnala gli stati in cui cambia solo il colore del testo.
+//   riposo: segnala gli stati in cui cambia solo il colore del testo. Fanno
+//   eccezione i pulsanti testuali (T43): un pulsante o un link senza fondo né
+//   bordo propri che sopra prende `ctl.ghostHover` e premuto `ctl.ghostActive`.
 import type { Locator, Page } from "@playwright/test";
 import { fondoComposto, leggiColore, rapporto, soglia, type Rgba } from "../src/lib/contrasto";
 
@@ -120,6 +122,26 @@ interface Aspetto {
   fondo: string;
   linee: string;
   testo: Rgba | null;
+  /** Un pulsante o un link senza fondo, bordo né ombra propri */
+  nudo: boolean;
+}
+
+/** I colori del testo dei pulsanti testuali nel tema di adesso: sopra e premuto */
+async function coloriTestuali(page: Page) {
+  const [sopra, premuto] = await page.evaluate(() =>
+    ["hover", "active"].map((stato) => {
+      const nome = `--colors-ctl-ghost-${stato}`;
+      // Senza il token il testo prenderebbe il colore del body, e la prova passerebbe per caso
+      if (!getComputedStyle(document.documentElement).getPropertyValue(nome).trim()) throw new Error(`manca il colore ${nome}`);
+      const prova = document.createElement("span");
+      prova.style.color = `var(${nome})`;
+      document.body.append(prova);
+      const colore = getComputedStyle(prova).color;
+      prova.remove();
+      return colore;
+    }),
+  );
+  return { sopra: leggiColore(sopra), premuto: leggiColore(premuto) };
 }
 
 async function aspettoDi(el: Locator): Promise<{ aspetto: Aspetto; testi: TestoVisto[] }> {
@@ -138,14 +160,17 @@ async function aspettoDi(el: Locator): Promise<{ aspetto: Aspetto; testi: TestoV
       outline: { stile: s.outlineStyle, w: parseFloat(s.outlineWidth) || 0, off: s.outlineOffset, c: s.outlineColor },
       boxShadow: s.boxShadow,
       testo: s.color,
+      fondo: s.backgroundColor,
+      bottone: e.matches("button, a[href]"),
     };
   });
   const testi = await el.evaluate(raccogliTesti);
   // Un contorno trasparente (l'`outline: none` di Panda) non si vede: vale come nessuno
   const o = raw.outline;
   const outline = o.stile === "none" || o.w === 0 || (leggiColore(o.c)?.a ?? 1) === 0 ? "-" : `${o.stile} ${o.w} ${o.off} ${o.c}`;
+  const nudo = raw.bottone && leggiColore(raw.fondo)?.a === 0 && raw.lati === "-|-|-|-" && raw.boxShadow === "none";
   return {
-    aspetto: { fondo: esa(fondoComposto(raw.fondi)), linee: `${raw.lati} / ${outline} / ${raw.boxShadow}`, testo: leggiColore(raw.testo) },
+    aspetto: { fondo: esa(fondoComposto(raw.fondi)), linee: `${raw.lati} / ${outline} / ${raw.boxShadow}`, testo: leggiColore(raw.testo), nudo },
     testi,
   };
 }
@@ -191,6 +216,7 @@ export async function statiDeiControlli(page: Page, radice: Locator): Promise<Pr
     { sel: CONTROLLI, segno: SEGNO },
   );
 
+  const testuali = await coloriTestuali(page);
   const problemi: ProblemaDiStato[] = [];
   const contrasto = (controllo: string, stato: ProblemaDiStato["stato"], testi: TestoVisto[]) => {
     for (const t of sottoSoglia(testi)) {
@@ -211,7 +237,8 @@ export async function statiDeiControlli(page: Page, radice: Locator): Promise<Pr
         contrasto(controllo, stato, ora.testi);
         const testoCambia = !stessoColore(ora.aspetto.testo, riposo.aspetto.testo);
         const fondoUguale = ora.aspetto.fondo === riposo.aspetto.fondo && ora.aspetto.linee === riposo.aspetto.linee;
-        if (testoCambia && fondoUguale) {
+        const testuale = riposo.aspetto.nudo && (stato === "sopra" || stato === "premuto") && stessoColore(ora.aspetto.testo, testuali[stato]);
+        if (testoCambia && fondoUguale && !testuale) {
           problemi.push({ motivo: "solo-testo", controllo, stato, dettaglio: `cambia solo il colore del testo (sfondo ${ora.aspetto.fondo})` });
         }
       };
