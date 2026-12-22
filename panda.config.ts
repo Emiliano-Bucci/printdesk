@@ -310,6 +310,8 @@ export default defineConfig({
           line: { value: "#E6E0D6" },
           edge: { value: "#DCD3C4" },
           tint: { value: "#A0C1AE" },
+          // Il margine che la stampante non raggiunge, nell'anteprima dell'editor
+          veil: { value: "rgba(255,255,255,.75)" },
         },
         // Il foglio disegnato delle tavole cp (`.sheet` e `.ln`): il titolo e le righe
         sketch: {

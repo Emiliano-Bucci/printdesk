@@ -17,7 +17,7 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Dati: `relazione.pdf` di `makePdf(3)`
 - Testi: barra con «Chiudi», «relazione.pdf» e «3 pagine, A4, dal Mac» (un documento di Documenti: «3 pagine, PDF, da Documenti», `cp/editor-salva.html`); colonna «Pagine» con «3 esclusa» e «Aggiungi»; sopra l'anteprima «Ritaglia», ruota a sinistra e a destra, «Adatta · Reale · Riempi»; sotto «Foglio 1 di 2, la pagina 3 è esclusa» e lo zoom «84%»; oggi l'editor sta dentro la finestra con la barra laterale
 - Layout: finestra intera senza barra laterale: barra del titolo alta 52 px con la pillola al centro, colonna delle pagine larga 124 px, anteprima al centro, pannello largo 320 px a destra
-- Componenti: miniature con la casella di inclusione, pulsante «Aggiungi», barra degli strumenti dell'anteprima con segmenti, controllo dello zoom
+- Componenti: miniature con la casella di inclusione, pulsante «Aggiungi», barra degli strumenti dell'anteprima con segmenti, controllo dello zoom; sul foglio i 3 mm che la stampante non raggiunge hanno un velo bianco al 75% e la linea tratteggiata sul limite, con Senza bordi nessuno dei due
 - Stati: la pagina scelta ha l'anello verde pino di 2 px; la pagina esclusa ha la miniatura sbiadita con la casella vuota, e il testo «3 esclusa» pieno
 - Note: voce scura fatta in T30, confronto `cp/editor-scuro` e leggibilità verdi, tranne gli stati del numero dello zoom sotto l'anteprima, che sopra e premuto cambia solo il testo
 - Spec: e2e/design/cp-editor.spec.ts
