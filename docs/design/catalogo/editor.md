@@ -53,7 +53,7 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Task scuro: T30
 - Dati: la carta om_small-photo_100x150mm su photographic-glossy, la foto di `makePng`
 - Testi: barra «foto-mare.jpg · 1 foto, 4032 × 3024»; «Carta: 10×15, fotografica lucida»; sotto Margini «La foto riempie il foglio: i bordi si tagliano un poco»; «Una foto sola: niente scelta di pagine né fronte e retro.»; scontrino «1 foglio 10×15 · a colori, alta qualità»; pulsante «Stampa la foto»
-- Layout: niente colonna delle pagine con una foto sola; le righe Pagine e Fronte e retro non ci sono
+- Layout: la colonna delle pagine resta anche con una foto sola, con la sua miniatura e «Aggiungi»; le righe Pagine e Fronte e retro non ci sono
 - Componenti: preset Foto scelto, Senza bordi scelto, Qualità Alta scelta
 - Stati: le righe che non si possono usare non si mostrano (oggi si mostrano spente)
 - Note: voce scura fatta in T30, confronto `cp/editor-foto-scuro` e leggibilità verdi

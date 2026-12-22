@@ -88,14 +88,12 @@ export function AlertBand({
 /** L'inchiostro basso come fascia ambra: la cartuccia, e le pagine rimaste */
 export function LowInkBand({
   inks,
-  onClose,
   desk = false,
 }: {
   inks: Ink[];
-  onClose?: () => void;
   /** Sulla Scrivania (cp/scrivania-inchiostro): la fascia larga (Band roomy) */
   desk?: boolean;
 }) {
   const { title, text } = lowInkNotice(inks);
-  return <Band tone="ambra" title={title} text={text} onClose={onClose} roomy={desk} />;
+  return <Band tone="ambra" title={title} text={text} roomy={desk} />;
 }

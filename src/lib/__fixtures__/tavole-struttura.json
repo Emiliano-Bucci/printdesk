@@ -1,7 +1,7 @@
 {
   "documenti-annullabile-scuro.html": {
     "elementi": 733,
-    "impronta": "0de0e2c2cdd2b8"
+    "impronta": "0bd78532e4acdc"
   },
   "documenti-annullabile.html": {
     "elementi": 730,
@@ -9,7 +9,7 @@
   },
   "documenti-elimina-scuro.html": {
     "elementi": 779,
-    "impronta": "11bae1b68f0cdc"
+    "impronta": "14145d818da590"
   },
   "documenti-elimina.html": {
     "elementi": 776,
@@ -17,7 +17,7 @@
   },
   "documenti-nessunrisultato-scuro.html": {
     "elementi": 244,
-    "impronta": "1b03a97e8843fb"
+    "impronta": "0a5e25a0b6f37a"
   },
   "documenti-nessunrisultato.html": {
     "elementi": 241,
@@ -25,7 +25,7 @@
   },
   "documenti-rinomina-scuro.html": {
     "elementi": 769,
-    "impronta": "08d8764c245eaa"
+    "impronta": "15e31b71c03087"
   },
   "documenti-rinomina.html": {
     "elementi": 766,
@@ -33,7 +33,7 @@
   },
   "documenti-scansione-scuro.html": {
     "elementi": 767,
-    "impronta": "069c1939b5b57e"
+    "impronta": "04a27fad80f484"
   },
   "documenti-scansione.html": {
     "elementi": 764,
@@ -41,11 +41,11 @@
   },
   "documenti-scuro.html": {
     "elementi": 773,
-    "impronta": "0264ca8b1523d3"
+    "impronta": "1f5921ee8d1b91"
   },
   "documenti-vuoti-scuro.html": {
     "elementi": 202,
-    "impronta": "07796528326ef9"
+    "impronta": "0f2eb2acca7dca"
   },
   "documenti-vuoti.html": {
     "elementi": 199,
@@ -57,7 +57,7 @@
   },
   "editor-condividi-scuro.html": {
     "elementi": 315,
-    "impronta": "1e238e1ca0783f"
+    "impronta": "074c8d52449646"
   },
   "editor-condividi.html": {
     "elementi": 312,
@@ -65,7 +65,7 @@
   },
   "editor-finita-scuro.html": {
     "elementi": 368,
-    "impronta": "0eb2ce7f6c4c4a"
+    "impronta": "100d4033a15151"
   },
   "editor-finita.html": {
     "elementi": 365,
@@ -73,23 +73,23 @@
   },
   "editor-foglioprova-scuro.html": {
     "elementi": 188,
-    "impronta": "1ed5baf9752383"
+    "impronta": "19abe0c63ef50b"
   },
   "editor-foglioprova.html": {
     "elementi": 185,
     "impronta": "001b9414aa5e57"
   },
   "editor-foto-scuro.html": {
-    "elementi": 282,
-    "impronta": "10cb677627bc99"
+    "elementi": 305,
+    "impronta": "0f416704bb4c9e"
   },
   "editor-foto.html": {
-    "elementi": 279,
-    "impronta": "1adf473f5c6e93"
+    "elementi": 302,
+    "impronta": "0df695cf53fc98"
   },
   "editor-girafogli-scuro.html": {
     "elementi": 313,
-    "impronta": "03759c06c207af"
+    "impronta": "0e246734239ba8"
   },
   "editor-girafogli.html": {
     "elementi": 310,
@@ -97,7 +97,7 @@
   },
   "editor-incorso-scuro.html": {
     "elementi": 344,
-    "impronta": "18e8c2e994bdd5"
+    "impronta": "1732facb1a361a"
   },
   "editor-incorso.html": {
     "elementi": 341,
@@ -105,7 +105,7 @@
   },
   "editor-nonriuscita-scuro.html": {
     "elementi": 362,
-    "impronta": "1823e14f8da9f6"
+    "impronta": "02a68d6264d3a4"
   },
   "editor-nonriuscita.html": {
     "elementi": 359,
@@ -113,7 +113,7 @@
   },
   "editor-pagine-scuro.html": {
     "elementi": 384,
-    "impronta": "053f0fa529ccf7"
+    "impronta": "1e324542e7c250"
   },
   "editor-pagine.html": {
     "elementi": 381,
@@ -121,7 +121,7 @@
   },
   "editor-pausa-scuro.html": {
     "elementi": 365,
-    "impronta": "1b9789da6fd0a7"
+    "impronta": "07a16baeea1414"
   },
   "editor-pausa.html": {
     "elementi": 362,
@@ -129,7 +129,7 @@
   },
   "editor-salva-scuro.html": {
     "elementi": 337,
-    "impronta": "06886c43be7c2b"
+    "impronta": "1f06377969440c"
   },
   "editor-salva.html": {
     "elementi": 334,
@@ -137,7 +137,7 @@
   },
   "editor-scuro.html": {
     "elementi": 444,
-    "impronta": "1f6978707d6c6c"
+    "impronta": "1157ca7b60d442"
   },
   "editor.html": {
     "elementi": 441,
@@ -145,7 +145,7 @@
   },
   "fotocopia-alimentatore-scuro.html": {
     "elementi": 753,
-    "impronta": "114a46bfc42c3b"
+    "impronta": "13ac719048f89b"
   },
   "fotocopia-alimentatore.html": {
     "elementi": 750,
@@ -153,7 +153,7 @@
   },
   "fotocopia-finita-scuro.html": {
     "elementi": 746,
-    "impronta": "01804a2eab0655"
+    "impronta": "0d05d4ef57d70f"
   },
   "fotocopia-finita.html": {
     "elementi": 743,
@@ -161,7 +161,7 @@
   },
   "fotocopia-incorso-scuro.html": {
     "elementi": 764,
-    "impronta": "1906c2ee8bbeae"
+    "impronta": "167be1f21af184"
   },
   "fotocopia-incorso.html": {
     "elementi": 761,
@@ -169,7 +169,7 @@
   },
   "fotocopia-scuro.html": {
     "elementi": 788,
-    "impronta": "149ec112833d03"
+    "impronta": "0b1fd0f707d116"
   },
   "fotocopia.html": {
     "elementi": 785,
@@ -181,7 +181,7 @@
   },
   "ricerca-nessuna-scuro.html": {
     "elementi": 123,
-    "impronta": "05142442b37cc3"
+    "impronta": "0caae1164ada21"
   },
   "ricerca-nessuna.html": {
     "elementi": 120,
@@ -189,7 +189,7 @@
   },
   "ricerca-scuro.html": {
     "elementi": 140,
-    "impronta": "188466475ee1d4"
+    "impronta": "13963c79843064"
   },
   "ricerca.html": {
     "elementi": 137,
@@ -197,7 +197,7 @@
   },
   "ritaglio-scuro.html": {
     "elementi": 208,
-    "impronta": "1a5d6acb1c0583"
+    "impronta": "0ca2f4dd1eae8d"
   },
   "ritaglio.html": {
     "elementi": 205,
@@ -205,7 +205,7 @@
   },
   "scansione-alimentatore-scuro.html": {
     "elementi": 292,
-    "impronta": "1f75120942022c"
+    "impronta": "0e0271f7993aa2"
   },
   "scansione-alimentatore.html": {
     "elementi": 289,
@@ -213,7 +213,7 @@
   },
   "scansione-incorso-scuro.html": {
     "elementi": 180,
-    "impronta": "11b3fc30621074"
+    "impronta": "1585077e01e54e"
   },
   "scansione-incorso.html": {
     "elementi": 177,
@@ -221,7 +221,7 @@
   },
   "scansione-piupagine-scuro.html": {
     "elementi": 328,
-    "impronta": "15a73a84b6423b"
+    "impronta": "12655424959636"
   },
   "scansione-piupagine.html": {
     "elementi": 325,
@@ -229,7 +229,7 @@
   },
   "scansione-scuro.html": {
     "elementi": 168,
-    "impronta": "07eb0e6b5f2c5c"
+    "impronta": "040e1db2fec435"
   },
   "scansione.html": {
     "elementi": 165,
@@ -237,7 +237,7 @@
   },
   "scrivania-cartafinita-scuro.html": {
     "elementi": 676,
-    "impronta": "0005621ed25ce9"
+    "impronta": "15d157973583a4"
   },
   "scrivania-cartafinita.html": {
     "elementi": 673,
@@ -245,7 +245,7 @@
   },
   "scrivania-inchiostro-scuro.html": {
     "elementi": 689,
-    "impronta": "0e7d3fecb64ebf"
+    "impronta": "0b1975ad4029b6"
   },
   "scrivania-inchiostro.html": {
     "elementi": 686,
@@ -253,7 +253,7 @@
   },
   "scrivania-instampa-scuro.html": {
     "elementi": 734,
-    "impronta": "0cd1b7fcd4ac74"
+    "impronta": "1ea5af0803cbdb"
   },
   "scrivania-instampa.html": {
     "elementi": 731,
@@ -261,7 +261,7 @@
   },
   "scrivania-nonrisponde-scuro.html": {
     "elementi": 685,
-    "impronta": "136ecb0eefaf4e"
+    "impronta": "0602d684265ad4"
   },
   "scrivania-nonrisponde.html": {
     "elementi": 682,
@@ -269,7 +269,7 @@
   },
   "scrivania-nuovoindirizzo-scuro.html": {
     "elementi": 685,
-    "impronta": "0b7c18e48c3cdd"
+    "impronta": "01160448e04077"
   },
   "scrivania-nuovoindirizzo.html": {
     "elementi": 682,
@@ -277,7 +277,7 @@
   },
   "scrivania-primouso-scuro.html": {
     "elementi": 431,
-    "impronta": "091ba28fd69341"
+    "impronta": "0077fa570b6a4c"
   },
   "scrivania-primouso.html": {
     "elementi": 428,
@@ -285,7 +285,7 @@
   },
   "scrivania-ripresa-scuro.html": {
     "elementi": 697,
-    "impronta": "16f4c20b44c67c"
+    "impronta": "0af8d893c38113"
   },
   "scrivania-ripresa.html": {
     "elementi": 694,
@@ -293,11 +293,11 @@
   },
   "scrivania-scura.html": {
     "elementi": 678,
-    "impronta": "1f5cff025ded86"
+    "impronta": "14bf5ef7cf958b"
   },
   "scrivania-stato-scuro.html": {
     "elementi": 716,
-    "impronta": "1f4efbc111378c"
+    "impronta": "01c2caaab941ff"
   },
   "scrivania-stato.html": {
     "elementi": 713,
@@ -305,7 +305,7 @@
   },
   "scrivania-trascina-scuro.html": {
     "elementi": 690,
-    "impronta": "0561056a4edbe6"
+    "impronta": "181045af86f58e"
   },
   "scrivania-trascina.html": {
     "elementi": 687,
@@ -317,7 +317,7 @@
   },
   "sistema-scuro.html": {
     "elementi": 413,
-    "impronta": "07557093dad0e0"
+    "impronta": "0c245c4bd20c94"
   },
   "sistema.html": {
     "elementi": 410,
@@ -325,7 +325,7 @@
   },
   "stampante-dettagli-scuro.html": {
     "elementi": 354,
-    "impronta": "16e72256bcb430"
+    "impronta": "0362e764b225f6"
   },
   "stampante-dettagli.html": {
     "elementi": 351,
@@ -333,7 +333,7 @@
   },
   "stampante-nonrisponde-scuro.html": {
     "elementi": 224,
-    "impronta": "190744fa04df0c"
+    "impronta": "0491adac94a2be"
   },
   "stampante-nonrisponde.html": {
     "elementi": 221,
@@ -341,7 +341,7 @@
   },
   "stampante-pulizia-scuro.html": {
     "elementi": 333,
-    "impronta": "04825d4f4d2392"
+    "impronta": "10890b4d6b31ae"
   },
   "stampante-pulizia.html": {
     "elementi": 330,
@@ -349,7 +349,7 @@
   },
   "stampante-puliziaincorso-scuro.html": {
     "elementi": 331,
-    "impronta": "1b3e21a02dc4d9"
+    "impronta": "0efd8beaaa4af2"
   },
   "stampante-puliziaincorso.html": {
     "elementi": 328,
@@ -357,7 +357,7 @@
   },
   "stampante-riposo-scuro.html": {
     "elementi": 327,
-    "impronta": "0d837effe18d1a"
+    "impronta": "09cea76daf838e"
   },
   "stampante-riposo.html": {
     "elementi": 324,
@@ -365,18 +365,18 @@
   },
   "stampante-scuro.html": {
     "elementi": 327,
-    "impronta": "0d837effe18d1a"
+    "impronta": "09cea76daf838e"
   },
   "stampante.html": {
     "elementi": 324,
     "impronta": "191dc38941df33"
   },
   "stati-scuro.html": {
-    "elementi": 444,
-    "impronta": "1aae1e414d3549"
+    "elementi": 486,
+    "impronta": "018f4e972a92b1"
   },
   "stati.html": {
-    "elementi": 441,
-    "impronta": "0f817482e823a9"
+    "elementi": 483,
+    "impronta": "02f2a7d5a4c917"
   }
 }

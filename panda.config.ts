@@ -263,10 +263,10 @@ export default defineConfig({
           dangerLineActive: { value: { base: "#E9B49B", _dark: "#7A3A22" } },
           // Il pulsante di testo
           ghostText: { value: { base: "#2E5B44", _dark: "#B3D6C9" } },
-          // Sopra e premuto cambia solo il colore del testo e dell'icona: più
-          // scuro del riposo in chiaro, più chiaro in scuro
-          ghostHover: { value: { base: "#1D3F2E", _dark: "#D3EAE1" } },
-          ghostActive: { value: { base: "#0F2419", _dark: "#F0F9F5" } },
+          // Sopra e premuto cambia solo il colore del testo e dell'icona: in
+          // chiaro sempre più scuro; in scuro bianco sopra, verde spento premuto
+          ghostHover: { value: { base: "#1D3F2E", _dark: "#FFFFFF" } },
+          ghostActive: { value: { base: "#0F2419", _dark: "#8FBBAA" } },
           // La scelta a segmenti: veli bianchi sulla guida `soft`
           segText: { value: { base: "#5E6057", _dark: "#ADB3AB" } },
           segHover: { value: { base: "rgba(255,255,255,.55)", _dark: "rgba(255,255,255,.06)" } },

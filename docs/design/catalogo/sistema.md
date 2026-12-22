@@ -40,7 +40,7 @@ Le tavole di riferimento (Sistema, Stati, Palette), la pillola di stato con il s
 - Testi: nessuna differenza
 - Layout: nessuna differenza
 - Componenti: pulsanti, segmenti, campi e voci della barra laterale come nella tavola Sistema
-- Stati: sopra, premuto, scelto, fuoco da tastiera (anello di 2 px a 2 px di distanza) e spento cambiano sempre uno sfondo o un bordo, mai solo il colore del testo; fatto in T25 per i pulsanti (`buttonPrimary`, `buttonSecondary`, `textLink`, `buttonDanger` di `src/ui.tsx`), `Segmented`, `NavItem` della barra, `menuButton`, `switchTrack`, `listRow`, `field` e `checkbox`; gli interruttori e le caselle delle schermate che hanno uno stile proprio passano a quelli comuni quando le corsie le rifanno. Unica eccezione, i pulsanti testuali (senza fondo né bordo propri, `.btn.g`): sopra e premuto cambiano solo il colore del testo e dell'icona, più scuro del riposo in chiaro e più chiaro in scuro (token `ctl.ghostHover` e `ctl.ghostActive`), e lo sfondo resta trasparente (T43)
+- Stati: sopra, premuto, scelto, fuoco da tastiera (anello di 2 px a 2 px di distanza) e spento cambiano sempre uno sfondo o un bordo, mai solo il colore del testo; fatto in T25 per i pulsanti (`buttonPrimary`, `buttonSecondary`, `textLink`, `buttonDanger` di `src/ui.tsx`), `Segmented`, `NavItem` della barra, `menuButton`, `switchTrack`, `listRow`, `field` e `checkbox`; gli interruttori e le caselle delle schermate che hanno uno stile proprio passano a quelli comuni quando le corsie le rifanno. Unica eccezione, i pulsanti testuali e quelli con la X (senza fondo né bordo propri, `.btn.g`): sopra e premuto cambiano solo il colore del testo e dell'icona, in chiaro più scuro del riposo, in scuro bianco sopra e verde spento premuto (token `ctl.ghostHover` e `ctl.ghostActive`), e lo sfondo resta trasparente (T43). La maniglia che sposta una pagina tiene lo sfondo: sta sopra la miniatura, e senza si perderebbe su una pagina scura
 
 Valori attesi, letti da `cp/stati.html` (chiaro) e `cp/stati-scuro.html` (scuro): sfondo composto fino al primo fondo opaco, colore del bordo (anche inset) e del testo, come `#RRGGBB`; `—` = non si controlla. Sopra, premuto e fuoco si provano sull'esemplare a riposo; nel segmento il riposo è l'opzione non scelta (`B/N`) e «scelto» quella scelta (`Colori`); il fuoco è un anello (outline) e non cambia sfondo, bordo e testo, salvo il campo, il cui bordo prende il colore del primario.
 
@@ -57,8 +57,8 @@ Valori attesi, letti da `cp/stati.html` (chiaro) e `cp/stati-scuro.html` (scuro)
 | secondario | fuoco | `#FFFFFF` | `#CFC6B7` | `#22261F` | `#242E2B` | `#4C5753` | `#E9E8E0` |
 | secondario | spento | `#E4DCD0` | — | `#595C53` | `#2D3835` | — | `#A9B0A8` |
 | testo | riposo | — | — | `#2E5B44` | — | — | `#B3D6C9` |
-| testo | sopra | — | — | `#1D3F2E` | — | — | `#D3EAE1` |
-| testo | premuto | — | — | `#0F2419` | — | — | `#F0F9F5` |
+| testo | sopra | — | — | `#1D3F2E` | — | — | `#FFFFFF` |
+| testo | premuto | — | — | `#0F2419` | — | — | `#8FBBAA` |
 | testo | fuoco | — | — | `#2E5B44` | — | — | `#B3D6C9` |
 | testo | spento | — | — | `#595C53` | — | — | `#A9B0A8` |
 | pericolo | riposo | `#FFFFFF` | `#EFC7B5` | `#B53A0A` | `#242E2B` | `#7A3A22` | `#F08A5D` |

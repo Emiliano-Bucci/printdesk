@@ -13,7 +13,7 @@ import { copyTile, desk, docCard, docPanel, expect, openApp, openSection, pill, 
 /** I colori di sopra e premuto, i token `ctl.ghostHover` e `ctl.ghostActive` */
 const ATTESI: Record<Tema, { sopra: string; premuto: string }> = {
   light: { sopra: "#1D3F2E", premuto: "#0F2419" },
-  dark: { sopra: "#D3EAE1", premuto: "#F0F9F5" },
+  dark: { sopra: "#FFFFFF", premuto: "#8FBBAA" },
 };
 
 interface Scena {
@@ -59,7 +59,8 @@ const SCENE: Scena[] = [
       await openApp(page, { scenario: "pronta" });
       await expect(zoneWord(page)).toHaveText("Pronta", { timeout: 10_000 });
       await copyTile(page).click();
-      return [page.getByRole("dialog", { name: "Fotocopia" }).getByRole("button", { name: "Annulla", exact: true })];
+      const foglio = page.getByRole("dialog", { name: "Fotocopia" });
+      return [foglio.getByRole("button", { name: "Annulla", exact: true }), foglio.getByRole("button", { name: "Chiudi", exact: true })];
     },
   },
   {

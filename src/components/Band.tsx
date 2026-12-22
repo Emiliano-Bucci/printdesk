@@ -3,7 +3,7 @@
 // ambra per gli avvisi, blu (oggi verde pino chiaro: resta il nome del tono) per le domande. Icona, titolo, testo e
 // a destra i pulsanti: il principale (il rimedio) è al massimo uno.
 import { useId, type ReactNode } from "react";
-import { CircleAlert, CircleCheck, Droplet, Info, X, type LucideIcon } from "lucide-react";
+import { CircleAlert, CircleCheck, Droplet, Info, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
 import { buttonPrimaryRaw, buttonSecondaryRaw, Spinner } from "../ui";
 
@@ -101,7 +101,6 @@ export function Band({
   icon,
   primary,
   secondary = [],
-  onClose,
   label,
   announce = tone !== "ambra",
   roomy = false,
@@ -115,8 +114,6 @@ export function Band({
   primary?: BandAction | null;
   /** Gli altri pulsanti, prima del rimedio */
   secondary?: BandAction[];
-  /** La chiusura (×) di un avviso che si può lasciar perdere */
-  onClose?: () => void;
   /** Il nome della regione per chi usa un lettore di schermo, se il titolo non basta */
   label?: string;
   /**
@@ -168,29 +165,6 @@ export function Band({
           ))}
           {primary && <ActionButton action={primary} primary roomy={roomy} />}
         </div>
-      )}
-      {onClose && (
-        <button
-          type="button"
-          aria-label="Chiudi"
-          onClick={onClose}
-          className={css({
-            border: 0,
-            bg: "transparent",
-            color: "muted",
-            p: "4px",
-            borderRadius: "6px",
-            display: "flex",
-            alignSelf: "center",
-            transition: "background {durations.ctl} {easings.ctl}, color {durations.ctl} {easings.ctl}",
-            // Sopra e premuto cambiano anche il fondo, non solo il colore della ×
-            _hover: { color: "text", bg: "softHover" },
-            _active: { color: "text", bg: "softActive" },
-            _focusVisible: { outline: "2px solid", outlineColor: "primary" },
-          })}
-        >
-          <X size={16} strokeWidth={2} aria-hidden="true" />
-        </button>
       )}
     </section>
   );

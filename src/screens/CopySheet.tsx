@@ -524,11 +524,12 @@ const closeButton = css({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  transition: "background {durations.ctl} {easings.ctl}",
+  transition: "color {durations.ctl} {easings.ctl}",
   // Il bersaglio resta grande quanto un dito
   _before: { content: '""', position: "absolute", inset: "-6px" },
-  "&:hover": { bg: "soft" },
-  "&:active, &:active:hover": { bg: "softHover" },
+  // Sopra e premuto cambia solo il colore, come i pulsanti testuali
+  "&:hover": { color: "ctl.ghostHover" },
+  "&:active, &:active:hover": { color: "ctl.ghostActive" },
 });
 
 const rowRaw = css.raw({
