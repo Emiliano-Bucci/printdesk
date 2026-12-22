@@ -26,6 +26,7 @@ import {
   test,
   zoneWord,
 } from "./fixtures";
+import { testSheetTitle, turnTitle } from "./aiuti/stampa";
 
 const choosePdf = async (page: Page, pages: number) => {
   await chooseFiles(page, { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(pages) });
@@ -86,12 +87,12 @@ test.describe("fronte/retro guidato", () => {
     await expect(printButton(page)).toHaveText("Stampa i fronti (1° giro)");
     await printButton(page).click();
 
-    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await expect(zoneWord(page)).toHaveText("Gira i fogli");
     expect(await sentNames(page)).toEqual(["pagina 1 di 3", "pagina 3 di 3"]);
     await page.getByRole("button", { name: "Ho rimesso i fogli, stampa i retro" }).click();
     await finished(page);
-    await expect(page.getByText("Sono usciti tutti i 2 fogli, fronte e retro.")).toBeVisible();
+    await expect(page.getByText("Sono usciti tutti e 2 i fogli, fronte e retro")).toBeVisible();
     expect(await sentNames(page)).toEqual(["pagina 1 di 3", "pagina 3 di 3", "pagina 2 di 3", "pagina bianca"]);
     await expectNoLayoutShift(page);
     await expectBackendHealthy(page);
@@ -102,14 +103,14 @@ test.describe("fronte/retro guidato", () => {
     await choosePdf(page, 3);
     await twoSided(page);
     await page.getByRole("button", { name: "Stampa il foglio di prova" }).click();
-    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Ho rimesso i fogli, stampa i retro" }).click();
 
-    await expect(page.getByRole("heading", { name: "Foglio di prova", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(testSheetTitle(page)).toBeVisible({ timeout: 15_000 });
     const tests = (await sentPages(page)).map((p) => p.jobName.replace(/ · #[0-9a-f]{4}$/, ""));
     expect(tests).toEqual([1, 3, 2, 4].map((n) => `Foglio di prova fronte-retro · pagina ${n} di 4`));
     await group(page, "Dietro all'1 c'è il numero…").getByRole("button", { name: "4" }).click();
-    await group(page, "La sua freccia punta in alto, come quella dell'1?").getByRole("button", { name: "No, è capovolto" }).click();
+    await group(page, "La freccia del 4 punta in alto, come quella dell'1?").getByRole("button", { name: "No, è capovolta" }).click();
     await page.getByRole("button", { name: "Salva", exact: true }).click();
 
     // Di nuovo il pannello, con lo stesso file: la prova resta, per rifarla se i retro escono storti
@@ -122,7 +123,7 @@ test.describe("fronte/retro guidato", () => {
     expect(Object.values(saved)).toEqual([{ reverse: true, upsideDown: true, checked: true }]);
 
     await printButton(page).click();
-    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Ho rimesso i fogli, stampa i retro" }).click();
     await finished(page);
     // I retro in ordine inverso: la stampante riprende per primo l'ultimo foglio
@@ -134,15 +135,15 @@ test.describe("fronte/retro guidato", () => {
     await choosePdf(page, 3);
     await twoSided(page);
     await page.getByRole("button", { name: "Stampa il foglio di prova" }).click();
-    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Ho rimesso i fogli, stampa i retro" }).click();
-    await expect(page.getByRole("heading", { name: "Foglio di prova", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(testSheetTitle(page)).toBeVisible({ timeout: 15_000 });
 
-    await page.getByRole("button", { name: "Non c'è un numero dietro: è stampato sopra il fronte" }).click();
-    await expect(page.getByText(/al passo 3: «Rimettili nel vassoio della carta con il lato bianco in alto/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Salva", exact: true })).toHaveCount(0);
+    await group(page, "Dietro all'1 c'è il numero…").getByRole("button", { name: "Nessuno" }).click();
+    await expect(page.getByText(/al passo 3: «Rimetti i fogli con il lato bianco in alto/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Salva", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Ristampa la prova" }).click();
-    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     // I 4 della prima prova, poi i 2 fronti della seconda, con gli stessi retro di prima
     const tests = (await sentNames(page)).map((n) => n.replace("Foglio di prova fronte-retro · ", ""));
     expect(tests).toEqual([1, 3, 2, 4, 1, 3].map((n) => `pagina ${n} di 4`));
@@ -154,10 +155,10 @@ test.describe("fronte/retro guidato", () => {
     await choosePdf(page, 4);
     await twoSided(page);
     await printButton(page).click();
-    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Non stampare i retro" }).click();
     await expect(page.getByRole("heading", { name: "Stampa annullata" })).toBeVisible();
-    await expect(page.getByText("Sono uscite 2 facciate su 4.")).toBeVisible();
+    await expect(page.getByText("Sono uscite 2 facciate su 4")).toBeVisible();
     expect(await sentNames(page)).toEqual(["pagina 1 di 4", "pagina 3 di 4"]);
     await expectBackendHealthy(page);
   });

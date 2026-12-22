@@ -17,6 +17,7 @@ import { ARCHIVE_24, PRINTS, PRINTS_NOW, SCENARIOS } from "../src/e2e/scenarios"
 import type { PrintRecord } from "../src/lib/printRecord";
 import type { PrintSettings } from "../src/lib/printOptions";
 import { backend, editorTitle, expect, goTo, holdJobs, makePdf, navItem, openApp, openPrint, printButton, sentPages, test, zoneWord } from "./fixtures";
+import { firstSheetWaiting } from "./aiuti/stampa";
 
 /** relazione.pdf: oggi alle 10.40, 3 pagine, 2 copie delle pagine 1-2 */
 const RELAZIONE = PRINTS[0].entry;
@@ -195,7 +196,7 @@ test("scrivania-ristampa-spenta-durante-una-stampa: Ristampa così e Modifica e 
   await openPrint(page, { scenario: "documenti-stampe", file: { name: "volantino.pdf", mimeType: "application/pdf", buffer: makePdf(3) } });
   await holdJobs(page, true);
   await printButton(page).click();
-  await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
+  await expect(firstSheetWaiting(page)).toBeVisible({ timeout: 10_000 });
 
   // Dall'editor a finestra intera (T6): Chiudi, e la stampa continua
   await goTo(page, "Scrivania");

@@ -45,6 +45,7 @@ import {
   zoneWord,
   type ScenarioName,
 } from "./fixtures";
+import { firstSheetWaiting } from "./aiuti/stampa";
 
 /** Il titolo del pannello, "Scansiona più pagine" */
 const panelTitle = (page: Page) => page.getByRole("heading", { name: "Scansiona più pagine" });
@@ -362,7 +363,7 @@ test("scansione-durante-una-stampa: con una stampa in corso il riquadro Scansion
   await holdJobs(page, true);
   await printButton(page).click();
   // La prima pagina è nella stampante e nessun foglio è ancora uscito
-  const progress = page.getByRole("main").getByText(/^0 di 3 fogli stampati · pagina 1/);
+  const progress = firstSheetWaiting(page);
   await expect(progress).toBeVisible({ timeout: 10_000 });
 
   // Sulla Scrivania, mentre la stampa va avanti

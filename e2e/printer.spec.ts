@@ -22,6 +22,7 @@ import {
   zoneWord,
   type ScenarioName,
 } from "./fixtures";
+import { firstSheetWaiting } from "./aiuti/stampa";
 import {
   cartridge,
   findAgain,
@@ -162,7 +163,7 @@ test("durante una stampa i comandi sono spenti, e dicono perché", async ({ page
   await openPrint(page, { scenario: "stampante-dettagli" });
   await holdJobs(page, true);
   await printButton(page).click();
-  await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
+  await expect(firstSheetWaiting(page)).toBeVisible({ timeout: 10_000 });
   await goTo(page, "Stampante");
   for (const name of ["Pulisci le testine", "Allinea le cartucce", "Stampa una pagina di prova"]) {
     await expect(row(page, name)).toBeDisabled();

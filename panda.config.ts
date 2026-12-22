@@ -316,6 +316,18 @@ export default defineConfig({
           heading: { value: { base: "#CBC2B3", _dark: "#CCCEC6" } },
           line: { value: { base: "#E0D7CA", _dark: "#E5E4DC" } },
         },
+        // La stampa in corso nell'editor (tavole cp/editor-incorso, -girafogli e
+        // -foglioprova, chiare e scure): il cerchio di un passo da fare, il
+        // foglietto accanto al nome, il numero sui fogli disegnati e il vassoio
+        run: {
+          todo: { value: { base: "#BFB6A7", _dark: "#A9D0C1" } },
+          sheetEdge: { value: { base: "#D3CABB", _dark: "#D7D8D0" } },
+          sheetNumber: { value: { base: "#848176", _dark: "#868E87" } },
+          // Quello che c'è scritto sul foglio bianco: carta anche al buio
+          blank: { value: { base: "#5F6158", _dark: "#66716B" } },
+          tray: { value: { base: "#DDD4C6", _dark: "#33403C" } },
+          trayFront: { value: { base: "#CFC6B7", _dark: "#4C5753" } },
+        },
         // La stampante disegnata del foglio Fotocopia (cp/fotocopia*.html): il
         // corpo, la cornice e il coperchio, la fessura dell'alimentatore, il vetro
         scanner: {

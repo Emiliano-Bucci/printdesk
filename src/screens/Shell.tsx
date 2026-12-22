@@ -126,6 +126,9 @@ export function Shell(props: {
     if (p === "editor") opener.current = openedBy ? { from: pageRef.current, id: openedBy } : null;
     setPage(p);
   }, []);
+  // Un file scelto dal risultato di una stampa: la pagina resta l'editor, ma il
+  // pulsante premuto se ne va col risultato, e il focus va dove andrebbe aprendolo
+  const [reopened, setReopened] = useState(0);
   const lastPage = useRef(page);
   useEffect(() => {
     const leftEditor = lastPage.current === "editor";
@@ -148,7 +151,7 @@ export function Shell(props: {
     if (!heading) return;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
-  }, [page]);
+  }, [page, reopened]);
   const canChoose = !printing && !props.search;
   // Un file nuovo vuol dire passare ad altro: il risultato della stampa di prima
   // (e la sua ripresa) se ne va, così «Riprendi» non ristampa il file vecchio
@@ -157,6 +160,10 @@ export function Shell(props: {
   // Il riquadro che ha chiesto il file (non un file trascinato)
   const choosingFrom = useRef<string | null>(null);
   const onChosen = useCallback(() => {
+    if (pageRef.current === "editor" && runRef.current.state) {
+      focusTitle.current = true;
+      setReopened((n) => n + 1);
+    }
     runRef.current.dismiss();
     goInside("editor", choosingFrom.current);
     choosingFrom.current = null;
@@ -438,6 +445,7 @@ export function Shell(props: {
           run={editorRun}
           draft={draft}
           onAdd={() => canChooseRef.current && addInput.current?.click()}
+          onPick={pick}
           onClose={closeEditor}
           // Stampa e scansione non vanno insieme: la stampante ne fa una alla volta
           blocked={scanning ? "Non durante una scansione" : undefined}

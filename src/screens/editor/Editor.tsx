@@ -37,17 +37,18 @@ import { usePrintSettings } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
 import { CropStage } from "./CropStage";
 import { DocHead } from "./DocHead";
-import { DuplexCheck } from "./DuplexCheck";
+import { type Answers, DuplexCheck, DuplexSide, NO_ANSWERS } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
 import { isOnePhoto, panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
 import { SavePanel, useDocSave, type DocSource, type OnSaved, type ReplacePages, type SavePages } from "./panels/SavePanel";
 import { SharePanel, useDocShare } from "./panels/SharePanel";
 import { lastOf, SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
 import { Preview } from "./Preview";
-import { RunPaused } from "./RunPaused";
+import { underPreviewText } from "./parts";
+import { RunPausedSide } from "./RunPaused";
 import { RunProgress } from "./RunProgress";
 import { RunResult } from "./RunResult";
-import { TurnSheets } from "./TurnSheets";
+import { TurnSheets, TurnSide } from "./TurnSheets";
 
 interface Props {
   printer: SavedPrinter;
@@ -58,6 +59,8 @@ interface Props {
   draft: EditorDraft;
   /** Apre la scelta dei file da aggiungere in fondo */
   onAdd: () => void;
+  /** Apre la scelta di un altro file da stampare: scelto, prende il posto di questo */
+  onPick: () => void;
   /** Torna alla Scrivania: la stampa in corso continua */
   onClose: () => void;
   /** Perché ora non si stampa: una scansione in corso (stampa e scansione
@@ -107,6 +110,7 @@ export function Editor({
   run,
   draft,
   onAdd,
+  onPick,
   onClose,
   blocked,
   autoPrint,
@@ -161,6 +165,8 @@ export function Editor({
   const halt = running && rs && rs.phase !== "turn" ? haltFor(rs, status, error) : undefined;
   const tried = info?.testSheet;
   const testDone = !!rs && !!tried && rs.phase === "done";
+  // Le risposte al foglio di prova, contate nel pannello
+  const [answers, setAnswers] = useState<Answers>(NO_ANSWERS);
 
   // Come sta la pagina davvero: senza bordi Adatta diventa Riempi, per l'anteprima e per le miniature
   const fit = effectiveFit(draft.fit, print.borderless);
@@ -257,21 +263,24 @@ export function Editor({
     center = <ScanStage session={session} />;
   } else if (testDone && tried && rs) {
     center = (
-      <div className={runCenter}>
+      // Le pagine del documento non c'entrano con la prova: il centro prende anche la loro colonna
+      <div className={css(runCenterRaw, { gridColumn: "1 / 3", px: "40px" })}>
         <DuplexCheck
           tried={tried.duplex}
+          saved={duplex}
           onSave={(setup) => {
             confirmDuplex(setup);
             run.dismiss();
           }}
           onRetry={(setup) => {
-            if (setup) confirmDuplex(setup);
+            // Le risposte valgono per questa prova: la calibrazione la registra solo Salva
             run.dismiss();
             // La stessa carta e lo stesso colore della prova appena fatta:
             // non dipende dalle capacità, che potrebbero essere da rileggere
             run.startTestSheet({ ...tried, duplex: setup ?? tried.duplex });
           }}
           onClose={run.dismiss}
+          onAnswers={setAnswers}
           blocked={blocked}
         />
       </div>
@@ -279,14 +288,7 @@ export function Editor({
   } else if (rs && running && rs.phase === "turn") {
     center = (
       <div className={runCenter}>
-        <TurnSheets
-          run={rs}
-          fileName={fileName}
-          summaryText={summaryText}
-          canceling={run.canceling}
-          onTurned={run.turned}
-          onCancel={run.cancel}
-        />
+        <TurnSheets run={rs} pages={(info?.sheets ?? []).slice(0, rs.turnAt ?? 0).flatMap((s) => (s.page === null ? [] : [s.page]))} />
       </div>
     );
   } else {
@@ -315,6 +317,8 @@ export function Editor({
           turns={draft.turns}
           onRotate={draft.rotate}
           locked={!!rs}
+          runText={rs ? underPreviewText(rs, !!halt) : undefined}
+          running={running}
           onCrop={(p) => setCropping({ doc: draft.docKey, page: p })}
           scan={session ? { onDelete: deletePage, saving: session.saving } : undefined}
         />
@@ -322,27 +326,35 @@ export function Editor({
     );
   }
 
+  // «Fatto» lascia il documento e torna alla Scrivania
+  const leave = () => {
+    run.dismiss();
+    draft.clear();
+    onClose();
+  };
   let side: ReactNode;
-  if (rs && !testDone && !running) {
+  if (rs && testDone) {
+    // La prova non è il documento, ma si fa per lui: il pannello dice il suo nome
+    side = <DuplexSide sheets={rs.turnAt ?? rs.total} fileName={draft.name ?? (draft.files.length ? documentName(draft.files) : fileName)} answers={answers} />;
+  } else if (rs && !running) {
     side = (
       <RunResult
         run={rs}
         resumeSheet={run.resumeSheet}
         fileName={fileName}
         summaryText={summaryText}
-        onAnother={() => {
-          run.dismiss();
-          draft.clear();
-          onClose();
-        }}
+        onDone={leave}
+        onAnother={onPick}
         onBack={run.dismiss}
         onResume={run.resume}
         blocked={blocked}
       />
     );
+  } else if (rs && rs.phase === "turn") {
+    side = <TurnSide run={rs} fileName={fileName} canceling={run.canceling} onTurned={run.turned} onCancel={run.cancel} />;
   } else if (rs && halt) {
     side = (
-      <RunPaused
+      <RunPausedSide
         run={rs}
         alert={halt}
         fileName={fileName}
@@ -392,28 +404,30 @@ export function Editor({
       )}
       {/* Durante il ritaglio la colonna, l'anteprima e il pannello restano, nascosti: tengono il loro stato */}
       <div className={css({ display: cropPage === null ? "contents" : "none" })}>
-        <PageStrip
-          doc={draft.doc}
-          list={session ? session.pages : draft.list}
-          sheet={print.media}
-          fit={fit}
-          turns={draft.turns}
-          current={page}
-          onSelect={setSelected}
-          onToggle={draft.toggle}
-          onMove={session ? session.move : draft.move}
-          marks={marks}
-          ended={rs?.phase === "failed" || rs?.phase === "canceled"}
-          onAdd={onAdd}
-          adding={draft.counting && !!draft.pages}
-          addError={draft.addError}
-          scan={session ? { pending: session.current } : undefined}
-        />
+        {!testDone && (
+          <PageStrip
+            doc={draft.doc}
+            list={session ? session.pages : draft.list}
+            sheet={print.media}
+            fit={fit}
+            turns={draft.turns}
+            current={page}
+            onSelect={setSelected}
+            onToggle={draft.toggle}
+            onMove={session ? session.move : draft.move}
+            marks={marks}
+            ended={rs?.phase === "failed" || rs?.phase === "canceled"}
+            onAdd={onAdd}
+            adding={draft.counting && !!draft.pages}
+            addError={draft.addError}
+            scan={session ? { pending: session.current } : undefined}
+          />
+        )}
         {center}
         {session && scan ? (
           <ScanPanel scanner={scan.scanner} session={session} sheet={print.media} blocked={scan.blocked} />
         ) : side ? (
-          <aside aria-label="Pannello" className={css(panelRaw)}>
+          <aside aria-label="Pannello" className={panelStyle}>
             {side}
           </aside>
         ) : (
@@ -451,7 +465,7 @@ export function Editor({
                 </>
               }
               warning={status && printNotice(describe(status))}
-              blocked={blocked ?? (testDone ? "Prima rispondi alle domande sul foglio di prova." : undefined)}
+              blocked={blocked}
               duplex={duplex}
               onPrint={(settings, choices, chosen) => {
                 if (draft.files.length && draft.pages) {
@@ -505,19 +519,6 @@ function ArrivedNotice({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-// Le viste della stampa nel pannello: schede piene, una sotto l'altra
-const panelRaw = css.raw({
-  display: "flex",
-  flexDirection: "column",
-  gap: "16px",
-  minH: 0,
-  overflowY: "auto",
-  p: "20px",
-  bg: "card",
-  borderLeft: "1px solid {colors.divider}",
-  "& section": { maxW: "none", boxShadow: "none", bg: "zone" },
-});
-
 const staleNote = css({
   m: 0,
   mb: "12px",
@@ -533,14 +534,15 @@ const staleNote = css({
   color: "warningText",
 });
 
-const runCenter = css({
+// I fogli da girare e il foglio di prova, sul tavolo al posto dell'anteprima
+const runCenterRaw = css.raw({
   display: "flex",
   flexDirection: "column",
-  gap: "18px",
   minW: 0,
   minH: 0,
   overflowY: "auto",
   bg: "zone",
-  p: "32px",
-  "& > section": { bg: "card" },
+  py: "18px",
+  px: "24px",
 });
+const runCenter = css(runCenterRaw);

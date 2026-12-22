@@ -1,13 +1,83 @@
-// La stampa ferma per un avviso della stampante (design/proposte-ux/b7-stampa-avviso.html).
-// Nel pannello dell'editor le due schede vanno una sotto l'altra.
-import { css } from "../../../styled-system/css";
+// La stampa ferma per un avviso della stampante. Nel pannello dell'editor
+// (`RunPausedSide`, tavola cp/editor-pausa.html) il passo fermo, la fascia con
+// il motivo e i pulsanti in fondo; nel foglio Fotocopia (`RunPaused`) le due
+// schede di sempre, una sotto l'altra.
+import { CircleAlert } from "lucide-react";
+import { css, cx } from "../../../styled-system/css";
 import type { Alert } from "../../lib/describe";
 import type { RunState } from "../../lib/printRun";
 import { pausedAt } from "../../lib/runText";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
-import { accent, card, panelTitle } from "../../ui";
-import { AlertBand } from "../../components/Alerts";
-import { CancelButton, FileLine, KEEP_OPEN, Steps } from "./parts";
+import { accent, card, panelTitle, Spinner } from "../../ui";
+import { AlertBand, remedyLabel } from "../../components/Alerts";
+import { Band } from "../../components/Band";
+import {
+  CancelButton,
+  CancelRun,
+  currentSheet,
+  FileLine,
+  footPrimary,
+  fromSheet,
+  KEEP_OPEN,
+  PanelSteps,
+  panelSteps,
+  panelSummary,
+  PrintSide,
+  sideBand,
+  smallText,
+  Steps,
+} from "./parts";
+
+export function RunPausedSide({
+  run,
+  alert,
+  fileName,
+  summaryText,
+  state,
+  canceling,
+  onCancel,
+}: {
+  run: RunState;
+  alert: Alert;
+  fileName: string;
+  summaryText: string;
+  state: PrinterStatusState;
+  canceling: boolean;
+  onCancel: () => void;
+}) {
+  // Il rimedio della fascia della Scrivania: rilegge lo stato della stampante
+  const fix = remedyLabel(alert);
+  // Con la carta la stampa riparte dal foglio fermo, senza rifare quelli usciti
+  const restart = alert.id === "paper" ? ` La stampa riparte ${fromSheet(run, currentSheet(run))}.` : "";
+  return (
+    <PrintSide
+      title="Stampa in pausa"
+      fileName={fileName}
+      detail={panelSummary(summaryText)}
+      row
+      footer={
+        <>
+          <CancelRun canceling={canceling} onCancel={onCancel}>
+            Annulla
+          </CancelRun>
+          {fix && (
+            <button type="button" className={footPrimary} onClick={state.refresh} disabled={state.refreshing || canceling}>
+              {state.refreshing && <Spinner size={14} />}
+              {fix}
+            </button>
+          )}
+        </>
+      }
+    >
+      <PanelSteps steps={panelSteps(run, true)} />
+      <div className={sideBand}>
+        <Band tone="rosso" icon={CircleAlert} title={alert.title} text={`${alert.action}${restart}`} roomy />
+      </div>
+      {/* In fondo, nello spazio che resta: la fascia e i passi non si spostano */}
+      <span className={cx(smallText, css({ mt: "auto", pb: "12px" }))}>{KEEP_OPEN}</span>
+    </PrintSide>
+  );
+}
 
 export function RunPaused({
   run,

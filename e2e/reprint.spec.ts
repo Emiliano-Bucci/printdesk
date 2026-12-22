@@ -29,6 +29,7 @@ import {
   test,
   zoneWord,
 } from "./fixtures";
+import { firstSheetWaiting } from "./aiuti/stampa";
 
 /** relazione.pdf (3 pagine) e foto-mare.jpg (una foto 10 × 15 senza bordi) */
 const RELAZIONE = PRINTS[0].entry;
@@ -347,7 +348,7 @@ test("ristampa-spenta-durante-una-stampa: Ristampa così e Cambia e stampa spent
   await openPrint(page, { scenario: "documenti-stampe" });
   await holdJobs(page, true);
   await printButton(page).click();
-  await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
+  await expect(firstSheetWaiting(page)).toBeVisible({ timeout: 10_000 });
 
   await goTo(page, "Documenti");
   await choosePrint(page, "relazione.pdf");

@@ -15,6 +15,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { PRINTS_NOW } from "../src/e2e/scenarios";
 import { chooseFiles, desk, editorTitle, expect, goTo, holdJobs, makePdf, navItem, openApp, printButton, test, zoneWord } from "./fixtures";
+import { firstSheetWaiting } from "./aiuti/stampa";
 
 const PRINTING = "Non durante una stampa";
 
@@ -176,7 +177,7 @@ test("scrivania: recenti, spenti durante una stampa con il motivo", async ({ pag
   await expect(printButton(page)).toBeEnabled({ timeout: 10_000 });
   await holdJobs(page, true);
   await printButton(page).click();
-  await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
+  await expect(firstSheetWaiting(page)).toBeVisible({ timeout: 10_000 });
 
   // Dall'editor alla Scrivania: la stampa continua
   await goTo(page, "Scrivania");

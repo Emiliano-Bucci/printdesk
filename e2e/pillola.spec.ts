@@ -3,6 +3,7 @@
 // cp/sistema.html). Le parti della pillola: fixtures.ts, `pill`.
 import type { Locator, Page } from "@playwright/test";
 import { backend, copyTile, editorTitle, expect, goTo, holdJobs, navItem, openApp, openMoreOptions, openPrint, optionSwitch, pill, PILL_DOT, pillDetail, pillDotColor, pillPanel, pillPart, pillWord, printButton, runSteps, scanButton, setScenario, sidebar, test, zoneWord } from "./fixtures";
+import { turnTitle } from "./aiuti/stampa";
 import { printHeldAtSheet } from "./aiuti/scrivania";
 
 /** Il pallino della pillola ha il colore della tavola Sistema */
@@ -134,7 +135,7 @@ test.describe("pillola: gli stati", () => {
     await optionSwitch(page, "Fronte e retro").click();
     await expect(optionSwitch(page, "Fronte e retro")).toHaveAttribute("aria-checked", "true");
     await printButton(page).click();
-    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await expect(pillWord(page)).toHaveText("Gira i fogli");
     await expectDot(page, PILL_DOT.warn);
   });

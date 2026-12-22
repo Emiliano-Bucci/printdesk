@@ -25,6 +25,7 @@ import {
   zoneWord,
 } from "./fixtures";
 import { cropButton, cropHeading, cropPanel, cropSize, openCrop } from "./aiuti/ritaglio";
+import { firstSheetWaiting } from "./aiuti/stampa";
 
 // ——— I file che arrivano ———
 
@@ -70,7 +71,7 @@ const HOLD_MS = 800;
 // ——— La stampa ———
 
 const finished = (page: Page) => expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
-const firstPageWaiting = (page: Page) => page.getByText(/^0 di 3 fogli stampati · pagina 1/);
+const firstPageWaiting = (page: Page) => firstSheetWaiting(page);
 
 // ——— Il pannello, le schede e il ritaglio (come e2e/editor-out.spec.ts) ———
 

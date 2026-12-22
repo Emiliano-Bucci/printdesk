@@ -2,7 +2,8 @@
 // scelto, disegnata come uscirà, con il margine che la stampante non
 // raggiunge. Sopra, al centro: Ritaglia, le due rotazioni e come sta la pagina
 // sul foglio (Adatta · Reale · Riempi); sotto: quale foglio si vede, con le
-// pagine escluse, e lo zoom. Le pagine si sfogliano dalla colonna a sinistra.
+// pagine escluse, e lo zoom; durante la stampa, dov'è arrivata. Le
+// pagine si sfogliano dalla colonna a sinistra.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Crop, Minus, Plus, RotateCcw, RotateCw, Trash } from "lucide-react";
 import { css } from "../../../styled-system/css";
@@ -40,6 +41,10 @@ interface Props {
   onRotate: (page: number, by: 1 | -1) => void;
   /** Durante la stampa e sul suo risultato: si guarda, non si cambia */
   locked: boolean;
+  /** Durante e dopo la stampa, al posto della riga sotto: "Sta stampando il foglio 2" */
+  runText?: string;
+  /** La stampa va avanti o è in pausa: la barra in alto è sbiadita. Finita, torna piena (spenta) */
+  running?: boolean;
   /** Apre il ritaglio della pagina */
   onCrop?: (page: number) => void;
   /**
@@ -55,7 +60,7 @@ function overflows(size: PageSize, media: MediaChoice, turns: number | undefined
   return rect.width > media.widthHmm + 50 || rect.height > media.heightHmm + 50;
 }
 
-export function Preview({ doc, order, page, excluded, media, borderless, fit, onFit, turns, onRotate, locked, onCrop, scan }: Props) {
+export function Preview({ doc, order, page, excluded, media, borderless, fit, onFit, turns, onRotate, locked, runText, running = false, onCrop, scan }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -74,7 +79,9 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
   const sheetW = (media?.widthHmm ?? 21000) / 100;
   const sheetH = (media?.heightHmm ?? 29700) / 100;
   const fitZoom = area ? Math.max(ZOOM_MIN, Math.min(1, (area.w - 64) / (sheetW * CSS_PX_PER_MM), (area.h - 64) / (sheetH * CSS_PX_PER_MM))) : 0.5;
-  const zoom = chosenZoom ?? fitZoom;
+  // Durante e dopo la stampa i pulsanti dello zoom non ci sono: si vede il foglio
+  // intero. Tornati alle opzioni vale di nuovo lo zoom scelto
+  const zoom = runText === undefined ? (chosenZoom ?? fitZoom) : fitZoom;
   const scale = zoom * CSS_PX_PER_MM;
   // Abbastanza punti per lo schermo, a gradini: lo zoom non ridisegna a ogni clic
   const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
@@ -112,8 +119,8 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
         role="toolbar"
         aria-label="Pagina sul foglio"
         className={toolbar}
-        // Durante la stampa si vede che la barra è ferma (tavola cp/editor-incorso.html)
-        style={{ opacity: locked ? 0.45 : 1 }}
+        // Durante la stampa si vede che la barra è ferma (tavole cp/editor-incorso.html e cp/editor-finita.html)
+        style={{ opacity: running ? 0.45 : 1 }}
       >
         <button
           type="button"
@@ -208,32 +215,39 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
         </Popover>
       </div>
 
-      <div className={footer}>
-        <span>
-          {page === null
-            ? "\u00a0"
-            : at < 0
-              ? `La pagina ${page} non si stampa`
-              : `${scan ? "Pagina" : "Foglio"} ${at + 1} di ${order.length}${locked || scan ? "" : excludedText(excluded)}`}
-        </span>
-        <span className={css({ display: "flex", alignItems: "center", gap: "8px" })}>
-          <button type="button" className={zoomButton} aria-label="Rimpicciolisci" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(-ZOOM_STEP)}>
-            <Minus size={16} strokeWidth={2} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={zoomValue}
-            title="Tutto il foglio"
-            aria-label={`Zoom ${Math.round(zoom * 100)}%: mostra tutto il foglio`}
-            onClick={() => setZoom(null)}
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <button type="button" className={zoomButton} aria-label="Ingrandisci" disabled={zoom >= ZOOM_MAX} onClick={() => zoomBy(ZOOM_STEP)}>
-            <Plus size={16} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </span>
-      </div>
+      {runText !== undefined ? (
+        // Durante la stampa la riga dice dov'è arrivata, senza lo zoom (tavola cp/editor-incorso.html)
+        <div className={footer}>
+          <span>{runText}</span>
+        </div>
+      ) : (
+        <div className={footer}>
+          <span>
+            {page === null
+              ? "\u00a0"
+              : at < 0
+                ? `La pagina ${page} non si stampa`
+                : `${scan ? "Pagina" : "Foglio"} ${at + 1} di ${order.length}${scan ? "" : excludedText(excluded)}`}
+          </span>
+          <span className={css({ display: "flex", alignItems: "center", gap: "8px" })}>
+            <button type="button" className={zoomButton} aria-label="Rimpicciolisci" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(-ZOOM_STEP)}>
+              <Minus size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={zoomValue}
+              title="Tutto il foglio"
+              aria-label={`Zoom ${Math.round(zoom * 100)}%: mostra tutto il foglio`}
+              onClick={() => setZoom(null)}
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button type="button" className={zoomButton} aria-label="Ingrandisci" disabled={zoom >= ZOOM_MAX} onClick={() => zoomBy(ZOOM_STEP)}>
+              <Plus size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </span>
+        </div>
+      )}
     </section>
   );
 }
@@ -319,6 +333,8 @@ const footer = css({
   justifyContent: "space-between",
   alignItems: "center",
   flexShrink: 0,
+  // Alta come i pulsanti dello zoom anche senza: quando parte la stampa il foglio non cresce
+  minH: "28px",
   fontSize: "13px",
   color: "muted",
   fontVariantNumeric: "tabular-nums",

@@ -24,19 +24,25 @@ const ON_BOARDS = new Set(["paper", "unreachable", "stalled"]);
  * foglio inceppato e cartuccia si controllano di nuovo, chi non risponde si
  * riprova. Lo sportello basta chiuderlo: nessun pulsante.
  */
-function remedy(alert: Alert, state: Pick<PrinterStatusState, "refresh" | "refreshing">): BandAction | null {
-  const check = (label: string, icon?: LucideIcon): BandAction => ({ label, icon, onClick: state.refresh, busy: state.refreshing });
+export function remedyLabel(alert: Pick<Alert, "id">): string | null {
   switch (alert.id) {
     case "door":
       return null;
     case "paper":
-      return check("Ho messo la carta");
+      return "Ho messo la carta";
     case "unreachable":
     case "stalled":
-      return check("Riprova ora", RotateCw);
+      return "Riprova ora";
     default:
-      return check("Fatto, controlla");
+      return "Fatto, controlla";
   }
+}
+
+function remedy(alert: Alert, state: Pick<PrinterStatusState, "refresh" | "refreshing">): BandAction | null {
+  const label = remedyLabel(alert);
+  if (!label) return null;
+  const again = alert.id === "unreachable" || alert.id === "stalled";
+  return { label, icon: again ? RotateCw : undefined, onClick: state.refresh, busy: state.refreshing };
 }
 
 /**

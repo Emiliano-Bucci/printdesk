@@ -1,16 +1,29 @@
-// Com'è andata: finita, annullata o non riuscita, con la ripresa dal foglio
-// dove si è fermata.
-import { Check, RotateCw, X } from "lucide-react";
+// Com'è andata, nel pannello (tavole cp/editor-finita.html e
+// cp/editor-nonriuscita.html): finita, annullata o non riuscita, con la ripresa
+// dal foglio dove si è fermata.
 import { css } from "../../../styled-system/css";
-import { token } from "../../../styled-system/tokens";
+import { Band } from "../../components/Band";
 import type { ArchiveOutcome, RunState, Sheet, StopCause } from "../../lib/printRun";
-import { plural } from "../../lib/words";
-import { accent, buttonPrimary, buttonSoft, cardRaw, iconTile, panelTitle } from "../../ui";
-import { FileLine, sideWords } from "./parts";
+import { capitalize } from "../../lib/words";
+import {
+  currentSheet,
+  footMain,
+  footPlain,
+  footSecondary,
+  PanelSteps,
+  panelSteps,
+  panelSummary,
+  PrintSide,
+  sideBand,
+  printedOf,
+  smallText,
+  stoppedStep,
+} from "./parts";
 
 /**
- * Quanti fogli sono usciti. Col fronte/retro, a stampa finita si contano i
- * fogli di carta; a metà le facciate, perché un foglio può avere solo il fronte.
+ * Quanti fogli sono usciti. Col fronte/retro, a stampa finita e nel giro dei
+ * fronti si contano i fogli di carta; nei retro le facciate, perché un foglio
+ * può avere solo il fronte.
  */
 export function outcomeText(run: Pick<RunState, "phase" | "printed" | "total" | "turnAt" | "skipped">): string {
   const { phase, printed, total, turnAt, skipped } = run;
@@ -19,17 +32,18 @@ export function outcomeText(run: Pick<RunState, "phase" | "printed" | "total" | 
     const both = turnAt === null ? "" : ", fronte e retro";
     // Lasciati indietro con "Riprendi dal retro successivo": il foglio è uscito, il retro no
     const left = skipped === 0 ? "" : skipped === 1 ? ", un retro saltato" : `, ${skipped} retro saltati`;
-    return paper === 1 ? `Il foglio è uscito${both}${left}.` : `Sono usciti tutti i ${paper} fogli${both}${left}.`;
+    return paper === 1 ? `Il foglio è uscito${both}${left}.` : `Sono usciti tutti e ${paper} i fogli${both}${left}.`;
   }
+  if (printed === 0) return "Non è uscito nessun foglio.";
   // "foglio" è maschile, "facciata" femminile
-  const female = turnAt !== null;
-  if (printed === 0) return female ? "Non è uscita nessuna facciata." : "Non è uscito nessun foglio.";
+  const female = turnAt !== null && printed >= turnAt;
   const verb = printed === 1 ? (female ? "È uscita" : "È uscito") : female ? "Sono uscite" : "Sono usciti";
-  return `${verb} ${plural(printed, ...sideWords(run))} su ${total}.`;
+  return `${verb} ${printedOf(run)}.`;
 }
 
-/** La riga sotto l'esito, quando una stampa riuscita non è finita in Documenti */
-export const ARCHIVE_TEXT: Record<Exclude<ArchiveOutcome, "saved">, string> = {
+/** La riga sotto l'esito di una stampa riuscita: se è finita in Documenti */
+export const ARCHIVE_TEXT: Record<ArchiveOutcome, string> = {
+  saved: "Salvata in Documenti: la ristampi uguale quando vuoi.",
   "not-saved": "Stampa riuscita, ma non salvata in Documenti.",
   "not-archivable": "Si salvano in Documenti solo le stampe di un PDF o di un JPEG.",
 };
@@ -39,13 +53,17 @@ type Resumable = Pick<RunState, "resumeFrom" | "copies" | "turnAt" | "total">;
 /** Fronte/retro, fermata su un retro: i fogli girati sono già nel vassoio */
 const onBack = (run: Resumable) => run.turnAt !== null && run.resumeFrom !== null && run.resumeFrom >= run.turnAt;
 
-/** "Riprova", "Riprendi da pagina 2", "Riprendi da pagina 2, copia 1", "Riprendi da questo retro" */
+/**
+ * "Riprova", "Riprendi dal foglio 2" (come sulla Scrivania), "Riprendi da
+ * pagina 2, copia 1" con più copie, "Riprendi da questo retro"
+ */
 export function resumeLabel(run: Resumable, sheet: Sheet | null): string | null {
   if (run.resumeFrom === null || !sheet) return null;
   if (run.resumeFrom === 0) return "Riprova";
   if (onBack(run)) return "Riprendi da questo retro";
   const page = sheet.page === null ? "Riprendi dalla pagina bianca" : `Riprendi da pagina ${sheet.page}`;
-  return run.copies > 1 ? `${page}, copia ${sheet.copy}` : page;
+  if (run.copies > 1) return `${page}, copia ${sheet.copy}`;
+  return sheet.page === null ? page : `Riprendi dal foglio ${run.resumeFrom + 1}`;
 }
 
 /** La causa detta in breve dopo quanto è uscito, sulla Scrivania */
@@ -94,11 +112,61 @@ export function backResume(run: Resumable, sheet: Sheet | null): { check: string
   };
 }
 
+/**
+ * Il foglio fermo con le parole del pulsante che riprende (`resumeLabel`): "il
+ * foglio 2", "la pagina 2, copia 1" con più copie, "il retro della pagina 3".
+ * `ending`: la vocale del participio
+ */
+function stoppedSheet(run: Resumable & Pick<RunState, "printed">, sheet: Sheet | null): { name: string; ending: "o" | "a" } {
+  const n = currentSheet(run);
+  if (sheet && onBack(run) && sheet.front !== undefined) {
+    return { name: `il retro della pagina ${sheet.front}${run.copies > 1 ? `, copia ${sheet.copy}` : ""}`, ending: "o" };
+  }
+  const page = sheet?.page === null ? "la pagina bianca" : `la pagina ${sheet?.page}`;
+  if (sheet && run.copies > 1) return { name: `${page}, copia ${sheet.copy}`, ending: "a" };
+  return sheet?.page === null ? { name: page, ending: "a" } : { name: `il foglio ${n}`, ending: "o" };
+}
+
+/** La pagina è troppo grande per la stampante (client-error-request-entity-too-large), il solo codice che parla del peso */
+const TOO_LARGE = /codice IPP 0x0408\b/;
+
+/**
+ * Cosa dice la fascia di una stampa non riuscita: cos'è successo al foglio, e
+ * cosa fare. `sheet`: il foglio da cui si riprende. `reason`: le parole della
+ * stampante, quando il testo ne dice di più semplici
+ */
+export function failureText(
+  run: Resumable & Pick<RunState, "printed" | "sent" | "current" | "cause" | "error">,
+  sheet: Sheet | null,
+): { title: string; text: string; reason?: string } {
+  const { name, ending } = stoppedSheet(run, sheet);
+  const said = run.error ?? "";
+  const text = TOO_LARGE.test(said) ? `${said} Succede con pagine molto pesanti.` : said;
+  if (run.resumeFrom === null) return { title: "La stampa si è fermata", text };
+  if (run.cause === "rejected") {
+    const title = `La stampante ha rifiutato ${name}`;
+    // Rifiutato il primo, si ricomincia: basta il motivo. Più avanti si dice anche cosa non si ristampa
+    if (run.printed === 0) return { title, text };
+    const safe =
+      run.printed === 1 && run.copies === 1 && !onBack(run)
+        ? "il foglio 1 non si ristampa"
+        : `${onBack(run) ? "le facciate già uscite" : "i fogli già usciti"} non si ristampano`;
+    return { title, text: `Riprendi da lì: ${safe}.`, reason: text || undefined };
+  }
+  if (run.cause === "interrupted") return { title: `La stampante ha interrotto ${name}`, text };
+  if (run.cause === "unsure") return { title: `${capitalize(name)} forse è partit${ending}`, text };
+  if (run.cause === "unreachable") return { title: "La stampante non risponde", text };
+  return { title: `${capitalize(name)} non è ${stoppedStep(run) === "prepare" ? "pront" : "partit"}${ending}`, text };
+}
+
+const TITLES = { done: "Stampa finita", canceled: "Stampa annullata", failed: "Stampa non riuscita" } as const;
+
 export function RunResult({
   run,
   resumeSheet,
   fileName,
   summaryText,
+  onDone,
   onAnother,
   onBack,
   onResume,
@@ -109,6 +177,9 @@ export function RunResult({
   resumeSheet: Sheet | null;
   fileName: string;
   summaryText: string;
+  /** «Fatto»: chiude l'editor */
+  onDone: () => void;
+  /** «Stampa un altro file»: apre la scelta del file; annullata, si resta qui */
   onAnother: () => void;
   onBack: () => void;
   /** `skip`: si riparte dal foglio dopo (un retro il cui foglio è uscito) */
@@ -119,82 +190,66 @@ export function RunResult({
   const failed = run.phase === "failed";
   const resume = failed ? resumeLabel(run, resumeSheet) : null;
   const back = failed ? backResume(run, resumeSheet) : null;
-  const [first, highlighted] =
-    run.phase === "done" ? ["Stampa", "finita"] : run.phase === "canceled" ? ["Stampa", "annullata"] : ["Stampa", "non riuscita"];
-  const sheets = outcomeText(run);
+  const failure = failed ? failureText(run, resumeSheet) : null;
+  const title = failed ? TITLES.failed : run.phase === "canceled" ? TITLES.canceled : TITLES.done;
 
   return (
-    <>
-      <h2 className={panelTitle}>
-        {first} <span className={accent}>{highlighted}</span>
-      </h2>
-      <section
-        className={css(cardRaw, { maxW: "620px", gap: "18px" })}
-        role={failed ? "alert" : "status"}
-        style={failed ? { boxShadow: `inset 0 0 0 2px ${token.var("colors.error")}` } : undefined}
-      >
-        <FileLine fileName={fileName} summaryText={summaryText} />
-        <div className={css({ display: "flex", gap: "12px", alignItems: "flex-start" })}>
-          <span
-            className={iconTile}
-            style={
-              failed
-                ? { background: token.var("colors.errorSoft"), color: token.var("colors.error") }
-                : run.phase === "done"
-                  ? { background: token.var("colors.primary"), color: token.var("colors.onPrimary") }
-                  : undefined
-            }
-          >
-            {run.phase === "done" ? (
-              <Check size={20} strokeWidth={2.5} aria-hidden="true" />
-            ) : (
-              <X size={20} strokeWidth={2.5} aria-hidden="true" />
-            )}
-          </span>
-          <div className={css({ display: "flex", flexDirection: "column", gap: "4px", pt: "2px" })}>
-            <strong className={css({ fontSize: "17px", fontWeight: "semibold" })}>{sheets}</strong>
-            {failed && run.error && (
-              <span data-selectable className={css({ fontSize: "14px", color: "muted", lineHeight: 1.45 })}>
-                {run.error}
-              </span>
-            )}
-            {back && <span className={css({ fontSize: "14px", color: "muted", lineHeight: 1.45 })}>{back.check}</span>}
-            {run.phase === "done" && run.archive && run.archive !== "saved" && (
-              <span className={css({ fontSize: "14px", color: "muted", lineHeight: 1.45 })}>{ARCHIVE_TEXT[run.archive]}</span>
-            )}
-            {run.phase === "canceled" && run.jobOpen && (
-              <span className={css({ fontSize: "14px", color: "muted", lineHeight: 1.45 })}>
-                Se un foglio era già nella stampante, può uscire lo stesso.
-              </span>
-            )}
-          </div>
-        </div>
-        <div className={css({ display: "flex", gap: "10px", flexWrap: "wrap" })}>
+    <PrintSide
+      title={title}
+      fileName={fileName}
+      detail={panelSummary(summaryText)}
+      footer={
+        <>
           {resume ? (
-            <button type="button" className={buttonPrimary} onClick={() => onResume()} disabled={!!blocked} title={blocked}>
-              <RotateCw size={16} strokeWidth={2} aria-hidden="true" />
+            <button type="button" className={footMain} onClick={() => onResume()} disabled={!!blocked} title={blocked}>
               {resume}
             </button>
           ) : (
-            <button type="button" className={buttonPrimary} onClick={onAnother}>
-              Stampa un altro file
-            </button>
+            !failed && (
+              <button type="button" className={footMain} onClick={onDone}>
+                Fatto
+              </button>
+            )
           )}
           {back?.next && (
-            <button type="button" className={buttonSoft} onClick={() => onResume(true)} disabled={!!blocked} title={blocked}>
+            <button type="button" className={footSecondary} onClick={() => onResume(true)} disabled={!!blocked} title={blocked}>
               Riprendi dal retro successivo
             </button>
           )}
-          <button type="button" className={buttonSoft} onClick={onBack}>
+          <button type="button" className={failed && !resume ? footMain : footSecondary} onClick={onAnother}>
+            Stampa un altro file
+          </button>
+          <button type="button" className={footPlain} onClick={onBack}>
             Torna alle opzioni
           </button>
-          {resume && (
-            <button type="button" className={buttonSoft} onClick={onAnother}>
-              Stampa un altro file
-            </button>
+        </>
+      }
+    >
+      <PanelSteps steps={panelSteps(run)} />
+      {failure ? (
+        <div className={sideBand}>
+          <Band
+            tone="rosso"
+            title={failure.title}
+            text={
+              <>
+                {failure.text}
+                {back && ` ${back.check}`}
+                {failure.reason && <span className={css({ display: "block", mt: "6px" })}>{failure.reason}</span>}
+              </>
+            }
+            roomy
+          />
+        </div>
+      ) : (
+        <div role="status" className={css({ display: "flex", flexDirection: "column", gap: "6px", mt: "14px", pb: "12px" })}>
+          <b className={css({ fontSize: "20px", fontWeight: "bold" })}>{outcomeText(run).replace(/\.$/, "")}</b>
+          {run.phase === "done" && run.archive && <span className={smallText}>{ARCHIVE_TEXT[run.archive]}</span>}
+          {run.phase === "canceled" && run.jobOpen && (
+            <span className={smallText}>Se un foglio era già nella stampante, può uscire lo stesso.</span>
           )}
         </div>
-      </section>
-    </>
+      )}
+    </PrintSide>
   );
 }

@@ -133,8 +133,9 @@ test("la pagina in stampa non ha risposta, lo stato sì: Cosa controllare porta 
   await expect(card).toContainText("È spenta, o non è sulla stessa rete Wi‑Fi del Mac.");
   await expect(card.getByText(/Ultimo contatto/)).toHaveCount(0);
   await card.getByRole("button", { name: "Cosa controllare" }).click();
-  // La stampa in pausa nell'editor, con il suo avviso: il titolo dell'avviso prende il focus
-  await expect(page.getByRole("main").getByRole("heading", { name: "Non risponde", level: 2 })).toBeFocused();
+  // La stampa in pausa nell'editor, con il suo avviso: il titolo del pannello prende il focus
+  await expect(page.getByRole("main").getByRole("heading", { name: "Stampa in pausa", level: 2 })).toBeFocused();
+  await expect(page.getByRole("main").getByRole("alert", { name: "La stampante non risponde" })).toBeVisible();
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
 
   await page.evaluate(() => (window.__e2e.jobStatusDown = false));

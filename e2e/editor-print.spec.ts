@@ -33,6 +33,7 @@ import {
   titleBar,
   zoneWord,
 } from "./fixtures";
+import { expectStep, firstSheetWaiting, turnTitle } from "./aiuti/stampa";
 
 
 const pdf = (pages: number) => ({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(pages) });
@@ -44,7 +45,7 @@ const expectRows = (page: Page, rows: string[]) => expect(stripRows(page)).toHav
 /** I nomi dei lavori senza il riferimento della stampa e il nome del file */
 const sentNames = async (page: Page) => (await sentPages(page)).map((p) => p.jobName.replace(/^relazione\.pdf · | · #[0-9a-f]{4}$/g, ""));
 const finished = (page: Page) => expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
-const firstPageWaiting = (page: Page) => page.getByText(/^0 di 3 fogli stampati · pagina 1/);
+const firstPageWaiting = (page: Page) => firstSheetWaiting(page);
 /** L'anteprima: la pagina sul foglio */
 const sheetImage = (page: Page) => page.getByRole("main").getByRole("img", { name: /^La pagina \d+ sul foglio/ });
 
@@ -165,13 +166,13 @@ test.describe("fronte e retro", () => {
     await expect(printButton(page)).toHaveText("Stampa i fronti (1° giro)");
     await printButton(page).click();
 
-    await expect(page.getByRole("main").getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await expect(zoneWord(page)).toHaveText("Gira i fogli");
     await expect(sheetImage(page)).toHaveCount(0);
     // Tornando all'editor il focus va sui fogli da girare, prima del pannello
     await goTo(page, "Scrivania");
     await goTo(page, "Stampa");
-    await expect(page.getByRole("main").getByRole("heading", { name: "Gira i fogli", exact: true })).toBeFocused();
+    await expect(turnTitle(page)).toBeFocused();
     // Il nome del documento resta in alto, e la colonna dice cosa è già uscito,
     // nell'ordine del documento: non si rimescola per i giri del fronte/retro
     await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
@@ -247,8 +248,8 @@ test.describe("la stampa in corso resta nell'editor", () => {
 
     await setScenario(page, "carta-finita-in-stampa");
     const panel = page.getByRole("complementary", { name: "Pannello" });
-    await expect(panel.getByRole("heading", { name: "Carica la carta" })).toBeVisible({ timeout: 3_000 });
-    await expect(panel.getByRole("region", { name: "Avanzamento" })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Stampa in pausa" })).toBeVisible({ timeout: 3_000 });
+    await expectStep(page, "Fogli usciti", "fermo", "In pausa: 0 di 3");
     await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
     await expectRows(page, ["1 · in attesa", "2 · da stampare", "3 · da stampare"]);
 
@@ -273,7 +274,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
     await printButton(page).click();
     const panel = page.getByRole("complementary", { name: "Pannello" });
     await expect(panel.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 10_000 });
-    await expect(panel.getByRole("alert").filter({ hasText: "Non è uscito nessun foglio." })).toContainText("non accetta queste opzioni");
+    await expect(panel.getByRole("alert", { name: "La stampante ha rifiutato il foglio 1" })).toContainText("non accetta queste opzioni");
     await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
     await panel.getByRole("button", { name: "Torna alle opzioni" }).click();
     await expect(page.getByRole("tab", { name: "Stampa", selected: true })).toBeVisible();

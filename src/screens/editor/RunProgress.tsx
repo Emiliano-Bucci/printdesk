@@ -1,8 +1,11 @@
-// La stampa in corso (design/proposte-ux/b7-stampa-avviso.html).
-import { css } from "../../../styled-system/css";
+// La stampa in corso nel pannello (tavola cp/editor-incorso.html): i tre passi
+// con il loro conteggio, la nota su dove si può andare e «Annulla la stampa».
+import { css, cx } from "../../../styled-system/css";
 import type { RunState } from "../../lib/printRun";
-import { accent, cardRaw, panelTitle } from "../../ui";
-import { CancelButton, FileLine, KEEP_OPEN, Steps } from "./parts";
+import { CancelRun, KEEP_OPEN, PanelSteps, PrintSide, panelSteps, panelSummary, smallText } from "./parts";
+
+// Le pagine le manda questa finestra: si può lasciare l'editor, non chiudere l'app
+const CAN_LEAVE = "Puoi tornare alla Scrivania: la stampa continua e la segui dalla pillola in alto.";
 
 export function RunProgress({
   run,
@@ -18,18 +21,20 @@ export function RunProgress({
   onCancel: () => void;
 }) {
   return (
-    <>
-      <h2 className={panelTitle}>
-        Stampa <span className={accent}>in corso</span>
-      </h2>
-      <section className={css(cardRaw, { maxW: "620px", gap: "20px" })} aria-label="Avanzamento">
-        <FileLine fileName={fileName} summaryText={summaryText} />
-        <Steps run={run} />
-        <div className={css({ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" })}>
-          <CancelButton canceling={canceling} onCancel={onCancel} />
-          <span className={css({ fontSize: "13px", color: "muted" })}>{KEEP_OPEN}</span>
-        </div>
-      </section>
-    </>
+    <PrintSide
+      title="Stampa in corso"
+      fileName={fileName}
+      detail={panelSummary(summaryText)}
+      footer={
+        <>
+          <span className={cx(smallText, css({ mb: "2px" }))}>{`${CAN_LEAVE} ${KEEP_OPEN}`}</span>
+          <CancelRun canceling={canceling} onCancel={onCancel}>
+            Annulla la stampa
+          </CancelRun>
+        </>
+      }
+    >
+      <PanelSteps steps={panelSteps(run)} />
+    </PrintSide>
   );
 }
