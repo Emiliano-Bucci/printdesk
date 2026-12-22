@@ -1,9 +1,10 @@
 import { describe as suite, expect, it } from "vitest";
 import type { ArchiveEntry } from "../api";
-import { daysAgo, dayGroup, filterCounts, groupByDay, matchesName, visibleDocuments } from "./documents";
-import { isValidDocumentName } from "./documents";
-import { copiesOf, documentTitle, formatPrinted, isScan, printedLine, printSettingsRows, recentLine } from "./documents";
-import { usageText } from "./documents";
+import { daysAgo, dayLabel, filterCounts, groupByDay, matchesName, visibleDocuments } from "./documents";
+import { isNameTaken, isValidDocumentName } from "./documents";
+import { cardLine, copiesOf, documentTitle, formatPrinted, isScan, printSettingsRows, scanRows, whenLine } from "./documents";
+import { usageSize } from "./documents";
+import { recentDetail, recentWhen } from "./documents";
 import type { PrintRecord } from "./printRecord";
 
 // Martedì 15 dicembre 2026, 10.12 in ora locale (come SCAN_NOW delle prove e2e)
@@ -31,18 +32,17 @@ suite("giorni e gruppi", () => {
     expect(daysAgo(at(13, 23, 59), NOW)).toBe(2);
   });
 
-  it("Oggi, Ieri, Questa settimana da 2 a 6 giorni, Prima da 7", () => {
-    expect(dayGroup(at(15, 9), NOW)).toBe("oggi");
-    expect(dayGroup(at(14, 9), NOW)).toBe("ieri");
-    expect(dayGroup(at(13, 9), NOW)).toBe("settimana");
-    // Il confine dei 7 giorni: il 9 dicembre (6 giorni) è ancora questa settimana, l'8 no
-    expect(dayGroup(at(9, 0, 0), NOW)).toBe("settimana");
-    expect(dayGroup(at(8, 23, 59), NOW)).toBe("prima");
-    expect(dayGroup(new Date(2025, 11, 15).getTime(), NOW)).toBe("prima");
+  it("Oggi, Ieri, poi il giorno con la data, con l'anno se non è quest'anno", () => {
+    expect(dayLabel(at(15, 9), NOW)).toBe("Oggi");
+    expect(dayLabel(at(14, 9), NOW)).toBe("Ieri");
+    expect(dayLabel(at(13, 9), NOW)).toBe("Domenica 13 dicembre");
+    expect(dayLabel(at(8, 23, 59), NOW)).toBe("Martedì 8 dicembre");
+    expect(dayLabel(new Date(2025, 11, 15).getTime(), NOW)).toBe("Lunedì 15 dicembre 2025");
   });
 
   it("una data nel futuro (orologio del Mac spostato) conta come oggi", () => {
-    expect(dayGroup(at(16, 9), NOW)).toBe("oggi");
+    expect(dayLabel(at(16, 9), NOW)).toBe("Oggi");
+    expect(groupByDay([entry("a", at(16, 9)), entry("b", at(15, 9))], NOW).map((g) => g.label)).toEqual(["Oggi"]);
   });
 
   it("attraversa il cambio dell'ora legale senza sbagliare il giorno", () => {
@@ -52,15 +52,17 @@ suite("giorni e gruppi", () => {
     expect(daysAgo(new Date(2026, 2, 29, 0, 30).getTime(), now)).toBe(1);
   });
 
-  it("raggruppa dalla più recente, senza i gruppi vuoti", () => {
+  it("un gruppo per giorno, dal più recente, senza i giorni vuoti", () => {
     const a = entry("a", at(15, 8));
     const b = entry("b", at(15, 10));
     const c = entry("c", at(11));
+    const c2 = entry("c2", at(11, 18));
     const d = entry("d", at(1));
-    const groups = groupByDay([d, a, c, b], NOW);
-    expect(groups.map((g) => g.label)).toEqual(["Oggi", "Questa settimana", "Prima"]);
+    const groups = groupByDay([d, a, c, b, c2], NOW);
+    expect(groups.map((g) => g.label)).toEqual(["Oggi", "Venerdì 11 dicembre", "Martedì 1 dicembre"]);
+    expect(groups.map((g) => g.id)).toEqual(["2026-12-15", "2026-12-11", "2026-12-01"]);
     expect(groups[0].entries.map((e) => e.name)).toEqual(["b", "a"]);
-    expect(groups[1].entries.map((e) => e.name)).toEqual(["c"]);
+    expect(groups[1].entries.map((e) => e.name)).toEqual(["c2", "c"]);
     expect(groups[2].entries.map((e) => e.name)).toEqual(["d"]);
   });
 
@@ -90,31 +92,29 @@ suite("ricerca e filtri", () => {
     expect(matchesName(all[2], "   ")).toBe(true);
   });
 
-  it("i conteggi dei filtri: Questa settimana comprende oggi e ieri, fino a 6 giorni fa", () => {
-    expect(filterCounts(all, NOW)).toEqual({ tutti: 6, scansioni: 6, stampe: 0, settimana: 4 });
+  it("i conteggi dei filtri: Tutti, Scansioni e Stampe, senza Questa settimana", () => {
+    expect(filterCounts(all)).toEqual({ tutti: 6, scansioni: 6, stampe: 0 });
   });
 
   it("filtro e ricerca insieme, dalla più recente", () => {
-    expect(names(visibleDocuments(all, { filter: "tutti", query: "" }, NOW))).toEqual(names(all));
-    expect(names(visibleDocuments(all, { filter: "tutti", query: "bollett" }, NOW))).toEqual([
-      "Bolletta luce",
-      "bolletta GAS",
-      "Bollettino",
-    ]);
-    expect(names(visibleDocuments(all, { filter: "settimana", query: "bollett" }, NOW))).toEqual(["Bolletta luce", "bolletta GAS"]);
-    expect(names(visibleDocuments(all, { filter: "settimana", query: "" }, NOW))).toEqual([
-      "Bolletta luce",
-      "bolletta GAS",
-      "Ricetta nonna",
-      "Contratto affitto",
-    ]);
-    expect(visibleDocuments(all, { filter: "stampe", query: "" }, NOW)).toEqual([]);
-    expect(names(visibleDocuments(all, { filter: "scansioni", query: "pagella" }, NOW))).toEqual(["Pagella"]);
+    expect(names(visibleDocuments(all, { filter: "tutti", query: "" }))).toEqual(names(all));
+    expect(names(visibleDocuments(all, { filter: "tutti", query: "bollett" }))).toEqual(["Bolletta luce", "bolletta GAS", "Bollettino"]);
+    expect(visibleDocuments(all, { filter: "stampe", query: "" })).toEqual([]);
+    expect(names(visibleDocuments(all, { filter: "scansioni", query: "pagella" }))).toEqual(["Pagella"]);
+    expect(visibleDocuments(all, { filter: "scansioni", query: "fattura" })).toEqual([]);
+  });
+
+  it("un nome già usato da un altro documento, senza guardare le maiuscole", () => {
+    expect(isNameTaken(all, all[0].id, "bolletta gas")).toBe(true);
+    expect(isNameTaken(all, all[0].id, "  Ricetta nonna ")).toBe(true);
+    // Il suo stesso nome non conta
+    expect(isNameTaken(all, all[0].id, "Bolletta luce")).toBe(false);
+    expect(isNameTaken(all, all[0].id, "Bolletta acqua")).toBe(false);
   });
 
   it("ordina anche un elenco arrivato in disordine", () => {
     const shuffled = [all[3], all[0], all[5], all[1]];
-    expect(names(visibleDocuments(shuffled, { filter: "tutti", query: "" }, NOW))).toEqual([
+    expect(names(visibleDocuments(shuffled, { filter: "tutti", query: "" }))).toEqual([
       "Bolletta luce",
       "bolletta GAS",
       "Contratto affitto",
@@ -179,9 +179,9 @@ suite("stampe nell'archivio", () => {
   });
 
   it("i chip contano scansioni e stampe secondo kind, e il filtro Stampe mostra solo le stampe", () => {
-    expect(filterCounts(docs, NOW)).toEqual({ tutti: 4, scansioni: 2, stampe: 2, settimana: 3 });
-    expect(visibleDocuments(docs, { filter: "stampe", query: "" }, NOW).map((e) => e.name)).toEqual(["relazione", "foto-mare"]);
-    expect(visibleDocuments(docs, { filter: "scansioni", query: "" }, NOW).map((e) => e.name)).toEqual(["Bolletta luce", "Ricetta nonna"]);
+    expect(filterCounts(docs)).toEqual({ tutti: 4, scansioni: 2, stampe: 2 });
+    expect(visibleDocuments(docs, { filter: "stampe", query: "" }).map((e) => e.name)).toEqual(["relazione", "foto-mare"]);
+    expect(visibleDocuments(docs, { filter: "scansioni", query: "" }).map((e) => e.name)).toEqual(["Bolletta luce", "Ricetta nonna"]);
   });
 
   it("il nome di una stampa è il file copiato, e la ricerca lo trova anche con l'estensione", () => {
@@ -189,13 +189,6 @@ suite("stampe nell'archivio", () => {
     expect(documentTitle(scans[0])).toBe("Bolletta luce");
     expect(matchesName(prints[0], "relazione.PDF")).toBe(true);
     expect(matchesName(prints[0], "foto")).toBe(false);
-  });
-
-  it("la riga di un recente: le copie di una stampa se più di una, altrimenti le pagine", () => {
-    expect(recentLine(prints[0], NOW)).toBe("Stampa · 2 copie · oggi, 10:40");
-    expect(recentLine(printEntry("modulo", at(14, 15)), NOW)).toBe("Stampa · 1 pagina · ieri, 15:00");
-    expect(recentLine({ ...printEntry("biglietti", at(15, 8, 5)), pages: 2 }, NOW)).toBe("Stampa · 2 pagine · oggi, 08:05");
-    expect(recentLine({ ...scans[0], pages: 2, copies: 3 }, NOW)).toBe("Scansione · 2 pagine · oggi, 09:00");
   });
 
   it("le copie: quelle della stampa, almeno 1; una scansione ne ha 1", () => {
@@ -206,17 +199,35 @@ suite("stampe nell'archivio", () => {
 
   it("quando è stata stampata: oggi, ieri, il giorno della settimana, poi la data", () => {
     expect(formatPrinted(at(15, 10, 40), NOW)).toBe("oggi alle 10.40");
-    expect(formatPrinted(at(14, 9, 5), NOW)).toBe("ieri alle 09.05");
+    expect(formatPrinted(at(14, 9, 5), NOW)).toBe("ieri alle 9.05");
     expect(formatPrinted(at(10, 17, 30), NOW)).toBe("giovedì alle 17.30");
     expect(formatPrinted(at(2), NOW)).toBe("il 2 dicembre");
     expect(formatPrinted(at(8), NOW)).toBe("l'8 dicembre");
     expect(formatPrinted(new Date(2025, 10, 11).getTime(), NOW)).toBe("l'11 novembre 2025");
   });
 
-  it("la riga sotto il nome: quando, pagine e dimensione", () => {
-    const relazione = { ...prints[0], pages: 3, bytes: 1_200_000 };
-    expect(printedLine(relazione, NOW)).toBe("Stampato oggi alle 10.40 · 3 pagine, 1,2 MB");
-    expect(printedLine({ ...relazione, pages: 1, bytes: 180_000 }, NOW)).toBe("Stampato oggi alle 10.40 · 1 pagina, 180 KB");
+  it("la riga sotto il nome nel pannello: Stampata o Scansionata, e quando", () => {
+    expect(whenLine(prints[0], NOW)).toBe("Stampata oggi alle 10.40");
+    expect(whenLine({ ...scans[0], createdAt: at(15, 9, 12) }, NOW)).toBe("Scansionata oggi alle 9.12");
+    expect(whenLine({ ...scans[1], createdAt: at(14, 17, 5) }, NOW)).toBe("Scansionata ieri alle 17.05");
+  });
+
+  it("sotto una scheda: cosa è e quante pagine", () => {
+    expect(cardLine({ ...prints[0], pages: 3 })).toBe("Stampa, 3 pagine");
+    expect(cardLine(scans[0])).toBe("Scansione, 1 pagina");
+  });
+
+  it("i dati di una scansione: pagine, formato, qualità, colore e dimensione", () => {
+    expect(scanRows({ ...scans[0], pages: 2, bytes: 842_000 })).toEqual([
+      ["Pagine", "2"],
+      ["Formato", "PDF"],
+      ["Qualità", "300 dpi"],
+      ["Colore", "A colori"],
+      ["Dimensione", "842 KB"],
+    ]);
+    const jpegs = { ...scans[0], format: "jpeg" as const, files: ["a – 1.jpg", "a – 2.jpg"], color: "gray" as const, resolution: 200 };
+    expect(scanRows(jpegs)).toContainEqual(["Formato", "JPG, 2 immagini"]);
+    expect(scanRows(jpegs)).toContainEqual(["Colore", "In grigi"]);
   });
 });
 
@@ -231,15 +242,16 @@ suite("impostazioni usate da una stampa", () => {
     duplex: { reverse: false, upsideDown: false },
   };
 
-  it("copie, pagine, colore, carta, qualità e fronte e retro", () => {
+  it("copie, pagine, colore, carta, margini e fronte e retro", () => {
     expect(printSettingsRows(record)).toEqual([
       ["Copie", "2"],
       ["Pagine", "1-2 di 3"],
       ["Colore", "A colori"],
-      ["Carta", "A4, carta comune"],
-      ["Qualità", "Normale"],
+      ["Carta", "A4, comune"],
+      ["Margini", "Normali"],
       ["Fronte e retro", "Sì, in due giri"],
     ]);
+    expect(printSettingsRows({ ...record, settings: { ...record.settings, borderless: true } })).toContainEqual(["Margini", "Senza bordi"]);
   });
 
   it("tutte le pagine, bianco e nero, carta fotografica, altri formati e tipi con un nome generico", () => {
@@ -249,7 +261,7 @@ suite("impostazioni usate da una stampa", () => {
       ["Pagine", "Tutte e 3"],
       ["Colore", "In bianco e nero"],
       ["Carta", "Foto 10 × 15 cm, fotografica lucida"],
-      ["Qualità", "Alta"],
+      ["Margini", "Normali"],
       ["Fronte e retro", "Sì, in due giri"],
     ]);
     const other = { ...record.settings, media: "na_executive_7.25x10.5in", mediaType: "com.hp.advanced-photo", duplex: false };
@@ -257,7 +269,7 @@ suite("impostazioni usate da una stampa", () => {
       ["Copie", "2"],
       ["Colore", "A colori"],
       ["Carta", "Executive, advanced photo"],
-      ["Qualità", "Normale"],
+      ["Margini", "Normali"],
       ["Fronte e retro", "No"],
     ]);
   });
@@ -278,20 +290,37 @@ suite("impostazioni usate da una stampa", () => {
 suite("lo spazio delle copie delle stampe", () => {
   const MB = 1_048_576;
 
-  it("testo-dello-spazio: nessuna stampa, sotto 1 MB, poi i MB interi arrotondati con il punto delle migliaia", () => {
-    expect(usageText({ bytes: 0, prints: 0 })).toBe("Nessuna copia di stampa salvata");
-    expect(usageText({ bytes: 0, prints: 1 })).toBe("Le copie delle stampe occupano meno di 1 MB");
-    expect(usageText({ bytes: 1, prints: 1 })).toBe("Le copie delle stampe occupano meno di 1 MB");
-    expect(usageText({ bytes: 1_048_575, prints: 2 })).toBe("Le copie delle stampe occupano meno di 1 MB");
-    expect(usageText({ bytes: 1_048_576, prints: 1 })).toBe("Le copie delle stampe occupano 1 MB");
+  it("testo-dello-spazio: nessuna copia, sotto 1 MB, poi i MB interi arrotondati con il punto delle migliaia", () => {
+    expect(usageSize(0)).toBe("0 MB");
+    expect(usageSize(1)).toBe("meno di 1 MB");
+    expect(usageSize(1_048_575)).toBe("meno di 1 MB");
+    expect(usageSize(1_048_576)).toBe("1 MB");
     // 1,5 MB: si arrotonda all'intero più vicino
-    expect(usageText({ bytes: 1_572_864, prints: 1 })).toBe("Le copie delle stampe occupano 2 MB");
-    expect(usageText({ bytes: 1_572_863, prints: 1 })).toBe("Le copie delle stampe occupano 1 MB");
-    expect(usageText({ bytes: 3 * MB, prints: 3 })).toBe("Le copie delle stampe occupano 3 MB");
-    expect(usageText({ bytes: 999 * MB, prints: 40 })).toBe("Le copie delle stampe occupano 999 MB");
+    expect(usageSize(1_572_864)).toBe("2 MB");
+    expect(usageSize(1_572_863)).toBe("1 MB");
+    expect(usageSize(3 * MB)).toBe("3 MB");
+    expect(usageSize(999 * MB)).toBe("999 MB");
     // Il punto ogni tre cifre anche con 4 cifre (Intl it-IT non lo mette)
-    expect(usageText({ bytes: 1_293_942_784, prints: 80 })).toBe("Le copie delle stampe occupano 1.234 MB");
-    expect(usageText({ bytes: 1000 * MB, prints: 80 })).toBe("Le copie delle stampe occupano 1.000 MB");
-    expect(usageText({ bytes: 1_234_567 * MB, prints: 900 })).toBe("Le copie delle stampe occupano 1.234.567 MB");
+    expect(usageSize(1_293_942_784)).toBe("1.234 MB");
+    expect(usageSize(1000 * MB)).toBe("1.000 MB");
+    expect(usageSize(1_234_567 * MB)).toBe("1.234.567 MB");
+  });
+});
+
+suite("le due righe di un recente della Scrivania", () => {
+  it("dettaglio: pagine e copie di una stampa, pagine e formato di una scansione", () => {
+    expect(recentDetail({ ...printEntry("relazione", at(15, 10, 40), { copies: 2 }), pages: 3 })).toBe("3 pagine, 2 copie");
+    expect(recentDetail(printEntry("modulo", at(14, 15)))).toBe("1 pagina");
+    expect(recentDetail({ ...entry("Bolletta luce", at(15, 9)), pages: 2 })).toBe("2 pagine, PDF");
+    expect(recentDetail({ ...entry("Ricetta nonna", at(14, 9)), format: "jpeg" })).toBe("1 pagina, JPG");
+  });
+
+  it("quando: oggi con l'ora, ieri, il giorno della settimana, poi giorno e mese corto", () => {
+    expect(recentWhen(at(15, 10, 40), NOW)).toBe("oggi alle 10.40");
+    expect(recentWhen(at(15, 9, 5), NOW)).toBe("oggi alle 09.05");
+    expect(recentWhen(at(14, 23, 59), NOW)).toBe("ieri");
+    expect(recentWhen(at(13, 9), NOW)).toBe("domenica");
+    expect(recentWhen(new Date(2026, 10, 12, 9, 12).getTime(), NOW)).toBe("12 nov");
+    expect(recentWhen(new Date(2025, 10, 12, 9, 12).getTime(), NOW)).toBe("12 nov 2025");
   });
 });

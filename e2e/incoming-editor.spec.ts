@@ -24,6 +24,8 @@ import {
   test,
   zoneWord,
 } from "./fixtures";
+import { cropButton, cropHeading, cropPanel, cropSize, openCrop } from "./aiuti/ritaglio";
+import { firstSheetWaiting } from "./aiuti/stampa";
 
 // ——— I file che arrivano ———
 
@@ -58,7 +60,7 @@ async function expectTaken(page: Page) {
 /** Il documento arrivato è aperto nell'editor: nome nell'intestazione, pagine, Stampa acceso */
 async function expectOpened(page: Page, name: string, pages: number) {
   await expect(editorTitle(page, name)).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByRole("main").getByText(`${pages} pagine · A4 · dal Mac`, { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("main").getByText(`${pages} pagine, A4, dal Mac`, { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(printButton(page)).toHaveText(`Stampa ${pages} pagine`);
   await expect(printButton(page)).toBeEnabled();
 }
@@ -69,7 +71,7 @@ const HOLD_MS = 800;
 // ——— La stampa ———
 
 const finished = (page: Page) => expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
-const firstPageWaiting = (page: Page) => page.getByText(/^0 di 3 fogli stampati · pagina 1/);
+const firstPageWaiting = (page: Page) => firstSheetWaiting(page);
 
 // ——— Il pannello, le schede e il ritaglio (come e2e/editor-out.spec.ts) ———
 
@@ -90,38 +92,20 @@ async function chooseTab(page: Page, name: OutTab) {
   await expect(tabPanel(page, name)).toBeVisible();
 }
 
-const toolbar = (page: Page) => page.getByRole("toolbar", { name: "Pagina sul foglio" });
-const cropButton = (page: Page) => toolbar(page).getByRole("button", { name: "Ritaglia" });
-const cropHeading = (page: Page) => page.getByRole("heading", { name: "Ritaglia e raddrizza" });
-const cropPanel = (page: Page) => page.getByRole("complementary").filter({ has: cropHeading(page) });
-const EDGES = /^(Bordi del foglio trovati|Bordi non trovati)/;
 /** I pixel per millimetro delle pagine salvate (300 dpi) */
 const PX_PER_MM = 300 / 25.4;
 
-/** Il numero di un campo delle misure del ritaglio, in mm */
-async function mm(page: Page, label: RegExp): Promise<number> {
-  const field = cropPanel(page).getByLabel(label);
-  const raw = await field.evaluate((el) => ("value" in el && typeof el.value === "string" ? el.value : (el.textContent ?? "")));
-  const n = Number.parseInt(raw.replace(/[^\d]/g, ""), 10);
-  expect(Number.isFinite(n), `misura non leggibile: "${raw}"`).toBe(true);
-  return n;
-}
-const measures = async (page: Page) => ({ width: await mm(page, /larg/i), height: await mm(page, /alt/i) });
-
 /** Ritaglia in un quadrato (1:1) la pagina mostrata e applica: restituisce le misure in mm */
 async function cropSquare(page: Page) {
-  await expect(cropButton(page)).toBeEnabled();
-  await cropButton(page).click();
-  await expect(cropHeading(page)).toBeVisible();
-  await expect(page.getByText(EDGES)).toBeVisible({ timeout: 10_000 });
+  await openCrop(page);
   await cropPanel(page).getByRole("button", { name: "1:1", exact: true }).click();
   await expect
     .poll(async () => {
-      const s = await measures(page);
+      const s = await cropSize(page);
       return Math.abs(s.width - s.height);
     })
     .toBeLessThanOrEqual(1);
-  const size = await measures(page);
+  const size = await cropSize(page);
   await cropPanel(page).getByRole("button", { name: "Applica" }).click();
   await expect(cropHeading(page)).toHaveCount(0);
   await expect(cropButton(page)).toBeVisible();
@@ -229,7 +213,7 @@ test("arrivo-con-ritaglio-non-salvato: con un ritaglio non salvato il file arriv
   // Il documento resta com'era
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
   await expect(editorTitle(page, BOLLETTA)).toHaveCount(0);
-  await expect(page.getByRole("main").getByText("3 pagine · A4 · dal Mac", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("3 pagine, A4, dal Mac", { exact: true })).toBeVisible();
   await expect(printButton(page)).toHaveText("Stampa 3 pagine");
 
   // L'avviso nel pannello, sopra le schede: role status, senza aria-live (sheetsBox)

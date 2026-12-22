@@ -16,6 +16,8 @@ const PAIRS: [string, string][] = [
   ["muted", "zone"],
   ["muted", "card"],
   ["error", "card"],
+  ["primary", "zone"],
+  ["primary", "card"],
 ];
 
 const MIN = 4.5;
@@ -63,7 +65,7 @@ describe("contrasto dei colori", () => {
 });
 
 // I token della contro-proposta (T3): i valori delle tavole Sistema e Sistema
-// scuro, palette Mirtillo. I nomi dei token restano quelli che i componenti
+// scuro, palette Argilla e pino. I nomi dei token restano quelli che i componenti
 // usano; `error` è il blocco, `warning` l'avviso e `success` il fatto.
 
 /** Un token di colore (anche annidato, "onPrussian.DEFAULT") così com'è scritto nella configurazione */
@@ -82,17 +84,17 @@ function tokenIn(path: string, mode: Mode): string | undefined {
 
 /** [token, chiaro, scuro] */
 const SYSTEM: [string, string, string][] = [
-  ["zone", "#F0F1F4", "#0F1629"],
-  ["card", "#FFFFFF", "#171E32"],
-  ["text", "#212328", "#E8ECF7"],
-  ["muted", "#676A71", "#AAAEB8"],
-  ["divider", "#E4E5E9", "#293147"],
-  ["primary", "#3C5DDE", "#3C5DDE"],
-  ["prussian", "#EFF3FF", "#080E21"],
-  ["onPrussian.DEFAULT", "#33353B", "#CED4E2"],
-  ["error", "#C2410C", "#F08A5D"],
+  ["zone", "#F3EEE6", "#161C1A"],
+  ["card", "#FFFFFF", "#1F2725"],
+  ["text", "#22261F", "#E9E8E0"],
+  ["muted", "#5F6158", "#A3AAA2"],
+  ["divider", "#DCD3C4", "#33403C"],
+  ["primary", "#2E5B44", "#A9D0C1"],
+  ["prussian", "#E5DCCF", "#111615"],
+  ["onPrussian.DEFAULT", "#393D35", "#CCCFC7"],
+  ["error", "#B53A0A", "#F08A5D"],
   ["warning", "#B7791F", "#E0A84A"],
-  ["success", "#2F855A", "#5FC08E"],
+  ["success", "#2A7850", "#5FC08E"],
   ["ink.cyan", "#1EA7D6", "#1EA7D6"],
   ["ink.magenta", "#D94A92", "#D94A92"],
   ["ink.yellow", "#F0C330", "#F0C330"],
@@ -105,9 +107,18 @@ describe("token della contro-proposta", () => {
     });
   }
 
-  it("il pulsante sotto il puntatore è #3250D0 in chiaro", () => {
-    expect(tokenIn("primaryHover", "base")).toBe("#3250D0");
+  it("il pulsante sotto il puntatore è #264E3A in chiaro", () => {
+    expect(tokenIn("primaryHover", "base")).toBe("#264E3A");
   });
+
+  // Al buio il primario è chiaro e il suo testo scuro: la coppia si controlla nei due modi
+  for (const mode of MODES) {
+    for (const bg of ["primary", "primaryHover", "ctl.primaryActive"]) {
+      it(`${mode === "base" ? "chiaro" : "scuro"}: onPrimary su ${bg} almeno 4,5:1`, () => {
+        expect(contrast(tokenIn("onPrimary.DEFAULT", mode)!, tokenIn(bg, mode)!)).toBeGreaterThanOrEqual(MIN);
+      });
+    }
+  }
 
   it("i raggi 2, 8 e 14 px ci sono", () => {
     const radii = Object.values(config.theme?.tokens?.radii ?? {}).map((r) => (r as { value?: unknown }).value);

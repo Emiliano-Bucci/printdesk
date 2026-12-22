@@ -28,6 +28,8 @@ const SETTINGS_KEY = "printdesk.printSettings";
 const DUPLEX_KEY = "printdesk.duplex";
 const COPY_PREVIEW_KEY = "printdesk.copyPreview";
 const KEEP_PRINTS_KEY = "printdesk.keepPrints";
+/** La legge anche public/tema.js, prima del primo disegno */
+const THEME_KEY = "printdesk.theme";
 
 function read<T>(key: string): T | null {
   try {
@@ -156,3 +158,15 @@ export function loadKeepPrints(): KeepPrints {
 /** «Sempre» (null) toglie la scelta salvata */
 export const saveKeepPrints = (days: KeepPrints) =>
   days === null ? localStorage.removeItem(KEEP_PRINTS_KEY) : localStorage.setItem(KEEP_PRINTS_KEY, JSON.stringify(days));
+
+/** Il tema dell'app: «system» segue il Mac */
+export type ThemeChoice = "light" | "dark" | "system";
+
+/** Senza una scelta, o con una sconosciuta, si segue il Mac */
+export function loadThemeChoice(): ThemeChoice {
+  const choice = read<unknown>(THEME_KEY);
+  return choice === "light" || choice === "dark" ? choice : "system";
+}
+/** «Sistema» toglie la scelta salvata */
+export const saveThemeChoice = (choice: ThemeChoice) =>
+  choice === "system" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, JSON.stringify(choice));

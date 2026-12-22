@@ -1,4 +1,4 @@
-// Il sistema della contro-proposta (T3): palette Mirtillo chiara e scura e
+// Il sistema della contro-proposta (T3): palette Argilla e pino chiara e scura e
 // font Bricolage Grotesque, come nelle tavole Sistema e Sistema scuro
 // (design/proposte-ux/cp/sistema.html e sistema-scuro.html).
 //
@@ -7,11 +7,11 @@
 //   con quel nome in stato "loaded") e scaricato da /fonts/bricolage-grotesque.woff2
 //   (la risposta registrata dalla pagina, con stato 200: l'orologio finto di
 //   `page.clock` sostituisce `performance`, così l'elenco delle risorse resta vuoto);
-// - in modo chiaro: `body` su #F0F1F4 con testo #212328, la barra laterale
-//   piena #EFF3FF (senza la sfumatura di prima) e le voci non scelte in #33353B;
-// - in modo scuro: `body` su #0F1629 con testo #E8ECF7, la barra laterale
-//   #080E21, la barra del titolo (`data-titlebar`, in cima alla finestra
-//   accanto alla barra laterale, T6) #141B2F, e i fogli delle miniature dei
+// - in modo chiaro: `body` su #F3EEE6 con testo #22261F, la barra laterale
+//   piena #E5DCCF (senza la sfumatura di prima) e le voci non scelte in #393D35;
+// - in modo scuro: `body` su #161C1A con testo #E9E8E0, la barra laterale
+//   #111615, la barra del titolo (`data-titlebar`, in cima alla finestra
+//   accanto alla barra laterale, T6) #1A211F, e i fogli delle miniature dei
 //   Recenti bianchi.
 import type { Locator, Page } from "@playwright/test";
 import { expect, openApp, SCAN_NOW, sections, sidebar, test, titleBar, zoneWord } from "./fixtures";
@@ -19,8 +19,8 @@ import { expect, openApp, SCAN_NOW, sections, sidebar, test, titleBar, zoneWord 
 const FONT = "Bricolage Grotesque";
 const FONT_URL = "/fonts/bricolage-grotesque.woff2";
 
-const LIGHT = { zone: "#F0F1F4", text: "#212328", side: "#EFF3FF", nav: "#33353B" };
-const DARK = { zone: "#0F1629", text: "#E8ECF7", side: "#080E21", titleBar: "#141B2F" };
+const LIGHT = { zone: "#F3EEE6", text: "#22261F", side: "#E5DCCF", nav: "#393D35" };
+const DARK = { zone: "#161C1A", text: "#E9E8E0", side: "#111615", titleBar: "#1A211F" };
 
 /** Un colore calcolato ("rgb(…)", "rgba(…)", "color(srgb …)") come #RRGGBB, o null se non è pieno */
 function hexOf(css: string): string | null {
@@ -98,7 +98,7 @@ test.describe("in modo chiaro", () => {
     });
 
     const side = await colorsOf(bar(page));
-    expect(side.bg, "la barra laterale ha lo sfondo chiaro Mirtillo").toBe(LIGHT.side);
+    expect(side.bg, "la barra laterale ha lo sfondo chiaro della palette").toBe(LIGHT.side);
     expect(side.image, "la barra laterale è piena, senza sfumatura sopra").toBe("none");
 
     const items = await otherNavButtons(page).all();

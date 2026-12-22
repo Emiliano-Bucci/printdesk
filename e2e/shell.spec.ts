@@ -17,7 +17,6 @@ import {
   navItem,
   openApp,
   openPrint,
-  openPrinterFromPill,
   printButton,
   printTile,
   scanTile,
@@ -75,7 +74,7 @@ for (const from of ["Documenti", "Stampante"] as const) {
     await expect(editorClose(page)).toHaveCount(0);
     await picker.setFiles(PDF3);
     await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-    await expect(page.getByRole("main").getByText("3 pagine · A4 · dal Mac")).toBeVisible();
+    await expect(page.getByRole("main").getByText("3 pagine, A4, dal Mac")).toBeVisible();
     // Con l'editor aperto la barra laterale non c'è: l'editor è a finestra intera (T6)
     await expect(sections(page)).toBeHidden();
     await expectBackendHealthy(page);
@@ -134,8 +133,9 @@ test("la pagina in stampa non ha risposta, lo stato sì: Cosa controllare porta 
   await expect(card).toContainText("È spenta, o non è sulla stessa rete Wi‑Fi del Mac.");
   await expect(card.getByText(/Ultimo contatto/)).toHaveCount(0);
   await card.getByRole("button", { name: "Cosa controllare" }).click();
-  // La stampa in pausa nell'editor, con il suo avviso: il titolo dell'avviso prende il focus
-  await expect(page.getByRole("main").getByRole("heading", { name: "Non risponde", level: 2 })).toBeFocused();
+  // La stampa in pausa nell'editor, con il suo avviso: il titolo del pannello prende il focus
+  await expect(page.getByRole("main").getByRole("heading", { name: "Stampa in pausa", level: 2 })).toBeFocused();
+  await expect(page.getByRole("main").getByRole("alert", { name: "La stampante non risponde" })).toBeVisible();
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
 
   await page.evaluate(() => (window.__e2e.jobStatusDown = false));
@@ -150,9 +150,9 @@ test("un pulsante che cambia pagina porta il focus sul titolo della nuova", asyn
   await expect(navItem(page, "Documenti")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Documenti", level: 2 })).toBeFocused();
 
-  await goTo(page, "Scrivania");
-  // Dal riquadro della pillola (T6: il blocco di stato e il suo «Dettagli» non ci sono più)
-  await openPrinterFromPill(page);
+  // «Cosa controllare», nella fascia della stampante che non risponde
+  await openApp(page, { scenario: "non-risponde", savedStatus: "pronta" });
+  await desk(page).getByRole("button", { name: "Cosa controllare" }).click();
   await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeFocused();
 });
@@ -182,6 +182,6 @@ test("un PDF trascinato su un'altra pagina apre l'editor, pronto", async ({ page
   await goTo(page, "Stampante");
   await dropPdf(page, "bolletta.pdf", 2);
   await expect(editorTitle(page, "bolletta.pdf")).toBeVisible();
-  await expect(page.getByRole("main").getByText("2 pagine · A4 · dal Mac")).toBeVisible();
+  await expect(page.getByRole("main").getByText("2 pagine, A4, dal Mac")).toBeVisible();
   await expectBackendHealthy(page);
 });

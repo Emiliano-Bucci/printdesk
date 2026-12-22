@@ -14,11 +14,15 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Regione: 800,300,320,420
 - Task: T19
 - Task scuro: T33
-- Dati: la stampa `relazione` (`2026-12-15T10:40`, `copies: 2`, `bytes: 1_200_000`, `duplex: true`), le 24 scansioni di `ARCHIVE_24` e le 4 stampe di `PRINTS`, all'ora `PRINTS_NOW`
+- Dati: la stampa `relazione` (`2026-12-15T10:40`, `copies: 2`, `bytes: 1_200_000`, tutte e 3 le pagine, `duplex: false`, come nella tavola), le 24 scansioni di `ARCHIVE_24` e le 4 stampe di `PRINTS`, all'ora `PRINTS_NOW`
 - Testi: «Cerca per nome», filtri «Tutti · Scansioni · Stampe», gruppi «Oggi» e «Ieri»; sotto ogni scheda «Stampa, 3 pagine» e «×2»; pannello «relazione.pdf · Stampata oggi alle 10.40», «Ne ho tenuto una copia: la ristampi anche se sposti o cancelli il file originale.», righe «Copie», «Pagine», «Colore», «Carta: A4, comune», «Margini: Normali», «Fronte e retro», «Ristampa così», «Cambia e stampa»; in fondo «Copie delle stampe: 38 MB · Tienile per 90 giorni»; oggi «Impostazioni usate» e «Copia del file salvata.»
 - Layout: elenco a griglia di tre colonne con le schede di miniatura alta 124 px, pannello largo 320 px a destra con l'anteprima alta 226 px, le righe e i pulsanti
 - Componenti: campo di ricerca, segmenti dei filtri, schede con il badge delle copie, pannello del documento scelto, riga dello spazio con il menu dei giorni
-- Stati: la scheda scelta ha l'anello mirtillo di 2 px
+- Stati: la scheda scelta ha l'anello del primario di 2 px
+- Note: voce scura fatta in T33, confronto `cp/documenti-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-documenti.spec.ts
+- Spec scuro: e2e/design/cp-documenti-scuro.spec.ts
+- Fatto: sì
 
 ### Una scansione scelta
 - Tavola: `cp/documenti-scansione.html`
@@ -32,8 +36,12 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Testi: pannello con il nome, «Scansionata oggi alle 9.12», righe «Formato: PDF», «Pagine», «Colore: A colori», «Qualità: 300 dpi», «Dimensione», pulsanti «Apri» e «Stampa»; oggi le righe «File», «Formato», «Pagine», «Qualità», «Colore», «Dimensione» e «Mostra nel Finder» come pulsante
 - Layout: come «Una stampa scelta», senza le righe delle impostazioni di stampa
 - Componenti: pannello del documento scelto con due pulsanti, menu a tre punti per Rinomina, Mostra nel Finder e Sposta nel Cestino
-- Stati: la scheda scelta ha l'anello mirtillo
+- Stati: la scheda scelta ha l'anello del primario
 - Test: documenti con una scansione scelta
+- Note: voce scura fatta in T33, confronto `cp/documenti-scansione-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-documenti-scansione.spec.ts
+- Spec scuro: e2e/design/cp-documenti-scansione-scuro.spec.ts
+- Fatto: sì
 
 ### Rinomina con un nome già usato
 - Tavola: `cp/documenti-rinomina.html`
@@ -48,6 +56,10 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: il nome nel pannello diventa un campo, con i pulsanti sotto
 - Componenti: campo in errore, pulsante secondario e primario
 - Stati: Rinomina spento finché il nome è già usato; Esc annulla
+- Note: voce scura fatta in T33, confronto `cp/documenti-rinomina-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-documenti-rinomina.spec.ts
+- Spec scuro: e2e/design/cp-documenti-rinomina-scuro.spec.ts
+- Fatto: sì
 
 ### Spostare nel Cestino
 - Tavola: `cp/documenti-elimina.html`
@@ -62,6 +74,10 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: riquadro largo 290 px in basso a destra, sopra il pannello
 - Componenti: riquadro di conferma con pulsante secondario e pulsante rosso
 - Stati: Esc o «No» chiudono senza toccare il documento
+- Note: voce scura fatta in T33, confronto `cp/documenti-elimina-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-documenti-elimina.spec.ts
+- Spec scuro: e2e/design/cp-documenti-elimina-scuro.spec.ts
+- Fatto: sì
 
 ### Eliminazione annullabile
 - Tavola: `cp/documenti-annullabile.html`
@@ -76,6 +92,10 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: avviso scuro centrato in basso sull'elenco, il pannello vuoto a destra
 - Componenti: avviso con un pulsante, pannello vuoto
 - Stati: «Annulla» rimette il documento al suo posto; dopo 6 secondi l'avviso sparisce
+- Note: voce scura fatta in T33, confronto `cp/documenti-annullabile-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-documenti-annullabile.spec.ts
+- Spec scuro: e2e/design/cp-documenti-annullabile-scuro.spec.ts
+- Fatto: sì
 
 ### Al primo uso
 - Tavola: `cp/documenti-vuoti.html`
@@ -91,6 +111,10 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Componenti: stato vuoto con pulsante primario e secondario
 - Stati: niente ricerca né filtri finché l'archivio è vuoto
 - Test: documenti vuoti
+- Note: voce scura fatta in T33, confronto `cp/documenti-vuoti-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-documenti-vuoti.spec.ts
+- Spec scuro: e2e/design/cp-documenti-vuoti-scuro.spec.ts
+- Fatto: sì
 
 ### Ricerca senza risultati
 - Tavola: `cp/documenti-nessunrisultato.html`
@@ -105,6 +129,10 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: messaggio al posto dell'elenco, pannello vuoto a destra
 - Componenti: stato vuoto con pulsante fantasma
 - Stati: «Cerca in Tutti» passa al filtro Tutti con lo stesso testo
+- Note: voce scura fatta in T33, confronto `cp/documenti-nessunrisultato-scuro` e leggibilità verdi
+- Spec: e2e/design/cp-documenti-nessunrisultato.spec.ts
+- Spec scuro: e2e/design/cp-documenti-nessunrisultato-scuro.spec.ts
+- Fatto: sì
 
 ### Elenco senza un documento scelto
 - Tavola: nessuna
@@ -118,6 +146,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Componenti: come «Una scansione scelta», con il pannello vuoto
 - Stati: nessuna scheda scelta
 - Test: documenti
+- Screenshot: documenti
 
 ### Filtro Scansioni o Stampe
 - Tavola: nessuna
@@ -130,6 +159,8 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: come «Una stampa scelta»
 - Componenti: segmenti dei filtri
 - Stati: il filtro scelto ha lo sfondo bianco del segmento scelto
+- Test: documenti: filtro Stampe
+- Screenshot: documenti-filtro-stampe
 
 ### Spazio delle copie delle stampe
 - Tavola: nessuna
@@ -142,3 +173,5 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Layout: una riga in fondo all'elenco, a tutta larghezza
 - Componenti: menu dei giorni, riga d'errore
 - Stati: la riga dice quando la pulizia è in corso
+- Test: documenti: spazio delle copie
+- Screenshot: documenti-spazio

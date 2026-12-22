@@ -27,6 +27,7 @@ import {
   setScenario,
   test,
 } from "./fixtures";
+import { firstSheetWaiting, testQuestion, testSheetTitle, turnTitle } from "./aiuti/stampa";
 
 type OpenOptions = Parameters<typeof openPrint>[1];
 
@@ -162,7 +163,7 @@ test.describe("stampa-archiviata", () => {
     await expect(printButton(page)).toHaveText("Stampa 3 pagine × 2");
     await printButton(page).click();
     await finished(page);
-    await expect(page.getByText("Sono usciti tutti i 6 fogli.")).toBeVisible();
+    await expect(page.getByText("Sono usciti tutti e 6 i fogli")).toBeVisible();
     await expectArchivedOnce(page);
 
     const [sent] = await envelopes(page);
@@ -229,7 +230,7 @@ test("stampa-ripresa-archiviata-una-volta: ferma alla pagina 2, ripresa e finita
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
   await expectNotArchived(page);
 
-  await resumeRun(page, "Riprendi da pagina 2").click();
+  await resumeRun(page, "Riprendi dal foglio 2").click();
   await finished(page);
   await expectArchivedOnce(page);
   const [sent] = await envelopes(page);
@@ -244,7 +245,7 @@ test.describe("stampa-non-archiviata", () => {
     await openSpiedPrint(page);
     await holdJobs(page, true);
     await printButton(page).click();
-    await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
+    await expect(firstSheetWaiting(page)).toBeVisible({ timeout: 10_000 });
     await cancelRun(page).click();
     await expect(page.getByRole("heading", { name: "Stampa annullata" })).toBeVisible();
     await expectNotArchived(page);
@@ -275,19 +276,16 @@ test.describe("stampa-non-archiviata", () => {
     await optionSwitch(page, "Fronte e retro").click();
     await expect(optionSwitch(page, "Fronte e retro")).toHaveAttribute("aria-checked", "true");
     await page.getByRole("button", { name: "Stampa il foglio di prova" }).click();
-    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Ho rimesso i fogli, stampa i retro" }).click();
-    await expect(page.getByRole("heading", { name: "Foglio di prova", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(testSheetTitle(page)).toBeVisible({ timeout: 15_000 });
     await expectNotArchived(page);
 
-    await page.getByRole("group", { name: "Dietro all'1 c'è il numero…" }).getByRole("button", { name: "4" }).click();
-    await page
-      .getByRole("group", { name: "La sua freccia punta in alto, come quella dell'1?" })
-      .getByRole("button", { name: "No, è capovolto" })
-      .click();
+    await testQuestion(page, "Dietro all'1 c'è il numero…").getByRole("button", { name: "4" }).click();
+    await testQuestion(page, "La freccia del 4 punta in alto, come quella dell'1?").getByRole("button", { name: "No, è capovolta" }).click();
     await page.getByRole("button", { name: "Salva", exact: true }).click();
     await printButton(page).click();
-    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Ho rimesso i fogli, stampa i retro" }).click();
     await finished(page);
     await expectArchivedOnce(page);
@@ -303,7 +301,7 @@ test("stampa-archivio-errore: archive_print fallisce, la stampa resta riuscita e
 
   await expect(page.getByRole("main").getByText(NOT_SAVED)).toBeVisible({ timeout: 5_000 });
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible();
-  await expect(page.getByText("Sono usciti tutti i 3 fogli.")).toBeVisible();
+  await expect(page.getByText("Sono usciti tutti e 3 i fogli")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toHaveCount(0);
   await expect(page.getByText(NOT_ARCHIVABLE)).toHaveCount(0);
 });

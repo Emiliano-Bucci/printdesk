@@ -91,6 +91,19 @@ export const PRINTER_SCENARIOS = {
     ...ready,
     status: status({ markers: INKS_LOW, reasons: [reason("marker-supply-low", "warning")] }),
   },
+  /** Tolta la cartuccia a colori: la stampante non la elenca più */
+  "cartuccia-mancante": {
+    ...ready,
+    status: status({ state: "stopped", markers: INKS_LOW.slice(1), reasons: [reason("marker-supply-missing", "error")] }),
+  },
+  "cartuccia-vuota": {
+    ...ready,
+    status: status({
+      state: "stopped",
+      markers: INKS_LOW.map((m) => (m.kind === "color" ? { ...m, level: 0 } : m)),
+      reasons: [reason("marker-supply-empty", "error")],
+    }),
+  },
   "in-stampa": { ...ready, status: status({ state: "processing" }) },
   /** Dopo 5 minuti ferma la OfficeJet va in risparmio energetico: per IPP resta "idle" */
   "risparmio-energetico": { ...ready, status: status({ powerSave: true }) },

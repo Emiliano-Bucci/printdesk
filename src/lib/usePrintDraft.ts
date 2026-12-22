@@ -2,7 +2,7 @@
 // sulla finestra o aggiunti), le loro pagine e come stamparle.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { allPages, extendList, listFromRange, movePage, parseRange, rangeOf, togglePage, type PageList } from "./pageRange";
-import { joinDocuments, openDocument, openDocuments, pageImage, withCrops, type Fit, type Opened, type PageDocument } from "./pages";
+import { joinDocuments, openDocument, openDocuments, pageImage, shownTurns, withCrops, type Fit, type Opened, type PageDocument, type PageSize } from "./pages";
 import type { PrintSettings } from "./printOptions";
 import type { PrintRecord } from "./printRecord";
 
@@ -28,8 +28,11 @@ export interface PrintDraft {
   error: string | null;
   /** Un file aggiunto non è entrato: il documento resta com'era */
   addError: string | null;
-  /** Un file sta passando sopra la finestra */
-  dragging: boolean;
+  /**
+   * Un file sta passando sopra la finestra: come chiamarlo ("relazione.pdf",
+   * "3 file", "il file" se il sistema non dice il nome); false se non c'è
+   */
+  dragging: string | false;
   /** Le pagine nella colonna, in ordine, con quelle tolte dalla stampa */
   list: PageList | null;
   /** Il campo "Pagine" come lo scrive l'utente ("1-3, 5"); vuoto: tutte */
@@ -37,6 +40,14 @@ export interface PrintDraft {
   /** Il campo non si legge: la colonna resta com'era */
   rangeError: string | null;
   setRange: (text: string) => void;
+  /**
+   * Le pagine si scelgono con il campo («Scegli» nella riga Pagine). Non si
+   * capisce da `range`: lo scrivono anche le pagine tolte dalla colonna, e lì
+   * la riga dice «Tutte» (cp/editor.html), finché sono in ordine. Sta qui e non nel pannello, che si
+   * smonta durante una stampa
+   */
+  picking: boolean;
+  setPicking: (picking: boolean) => void;
   /** Toglie o rimette una pagina dalla stampa */
   toggle: (page: number) => void;
   /** Sposta una pagina al posto `to` della colonna (da 0) */
@@ -83,15 +94,28 @@ export interface EditorDraft extends PrintDraft {
    * Sostituisce la pagina con quella ritagliata (un JPEG con la sua densità):
    * finisce quando `doc` la mostra. I quarti di giro della pagina sono già nel
    * ritaglio e ripartono da zero. Rifiuta se il JPEG non si apre o se nel
-   * frattempo si è aperto un altro documento.
+   * frattempo si è aperto un altro documento. Se `needed` dice che il ritaglio
+   * non serve più (annullato mentre il JPEG si apriva) non cambia niente e dà false.
    */
-  setCrop: (page: number, jpeg: File) => Promise<void>;
+  setCrop: (page: number, jpeg: File, needed: () => boolean) => Promise<boolean>;
   /**
    * Tutte le pagine del documento, nell'ordine del documento, come JPEG alla
    * loro misura vera (pageImage, a CROP_DPI): quelle ritagliate con il loro
-   * JPEG. Rifiuta se nel frattempo si è aperto un altro documento.
+   * JPEG. Con `only` disegna solo quelle pagine, nel suo ordine. Con `turns` le
+   * pagine girate escono come le mostra l'anteprima sul foglio `sheet`
+   * (shownTurns); senza, tutte com'erano. Rifiuta se nel frattempo si è aperto
+   * un altro documento.
    */
-  pageJpegs: () => Promise<Blob[]>;
+  pageJpegs: (options?: PageJpegsOptions) => Promise<Blob[]>;
+}
+
+export interface PageJpegsOptions {
+  /** Quali pagine e in che ordine; senza, tutte nell'ordine del documento */
+  only?: readonly number[];
+  /** I quarti di giro scelti dall'utente, per numero di pagina */
+  turns?: Readonly<Record<number, number>>;
+  /** Il foglio dell'anteprima */
+  sheet?: PageSize | null;
 }
 
 interface Cropped {
@@ -100,6 +124,18 @@ interface Cropped {
 }
 
 const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
+
+/**
+ * Come chiamare quello che passa sopra la finestra: il nome se è un file solo,
+ * "3 file" se sono di più. Durante il trascinamento WebKit spesso non dà i
+ * file ma solo quanti sono (gli item): allora "il file".
+ */
+function dragLabel(e: DragEvent): string {
+  const files = e.dataTransfer?.files;
+  if (files && files.length === 1) return files[0].name;
+  const count = files?.length || Array.from(e.dataTransfer?.items ?? []).filter((i) => i.kind === "file").length;
+  return count > 1 ? `${count} file` : "il file";
+}
 
 /**
  * Da chiamare all'avvio: un file lasciato sulla finestra non deve mai aprirsi al
@@ -154,10 +190,11 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const [counting, setCounting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
+  const [dragging, setDragging] = useState<string | false>(false);
   const [list, setList] = useState<PageList | null>(null);
   const [range, setRangeText] = useState("");
   const [rangeError, setRangeError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   const [fit, setFit] = useState<Fit>("fit");
   const [turns, setTurns] = useState<Readonly<Record<number, number>>>({});
   const [reopened, setReopened] = useState<Reopened | null>(null);
@@ -216,6 +253,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     setList(null);
     setRangeText("");
     setRangeError(null);
+    setPicking(false);
     setFit("fit");
     setTurns({});
     setReopened(null);
@@ -276,6 +314,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     setList(null);
     setRangeText("");
     setRangeError(null);
+    setPicking(false);
     setFit("fit");
     setTurns({});
     setReopened(null);
@@ -293,6 +332,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     setList(null);
     setRangeText("");
     setRangeError(null);
+    setPicking(false);
     setFit(record.fit ?? "fit");
     setTurns({});
     setReopened({ settings: record.settings ?? null, same: null });
@@ -321,9 +361,13 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const rename = useCallback((named: string) => setName(named), []);
   const openArchived = useCallback((chosen: readonly File[], named: string) => choose(chosen, named), [choose]);
 
-  const setCrop = useCallback(async (page: number, jpeg: File) => {
+  const setCrop = useCallback(async (page: number, jpeg: File, needed: () => boolean) => {
     const mine = generation.current;
     const opened = await openDocument(jpeg);
+    if (!needed()) {
+      opened.release();
+      return false;
+    }
     if (generation.current !== mine || page < 1 || page > open.current.reduce((n, d) => n + d.pages, 0)) {
       opened.release();
       throw new Error("Il documento è cambiato: il ritaglio non vale più");
@@ -339,18 +383,23 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
       delete rest[page];
       return rest;
     });
+    return true;
   }, []);
 
-  const pageJpegs = useCallback(async () => {
+  const pageJpegs = useCallback(async ({ only, turns = {}, sheet = null }: PageJpegsOptions = {}) => {
     const mine = generation.current;
     const current = docRef.current;
     if (!current) throw new Error("Il documento non è ancora aperto");
-    const changed = () => generation.current !== mine || !docRef.current;
+    // Anche un ritaglio applicato intanto: ha già la rotazione dentro, e la pagina girerebbe due volte
+    const crops = croppedRef.current;
+    const changed = () => generation.current !== mine || !docRef.current || croppedRef.current !== crops;
+    const turned = await shownTurns(current, turns, sheet);
     const out: Blob[] = [];
     // Una pagina alla volta: a 300 dpi ognuna occupa decine di MB mentre si disegna
-    for (let n = 1; n <= current.pages; n++) {
-      const crop = croppedRef.current[n];
-      out.push(crop ? crop.file : (await pageImage(current, n)).jpeg);
+    for (const n of only ?? allPages(current.pages).order) {
+      const crop = crops[n];
+      const turn = turned[n] ?? 0;
+      out.push(crop && !turn ? crop.file : (await pageImage(current, n, undefined, turn)).jpeg);
       if (changed()) throw new Error("Il documento è cambiato: non l'ho salvato");
     }
     return out;
@@ -398,7 +447,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     const enter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       depth += 1;
-      if (enabledRef.current) setDragging(true);
+      if (enabledRef.current) setDragging(dragLabel(e));
     };
     const leave = (e: DragEvent) => {
       if (!hasFiles(e)) return;
@@ -444,6 +493,8 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     range,
     rangeError,
     setRange,
+    picking,
+    setPicking,
     toggle,
     move,
     fit,

@@ -5,10 +5,10 @@ import {
   commandOffered,
   durationText,
   maintenanceErrorText,
+  maintenanceTone,
   networkText,
-  pagesText,
+  thousandsText,
   powerText,
-  readText,
 } from "./details";
 
 const none: PrinterDetails = {
@@ -21,25 +21,26 @@ const none: PrinterDetails = {
 };
 
 suite("le parole dei dettagli", () => {
-  it("pagine con il punto delle migliaia", () => {
-    expect(pagesText(1284)).toBe("1.284 in tutto");
-    expect(pagesText(7)).toBe("7 in tutto");
-    expect(pagesText(1234567)).toBe("1.234.567 in tutto");
+  it("il punto delle migliaia", () => {
+    expect(thousandsText(1284)).toBe("1.284");
+    expect(thousandsText(7)).toBe("7");
+    expect(thousandsText(1234567)).toBe("1.234.567");
   });
 
   it("durate in minuti e ore", () => {
-    expect(durationText(15)).toBe("15 min");
+    expect(durationText(1)).toBe("1 minuto");
+    expect(durationText(15)).toBe("15 minuti");
     expect(durationText(60)).toBe("1 ora");
-    expect(durationText(90)).toBe("1 ora e 30 min");
+    expect(durationText(90)).toBe("1 ora e 30 minuti");
     expect(durationText(120)).toBe("2 ore");
   });
 
-  it("stand-by e spegnimento come nella proposta, e con quello che c'è", () => {
+  it("stand-by e spegnimento come nella tavola, e con quello che c'è", () => {
     const after = (minutes: number) => ({ kind: "after" as const, minutes });
-    expect(powerText({ sleep: after(15), off: after(120) })).toBe("Dopo 15 min · spegni dopo 2 ore");
-    expect(powerText({ sleep: after(5), off: { kind: "never" } })).toBe("Dopo 5 min · non si spegne da sola");
-    expect(powerText({ sleep: null, off: after(240) })).toBe("Spegni dopo 4 ore");
-    expect(powerText({ sleep: { kind: "never" }, off: null })).toBe("Mai in stand-by");
+    expect(powerText({ sleep: after(15), off: after(120) })).toBe("Va a riposo dopo 15 minuti, si spegne dopo 2 ore");
+    expect(powerText({ sleep: after(5), off: { kind: "never" } })).toBe("Va a riposo dopo 5 minuti, non si spegne da sola");
+    expect(powerText({ sleep: null, off: after(240) })).toBe("Si spegne dopo 4 ore");
+    expect(powerText({ sleep: { kind: "never" }, off: null })).toBe("Non va mai a riposo");
     expect(powerText({ sleep: null, off: null })).toBeNull();
   });
 
@@ -48,13 +49,6 @@ suite("le parole dei dettagli", () => {
     expect(networkText({ kind: "wifi", ssid: null })).toBe("Wi-Fi");
     expect(networkText({ kind: "ethernet", ssid: null })).toBe("Cavo di rete");
     expect(networkText({ kind: null, ssid: null })).toBeNull();
-  });
-
-  it("«non disponibile» solo quando la stampante non lo dice", () => {
-    expect(readText({ state: "ok", value: 3 }, pagesText)).toBe("3 in tutto");
-    expect(readText({ state: "unavailable" }, pagesText)).toBe("non disponibile");
-    expect(readText({ state: "failed" }, pagesText)).toBeNull();
-    expect(readText(undefined, pagesText)).toBeNull();
   });
 });
 
@@ -109,5 +103,34 @@ suite("perché un comando non è partito", () => {
       maintenanceErrorText(clean, { kind: "finishing", message: "la stampante sta ancora finendo l'ultima pagina: la scansione può partire tra poco" }),
     ).toBe("La stampante sta ancora finendo l'ultima pagina: riprova tra poco.");
     expect(maintenanceErrorText(clean, { kind: "maintenance", message: "x" })).toMatch(/^La stampante sta già facendo la manutenzione/);
+  });
+});
+
+suite("il tono dell'esito della manutenzione", () => {
+  const error = (kind: "busy" | "unsure" | "finishing" | "printing" | "scanning" | "maintenance" | "refused" | "unavailable" | "unreachable") => ({ kind, message: "" });
+
+  it("ambra: stampante occupata, e senza risposta anche a tempo passato", () => {
+    expect(maintenanceTone({ phase: "failed", error: error("busy") })).toBe("amber");
+    expect(maintenanceTone({ phase: "unsure", error: error("unsure") })).toBe("amber");
+    expect(maintenanceTone({ phase: "done", error: error("unsure") })).toBe("amber");
+  });
+
+  it("ambra: la stampante sta finendo l'ultima pagina, si riprova tra poco", () => {
+    expect(maintenanceTone({ phase: "failed", error: error("finishing") })).toBe("amber");
+  });
+
+  it.each(["printing", "scanning", "maintenance"] as const)("ambra: la stampante sta facendo altro (%s)", (kind) => {
+    expect(maintenanceTone({ phase: "failed", error: error(kind) })).toBe("amber");
+  });
+
+  it("rosso: gli errori veri", () => {
+    for (const kind of ["refused", "unavailable", "unreachable"] as const) {
+      expect(maintenanceTone({ phase: "failed", error: error(kind) }), kind).toBe("red");
+    }
+  });
+
+  it("neutro: in corso o finito senza errori", () => {
+    expect(maintenanceTone({ phase: "running" })).toBe("neutral");
+    expect(maintenanceTone({ phase: "done" })).toBe("neutral");
   });
 });

@@ -1,5 +1,5 @@
-// La barra laterale della contro-proposta (T6): solo le tre voci, larga
-// 220 px, senza il blocco di stato (lo stato è nella pillola); l'editor a
+// La barra laterale della contro-proposta (T6): le tre voci e in fondo
+// il tema (T42), larga 220 px, senza il blocco di stato (lo stato è nella pillola); l'editor a
 // finestra intera, con Chiudi, il nome del file e il dettaglio nella barra del
 // titolo; la barra stretta a icone (`/?barra-stretta`) che non c'è più.
 // Tavole cp/scrivania-stato.html e cp/editor.html; catalogo sistema.md
@@ -68,9 +68,11 @@ test("barra laterale: solo le voci", async ({ page }) => {
   await expect(statusBlock(page)).toHaveCount(0);
   await expect(pill(page)).toBeVisible();
 
-  // Niente sotto le voci: nessun testo, controllo o immagine fuori dal blocco Sezioni
-  expect(await textOf(side)).toBe(await textOf(sections(page)));
-  await expect(side.getByRole("button")).toHaveCount(3);
+  // Sotto le voci solo il tema (T42): nessun altro testo, controllo o immagine
+  const theme = side.getByRole("group", { name: "Tema" });
+  expect(await textOf(side)).toBe(`${await textOf(sections(page))} ${await textOf(theme)}`);
+  await expect(side.getByRole("button")).toHaveCount(6);
+  await expect(theme.getByRole("button")).toHaveCount(3);
   await expect(side.getByRole("link")).toHaveCount(0);
   await expect(side.getByRole("img")).toHaveCount(0);
   await expect(side.getByRole("heading")).toHaveCount(0);
@@ -80,8 +82,8 @@ test("barra laterale: solo le voci", async ({ page }) => {
     await goTo(page, place);
     expect(Math.round((await box(side)).width)).toBe(SIDEBAR_WIDTH);
     await expect(statusBlock(page)).toHaveCount(0);
-    expect(await textOf(side)).toBe(await textOf(sections(page)));
-    await expect(side.getByRole("button")).toHaveCount(3);
+    expect(await textOf(side)).toBe(`${await textOf(sections(page))} ${await textOf(theme)}`);
+    await expect(side.getByRole("button")).toHaveCount(6);
   }
 });
 
@@ -145,11 +147,11 @@ test("editor: finestra intera", async ({ page }) => {
   const chooser = page.waitForEvent("filechooser");
   await printTile(page).click();
   await (await chooser).setFiles(PDF3);
-  await expectFullWindowEditor(page, "relazione.pdf", "3 pagine · A4 · dal Mac");
+  await expectFullWindowEditor(page, "relazione.pdf", "3 pagine, A4, dal Mac");
 
   // Con un nome lungo la pillola resta al centro e il nome si accorcia prima di lei
   await chooseFiles(page, { ...PDF3, name: LONG_NAME });
-  await expectFullWindowEditor(page, LONG_NAME, "3 pagine · A4 · dal Mac");
+  await expectFullWindowEditor(page, LONG_NAME, "3 pagine, A4, dal Mac");
 
   // Chiudi riporta alla Scrivania, con la barra laterale
   await editorClose(page).click();

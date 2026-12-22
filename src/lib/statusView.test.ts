@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PrinterStatus } from "../api";
 import type { RunState } from "./printRun";
-import { statusView, timeLeft } from "./statusView";
+import { pagePill, statusView, timeLeft } from "./statusView";
 
 const ready: PrinterStatus = {
   state: "idle",
@@ -87,6 +87,17 @@ describe("statusView", () => {
     expect(v.stale).toBe(true);
   });
 
+  it("non risponde ma ritrovata altrove: la pillola dice all'indirizzo vecchio", () => {
+    const error = { kind: "unreachable" as const, message: "timeout" };
+    const moved = { target: { host: "192.168.1.57" }, label: "OfficeJet 3833", uuid: "u1" };
+    expect(statusView({ status: null, lastGood: ready, error, moved }, idle, null).pill).toEqual({
+      word: "Non risponde",
+      detail: "all'indirizzo vecchio",
+      tone: "idle",
+    });
+    expect(statusView({ status: null, lastGood: ready, error, moved: null }, idle, null).pill.detail).toMatch(/^ultimo contatto /);
+  });
+
   it("scansione in corso: rotella e avanzamento", () => {
     const v = statusView({ status: ready, lastGood: ready, error: null }, idle, { step: "scanning", page: 1 });
     expect(v.word).toBe("In scansione");
@@ -137,7 +148,7 @@ describe("statusView", () => {
   });
 
   // La pillola della barra del titolo (T5, tavola Sistema): parola, dettaglio
-  // e tono del pallino (ok verde, busy mirtillo, warn ambra, block rosso, idle grigio)
+  // e tono del pallino (ok verde, busy primario, warn ambra, block rosso, idle grigio)
   it("parole della pillola", () => {
     const ok = { status: ready, lastGood: ready, error: null };
     const low: PrinterStatus = {
@@ -202,11 +213,92 @@ describe("statusView", () => {
   });
 });
 
+// Nella pillola le parole delle cartucce sono corte; fascia, riquadro ed editor
+// tengono il titolo dell'avviso (describe.ts)
+describe("parole corte delle cartucce nella pillola", () => {
+  const [black, color] = ready.markers;
+  const missing = { keyword: "marker-supply-missing", severity: "error" as const };
+  const emptied = { keyword: "marker-supply-empty", severity: "error" as const };
+  const cases: [string, PrinterStatus, string][] = [
+    ["manca quella a colori", { ...ready, markers: [black], reasons: [missing] }, "Manca una cartuccia"],
+    ["manca quella nera", { ...ready, markers: [color], reasons: [missing] }, "Manca una cartuccia"],
+    ["ne manca una, non si sa quale", { ...ready, reasons: [missing] }, "Manca una cartuccia"],
+    ["vuota quella a colori", { ...ready, markers: [black, { ...color, level: 0 }], reasons: [emptied] }, "Colore finito"],
+    ["vuota quella nera", { ...ready, markers: [{ ...black, level: 0 }, color], reasons: [emptied] }, "Nero finito"],
+    ["una vuota, non si sa quale", { ...ready, reasons: [emptied] }, "Cartuccia finita"],
+  ];
+
+  // La HP vera elenca prima la tricromia: l'ordine non cambia le parole
+  const bothEmpty = [{ ...black, level: 0 }, { ...color, level: 0 }];
+  cases.push(
+    ["vuote tutte e due, prima la nera", { ...ready, markers: bothEmpty, reasons: [emptied] }, "Cartucce finite"],
+    ["vuote tutte e due, prima quella a colori", { ...ready, markers: [...bothEmpty].reverse(), reasons: [emptied] }, "Cartucce finite"],
+  );
+
+  it.each(cases)("%s", (_, status, word) => {
+    const state = { status, lastGood: status, error: null };
+    expect(statusView(state, idle, null).pill).toMatchObject({ word, tone: "block" });
+    // Anche con una stampa ferma, fuori e dentro l'editor
+    const stopped = { ...status, state: "stopped" as const };
+    const v = statusView({ status: stopped, lastGood: stopped, error: null }, run(), null);
+    expect(v.pill.word).toBe(word);
+    expect(pagePill(v).word).toBe(word);
+  });
+});
+
+describe("pagePill", () => {
+  const empty = { ...ready, state: "stopped" as const, reasons: [{ keyword: "media-empty", severity: "error" as const }] };
+
+  it("carta finita durante una stampa: fuori dall'editor il file e il foglio da cui riparte", () => {
+    const v = statusView({ status: empty, lastGood: empty, error: null }, run({ phase: "sending", sent: 1, current: { page: 2, copy: 1, jobId: null, job: null } }), null);
+    expect(v.paused).toEqual({ name: "relazione.pdf", sheet: 2 });
+    expect(pagePill(v)).toEqual({ word: "Serve carta", file: "relazione.pdf", detail: "in pausa al foglio 2", tone: "block" });
+    // Nell'editor la pillola di sempre
+    expect(v.pill).toMatchObject({ file: "relazione.pdf", detail: "in pausa" });
+  });
+
+  it("la parola «In pausa» non si ripete nel dettaglio", () => {
+    const v = statusView({ status: empty, lastGood: empty, error: null }, run({ phase: "sending", sent: 1, current: { page: 2, copy: 1, jobId: null, job: null } }), null);
+    expect(pagePill({ ...v, pill: { ...v.pill, word: "In pausa" } }).detail).toBe("al foglio 2");
+  });
+
+  it("senza una stampa ferma è la pillola di sempre", () => {
+    const v = statusView({ status: empty, lastGood: empty, error: null }, idle, null);
+    expect(v.paused).toBeFalsy();
+    expect(pagePill(v)).toBe(v.pill);
+  });
+
+  it("non risponde: l'ultimo contatto di oggi è solo l'ora, «alle 10.32»", () => {
+    // Oggi alle 10.32: stesso giorno di adesso
+    const at = new Date();
+    at.setHours(10, 32, 0, 0);
+    const lastGood = { ...ready, checkedAt: at.getTime() };
+    const v = statusView({ status: null, lastGood, error: { kind: "unreachable", message: "timeout" } }, idle, null);
+    expect(v.pill.detail).toBe("ultimo contatto alle 10.32");
+  });
+});
+
 describe("timeLeft", () => {
   it("dice quanto manca in minuti interi, almeno uno", () => {
     expect(timeLeft(1)).toBe("circa 1 minuto");
     expect(timeLeft(2)).toBe("circa 1 minuto");
     expect(timeLeft(9)).toBe("circa 3 minuti");
     expect(timeLeft(0)).toBe("circa 1 minuto");
+  });
+});
+
+describe("la manutenzione nella pillola", () => {
+  const state = { status: ready, lastGood: ready, error: null };
+
+  it("con il tempo dice i minuti al massimo e dà l'avanzamento", () => {
+    const v = statusView(state, idle, null, { maintenance: "clean", maintenanceTime: { since: 0, until: 150_000, now: 75_000 } });
+    expect(v.pill).toEqual({ word: "Pulisce le testine", detail: "al massimo 2 minuti", tone: "busy" });
+    expect(v.progress).toBe(0.5);
+  });
+
+  it("senza il tempo resta generica, senza barra", () => {
+    const v = statusView(state, idle, null, { maintenance: "align" });
+    expect(v.pill.detail).toBe("dura qualche minuto");
+    expect(v.progress).toBeNull();
   });
 });

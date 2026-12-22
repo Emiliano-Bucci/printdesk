@@ -5,8 +5,8 @@
 // "Formato" (PDF, JPEG), la riga sulle pagine e "Salva in Documenti", che
 // chiama save_pages e crea un documento nuovo in cima a Documenti. Per una
 // scansione di Documenti con una pagina ritagliata c'è anche il gruppo "Con
-// il ritaglio": "Salva come nuovo" ("<nome> ritagliato") o "Sostituisci
-// l'originale" (replace_pages, la voce resta al suo posto). Il pulsante
+// il ritaglio": "Nuovo" ("<nome> ritagliato") o "Sostituisci"
+// (replace_pages, la voce resta al suo posto). Il pulsante
 // "Salva in Documenti" dell'intestazione (lotto 3) non c'è più: i suoi casi,
 // che stavano in e2e/editor-save.spec.ts, sono qui con la scheda.
 //
@@ -48,6 +48,7 @@ import {
   test,
   zoneWord,
 } from "./fixtures";
+import { cropButton, cropHeading, cropPanel, cropSize, EDGES, openCrop } from "./aiuti/ritaglio";
 
 const [bolletta, , contratto] = ARCHIVE;
 /** relazione.pdf, la stampa archiviata dello scenario "documenti-stampe" */
@@ -55,7 +56,7 @@ const RELAZIONE_PRINT = PRINTS[0].entry;
 
 const SAVE = "Salva in Documenti";
 const REPLACE = "Sostituisci in Documenti";
-const ALL_PAGES = "Si salvano tutte le pagine, nell'ordine del documento.";
+const ALL_PAGES = "Si salvano tutte le pagine, nell'ordine della colonna.";
 const NO_UNDO = "L'originale in Documenti diventa questo documento. Non si torna indietro.";
 const SAVE_ERROR = /^Non ho salvato in Documenti/;
 /** I pixel per millimetro delle pagine salvate (300 dpi) */
@@ -143,31 +144,6 @@ const docHead = (page: Page) =>
 
 // ——— Il ritaglio ———
 
-const toolbar = (page: Page) => page.getByRole("toolbar", { name: "Pagina sul foglio" });
-const cropButton = (page: Page) => toolbar(page).getByRole("button", { name: "Ritaglia" });
-const cropHeading = (page: Page) => page.getByRole("heading", { name: "Ritaglia e raddrizza" });
-const cropPanel = (page: Page) => page.getByRole("complementary").filter({ has: cropHeading(page) });
-/** La riga che dice com'è andata la ricerca dei bordi */
-const EDGES = /^(Bordi del foglio trovati|Bordi non trovati)/;
-
-/** Il numero di un campo delle misure del ritaglio, in mm */
-async function mm(page: Page, label: RegExp): Promise<number> {
-  const field = cropPanel(page).getByLabel(label);
-  const raw = await field.evaluate((el) => ("value" in el && typeof el.value === "string" ? el.value : (el.textContent ?? "")));
-  const n = Number.parseInt(raw.replace(/[^\d]/g, ""), 10);
-  expect(Number.isFinite(n), `misura non leggibile: "${raw}"`).toBe(true);
-  return n;
-}
-const measures = async (page: Page) => ({ width: await mm(page, /larg/i), height: await mm(page, /alt/i) });
-
-/** Apre il ritaglio sulla pagina mostrata e aspetta la ricerca dei bordi */
-async function openCrop(page: Page) {
-  await expect(cropButton(page)).toBeEnabled();
-  await cropButton(page).click();
-  await expect(cropHeading(page)).toBeVisible();
-  await expect(page.getByText(EDGES)).toBeVisible({ timeout: 10_000 });
-}
-
 /**
  * Ritaglia in un quadrato (proporzione 1:1) la pagina già nel ritaglio, o
  * quella mostrata, e applica. Restituisce le misure applicate, in mm.
@@ -178,11 +154,11 @@ async function cropSquare(page: Page) {
   await cropPanel(page).getByRole("button", { name: "1:1", exact: true }).click();
   await expect
     .poll(async () => {
-      const s = await measures(page);
+      const s = await cropSize(page);
       return Math.abs(s.width - s.height);
     })
     .toBeLessThanOrEqual(1);
-  const size = await measures(page);
+  const size = await cropSize(page);
   await cropPanel(page).getByRole("button", { name: "Applica" }).click();
   await expect(cropHeading(page)).toHaveCount(0);
   await expect(cropButton(page)).toBeVisible();
@@ -191,8 +167,9 @@ async function cropSquare(page: Page) {
 
 /** Va alla pagina n di un documento di `total` pagine */
 async function showPage(page: Page, n: number, total: number) {
-  for (let at = 1; at < n; at++) await page.getByRole("button", { name: "Pagina successiva" }).click();
-  await expect(page.getByText(`Pagina ${n} di ${total} da stampare`)).toBeVisible();
+  // Dalla colonna delle pagine: l'anteprima non ha più le frecce (tavola cp/editor.html)
+  await page.getByRole("region", { name: "Pagine" }).getByRole("button", { name: `Mostra la pagina ${n}`, exact: true }).click();
+  await expect(page.getByText(`Foglio ${n} di ${total}`, { exact: true })).toBeVisible();
 }
 
 // ——— Aprire i documenti ———
@@ -388,8 +365,8 @@ test("salva-ritaglio-come-nuovo: una scansione aperta da Documenti con una pagin
 
   await chooseTab(page, "Salva");
   await expect(group(page, "Con il ritaglio")).toBeVisible();
-  await expect(option(page, "Con il ritaglio", "Salva come nuovo")).toHaveAttribute("aria-pressed", "true");
-  await expect(option(page, "Con il ritaglio", "Sostituisci l'originale")).toHaveAttribute("aria-pressed", "false");
+  await expect(option(page, "Con il ritaglio", "Nuovo")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "Con il ritaglio", "Sostituisci")).toHaveAttribute("aria-pressed", "false");
   await expect(saveButton(page)).toBeVisible();
   await expect(replaceButton(page)).toHaveCount(0);
   await saveButton(page).click();
@@ -426,8 +403,8 @@ test("salva-ritaglio-come-nuovo: una scansione aperta dalla Scrivania (Modifica)
   await cropSquare(page);
 
   await chooseTab(page, "Salva");
-  await expect(option(page, "Con il ritaglio", "Salva come nuovo")).toHaveAttribute("aria-pressed", "true");
-  await expect(option(page, "Con il ritaglio", "Sostituisci l'originale")).toHaveAttribute("aria-pressed", "false");
+  await expect(option(page, "Con il ritaglio", "Nuovo")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "Con il ritaglio", "Sostituisci")).toHaveAttribute("aria-pressed", "false");
   await saveButton(page).click();
   const saved = await firstSaved(page);
   expect(saved.name).toBe("Bolletta luce ritagliato");
@@ -456,8 +433,8 @@ test("salva-ritaglio-come-nuovo: una scansione appena fatta (Scansiona, poi Fatt
 
   await chooseTab(page, "Salva");
   await expect(group(page, "Con il ritaglio")).toBeVisible();
-  await expect(option(page, "Con il ritaglio", "Salva come nuovo")).toHaveAttribute("aria-pressed", "true");
-  await expect(option(page, "Con il ritaglio", "Sostituisci l'originale")).toHaveAttribute("aria-pressed", "false");
+  await expect(option(page, "Con il ritaglio", "Nuovo")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "Con il ritaglio", "Sostituisci")).toHaveAttribute("aria-pressed", "false");
   await saveButton(page).click();
   // Il secondo save_pages: quello del ritaglio, dopo quello di Fatto
   await expect.poll(async () => (await savedPages(page)).length, { timeout: 30_000 }).toBe(2);
@@ -486,9 +463,9 @@ test("salva-ritaglio-sostituisce: Sostituisci l'originale chiama replace_pages c
   const size = await cropSquare(page);
 
   await chooseTab(page, "Salva");
-  await option(page, "Con il ritaglio", "Sostituisci l'originale").click();
-  await expect(option(page, "Con il ritaglio", "Sostituisci l'originale")).toHaveAttribute("aria-pressed", "true");
-  await expect(option(page, "Con il ritaglio", "Salva come nuovo")).toHaveAttribute("aria-pressed", "false");
+  await option(page, "Con il ritaglio", "Sostituisci").click();
+  await expect(option(page, "Con il ritaglio", "Sostituisci")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "Con il ritaglio", "Nuovo")).toHaveAttribute("aria-pressed", "false");
   await expect(saveTab(page).getByText(NO_UNDO, { exact: true })).toBeVisible();
   // Il pulsante cambia nome con la sostituzione
   await expect(saveButton(page)).toHaveCount(0);
@@ -534,7 +511,7 @@ test("salva-sostituisci-solo-scansioni: un file scelto dal Mac, ritagliato, non 
   await expect(saveButton(page)).toBeVisible();
   await expect(group(page, "Formato")).toBeVisible();
   await expect(group(page, "Con il ritaglio")).toHaveCount(0);
-  await expect(saveTab(page).getByRole("button", { name: "Sostituisci l'originale", exact: true })).toHaveCount(0);
+  await expect(saveTab(page).getByRole("button", { name: "Sostituisci", exact: true })).toHaveCount(0);
   await expect(replaceButton(page)).toHaveCount(0);
 });
 
@@ -581,7 +558,7 @@ test("salva-sostituisci-solo-scansioni: una stampa archiviata riaperta (Cambia e
   await expect(change).toBeEnabled();
   await change.click();
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-  await expect(page.getByRole("main").getByText(/^3 pagine · /)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("main").getByText(/^3 pagine, .*dal Mac$/)).toBeVisible({ timeout: 10_000 });
 
   await cropSquare(page);
   await chooseTab(page, "Salva");
@@ -614,7 +591,7 @@ test("salva-documenti-errore: se save_pages fallisce c'è un avviso che comincia
 
   // Il documento resta aperto com'era: lo stesso nome, le stesse pagine, il ritaglio
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
-  await expect(page.getByRole("main").getByText("3 pagine · A4 · dal Mac")).toBeVisible();
+  await expect(page.getByRole("main").getByText("3 pagine, A4, dal Mac")).toBeVisible();
   await expect(saveButton(page)).toBeEnabled();
 
   // Tolto il guasto si salva lo stesso documento: tre pagine, la prima ritagliata
@@ -643,7 +620,7 @@ test("salva-documenti-errore: se replace_pages fallisce c'è un avviso che comin
   }, DISK_FULL);
 
   await chooseTab(page, "Salva");
-  await option(page, "Con il ritaglio", "Sostituisci l'originale").click();
+  await option(page, "Con il ritaglio", "Sostituisci").click();
   await replaceButton(page).click();
   await expect(saveAlert(page)).toBeVisible({ timeout: 30_000 });
   await expect(saveAlert(page)).toHaveText(SAVE_ERROR);

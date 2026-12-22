@@ -8,7 +8,7 @@ import { applyRatio, measureMm, rotate90, straighten, type Rect } from "./crop";
 // - `applyRatio(page, rect, "free" | "a4" | "10x15" | "1:1")` → Rect: il rettangolo più grande con quella proporzione
 //   che sta nel rettangolo di prima, centrato su di lui (quindi dentro la pagina), in verticale o in orizzontale come lui;
 //   "free" lo lascia com'è;
-// - `straighten(page, rect, angle)` → { angle, rect }: l'angolo in gradi fermato a ±10°; se il rettangolo ruotato di
+// - `straighten(page, rect, angle)` → { angle, rect }: l'angolo in gradi fermato a ±15°; se il rettangolo ruotato di
 //   quell'angolo attorno al suo centro esce dalla pagina, il rettangolo rimpicciolito attorno al centro, con le stesse
 //   proporzioni, quanto basta perché i quattro angoli stiano dentro;
 // - `measureMm(rect, dpi)` → { width, height, nearA4 }: millimetri arrotondati, nearA4 se entro 5 mm da 210 × 297.
@@ -187,22 +187,22 @@ const expectStraightened = (page: Size, before: Rect, result: { angle: number; r
   expect(Math.abs(r.height - before.height * s), `altezza ${r.height} invece di ${before.height * s}`).toBeLessThanOrEqual(1);
 };
 
-it("crop raddrizza entro 10 gradi", () => {
+it("crop raddrizza entro 15 gradi", () => {
   const page: Size = { width: 1000, height: 1400 };
   const full: Rect = { x: 0, y: 0, width: 1000, height: 1400 };
 
-  // oltre +10°: si ferma a 10° e il rettangolo della pagina intera si rimpicciolisce
-  const over = straighten(page, full, 15);
-  expectStraightened(page, full, over, 10);
+  // oltre +15°: si ferma a 15° e il rettangolo della pagina intera si rimpicciolisce
+  const over = straighten(page, full, 20);
+  expectStraightened(page, full, over, 15);
   expect(over.rect.width).toBeLessThan(1000);
 
-  // oltre -10°: si ferma a -10°, stesso rimpicciolimento
+  // oltre -15°: si ferma a -15°, stesso rimpicciolimento
   const under = straighten(page, full, -25);
-  expectStraightened(page, full, under, -10);
+  expectStraightened(page, full, under, -15);
   expect(Math.abs(under.rect.width - over.rect.width)).toBeLessThanOrEqual(1);
 
-  // esattamente 10°: resta 10°
-  expect(straighten(page, full, 10).angle).toBeCloseTo(10, 6);
+  // esattamente 15°: resta 15°
+  expect(straighten(page, full, 15).angle).toBeCloseTo(15, 6);
 
   // un rettangolo piccolo al centro, che ruotato ci sta: resta com'è
   const small: Rect = { x: 400, y: 600, width: 200, height: 200 };

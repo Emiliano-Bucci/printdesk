@@ -10,14 +10,11 @@
 // le pagine e poi fallisce, senza voci nuove.
 import type { Page } from "@playwright/test";
 import { backend, editorTitle, expect, openSection, scanButton, scanPanel, statusLine, test, type ScenarioName } from "./fixtures";
+import { cropButton, cropHeading, cropPanel, EDGES } from "./aiuti/ritaglio";
 
 /** La riga dei bordi del ritaglio, trovati o no */
-const EDGES = /^(Bordi del foglio trovati|Bordi non trovati)/;
 const edgesLine = (page: Page) => page.getByRole("main").getByText(EDGES);
 
-const cropHeading = (page: Page) => page.getByRole("heading", { name: "Ritaglia e raddrizza" });
-const cropPanel = (page: Page) => page.getByRole("complementary").filter({ has: cropHeading(page) });
-const cropButton = (page: Page) => page.getByRole("toolbar", { name: "Pagina sul foglio" }).getByRole("button", { name: "Ritaglia" });
 /** Il titolo h2 della schermata Scansione di prima */
 const scanHeading = (page: Page) => page.getByRole("heading", { name: "Scansione", exact: true, level: 2 });
 

@@ -70,7 +70,8 @@ test("stati: pulsanti", async ({ page }) => {
   test.setTimeout(90_000);
   const problemi = await controllaStati(page, PULSANTI);
 
-  // Sopra e premuto cambiano lo sfondo o il bordo, mai solo il testo
+  // Sopra e premuto cambiano lo sfondo o il bordo, mai solo il testo; il
+  // pulsante testuale è l'eccezione (T43): cambia il testo e non lo sfondo
   for (const tema of TEMI) {
     await apriControlli(page, tema);
     for (const c of PULSANTI) {
@@ -78,10 +79,19 @@ test("stati: pulsanti", async ({ page }) => {
       if ((await el.count()) === 0) continue;
       await aRiposo(page);
       const riposo = await aspetto(el);
+      const controlla = async (stato: string) => {
+        const ora = await aspetto(el);
+        if (c !== "testo") {
+          if (stessoFondo(riposo, ora)) problemi.push(`${c} ${stato} ${NOME_TEMA[tema]}: cambia solo il testo`);
+          return;
+        }
+        if (!stessoFondo(riposo, ora)) problemi.push(`${c} ${stato} ${NOME_TEMA[tema]}: cambia lo sfondo o il bordo`);
+        if (uguali(riposo.testo, ora.testo)) problemi.push(`${c} ${stato} ${NOME_TEMA[tema]}: il testo non cambia`);
+      };
       await el.hover();
-      if (stessoFondo(riposo, await aspetto(el))) problemi.push(`${c} sopra ${NOME_TEMA[tema]}: cambia solo il testo`);
+      await controlla("sopra");
       await page.mouse.down();
-      if (stessoFondo(riposo, await aspetto(el))) problemi.push(`${c} premuto ${NOME_TEMA[tema]}: cambia solo il testo`);
+      await controlla("premuto");
       await aRiposo(page);
     }
   }
@@ -92,8 +102,8 @@ test("stati: voci, righe e segmenti", async ({ page }) => {
   test.setTimeout(90_000);
   // I colori della voce scelta che il criterio nomina sono quelli del catalogo
   expect(rigaDelCatalogo("voce", "scelto"), "voce scelta nel catalogo come nel criterio").toEqual({
-    light: { sfondo: "#D1DEFE", bordo: null, testo: "#253CBC" },
-    dark: { sfondo: "#263873", bordo: null, testo: "#FFFFFF" },
+    light: { sfondo: "#2E5B44", bordo: null, testo: "#FFFFFF" },
+    dark: { sfondo: "#E3E2DA", bordo: null, testo: "#161C1A" },
   });
   expect(await controllaStati(page, VOCI_RIGHE_SEGMENTI), "voci, righe e segmenti come nella tavola Stati").toEqual([]);
 });
@@ -102,7 +112,7 @@ test("stati: campi, menu e caselle", async ({ page }) => {
   test.setTimeout(90_000);
   // Il bordo del campo con un errore che il criterio nomina è quello del catalogo
   const errore = rigaDelCatalogo("campo", "errore");
-  expect([errore?.light.bordo, errore?.dark.bordo], "bordo del campo con errore nel catalogo come nel criterio").toEqual(["#C2410C", "#F08A5D"]);
+  expect([errore?.light.bordo, errore?.dark.bordo], "bordo del campo con errore nel catalogo come nel criterio").toEqual(["#B53A0A", "#F08A5D"]);
   expect(await controllaStati(page, CAMPI_MENU_CASELLE), "campi, menu, interruttori e caselle come nella tavola Stati").toEqual([]);
 });
 

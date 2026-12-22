@@ -1,6 +1,7 @@
-// Il ritaglio nell'editor (lotto 3, T3; design/proposte-ux/b3-editor-ritaglio.html):
-// Ritaglia apre il ritaglio su sfondo scuro con i bordi del foglio già cercati,
-// Applica (o Invio) sostituisce la pagina con quella ritagliata, Esc annulla.
+// Il ritaglio nell'editor (T15 della contro-proposta, tavola cp/ritaglio.html):
+// Ritaglia apre il ritaglio sul palco scuro con i bordi del foglio già cercati,
+// Applica (o Invio) sostituisce la pagina con quella ritagliata, Annulla (in
+// alto o in basso) ed Esc la lasciano com'era.
 //
 // Le immagini di prova stanno in e2e/crop (le rifà e2e/crop/make-images.mjs),
 // entrambe JPEG a 300 dpi:
@@ -9,29 +10,34 @@
 // - bianco-su-bianco.jpg: 200 × 260 mm, un foglio bianco su bianco (i bordi
 //   non si trovano).
 //
-// Cosa si aspetta dall'interfaccia, per ruolo e testo accessibile:
-// - il pannello del ritaglio è un landmark complementary (un <aside>, come il
-//   pannello di stampa) con il titolo "Ritaglia e raddrizza";
-// - dentro: "Rileva bordi del foglio", le proporzioni Libero / A4 / 10×15 / 1:1,
-//   "90° a sinistra" e "90° a destra", il valore di Raddrizza scritto come
-//   "+2,2°" (una cifra decimale, la virgola), i pulsanti "Raddrizza di 0,1° in
-//   meno" / "Raddrizza di 0,1° in più", i campi delle misure in mm etichettati
-//   con "larg." (o larghezza) e "alt." (o altezza), Ripristina e Applica;
+// Cosa si aspetta dall'interfaccia, per ruolo e testo accessibile, sta in
+// e2e/aiuti/ritaglio.ts; in più:
+// - nel pannello le proporzioni Libero / A4 / 10×15 / 1:1, "90° a sinistra" e
+//   "90° a destra", il cursore Raddrizza con il valore scritto come "+2,2°"
+//   (una cifra decimale, la virgola), "Torna ai bordi trovati", Annulla e Applica;
+// - le misure in fondo alla pagina ("208 × 295 mm, quasi A4") aprono il
+//   riquadro "Misure del ritaglio" con i campi e "Riparti dalla pagina intera";
 // - i quattro angoli del rettangolo si trascinano e hanno un nome accessibile
 //   che comincia con "Angolo in alto a sinistra", "Angolo in alto a destra",
 //   "Angolo in basso a sinistra", "Angolo in basso a destra".
-import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import type { Locator, Page } from "@playwright/test";
-import { A4_300DPI, editorTitle, expect, openPrint, printButton, sentPages, test } from "./fixtures";
-
-const image = (file: string, name: string) => ({
-  name,
-  mimeType: "image/jpeg",
-  buffer: readFileSync(new URL(`./crop/${file}`, import.meta.url)),
-});
-const crooked = () => image("foglio-storto.jpg", "foglio.jpg");
-const whiteOnWhite = () => image("bianco-su-bianco.jpg", "bianco.jpg");
+import {
+  crookedSheet,
+  cropButton,
+  cropHeading,
+  cropPanel,
+  cropSize,
+  cropSizeTag,
+  installCropStops,
+  openCrop as open,
+  releaseCrop,
+  stopCropAt,
+  waitCropStopped,
+  whiteOnWhite,
+} from "./aiuti/ritaglio";
+import { leggibilita } from "./contrasto";
+import { A4_300DPI, editorTitle, expect, openPrint, printButton, sentPages, test, titleBar } from "./fixtures";
 
 /** I pixel per millimetro delle immagini di prova (300 dpi) */
 const PX_PER_MM = 300 / 25.4;
@@ -40,46 +46,52 @@ const SHEET_MM = { width: 208, height: 295 };
 /** La pagina intera di bianco-su-bianco.jpg, in millimetri */
 const WHITE_PAGE_MM = { width: 200, height: 260 };
 
-const FOUND = /^Bordi del foglio trovati e raddrizzati di (\d+,\d)°: controlla e applica$/;
+const FOUND = /^Bordi trovati e raddrizzati di (\d+,\d)°$/;
 const NOT_FOUND = "Bordi non trovati: sistema gli angoli a mano";
+/** Trovati, ma il rettangolo non è (o non è più) raddrizzato su di loro */
+const AVAILABLE = "Bordi trovati: puoi tornarci dal pannello";
 
-const toolbar = (page: Page) => page.getByRole("toolbar", { name: "Pagina sul foglio" });
-const cropButton = (page: Page) => toolbar(page).getByRole("button", { name: "Ritaglia" });
-const cropHeading = (page: Page) => page.getByRole("heading", { name: "Ritaglia e raddrizza" });
-/** Il pannello a destra del ritaglio */
-const cropPanel = (page: Page) => page.getByRole("complementary").filter({ has: cropHeading(page) });
-const widthField = (page: Page) => cropPanel(page).getByLabel(/larg/i);
-const heightField = (page: Page) => cropPanel(page).getByLabel(/alt/i);
 /** Il valore di Raddrizza: "+2,2°", "0,0°", "−1,5°" */
 const straightenValue = (page: Page) => cropPanel(page).getByText(/^[+−-]?\d+,\d°$/);
+const slider = (page: Page) => cropPanel(page).getByRole("slider", { name: "Raddrizza" });
+const ratio = (page: Page, name: string) => cropPanel(page).getByRole("button", { name, exact: true });
+const corner = (page: Page, name: string) => page.getByRole("button", { name: new RegExp(`^Angolo ${name}`) });
+const backToEdges = (page: Page) => cropPanel(page).getByRole("button", { name: "Torna ai bordi trovati" });
+const sizeDialog = (page: Page) => page.getByRole("dialog", { name: "Misure del ritaglio" });
 const finished = (page: Page) => expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
 
 /** Un numero scritto all'italiana ("+2,2°", "−0,1") */
 const number = (text: string) => Number(text.replace("°", "").replace("−", "-").replace(",", "."));
 
-/** Il numero di un campo delle misure: il valore se è un campo, altrimenti il testo */
-async function mm(field: Locator): Promise<number> {
-  const raw = await field.evaluate((el) => ("value" in el && typeof el.value === "string" ? el.value : (el.textContent ?? "")));
-  const n = Number.parseInt(raw.replace(/[^\d]/g, ""), 10);
-  expect(Number.isFinite(n), `misura non leggibile: "${raw}"`).toBe(true);
-  return n;
-}
-
-async function measures(page: Page) {
-  return { width: await mm(widthField(page)), height: await mm(heightField(page)) };
-}
+const measures = cropSize;
 
 async function straighten(page: Page): Promise<number> {
   return number((await straightenValue(page).textContent()) ?? "");
 }
 
-/** Apre il ritaglio e aspetta la ricerca dei bordi: la riga che dice com'è andata */
+/** Apre il ritaglio e controlla com'è andata la ricerca dei bordi */
 async function openCrop(page: Page, found: boolean) {
-  await expect(cropButton(page)).toBeEnabled();
-  await cropButton(page).click();
-  await expect(cropHeading(page)).toBeVisible();
-  if (found) await expect(page.getByText(FOUND)).toBeVisible({ timeout: 10_000 });
-  else await expect(page.getByText(NOT_FOUND, { exact: true })).toBeVisible({ timeout: 10_000 });
+  await open(page);
+  await expect(found ? page.getByText(FOUND) : page.getByText(NOT_FOUND, { exact: true })).toBeVisible();
+}
+
+/** Trascina il centro di un elemento di (dx, dy) */
+async function drag(page: Page, el: Locator, dx: number, dy: number) {
+  const box = (await el.boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx / 2, from.y + dy / 2, { steps: 8 });
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 8 });
+  await page.mouse.up();
+}
+
+/** Il ritaglio è chiuso, l'editor è ancora aperto e la pagina è il foglio A4 intero, non ritagliata */
+async function expectUntouched(page: Page) {
+  await expect(cropHeading(page)).toHaveCount(0);
+  await expect(editorTitle(page, "foglio.jpg")).toBeVisible();
+  await expect(cropButton(page)).toBeVisible();
+  await expect(page.getByRole("main").getByRole("img", { name: "La pagina 1 sul foglio A4" })).toBeVisible();
 }
 
 /** Il colore di un pixel dello schermo: uno screenshot di 1 × 1 */
@@ -99,7 +111,7 @@ async function pixelAt(page: Page, x: number, y: number): Promise<[number, numbe
 const luminance = ([r, g, b]: [number, number, number]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 test("ritaglio-bordi-trovati: Ritaglia apre il ritaglio scuro sul foglio trovato e già raddrizzato", async ({ page }) => {
-  await openPrint(page, { file: crooked() });
+  await openPrint(page, { file: crookedSheet() });
   await openCrop(page, true);
 
   // La riga dice di quanto si è raddrizzato: 2,2° con una cifra decimale
@@ -134,8 +146,8 @@ test("ritaglio-bordi-non-trovati: su bianco il rettangolo prende la pagina inter
 });
 
 test("ritaglio-applica-e-stampa: Applica e Invio sostituiscono le pagine, print_page riceve i JPEG ritagliati", async ({ page }) => {
-  await openPrint(page, { file: crooked() });
-  await page.locator('input[type="file"][aria-label="Aggiungi un file"]').setInputFiles(image("foglio-storto.jpg", "retro.jpg"));
+  await openPrint(page, { file: crookedSheet() });
+  await page.locator('input[type="file"][aria-label="Aggiungi un file"]').setInputFiles(crookedSheet("retro.jpg"));
   await expect(editorTitle(page, "foglio.jpg e un altro")).toBeVisible();
   await expect(printButton(page)).toHaveText("Stampa 2 pagine");
 
@@ -147,8 +159,8 @@ test("ritaglio-applica-e-stampa: Applica e Invio sostituiscono le pagine, print_
   await expect(cropButton(page)).toBeVisible();
 
   // Pagina 2: con Invio
-  await page.getByRole("button", { name: "Pagina successiva" }).click();
-  await expect(page.getByText("Pagina 2 di 2 da stampare")).toBeVisible();
+  await page.getByRole("region", { name: "Pagine" }).getByRole("button", { name: "Mostra la pagina 2" }).click();
+  await expect(page.getByText("Foglio 2 di 2", { exact: true })).toBeVisible();
   await openCrop(page, true);
   const second = await measures(page);
   await page.keyboard.press("Enter");
@@ -170,7 +182,7 @@ test("ritaglio-applica-e-stampa: Applica e Invio sostituiscono le pagine, print_
 });
 
 test("ritaglio-esc-annulla: Esc chiude il ritaglio e la pagina resta com'era", async ({ page }) => {
-  await openPrint(page, { file: crooked() });
+  await openPrint(page, { file: crookedSheet() });
   await openCrop(page, true);
   // Una modifica nel ritaglio, che Esc butta via
   const before = await measures(page);
@@ -178,9 +190,7 @@ test("ritaglio-esc-annulla: Esc chiude il ritaglio e la pagina resta com'era", a
   await expect.poll(() => measures(page)).not.toEqual(before);
 
   await page.keyboard.press("Escape");
-  await expect(cropHeading(page)).toHaveCount(0);
-  await expect(cropButton(page)).toBeVisible();
-  await expect(page.getByRole("main").getByRole("img", { name: "La pagina 1 sul foglio A4" })).toBeVisible();
+  await expectUntouched(page);
 
   // La pagina non è ritagliata: alla stampa è il foglio A4 intero, come senza ritaglio
   await printButton(page).click();
@@ -189,8 +199,8 @@ test("ritaglio-esc-annulla: Esc chiude il ritaglio e la pagina resta com'era", a
   expect(sent.map((p) => [p.width, p.height])).toEqual([[A4_300DPI.width, A4_300DPI.height]]);
 });
 
-test("ritaglio-proporzioni-rotazione-raddrizza: A4, 90° a destra e + di Raddrizza", async ({ page }) => {
-  await openPrint(page, { file: crooked() });
+test("ritaglio-proporzioni-rotazione-raddrizza: A4, 90° a destra e le frecce di Raddrizza", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
   await openCrop(page, true);
   const panel = cropPanel(page);
 
@@ -211,35 +221,367 @@ test("ritaglio-proporzioni-rotazione-raddrizza: A4, 90° a destra e + di Raddriz
   expect(Math.abs(landscape.height - portrait.width), `${JSON.stringify(landscape)} dopo ${JSON.stringify(portrait)}`).toBeLessThanOrEqual(1);
   expect(Math.abs(landscape.width / landscape.height - 297 / 210)).toBeLessThanOrEqual(0.01);
 
-  // + di Raddrizza: un decimo di grado in più, e il rettangolo resta A4
+  // La freccia sul cursore di Raddrizza: un decimo di grado in più, e il rettangolo resta A4
   const angle = await straighten(page);
-  await panel.getByRole("button", { name: /0,1° in più/ }).click();
+  await slider(page).press("ArrowRight");
   await expect.poll(() => straighten(page)).toBeCloseTo(angle + 0.1, 5);
   const after = await measures(page);
   expect(Math.abs(after.width / after.height - 297 / 210), JSON.stringify(after)).toBeLessThanOrEqual(0.01);
 });
 
-test("ritaglio-rileva-bordi-di-nuovo: dopo aver spostato un angolo, Rileva bordi rimette il rettangolo sul foglio", async ({ page }) => {
-  await openPrint(page, { file: crooked() });
+test("ritaglio-torna-ai-bordi: dopo aver spostato un angolo, Torna ai bordi trovati rimette il rettangolo sul foglio", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
   await openCrop(page, true);
   const found = await measures(page);
 
   // L'angolo in alto a sinistra trascinato verso il centro
-  const corner = page.getByLabel(/^Angolo in alto a sinistra/);
-  await expect(corner).toBeVisible();
-  const box = (await corner.boundingBox())!;
-  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 60, from.y + 80, { steps: 8 });
-  await page.mouse.move(from.x + 120, from.y + 160, { steps: 8 });
-  await page.mouse.up();
-  await expect.poll(() => measures(page)).not.toEqual(found);
+  await drag(page, corner(page, "in alto a sinistra"), 120, 160);
   const moved = await measures(page);
   expect(moved.width).toBeLessThan(found.width);
   expect(moved.height).toBeLessThan(found.height);
 
-  await cropPanel(page).getByRole("button", { name: /^Rileva bordi del foglio/ }).click();
+  await backToEdges(page).click();
   await expect.poll(() => measures(page)).toEqual(found);
   await expect(page.getByText(FOUND)).toBeVisible();
+  await expect(ratio(page, "A4")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("ritaglio-misure: le misure si scrivono in millimetri, e da lì si riparte dalla pagina intera", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
+  await openCrop(page, true);
+  const found = await measures(page);
+  await ratio(page, "Libero").click();
+
+  await cropSizeTag(page).click();
+  const dialog = sizeDialog(page);
+  await expect(dialog.getByRole("textbox", { name: "Larghezza" })).toBeFocused();
+  await dialog.getByRole("textbox", { name: "Larghezza" }).fill("100");
+  await page.keyboard.press("Enter");
+  await dialog.getByRole("textbox", { name: "Altezza" }).fill("150");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => measures(page)).toEqual({ width: 100, height: 150 });
+
+  // Esc chiude il riquadro, non il ritaglio, e il fuoco torna sulle misure
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(cropHeading(page)).toBeVisible();
+  await expect(cropSizeTag(page)).toBeFocused();
+
+  // La pagina intera, dritta; i bordi trovati si riprendono
+  await cropSizeTag(page).click();
+  await dialog.getByRole("button", { name: "Riparti dalla pagina intera" }).click();
+  await expect.poll(() => measures(page)).toEqual({ width: 230, height: 315 });
+  expect(await straighten(page)).toBe(0);
+  await backToEdges(page).click();
+  await expect.poll(() => measures(page)).toEqual(found);
+});
+
+test("ritaglio-misure-non-confermate: una misura scritta senza Invio vale quando si lascia il riquadro", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
+  await openCrop(page, true);
+  await ratio(page, "Libero").click();
+  const width = sizeDialog(page).getByRole("textbox", { name: "Larghezza" });
+  const write = async (mm: string) => {
+    await cropSizeTag(page).click();
+    await width.fill(mm);
+  };
+
+  await test.step("il pulsante delle misure", async () => {
+    await write("120");
+    await cropSizeTag(page).click();
+    await expect(sizeDialog(page)).toHaveCount(0);
+    expect((await measures(page)).width).toBe(120);
+  });
+  await test.step("il palco", async () => {
+    await write("110");
+    await page.mouse.click(20, 400);
+    await expect(sizeDialog(page)).toHaveCount(0);
+    expect((await measures(page)).width).toBe(110);
+  });
+  await test.step("una maniglia", async () => {
+    await write("90");
+    await drag(page, corner(page, "in alto a destra"), 0, 40);
+    // Il trascinamento in giù tocca appena la larghezza (il rettangolo è storto di 2,2°)
+    expect(Math.abs((await measures(page)).width - 90)).toBeLessThanOrEqual(2);
+  });
+  await test.step("Applica", async () => {
+    await write("100");
+    await cropPanel(page).getByRole("button", { name: "Applica", exact: true }).click();
+    await expect(cropHeading(page)).toHaveCount(0);
+  });
+  await printButton(page).click();
+  await finished(page);
+  const [sent] = await sentPages(page);
+  expect(Math.abs(sent.width - 100 * PX_PER_MM), `larga ${sent.width} px`).toBeLessThanOrEqual(6);
+});
+
+test("ritaglio-misure-e-maniglie: le misure non coprono gli angoli di un rettangolo stretto", async ({ page }) => {
+  await openPrint(page, { file: whiteOnWhite() });
+  await openCrop(page, false);
+  const NAMES = ["in alto a sinistra", "in alto a destra", "in basso a sinistra", "in basso a destra"];
+  const boxes = () => Promise.all(NAMES.map(async (name) => (await corner(page, name).boundingBox())!));
+  const expectClear = async (when: string) => {
+    const tag = (await cropSizeTag(page).boundingBox())!;
+    // Con l'anello di 3 px intorno
+    const covered = (await boxes())
+      .map((b) => ({ x: b.x - 3, y: b.y - 3, width: b.width + 6, height: b.height + 6 }))
+      .map((b, i) => ({ name: NAMES[i], hit: b.x < tag.x + tag.width && b.x + b.width > tag.x && b.y < tag.y + tag.height && b.y + b.height > tag.y }))
+      .filter((b) => b.hit);
+    expect(covered, when).toEqual([]);
+  };
+  const size = async (label: string, mm: string) => {
+    await cropSizeTag(page).click();
+    await sizeDialog(page).getByRole("textbox", { name: label }).fill(mm);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+  };
+
+  // Alto quanto la pagina e stretto: gli angoli stanno in alto e in basso
+  await size("Larghezza", "30");
+  expect(await measures(page)).toEqual({ width: 30, height: WHITE_PAGE_MM.height });
+  await expectClear("alto e stretto");
+
+  // Piccolo, trascinato in fondo alla pagina e poi in cima
+  await size("Altezza", "40");
+  const [a, , , d] = await boxes();
+  const center = { x: (a.x + d.x + d.width) / 2, y: (a.y + d.y + d.height) / 2 };
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.down();
+  await page.mouse.move(center.x, center.y + 400, { steps: 10 });
+  await expectClear("in fondo");
+  // Il punto più in basso è il bordo della pagina: da lì, poco più su
+  const bottom = (await boxes())[2].y;
+  await page.mouse.move(center.x, center.y, { steps: 4 });
+  const start = (await boxes())[2].y;
+  await page.mouse.move(center.x, center.y + bottom - start - 20, { steps: 4 });
+  await expectClear("quasi in fondo");
+  await page.mouse.move(center.x, center.y - 400, { steps: 10 });
+  await expectClear("in cima");
+  await page.mouse.up();
+});
+
+test("ritaglio-cerca-mentre-si-tocca: un comando durante la ricerca non perde i bordi trovati", async ({ page }) => {
+  await installCropStops(page);
+  const status = page.getByRole("region", { name: "Ritaglio della pagina" }).getByRole("status");
+  const openSearching = async () => {
+    await stopCropAt(page, "bordi");
+    await cropButton(page).click();
+    await waitCropStopped(page);
+    await expect(status).toHaveText("Cerco i bordi del foglio…");
+  };
+
+  await openPrint(page, { file: crookedSheet() });
+  await expect(cropButton(page)).toBeEnabled();
+  await openSearching();
+  await ratio(page, "1:1").click();
+  await cropPanel(page).getByRole("button", { name: "90° a destra" }).click();
+  await expect(status).toHaveText("Cerco i bordi del foglio…");
+  const chosen = await measures(page);
+  await releaseCrop(page);
+
+  // I bordi ci sono, quello che si è scelto resta, e la riga non dice che la pagina è raddrizzata
+  await expect(status).toHaveText(AVAILABLE);
+  expect(await measures(page)).toEqual(chosen);
+  expect(await straighten(page)).toBe(0);
+  await backToEdges(page).click();
+  await expect(status).toHaveText(FOUND);
+  // La pagina è girata: il foglio è largo quanto era alto
+  const turned = await measures(page);
+  expect(Math.abs(turned.width - SHEET_MM.height)).toBeLessThanOrEqual(3);
+  expect(Math.abs(turned.height - SHEET_MM.width)).toBeLessThanOrEqual(3);
+  // Raddrizzata a mano in un altro modo, o di nuovo intera: la riga lo segue
+  await slider(page).press("Home");
+  await expect(status).toHaveText(AVAILABLE);
+  await backToEdges(page).click();
+  await expect(status).toHaveText(FOUND);
+  await cropSizeTag(page).click();
+  await sizeDialog(page).getByRole("button", { name: "Riparti dalla pagina intera" }).click();
+  await expect(status).toHaveText(AVAILABLE);
+
+  // Senza bordi lo dice, anche se si è già scelto qualcosa
+  await openPrint(page, { file: whiteOnWhite() });
+  await expect(cropButton(page)).toBeEnabled();
+  await openSearching();
+  await ratio(page, "1:1").click();
+  await releaseCrop(page);
+  await expect(status).toHaveText(NOT_FOUND);
+  await expect(ratio(page, "1:1")).toHaveAttribute("aria-pressed", "true");
+});
+
+for (const [stop, when] of [
+  ["jpeg", "mentre si prepara il JPEG"],
+  ["riapertura", "mentre la pagina ritagliata si riapre"],
+] as const) {
+  test(`ritaglio-annulla-in-corsa: annullare ${when} lascia la pagina com'era, e un ritaglio riaperto resta aperto`, async ({ page }) => {
+    await installCropStops(page);
+    await openPrint(page, { file: crookedSheet() });
+    const ways: [string, () => Promise<void>][] = [
+      ["Annulla", () => titleBar(page).getByRole("button", { name: "Annulla", exact: true }).click()],
+      ["Esc", () => page.keyboard.press("Escape")],
+    ];
+    for (const [name, leave] of ways) {
+      await test.step(name, async () => {
+        await openCrop(page, true);
+        await ratio(page, "1:1").click();
+        await stopCropAt(page, stop);
+        await cropPanel(page).getByRole("button", { name: "Applica", exact: true }).click();
+        await waitCropStopped(page);
+        await stopCropAt(page, null);
+        await leave();
+        await expectUntouched(page);
+
+        // Riaperto prima che il ritaglio annullato finisca
+        await openCrop(page, true);
+        await releaseCrop(page);
+        await page.waitForTimeout(700);
+        await expect(cropHeading(page)).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expectUntouched(page);
+      });
+    }
+    await printButton(page).click();
+    await finished(page);
+    expect((await sentPages(page)).map((p) => [p.width, p.height])).toEqual([[A4_300DPI.width, A4_300DPI.height]]);
+  });
+}
+
+// ——— I criteri di T15 ———
+
+test("ritaglio: le parti", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
+  await openCrop(page, true);
+
+  // La barra del titolo: Annulla al posto di Chiudi, il titolo e il documento
+  await expect(titleBar(page).getByRole("button", { name: "Annulla", exact: true })).toBeVisible();
+  await expect(titleBar(page).getByRole("button", { name: "Chiudi", exact: true })).toHaveCount(0);
+  await expect(titleBar(page).getByRole("heading", { name: "Ritaglia la pagina 1", exact: true })).toBeVisible();
+  await expect(titleBar(page).getByText("foglio.jpg", { exact: true })).toBeVisible();
+
+  // Il palco: la pagina, le quattro maniglie, la misura e le scorciatoie
+  const stage = page.getByRole("region", { name: "Ritaglio della pagina" });
+  await expect(stage.getByRole("img", { name: /^La pagina da ritagliare/ })).toBeVisible();
+  for (const name of ["in alto a sinistra", "in alto a destra", "in basso a sinistra", "in basso a destra"]) {
+    await expect(corner(page, name)).toBeVisible();
+  }
+  await expect(cropSizeTag(page)).toHaveText(/^\d+ × \d+ mm, quasi A4$/);
+  await expect(stage.getByText("Trascina gli angoli", { exact: true })).toBeVisible();
+  for (const help of ["⇧ tiene le proporzioni", "↩ applica", "esc annulla"]) await expect(stage.getByText(help, { exact: true })).toBeVisible();
+
+  // Il pannello
+  const panel = cropPanel(page);
+  await expect(panel.getByRole("group", { name: "Proporzioni" }).getByRole("button")).toHaveText(["Libero", "A4", "10×15", "1:1"]);
+  await expect(ratio(page, "A4")).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["90° a sinistra", "90° a destra"]) {
+    // Solo l'icona, intera: 16 px
+    expect((await panel.getByRole("button", { name }).locator("svg").boundingBox())?.width, name).toBe(16);
+  }
+  await expect(slider(page)).toHaveAttribute("aria-valuetext", (await straightenValue(page).textContent())!);
+  for (const tick of ["−15°", "0°", "+15°"]) await expect(panel.getByText(tick, { exact: true })).toBeVisible();
+  // Gli estremi del cursore sono quelli scritti sotto
+  await slider(page).press("End");
+  await expect(straightenValue(page)).toHaveText("+15,0°");
+  await slider(page).press("Home");
+  await expect(straightenValue(page)).toHaveText("−15,0°");
+  await expect(backToEdges(page)).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Annulla", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Applica", exact: true })).toBeVisible();
+});
+
+test("ritaglio: annulla", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
+  const ways: [string, () => Promise<void>][] = [
+    ["Annulla in alto", () => titleBar(page).getByRole("button", { name: "Annulla", exact: true }).click()],
+    ["Annulla in basso", () => cropPanel(page).getByRole("button", { name: "Annulla", exact: true }).click()],
+    ["Esc", () => page.keyboard.press("Escape")],
+  ];
+  for (const [name, leave] of ways) {
+    await test.step(name, async () => {
+      await openCrop(page, true);
+      await ratio(page, "1:1").click();
+      await leave();
+      await expectUntouched(page);
+    });
+  }
+  await printButton(page).click();
+  await finished(page);
+  expect((await sentPages(page)).map((p) => [p.width, p.height])).toEqual([[A4_300DPI.width, A4_300DPI.height]]);
+});
+
+test("ritaglio: applica", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
+  const apply: [string, () => Promise<void>][] = [
+    ["Applica", () => cropPanel(page).getByRole("button", { name: "Applica", exact: true }).click()],
+    // Invio vale anche con il fuoco su una maniglia, appena trascinata
+    ["Invio", () => page.keyboard.press("Enter")],
+  ];
+  let size = { width: 0, height: 0 };
+  for (const [name, confirm] of apply) {
+    await test.step(name, async () => {
+      await open(page);
+      await ratio(page, "1:1").click();
+      await corner(page, "in basso a destra").press("ArrowLeft");
+      size = await measures(page);
+      expect(Math.abs(size.width - size.height)).toBeLessThanOrEqual(1);
+      await confirm();
+      await expect(cropHeading(page)).toHaveCount(0);
+      await expect(cropButton(page)).toBeVisible();
+    });
+  }
+  // La pagina stampata è quella ritagliata, quadrata
+  await printButton(page).click();
+  await finished(page);
+  const [sent] = await sentPages(page);
+  expect(Math.abs(sent.width - size.width * PX_PER_MM)).toBeLessThanOrEqual(6);
+  expect(Math.abs(sent.height - size.height * PX_PER_MM)).toBeLessThanOrEqual(6);
+});
+
+test("ritaglio: bordi", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
+  await openCrop(page, true);
+  const status = page.getByRole("region", { name: "Ritaglio della pagina" }).getByRole("status");
+  const angle = Math.abs(await straighten(page)).toFixed(1).replace(".", ",");
+  await expect(status).toHaveText(`Bordi trovati e raddrizzati di ${angle}°`);
+
+  await openPrint(page, { file: whiteOnWhite() });
+  await openCrop(page, false);
+  await expect(status).toHaveText(NOT_FOUND);
+  // Senza bordi non c'è dove tornare, ma si può applicare lo stesso
+  await expect(backToEdges(page)).toHaveCount(0);
+  await expect(cropPanel(page).getByRole("button", { name: "Applica", exact: true })).toBeEnabled();
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    // I colori dei controlli passano da un tema all'altro in 150 ms
+    await expect.poll(() => leggibilita(page, page.getByRole("main")), { message: scheme }).toEqual([]);
+  }
+});
+
+test("ritaglio: tastiera", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
+  await openCrop(page, true);
+  await ratio(page, "Libero").click();
+  const start = await measures(page);
+
+  // Le frecce muovono la maniglia di un millimetro
+  const handle = corner(page, "in basso a destra");
+  for (let i = 0; i < 20; i++) await handle.press("ArrowLeft");
+  await expect.poll(() => measures(page)).toEqual({ width: start.width - 20, height: start.height });
+  const free = await measures(page);
+
+  // Con Maiusc le proporzioni restano: cambia anche l'altezza
+  for (let i = 0; i < 3; i++) await handle.press("Shift+ArrowLeft");
+  const kept = await measures(page);
+  expect(kept.width).toBeLessThan(free.width - 10);
+  expect(Math.abs(kept.width / kept.height - free.width / free.height)).toBeLessThanOrEqual(0.01);
+
+  // Anche trascinando
+  await page.keyboard.down("Shift");
+  await drag(page, handle, -60, 0);
+  await page.keyboard.up("Shift");
+  const dragged = await measures(page);
+  expect(dragged.width).toBeLessThan(kept.width);
+  expect(Math.abs(dragged.width / dragged.height - free.width / free.height)).toBeLessThanOrEqual(0.01);
+
+  // E un lato, con le frecce
+  await page.getByRole("button", { name: /^Lato in alto/ }).press("ArrowDown");
+  expect((await measures(page)).height).toBe(dragged.height - 1);
 });

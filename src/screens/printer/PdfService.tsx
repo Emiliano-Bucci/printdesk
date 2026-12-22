@@ -1,16 +1,18 @@
 // «Stampa con PrintDesk» nel menu PDF della finestra di stampa del Mac
-// (pdf_service.rs): la scheda in fondo alla pagina Stampante. Se il servizio
-// manca lo si aggiunge da qui; se c'è, la scheda lo dice. Il titolo è un h3:
-// il solo h2 della pagina è lo stato della stampante.
+// (pdf_service.rs): la riga dell'elenco «Dalle altre app» della pagina
+// Stampante (tavola cp/stampante.html). Se il servizio manca lo si aggiunge
+// con «Aggiungi»; se c'è, la riga lo dice e al posto del pulsante c'è il segno
+// di fatto.
+import { Check, Printer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { css, cx } from "../../../styled-system/css";
+import { css } from "../../../styled-system/css";
+import { Unfold } from "../../components/Reveal";
 import { asCommandError, installPdfService, pdfServiceInstalled } from "../../api";
 import { withCause } from "../../lib/scan";
-import { buttonSoft, card, label, Spinner } from "../../ui";
+import { Spinner } from "../../ui";
+import { PrinterList, row, rowButton, rowHint, rowIcon, rowText, rowTitle } from "./list";
 
-const TITLE = "Stampa con PrintDesk";
-const MISSING =
-  "Aggiunge «Stampa con PrintDesk» al menu PDF della finestra di stampa del Mac: da ogni app il documento si apre qui, pronto da stampare.";
+const MISSING = "Aggiunge PrintDesk al menu PDF della finestra di stampa del Mac";
 const PRESENT = "Nel menu PDF della finestra di stampa c'è «Stampa con PrintDesk».";
 
 export function PdfService() {
@@ -51,22 +53,33 @@ export function PdfService() {
   };
 
   return (
-    <section className={card} aria-label={TITLE}>
-      <h3 className={label}>{TITLE}</h3>
-      {installed !== null && <p className={line}>{installed ? PRESENT : MISSING}</p>}
-      {error && (
-        <p role="alert" data-selectable className={css({ m: 0, fontSize: "13px", color: "error", lineHeight: 1.45 })}>
-          {error}
-        </p>
-      )}
-      {installed === false && (
-        <button type="button" className={cx(buttonSoft, css({ alignSelf: "flex-start" }))} onClick={install} disabled={installing} aria-busy={installing}>
-          {installing && <Spinner size={14} />}
-          Aggiungi al menu PDF
-        </button>
-      )}
-    </section>
+    <PrinterList title="Dalle altre app">
+      <li className={row}>
+        <span className={rowIcon}>
+          <Printer size={18} strokeWidth={2} aria-hidden="true" />
+        </span>
+        <span className={rowText}>
+          <b className={rowTitle}>Stampa con PrintDesk</b>
+          {/* Finché non si sa se c'è, niente frase: potrebbe essere falsa */}
+          {installed !== null && <span className={rowHint}>{installed ? PRESENT : MISSING}</span>}
+          <Unfold as="span" open={!!error}>
+            <span role="alert" data-selectable className={css({ display: "block", mt: "4px", fontSize: "13px", color: "error", lineHeight: 1.45 })}>
+              {error}
+            </span>
+          </Unfold>
+        </span>
+        {installed === false && (
+          <button type="button" className={rowButton} onClick={install} disabled={installing} aria-busy={installing}>
+            {installing && <Spinner size={14} />}
+            Aggiungi
+          </button>
+        )}
+        {installed && (
+          <span className={css({ display: "flex", color: "success", flexShrink: 0 })}>
+            <Check size={18} strokeWidth={2.5} aria-hidden="true" />
+          </span>
+        )}
+      </li>
+    </PrinterList>
   );
 }
-
-const line = css({ m: 0, fontSize: "14px", lineHeight: 1.5, color: "text" });

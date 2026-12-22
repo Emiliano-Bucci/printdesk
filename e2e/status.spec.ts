@@ -8,7 +8,6 @@ import {
   goTo,
   navItem,
   openApp,
-  openPrinterFromPill,
   pill,
   pillPart,
   printTile,
@@ -21,6 +20,7 @@ import {
   zone,
   zoneWord,
 } from "./fixtures";
+import { cartridge, printerList, printerTitle, technicalRow } from "./aiuti/stampante";
 
 test("avvio con la stampante salvata: nessuno spostamento finché arrivano i dati", async ({ page }) => {
   await openApp(page);
@@ -240,7 +240,8 @@ test("Pannello web apre l'indirizzo della stampante nel browser", async ({ page 
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
   await goTo(page, "Stampante");
-  await page.getByText("Dettagli tecnici").click();
+  // T20: la riga richiudibile «Dettagli tecnici» dell'elenco Collegamento
+  await technicalRow(page).click();
   await page.evaluate(() => (window.__e2e.calls.length = 0));
   await page.getByRole("button", { name: "Pannello web", exact: true }).click();
   await expect
@@ -251,23 +252,23 @@ test("Pannello web apre l'indirizzo della stampante nel browser", async ({ page 
 test("pagina Stampante: stato, cartucce, collegamento; dettagli tecnici chiusi", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await openPrinterFromPill(page);
+  await goTo(page, "Stampante");
   await expect(sections(page).getByRole("button", { name: "Stampante" })).toHaveAttribute("aria-current", "page");
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { level: 2 })).toHaveText("Pronta");
-  await expect(main.getByText("Nero · cartuccia 302")).toBeVisible();
-  await expect(main.getByRole("img", { name: "Nero al 80 per cento" })).toBeVisible();
-  // "Cambia stampante" una volta sola: nella scheda (il blocco di stato non c'è più)
+  // T20 (tavola cp/stampante.html): lo stato è il titolo della testata, le cartucce grandi
+  await expect(printerTitle(page, "Pronta")).toBeVisible();
+  await expect(cartridge(page, "Nero", 80)).toBeVisible();
+  // "Cambia stampante" una volta sola: nella riga Collegamento (il blocco di stato non c'è più)
   await expect(page.getByRole("button", { name: "Cambia stampante" })).toHaveCount(1);
   await expect(main.getByRole("button", { name: "Cambia stampante" })).toHaveCount(1);
-  const link = main.getByRole("region", { name: "Collegamento" });
+  const link = printerList(page, "Collegamento");
   await expect(link).toContainText("192.168.1.20");
   await expect(link).toContainText("adesso");
 
   // Chiusi di partenza: si aprono con un clic
-  await expect(link.getByText(/^Aggiornato alle/)).toBeHidden();
-  await link.getByText("Dettagli tecnici").click();
-  await expect(link.getByText(/^Aggiornato alle/)).toBeVisible();
+  await expect(link.getByText("Stato IPP", { exact: true })).toBeHidden();
+  await technicalRow(page).click();
+  await expect(link.getByText("Stato IPP", { exact: true })).toBeVisible();
   await expect(link).toContainText("idle");
   await expect(link.getByRole("button", { name: "Aggiorna ora" })).toBeVisible();
   await expectBackendHealthy(page);

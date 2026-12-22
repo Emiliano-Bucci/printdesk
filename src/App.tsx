@@ -45,12 +45,13 @@ export default function App() {
   return (
     <>
       {/* Striscia in alto per trascinare la finestra (la barra del titolo è
-          nascosta) sopra la ricerca; la finestra della stampante ha la sua
-          barra del titolo, nella Shell e nell'editor */}
+          nascosta) sopra la ricerca, trasparente: sotto c'è il pannello verde pino
+          (tavole cp/ricerca); la finestra della stampante ha la sua barra del
+          titolo, nella Shell e nell'editor */}
       {(!printer || searching) && (
         <div
           data-tauri-drag-region
-          className={css({ position: "fixed", top: 0, left: 0, right: 0, h: "38px", zIndex: 10, bg: "titleBar" })}
+          className={css({ position: "fixed", top: 0, left: 0, right: 0, h: "38px", zIndex: 10 })}
         />
       )}
       {printer ? (

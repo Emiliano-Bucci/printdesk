@@ -22,6 +22,8 @@ export interface MaintenanceRun {
    * è partito (`error`)
    */
   phase: "running" | "unsure" | "done" | "failed";
+  /** Quando è partito: con `until` dà l'avanzamento della barra nella riga */
+  since: number;
   until: number;
   error: CommandError | null;
 }
@@ -81,14 +83,15 @@ export function usePrinterDetails(printer: SavedPrinter, active: boolean): Print
       setStarting(command);
       try {
         const busyMs = await runMaintenance(targetRef.current, command);
-        if (alive.current) setRun({ command, phase: "running", until: Date.now() + busyMs, error: null });
+        const now = Date.now();
+        if (alive.current) setRun({ command, phase: "running", since: now, until: now + busyMs, error: null });
       } catch (e) {
         if (!alive.current) return;
         const err = asCommandError(e);
         setRun(
           err.kind === "unsure"
-            ? { command, phase: "unsure", until: Date.now() + (err.retryInMs ?? 0), error: err }
-            : { command, phase: "failed", until: 0, error: err },
+            ? { command, phase: "unsure", since: Date.now(), until: Date.now() + (err.retryInMs ?? 0), error: err }
+            : { command, phase: "failed", since: 0, until: 0, error: err },
         );
       } finally {
         startingRef.current = false;

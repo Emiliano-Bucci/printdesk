@@ -1,5 +1,5 @@
 // Traduce lo stato IPP nelle parole dell'interfaccia (barra laterale, avvisi
-// della Scrivania e pagina Stampante: design/proposte-ux/b1, b7, b8).
+// della Scrivania e pagina Stampante: tavole in design/proposte-ux/cp/).
 import type { Marker, PrinterStatus, Reason } from "../api";
 
 /** Sotto questa percentuale l'inchiostro è "basso" (docs/PIANO.md). */
@@ -7,8 +7,6 @@ export const LOW_INK_PERCENT = 20;
 
 /** La cartuccia della OfficeJet 3833: HP 302, nera e tricromia */
 const CARTRIDGE = "302";
-/** Dove si comprano le cartucce della OfficeJet 3833 */
-export const CARTRIDGES_URL = "https://www.hp.com/it-it/shop/cartucce-inchiostro-hp-302";
 /** Pagine ISO di una HP 302 piena, per stimare quante ne restano dal livello */
 const HP302_YIELD = { black: 190, color: 165 } as const;
 
@@ -131,14 +129,23 @@ export function describe(status: PrinterStatus): Description {
     });
   }
   if (has(reasons, "marker-supply-empty", "toner-empty")) {
-    const empty = status.markers.find((m) => m.level !== null && m.level <= 0 && m.kind !== "other")?.kind;
+    // La stampante vera elenca prima la tricromia: con due vuote non ne nomina una sola
+    const empties = status.markers.filter((m) => m.level !== null && m.level <= 0 && m.kind !== "other");
+    const several = empties.length > 1;
+    const empty = empties[0]?.kind;
     alerts.push({
       id: "empty",
-      title: empty === "color" ? "La cartuccia a colori è vuota" : empty === "black" ? "La cartuccia nera è vuota" : "Una cartuccia è vuota",
-      action: empty === "color" ? "Cambiala per stampare a colori." : "Cambiala per continuare a stampare.",
+      title: several
+        ? "Le cartucce sono vuote"
+        : empty === "color"
+          ? "La cartuccia a colori è vuota"
+          : empty === "black"
+            ? "La cartuccia nera è vuota"
+            : "Una cartuccia è vuota",
+      action: several ? "Cambiale per continuare a stampare." : empty === "color" ? "Cambiala per stampare a colori." : "Cambiala per continuare a stampare.",
       icon: "cartridge",
       stops: true,
-      heading: ["Cambia", "la cartuccia"],
+      heading: ["Cambia", several ? "le cartucce" : "la cartuccia"],
     });
   }
 
@@ -200,6 +207,35 @@ export function lowInkNotice(inks: Ink[]): { title: string; text: string } {
   const left = parts.length > 0 ? `Restano ${parts.join(" e ")}.` : "Una cartuccia sta finendo.";
   const next = low.length > 1 ? "cambiarle" : "cambiarla";
   return { title, text: `${left} Stampa pure: ti avvisiamo di nuovo quando serve ${next}.` };
+}
+
+/**
+ * L'avviso più importante in una riga sola, sopra il pulsante del pannello
+ * Stampa (catalogo editor.md, «Avvisi sopra il pulsante»): prima quello che
+ * ferma la stampante, poi l'inchiostro. `stops`: rosso, altrimenti ambra
+ */
+export function printNotice(d: Description): { text: string; stops: boolean } | null {
+  const alerts = blockingAlerts(d);
+  const alert = alerts.find((a) => a.stops) ?? alerts[0];
+  if (alert) {
+    // Il rimedio della carta ci sta nella riga; gli altri li dice la Scrivania
+    const text = alert.id === "paper" ? `${alert.title}: metti fogli ${d.media} nel vassoio` : alert.title;
+    return { text, stops: alert.stops };
+  }
+  const low = d.inks.filter((i) => i.low && i.kind !== "other");
+  if (low.length === 0) return null;
+  const left = low.length === 1 ? pagesLeft(low[0]) : null;
+  return { text: [lowInkNotice(d.inks).title, left].filter(Boolean).join(": "), stops: false };
+}
+
+/**
+ * L'ultimo contatto corto, per la pillola: oggi solo "alle 10.32" (tavola
+ * cp/scrivania-nonrisponde), gli altri giorni come formatContact
+ */
+export function shortContact(ms: number, now = Date.now()): string {
+  const d = new Date(ms);
+  if (d.toDateString() !== new Date(now).toDateString()) return formatContact(ms, now);
+  return `alle ${d.getHours()}.${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 /** "9:41" oppure "ieri alle 9:41" */

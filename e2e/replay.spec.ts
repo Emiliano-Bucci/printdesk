@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { cancelRun, chooseFiles, expect, goTo, makePdf, openApp, printButton, printTile, test, zoneWord } from "./fixtures";
+import { expectStep } from "./aiuti/stampa";
 
 const load = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`./replay/officejet/${name}.json`, import.meta.url), "utf8"));
@@ -96,17 +97,17 @@ test("in stampa con il vassoio vuoto: pausa subito, poi annulla", async ({ page 
   await print.click();
   // La stampante dice "processing" con media-empty solo come avviso: la pagina
   // non uscirà finché non c'è carta, quindi la pausa si mostra subito
-  await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole("heading", { name: "Stampa in pausa" })).toBeVisible({ timeout: 5_000 });
   await expect(zoneWord(page)).toHaveText("Serve carta");
 
   await moment(page, "stopped");
-  await expect(page.getByRole("heading", { name: "Carica la carta" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Stampa in pausa" })).toBeVisible();
   // Nell'editor la barra è stretta: il punto della pausa si legge nel pannello
-  await expect(page.getByRole("complementary", { name: "Pannello" }).getByText(/prova\.pdf · in pausa alla pagina 1 di 1/)).toBeVisible();
+  await expectStep(page, "Fogli usciti", "fermo", "In pausa: 0 di 1");
 
   await cancelRun(page).click();
   await expect(page.getByRole("heading", { name: "Stampa annullata" })).toBeVisible();
-  await expect(page.getByText("Non è uscito nessun foglio.")).toBeVisible();
+  await expect(page.getByText("Non è uscito nessun foglio")).toBeVisible();
 
   const replayed = await page.evaluate(() => (window as unknown as ReplayWindow).__replayed);
   expect(replayed.filter((c) => c === "print_page")).toHaveLength(1);

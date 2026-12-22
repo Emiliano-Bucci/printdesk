@@ -3,7 +3,8 @@
 // barra del titolo. Mette insieme la stampa in corso, la scansione in corso,
 // la fotocopia, la manutenzione e l'ultima lettura dello stato.
 import type { MaintenanceCommand } from "../api";
-import { blockingAlerts, describe, formatContact, type Description, type Ink } from "./describe";
+import { blockingAlerts, describe, formatContact, shortContact, type Alert, type Description, type Ink } from "./describe";
+import { maintenanceProgress, minutesLeft } from "./maintenanceTime";
 import { isRunning, type RunState } from "./printRun";
 import { progressText, type ScanPhase } from "./scan";
 import type { PrinterStatusState } from "./usePrinterStatus";
@@ -11,7 +12,7 @@ import { haltFor, JOB_STOPPED, STALLED, UNREACHABLE } from "./halt";
 import { pausedAt, sheetText, waitText } from "./runText";
 
 /**
- * Il colore del pallino della pillola (tavola Sistema): verde pronta, mirtillo
+ * Il colore del pallino della pillola (tavola Sistema): verde pronta, verde pino
  * un lavoro in corso, ambra da fare o da guardare, rosso un blocco, grigio a
  * riposo o senza risposta
  */
@@ -22,6 +23,8 @@ export interface PillView {
   word: string;
   detail: string;
   tone: PillTone;
+  /** Il nome del file prima del dettaglio: si accorcia solo lui, il dettaglio resta intero */
+  file?: string;
 }
 
 /** La stampa in corso nel riquadro della pillola */
@@ -61,13 +64,19 @@ export interface StatusView {
   silent: "unreachable" | "stalled" | null;
   /** La pillola della barra del titolo */
   pill: PillView;
-  /** Avanzamento della stampa in corso, da 0 a 1; null senza stampa */
+  /** Avanzamento della stampa o della manutenzione in corso, da 0 a 1; null senza */
   progress: number | null;
   /** La stampa in corso, per il riquadro della pillola */
   job: PillJob | null;
+  /**
+   * La stampa di un file ferma da un blocco: il file e il foglio da cui
+   * riparte (la fascia della Scrivania lo dice). Assente senza blocco
+   */
+  paused?: { name: string; sheet: number } | null;
 }
 
-type Shown = Pick<PrinterStatusState, "status" | "lastGood" | "error">;
+/** `moved`: ritrovata a un altro indirizzo, la pillola dice che non risponde a quello vecchio */
+type Shown = Pick<PrinterStatusState, "status" | "lastGood" | "error"> & Partial<Pick<PrinterStatusState, "moved">>;
 
 /** Lavori dell'app che la pillola racconta, oltre a stampa e scansione */
 export interface Activity {
@@ -75,10 +84,15 @@ export interface Activity {
   copyScan?: boolean;
   /** Il comando di manutenzione su cui la stampante sta lavorando */
   maintenance?: MaintenanceCommand | null;
+  /**
+   * Da quando a quando la tiene occupata (`now` è l'ora di adesso): la pillola
+   * dice «al massimo 3 minuti» con la barra. Assente: «dura qualche minuto»
+   */
+  maintenanceTime?: { since: number; until: number; now: number } | null;
 }
 
-/** Le parole della pillola mentre la stampante fa la manutenzione */
-const MAINTENANCE_WORD: Record<MaintenanceCommand, string> = {
+/** Le parole della pillola, e del titolo della pagina Stampante, mentre la stampante fa la manutenzione */
+export const MAINTENANCE_WORD: Record<MaintenanceCommand, string> = {
   clean: "Pulisce le testine",
   align: "Allinea le cartucce",
   "test-page": "Stampa la prova",
@@ -109,12 +123,41 @@ function sheetNumber(rs: RunState): number {
   return Math.min(Math.max(n, 1), Math.max(rs.total, 1));
 }
 
+/**
+ * La pillola fuori dall'editor: con una stampa ferma da un blocco dice il file
+ * e il foglio da cui riparte, «relazione.pdf in pausa al foglio 2» (tavola
+ * cp/scrivania-cartafinita). Nell'editor resta `view.pill`, accanto ai passi
+ * della stampa che dicono già la pagina.
+ */
+export function pagePill(view: StatusView): PillView {
+  if (!view.paused) return view.pill;
+  // «In pausa» può essere già la parola della pillola: non si ripete
+  const sheet = `al foglio ${view.paused.sheet}`;
+  return { ...view.pill, file: view.paused.name, detail: view.pill.word === "In pausa" ? sheet : `in pausa ${sheet}` };
+}
+
+/**
+ * La parola di un blocco nella pillola: il titolo dell'avviso, tranne le
+ * cartucce, che hanno parole corte perché nell'editor la pillola è stretta
+ */
+function blockWord(alert: Alert, inks: Ink[]): string {
+  if (alert.id === "paper") return "Serve carta";
+  if (alert.id === "cartridge") return "Manca una cartuccia";
+  if (alert.id === "empty") {
+    const empties = inks.filter((i) => i.kind !== "other" && i.level !== null && i.level <= 0);
+    if (empties.length > 1) return "Cartucce finite";
+    const empty = empties[0]?.kind;
+    return empty === "color" ? "Colore finito" : empty === "black" ? "Nero finito" : "Cartuccia finita";
+  }
+  return alert.title;
+}
+
 /** La pillola da ferma, dall'ultima lettura dello stato */
 function idlePill(d: Description, powerSave: boolean): PillView {
   const blocking = blockingAlerts(d);
   if (blocking.some((a) => a.id === "paper")) return { word: "Serve carta", detail: `metti fogli ${d.media}`, tone: "block" };
   if (blocking.length > 0) {
-    return { word: blocking[0].title, detail: d.stopped ? "la stampa è ferma" : "prima di stampare", tone: "block" };
+    return { word: blockWord(blocking[0], d.inks), detail: d.stopped ? "la stampa è ferma" : "prima di stampare", tone: "block" };
   }
   if (d.word === "In stampa.") return { word: "In stampa", detail: "sta stampando", tone: "busy" };
   if (d.word === "In pausa.") return { word: "In pausa", detail: "la stampante si è fermata", tone: "block" };
@@ -177,7 +220,9 @@ export function statusView(
               : bare(d?.word ?? "In pausa");
       // L'avviso della stampante dice cosa la ferma ("Carta inceppata")
       const cause = halt !== UNREACHABLE && halt !== STALLED && d ? blockingAlerts(d)[0] : undefined;
-      const pillWord = cause ? (cause.id === "paper" ? "Serve carta" : cause.title) : word;
+      const pillWord = cause && d ? blockWord(cause, d.inks) : word;
+      // La stampa di un file: il foglio da cui riparte (fascia e pillola della Scrivania)
+      const paused = !run.copy && rs.current ? { name: fileName, sheet: sheetNumber(rs) } : null;
       return {
         ...base,
         word,
@@ -185,8 +230,14 @@ export function statusView(
         stopped: halt !== UNREACHABLE && halt !== STALLED,
         alert: true,
         silent: halt === UNREACHABLE ? "unreachable" : halt === STALLED ? "stalled" : null,
-        pill: { word: pillWord, detail: pausedAt(rs), tone: halt === UNREACHABLE ? "idle" : "block" },
+        // «Serve carta · relazione.pdf in pausa» (cp/editor-pausa.html): il foglio lo dice il pannello. Una copia non ha un file
+        pill: {
+          word: pillWord,
+          ...(run.copy ? { detail: pausedAt(rs) } : { file: fileName, detail: pillWord === "In pausa" ? `al foglio ${sheetNumber(rs)}` : "in pausa" }),
+          tone: halt === UNREACHABLE ? "idle" : "block",
+        },
         job: { name: fileName, text: capital(pausedAt(rs)), open: !run.copy },
+        paused,
       };
     }
     if (rs.phase === "turn") {
@@ -247,7 +298,8 @@ export function statusView(
         ? { word: "Non stampa", detail: "la stampa non parte", tone: "block" }
         : {
             word: "Non risponde",
-            detail: lastGood ? `ultimo contatto ${formatContact(lastGood.checkedAt)}` : "nessuna risposta",
+            // Ritrovata altrove (cp/scrivania-nuovoindirizzo): la fascia chiede se passare al nuovo
+            detail: state.moved ? "all'indirizzo vecchio" : lastGood ? `ultimo contatto ${shortContact(lastGood.checkedAt)}` : "nessuna risposta",
             tone: "idle",
           },
     };
@@ -260,8 +312,10 @@ export function statusView(
   const reading = !status;
   const powerSave = !!shown.powerSave && shown.state === "idle";
   const maintenance = activity.maintenance && !reading ? activity.maintenance : null;
+  const time = maintenance ? activity.maintenanceTime : null;
   return {
     ...base,
+    progress: time ? maintenanceProgress(time.since, time.until, time.now) : null,
     word: reading ? "Un attimo" : bare(d.word),
     detail: reading ? "Leggo lo stato della stampante." : d.detail,
     // "Ferma" segue lo stato salvato, come gli avvisi della pagina: se comparisse
@@ -272,7 +326,11 @@ export function statusView(
     pill: reading
       ? waiting
       : maintenance
-        ? { word: MAINTENANCE_WORD[maintenance], detail: "dura qualche minuto", tone: "busy" }
+        ? {
+            word: MAINTENANCE_WORD[maintenance],
+            detail: time ? `al massimo ${minutesLeft(time.until, time.now)}` : "dura qualche minuto",
+            tone: "busy",
+          }
         : idlePill(d, powerSave),
   };
 }

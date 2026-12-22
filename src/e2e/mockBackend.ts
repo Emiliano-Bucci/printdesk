@@ -20,6 +20,7 @@ import type {
 } from "../api";
 import { isValidDocumentName } from "../lib/documents";
 import { readImageSize } from "../lib/imageSize";
+import { skipMotion } from "../lib/motion";
 // L'anteprima che archive.rs ricava dalla prima pagina: un JPEG vero
 import previewUrl from "./scan-preview.jpg";
 import {
@@ -288,6 +289,8 @@ declare global {
     /** I file già in coda all'avvio, arrivati prima della finestra (vedi `incoming`) */
     __E2E_INCOMING__?: IncomingFile[];
     __E2E_SCENARIO__?: string;
+    /** Le animazioni dell'app (lib/motion.ts): spente, tranne in animazioni.spec.ts */
+    __E2E_MOTION__?: boolean;
     __e2e: E2EControl;
   }
 }
@@ -714,6 +717,7 @@ function readPage(body: ArrayBuffer) {
 }
 
 export function installMockBackend() {
+  if (!window.__E2E_MOTION__) skipMotion();
   const initial = window.__E2E_SCENARIO__;
   let scenario: Scenario = SCENARIOS[isScenario(initial) ? initial : "pronta"];
   let held = false;
@@ -871,6 +875,7 @@ export function installMockBackend() {
    * (`stalled`, stall.rs) risponde lo stesso; con la stampante spenta no
    */
   const scannerReachable = () => {
+    if (scenario.scannerError) throw scenario.scannerError;
     if (scenario.statusError?.kind !== "stalled") reachable();
   };
 
@@ -1041,7 +1046,10 @@ export function installMockBackend() {
         return toPrinter(LATENCY_MS.status, () => scenario.capabilities ?? CAPABILITIES);
 
       case "printer_borderless":
-        return toPrinter(LATENCY_MS.status, () => scenario.borderless ?? []);
+        return toPrinter(LATENCY_MS.status, () => {
+          if (scenario.borderlessError) throw scenario.borderlessError;
+          return scenario.borderless ?? [];
+        });
 
       case "print_page": {
         if (!(payload instanceof ArrayBuffer)) throw new Error("print_page vuole un corpo binario");
@@ -1385,7 +1393,9 @@ export function installMockBackend() {
         });
 
       case "scanner_capabilities":
-        return searchingScanner(() => toScanner(LATENCY_MS.status, () => SCANNER_CAPABILITIES));
+        return searchingScanner(() =>
+          toScanner(LATENCY_MS.status, () => scenario.scannerCapabilities ?? SCANNER_CAPABILITIES),
+        );
 
       case "scanner_status":
         return toScanner(LATENCY_MS.status, () => ({ state: "Idle", adf: scenario.adf ?? "loaded" }));

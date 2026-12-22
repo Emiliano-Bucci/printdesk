@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
 import App from "./App";
+import { followMacTheme } from "./lib/themeChoice";
 import { preventFileNavigation } from "./lib/usePrintDraft";
 
 /**
@@ -24,6 +25,7 @@ async function start() {
     Page = (await import("./e2e/controlli")).default;
   }
   preventFileNavigation();
+  followMacTheme();
   await fontReady();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>

@@ -1,5 +1,5 @@
 // La geometria del ritaglio, in pixel dell'immagine della pagina (origine in alto a sinistra):
-// rotazione di 90°, proporzioni fisse, raddrizzamento entro ±10° e misure in millimetri.
+// rotazione di 90°, proporzioni fisse, raddrizzamento entro ±15° e misure in millimetri.
 
 export interface Size {
   width: number;
@@ -17,7 +17,7 @@ export type Turn = "right" | "left";
 export type Ratio = "free" | "a4" | "10x15" | "1:1";
 
 /** Il raddrizzamento massimo, in gradi, da una parte e dall'altra */
-export const MAX_STRAIGHTEN = 10;
+export const MAX_STRAIGHTEN = 15;
 
 const A4_MM: Size = { width: 210, height: 297 };
 /** Quanti millimetri di scarto per dire "quasi A4" */
@@ -69,7 +69,7 @@ export function applyRatio(page: Size, rect: Rect, ratio: Ratio): Rect {
 }
 
 /**
- * L'angolo fermato a ±10° e il rettangolo che, ruotato di quell'angolo attorno al suo centro, sta nella pagina:
+ * L'angolo fermato a ±15° e il rettangolo che, ruotato di quell'angolo attorno al suo centro, sta nella pagina:
  * se esce, si rimpicciolisce attorno al centro, con le stesse proporzioni, quanto basta.
  */
 export function straighten(page: Size, rect: Rect, angle: number): { angle: number; rect: Rect } {

@@ -27,11 +27,14 @@ const INCOMING = import.meta.glob(["../../e2e/incoming-scrivania.spec.ts", "../.
 const SCENARIO_FILES = import.meta.glob("../e2e/scenarios/*.ts", { query: "?raw", import: "default", eager: true }) as Files;
 const CP_MODULES = import.meta.glob("../e2e/scenarios/cp-*.ts", { eager: true }) as Record<string, Record<string, unknown>>;
 
-/** I titoli dei test di uno spec: `test("…"`, non `test.describe`, `test.use` o `test.beforeEach` */
+/**
+ * I titoli dei test di uno spec: `test("…"`, non `test.describe`, `test.use` o
+ * `test.beforeEach`. Di un titolo scritto in un ciclo vale la parte fissa
+ */
 function testTitles(source: string): string[] {
   const titles: string[] = [];
   for (const m of source.matchAll(/(?<![\w.])test(?:\.only|\.skip|\.fixme)?\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)) {
-    titles.push(m[2].replace(/\\(.)/g, "$1"));
+    titles.push(m[2].replace(/\\(.)/g, "$1").replace(/, \$\{.*$/, ""));
   }
   return titles;
 }
@@ -68,10 +71,42 @@ const SCRIVANIA = [
   "scrivania: pronta, con i recenti",
   "scrivania: carta finita",
   "scrivania: non risponde",
+  "scrivania: stampa da riprendere",
+  "scrivania: stampa da riprendere, Lascia stare",
+  "scrivania: avvisi in cima",
   "scrivania: stampa bloccata",
   "barra stretta: serve carta",
+  "scrivania: carta inceppata",
+  "scrivania: sportello aperto",
+  "scrivania: cartuccia mancante",
+  "scrivania: cartuccia vuota",
+  "pillola: le parole",
 ];
-const STAMPANTE = ["stampante", "stampante: pulizia in corso", "barra: risparmio energetico"];
+const STAMPANTE = [
+  "stampante",
+  "stampante: pulizia in corso",
+  "barra: risparmio energetico",
+  "stampante: con un problema",
+  "stampante: stampa bloccata",
+  "stampante: manutenzione rifiutata",
+  "stampante: occupata",
+  "stampante: pulizia senza risposta",
+  "stampante: dettagli in parte",
+  "stampante: stand-by e spegnimento",
+  "stampante: collegamento e cambio stampante",
+  "stampante: menu PDF del Mac",
+];
+const RICERCA = ["ricerca", "ricerca: in corso"];
+const FOTOCOPIA = [
+  "fotocopia",
+  "fotocopia: alimentatore con i fogli",
+  "fotocopia: alimentatore al lavoro",
+  "fotocopia: foglio inceppato",
+  "fotocopia: foglio non preso",
+  "fotocopia: più fogli presi insieme",
+  "fotocopia: sportello aperto",
+  "fotocopia: senza alimentatore",
+];
 const EDITOR_E_STAMPA = [
   "editor: pronto e altre opzioni",
   "editor: in corso e finita",
@@ -84,7 +119,7 @@ const SCANSIONE = [
   "scansione: incompleta",
   "scansione: alimentatore vuoto",
 ];
-const DOCUMENTI = ["documenti", "documenti con una scansione scelta", "documenti vuoti"];
+const DOCUMENTI = ["documenti", "documenti con una scansione scelta", "documenti vuoti", "documenti: filtro Stampe", "documenti: spazio delle copie"];
 
 const SCREEN_FILES = [
   "misura.spec.ts",
@@ -104,11 +139,11 @@ it("screenshot divisi per area", () => {
   expect([...byFile.keys()].sort()).toEqual([...SCREEN_FILES].sort());
   for (const file of SCREEN_FILES) expect(byFile.get(file)?.length ?? 0, `${file} senza test`).toBeGreaterThan(0);
 
-  expectSameTitles(byFile, [...MISURA, "ricerca", ...SCRIVANIA, "fotocopia", ...STAMPANTE, ...EDITOR_E_STAMPA, ...SCANSIONE, ...DOCUMENTI]);
+  expectSameTitles(byFile, [...MISURA, ...RICERCA, ...SCRIVANIA, ...FOTOCOPIA, ...STAMPANTE, ...EDITOR_E_STAMPA, ...SCANSIONE, ...DOCUMENTI]);
   expectIn(byFile, "misura.spec.ts", MISURA);
-  expectIn(byFile, "ricerca.spec.ts", ["ricerca"]);
+  expectIn(byFile, "ricerca.spec.ts", RICERCA);
   expectIn(byFile, "scrivania.spec.ts", SCRIVANIA);
-  expectIn(byFile, "fotocopia.spec.ts", ["fotocopia"]);
+  expectIn(byFile, "fotocopia.spec.ts", FOTOCOPIA);
   expectIn(byFile, "stampante.spec.ts", STAMPANTE);
   expectIn(byFile, "scansione.spec.ts", SCANSIONE);
   expectIn(byFile, "documenti.spec.ts", DOCUMENTI);
@@ -193,6 +228,7 @@ const DARK_BY_FILE: Record<string, string[]> = {
   "sistema.spec.ts": [
     "scuro-segue-il-sistema: il Mac passa da chiaro a scuro con un documento aperto e i colori cambiano subito, senza ricaricare",
     "il controllo dei colori chiari li trova in modo chiaro, fuori dal foglio",
+    "regressione al buio: il Mac passa da chiaro a scuro",
   ],
   "scrivania.spec.ts": [
     "scuro-scrivania: al buio la Scrivania ha body, barra e voci scuri e nessun colore del modo chiaro",

@@ -1,4 +1,5 @@
 // Le parole dei dettagli della stampante e della manutenzione (maintenance.rs).
+import type { MaintenanceRun } from "./usePrinterDetails";
 import type { CommandError, MaintenanceCommand, Network, PowerSettings, PrinterDetails, Reading, Timer } from "../api";
 import { capitalize } from "./words";
 
@@ -6,41 +7,29 @@ import { capitalize } from "./words";
 export const readValue = <T>(r: Reading<T> | undefined): T | undefined => (r?.state === "ok" ? r.value : undefined);
 
 /**
- * Una riga dei dettagli: il valore, «non disponibile» se la stampante non lo
- * dice, null se la lettura non c'è ancora o non è riuscita.
+ * 1284 → "1.284". A mano: per l'italiano Intl non separa le migliaia sotto
+ * le cinque cifre ("1284")
  */
-export function readText<T>(r: Reading<T> | undefined, text: (value: T) => string | null): string | null {
-  if (!r) return null;
-  if (r.state === "unavailable") return "non disponibile";
-  return r.state === "ok" ? text(r.value) : null;
-}
+export const thousandsText = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ".");
 
-/**
- * 1284 → "1.284 in tutto". A mano: per l'italiano Intl non separa le
- * migliaia sotto le cinque cifre ("1284")
- */
-export const pagesText = (pages: number) => `${String(pages).replace(/\B(?=(\d{3})+$)/g, ".")} in tutto`;
-
-/** 15 → "15 min", 60 → "1 ora", 90 → "1 ora e 30 min", 120 → "2 ore" */
+/** 15 → "15 minuti", 60 → "1 ora", 90 → "1 ora e 30 minuti", 120 → "2 ore" */
 export function durationText(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  if (hours === 0) return `${rest} min`;
+  const m = (n: number) => (n === 1 ? "1 minuto" : `${n} minuti`);
+  if (hours === 0) return m(rest);
   const h = hours === 1 ? "1 ora" : `${hours} ore`;
-  return rest === 0 ? h : `${h} e ${rest} min`;
+  return rest === 0 ? h : `${h} e ${m(rest)}`;
 }
 
 const after = (t: Timer) => (t.kind === "after" ? durationText(t.minutes) : null);
 
-/** "Dopo 15 min · spegni dopo 2 ore", come nella proposta; null se la stampante non dice niente */
+/** "Va a riposo dopo 15 minuti, si spegne dopo 2 ore" (tavola cp/stampante); null se la stampante non dice niente */
 export function powerText(p: PowerSettings): string | null {
   const parts: string[] = [];
-  if (p.sleep) parts.push(p.sleep.kind === "never" ? "Mai in stand-by" : `Dopo ${after(p.sleep)}`);
-  if (p.off) {
-    const off = p.off.kind === "never" ? "non si spegne da sola" : `spegni dopo ${after(p.off)}`;
-    parts.push(parts.length ? off : capitalize(off));
-  }
-  return parts.length ? parts.join(" · ") : null;
+  if (p.sleep) parts.push(p.sleep.kind === "never" ? "non va mai a riposo" : `va a riposo dopo ${after(p.sleep)}`);
+  if (p.off) parts.push(p.off.kind === "never" ? "non si spegne da sola" : `si spegne dopo ${after(p.off)}`);
+  return parts.length ? capitalize(parts.join(", ")) : null;
 }
 
 /** Il nome della rete Wi-Fi, o com'è collegata */
@@ -71,6 +60,18 @@ export function commandOffered(details: PrinterDetails | null, command: Maintena
 export interface Doing {
   noun: string;
   feminine: boolean;
+}
+
+/** La stampante sta facendo altro, o non si sa: si aspetta o si guarda */
+const WAIT_OR_LOOK = new Set<CommandError["kind"]>(["busy", "finishing", "printing", "scanning", "maintenance", "unsure"]);
+
+/**
+ * Il colore dell'esito sotto la riga del comando: ambra quando basta aspettare
+ * o guardare (stampante occupata, comando senza risposta), rosso per gli errori
+ */
+export function maintenanceTone(run: { phase: MaintenanceRun["phase"]; error?: CommandError | null }): "neutral" | "amber" | "red" {
+  if (!run.error) return "neutral";
+  return WAIT_OR_LOOK.has(run.error.kind) ? "amber" : "red";
 }
 
 /** Perché il comando non è partito, o non si sa se è partito */

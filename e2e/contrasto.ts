@@ -9,7 +9,9 @@
 //   (anche `radice` stessa, se è un controllo) sopra, premuto e a fuoco da
 //   tastiera; in ogni stato ripete il controllo del contrasto dei suoi testi e
 //   confronta sfondo, bordo, `outline` e `box-shadow` calcolati con quelli a
-//   riposo: segnala gli stati in cui cambia solo il colore del testo.
+//   riposo: segnala gli stati in cui cambia solo il colore del testo. Fanno
+//   eccezione i pulsanti testuali (T43): un pulsante o un link senza fondo né
+//   bordo propri che sopra prende `ctl.ghostHover` e premuto `ctl.ghostActive`.
 import type { Locator, Page } from "@playwright/test";
 import { fondoComposto, leggiColore, rapporto, soglia, type Rgba } from "../src/lib/contrasto";
 
@@ -54,17 +56,49 @@ function raccogliTesti(root: Element): TestoVisto[] {
     for (let n: Element | null = from; n; n = n.parentElement) f.push(getComputedStyle(n).backgroundColor);
     return f;
   };
+  const opacita = (el: Element) => {
+    let o = 1;
+    for (let n: Element | null = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+    return o;
+  };
   const visibile = (el: Element) => {
-    if (el.closest("[data-foglio]")) return false;
+    const o = opacita(el);
+    // Non hanno una soglia i trasparenti del tutto e gli spenti sbiaditi (bloccati
+    // di proposito, come nelle tavole); uno spento a opacità piena si legge
+    if (el.closest("[data-foglio]") || o === 0 || (o < 1 && el.closest(":disabled, [aria-disabled=true]"))) return false;
     const s = getComputedStyle(el);
     if (s.visibility === "hidden" || s.display === "none") return false;
     const r = el.getBoundingClientRect();
     // I testi solo per il lettore di schermo (1 px, ritagliati) non si vedono
     return r.width > 1 && r.height > 1;
   };
+  // Con `opacity` sulla catena il colore e il fondo che si vedono si compongono
+  // gruppo per gruppo, dal testo in su, sul bianco (rgba con alfa moltiplicata)
+  const tela = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const rgba = (colore: string) => {
+    tela.clearRect(0, 0, 1, 1);
+    tela.fillStyle = colore;
+    tela.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = tela.getImageData(0, 0, 1, 1).data;
+    return [(r * a) / 255, (g * a) / 255, (b * a) / 255, a / 255];
+  };
+  const sopra = (davanti: number[], dietro: number[]) => davanti.map((v, i) => v + dietro[i] * (1 - davanti[3]));
+  const sbiaditi = (el: Element, colore: string) => {
+    let testo = rgba(colore);
+    let fondo = [0, 0, 0, 0];
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      const o = Number(s.opacity);
+      testo = sopra(testo, rgba(s.backgroundColor)).map((v) => v * o);
+      fondo = sopra(fondo, rgba(s.backgroundColor)).map((v) => v * o);
+    }
+    const [c, f] = [testo, fondo].map((x) => `rgb(${sopra(x, [255, 255, 255, 1]).slice(0, 3).map(Math.round).join(", ")})`);
+    return { colore: c, fondi: [f] };
+  };
   const aggiungi = (el: Element, testo: string) => {
     const s = getComputedStyle(el);
-    out.push({ testo: testo.slice(0, 60), colore: s.color, fondi: fondi(el), size: parseFloat(s.fontSize), weight: Number(s.fontWeight) || 400 });
+    const visti = opacita(el) < 1 ? sbiaditi(el, s.color) : { colore: s.color, fondi: fondi(el) };
+    out.push({ testo: testo.slice(0, 60), ...visti, size: parseFloat(s.fontSize), weight: Number(s.fontWeight) || 400 });
   };
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -112,7 +146,26 @@ export async function leggibilita(page: Page, radice: Locator): Promise<TestoIll
 // ---------------------------------------------------------------------------
 // Gli stati dei controlli
 
-const CONTROLLI = 'button, input, select, textarea, a[href], [role="button"], [role="switch"], [role="checkbox"], [role="tab"], [tabindex]:not([tabindex="-1"])';
+/** I controlli interattivi, per gli stati e per le transizioni */
+export const CONTROLLI = [
+  "button",
+  "a[href]",
+  "input:not([type=hidden]):not([type=file])",
+  "select",
+  "textarea",
+  "summary",
+  '[role="button"]',
+  '[role="link"]',
+  '[role="switch"]',
+  '[role="checkbox"]',
+  '[role="radio"]',
+  '[role="tab"]',
+  '[role="option"]',
+  '[role="menuitem"]',
+  '[role="menuitemradio"]',
+  '[role="menuitemcheckbox"]',
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
 const SEGNO = "data-stati-dei-controlli";
 
 /** Quello che si confronta fra due stati: il fondo composto, le linee intorno e il colore del testo */
@@ -120,6 +173,26 @@ interface Aspetto {
   fondo: string;
   linee: string;
   testo: Rgba | null;
+  /** Un pulsante o un link senza fondo, bordo né ombra propri */
+  nudo: boolean;
+}
+
+/** I colori del testo dei pulsanti testuali nel tema di adesso: sopra e premuto */
+async function coloriTestuali(page: Page) {
+  const [sopra, premuto] = await page.evaluate(() =>
+    ["hover", "active"].map((stato) => {
+      const nome = `--colors-ctl-ghost-${stato}`;
+      // Senza il token il testo prenderebbe il colore del body, e la prova passerebbe per caso
+      if (!getComputedStyle(document.documentElement).getPropertyValue(nome).trim()) throw new Error(`manca il colore ${nome}`);
+      const prova = document.createElement("span");
+      prova.style.color = `var(${nome})`;
+      document.body.append(prova);
+      const colore = getComputedStyle(prova).color;
+      prova.remove();
+      return colore;
+    }),
+  );
+  return { sopra: leggiColore(sopra), premuto: leggiColore(premuto) };
 }
 
 async function aspettoDi(el: Locator): Promise<{ aspetto: Aspetto; testi: TestoVisto[] }> {
@@ -138,14 +211,17 @@ async function aspettoDi(el: Locator): Promise<{ aspetto: Aspetto; testi: TestoV
       outline: { stile: s.outlineStyle, w: parseFloat(s.outlineWidth) || 0, off: s.outlineOffset, c: s.outlineColor },
       boxShadow: s.boxShadow,
       testo: s.color,
+      fondo: s.backgroundColor,
+      bottone: e.matches("button, a[href], [role=button]"),
     };
   });
   const testi = await el.evaluate(raccogliTesti);
   // Un contorno trasparente (l'`outline: none` di Panda) non si vede: vale come nessuno
   const o = raw.outline;
   const outline = o.stile === "none" || o.w === 0 || (leggiColore(o.c)?.a ?? 1) === 0 ? "-" : `${o.stile} ${o.w} ${o.off} ${o.c}`;
+  const nudo = raw.bottone && leggiColore(raw.fondo)?.a === 0 && raw.lati === "-|-|-|-" && raw.boxShadow === "none";
   return {
-    aspetto: { fondo: esa(fondoComposto(raw.fondi)), linee: `${raw.lati} / ${outline} / ${raw.boxShadow}`, testo: leggiColore(raw.testo) },
+    aspetto: { fondo: esa(fondoComposto(raw.fondi)), linee: `${raw.lati} / ${outline} / ${raw.boxShadow}`, testo: leggiColore(raw.testo), nudo },
     testi,
   };
 }
@@ -191,6 +267,7 @@ export async function statiDeiControlli(page: Page, radice: Locator): Promise<Pr
     { sel: CONTROLLI, segno: SEGNO },
   );
 
+  const testuali = await coloriTestuali(page);
   const problemi: ProblemaDiStato[] = [];
   const contrasto = (controllo: string, stato: ProblemaDiStato["stato"], testi: TestoVisto[]) => {
     for (const t of sottoSoglia(testi)) {
@@ -211,7 +288,8 @@ export async function statiDeiControlli(page: Page, radice: Locator): Promise<Pr
         contrasto(controllo, stato, ora.testi);
         const testoCambia = !stessoColore(ora.aspetto.testo, riposo.aspetto.testo);
         const fondoUguale = ora.aspetto.fondo === riposo.aspetto.fondo && ora.aspetto.linee === riposo.aspetto.linee;
-        if (testoCambia && fondoUguale) {
+        const testuale = riposo.aspetto.nudo && (stato === "sopra" || stato === "premuto") && stessoColore(ora.aspetto.testo, testuali[stato]);
+        if (testoCambia && fondoUguale && !testuale) {
           problemi.push({ motivo: "solo-testo", controllo, stato, dettaglio: `cambia solo il colore del testo (sfondo ${ora.aspetto.fondo})` });
         }
       };

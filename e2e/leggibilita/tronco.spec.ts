@@ -1,6 +1,6 @@
 // La leggibilità del tronco (T36/AC5), in chiaro e in scuro: la barra
 // laterale, la barra del titolo con la pillola e il suo riquadro aperto, e le
-// tre fasce (rossa, ambra, mirtillo). Ogni testo arriva a 4,5:1 sul fondo che
+// tre fasce (rossa, ambra, domanda). Ogni testo arriva a 4,5:1 sul fondo che
 // si vede (3:1 il testo grande), e ogni voce e controllo sopra, premuto e a
 // fuoco da tastiera resta sopra le stesse soglie e cambia uno sfondo o un
 // bordo, non solo il colore del testo.

@@ -1,13 +1,13 @@
 // La fascia comune (tavola Sistema, design/proposte-ux/cp/sistema.html, .band):
 // un problema alla volta, in alto, con il suo rimedio. Rossa per i blocchi,
-// ambra per gli avvisi, blu (mirtillo) per le domande. Icona, titolo, testo e
+// ambra per gli avvisi, blu (oggi verde pino chiaro: resta il nome del tono) per le domande. Icona, titolo, testo e
 // a destra i pulsanti: il principale (il rimedio) è al massimo uno.
 import { useId, type ReactNode } from "react";
-import { CircleAlert, Droplet, Info, X, type LucideIcon } from "lucide-react";
+import { CircleAlert, CircleCheck, Droplet, Info, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
 import { buttonPrimaryRaw, buttonSecondaryRaw, Spinner } from "../ui";
 
-export type BandTone = "rosso" | "ambra" | "blu";
+export type BandTone = "rosso" | "ambra" | "blu" | "verde";
 
 export interface BandAction {
   label: string;
@@ -16,11 +16,13 @@ export interface BandAction {
   /** Il comando è partito: lo spinner al posto dell'icona, e spento */
   busy?: boolean;
   disabled?: boolean;
+  /** Con `roomy`: un secondario di solo testo (`.btn.g`), per lasciar perdere la domanda */
+  plain?: boolean;
   /** Il data-opener: chi apre un'altra vista ci rimette il focus al ritorno */
   opener?: string;
 }
 
-const TONE_ICON: Record<BandTone, LucideIcon> = { rosso: CircleAlert, ambra: Droplet, blu: Info };
+const TONE_ICON: Record<BandTone, LucideIcon> = { rosso: CircleAlert, ambra: Droplet, blu: Info, verde: CircleCheck };
 
 const band = css({
   display: "flex",
@@ -35,26 +37,52 @@ const band = css({
   flexShrink: 0,
   "&[data-tone=rosso]": { bg: "band.rosso", borderColor: "band.rossoBorder" },
   "&[data-tone=ambra]": { bg: "band.ambra", borderColor: "band.ambraBorder" },
-  "&[data-tone=blu]": { bg: "band.blu", borderColor: "band.bluBorder" },
+  // Il fatto (la scansione salvata): il verde chiaro della fascia blu, con il segno verde
+  "&[data-tone=blu], &[data-tone=verde]": { bg: "band.blu", borderColor: "band.bluBorder" },
 });
 
 const iconColor: Record<BandTone, string> = {
   rosso: css({ color: "error" }),
   ambra: css({ color: "warning" }),
-  blu: css({ color: "primary" }),
+  // L'`--ink` delle tavole: al buio più chiaro del primario
+  blu: css({ color: "ctl.ghostText" }),
+  verde: css({ color: "success" }),
 };
 
 const small = { minH: "36px", px: "14px", fontSize: "14px" } as const;
+/** Il `.btn` delle tavole della Scrivania: 38 px di altezza, 16 di lato */
+const roomyButton = { minH: "38px", h: "38px", px: "16px", fontSize: "14px" } as const;
 const primaryButton = css(buttonPrimaryRaw, small);
 // Il pulsante secondario comune (`.btn.s`): fondo e filetto degli stati dei controlli
 const secondaryButton = css(buttonSecondaryRaw, small);
+const primaryRoomy = css(buttonPrimaryRaw, roomyButton);
+const secondaryRoomy = css(buttonSecondaryRaw, roomyButton);
+// Il pulsante di testo (`.btn.g`): sopra e premuto cambia solo il colore
+const plainRoomy = css(buttonSecondaryRaw, roomyButton, {
+  px: "8px",
+  bg: "transparent",
+  color: "ctl.ghostText",
+  boxShadow: "none",
+  transition: "color {durations.ctl} {easings.ctl}",
+  "&:hover:enabled": { bg: "transparent", color: "ctl.ghostHover", boxShadow: "none" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "transparent", color: "ctl.ghostActive", boxShadow: "none" },
+});
 
-function ActionButton({ action, primary }: { action: BandAction; primary?: boolean }) {
+const textSmall = css({ fontSize: "13px", lineHeight: 1.45, color: "band.text" });
+// Il fattore 1.4 anche sul testo (come nelle tavole): con 21 px la sua riga sporgerebbe da quella del titolo
+const textRoomyLine = css({ fontSize: "15px", lineHeight: 1.4 });
+const textRoomy = css({ fontSize: "13px", lineHeight: 1.4, color: "band.text" });
+
+const actionsRaw = { display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end", flexShrink: 0, ml: "auto" } as const;
+const actionsCenter = css(actionsRaw, { alignSelf: "center" });
+const actionsTop = css(actionsRaw, { alignSelf: "flex-start" });
+
+function ActionButton({ action, primary, roomy }: { action: BandAction; primary?: boolean; roomy?: boolean }) {
   const Icon = action.icon;
   return (
     <button
       type="button"
-      className={primary ? primaryButton : secondaryButton}
+      className={roomy ? (primary ? primaryRoomy : action.plain ? plainRoomy : secondaryRoomy) : primary ? primaryButton : secondaryButton}
       data-part={primary ? "primary" : undefined}
       data-opener={action.opener}
       onClick={action.onClick}
@@ -73,9 +101,9 @@ export function Band({
   icon,
   primary,
   secondary = [],
-  onClose,
   label,
   announce = tone !== "ambra",
+  roomy = false,
 }: {
   tone: BandTone;
   title: ReactNode;
@@ -86,15 +114,19 @@ export function Band({
   primary?: BandAction | null;
   /** Gli altri pulsanti, prima del rimedio */
   secondary?: BandAction[];
-  /** La chiusura (×) di un avviso che si può lasciar perdere */
-  onClose?: () => void;
   /** Il nome della regione per chi usa un lettore di schermo, se il titolo non basta */
   label?: string;
   /**
    * Si annuncia appena compare (role="alert"): il blocco e la domanda sì,
-   * l'avviso no. Spento quando lo annuncia già la pillola di stato.
+   * l'avviso no; il fatto (verde) senza interrompere (role="status"). Spento quando lo annuncia già la pillola di stato.
    */
   announce?: boolean;
+  /**
+   * Come nelle tavole della Scrivania (cp/scrivania-cartafinita,
+   * cp/scrivania-nonrisponde): i pulsanti `.btn` da 38 px in alto, accanto al
+   * titolo, e il testo sulle righe da 21 px del titolo
+   */
+  roomy?: boolean;
 }) {
   const Icon = icon ?? TONE_ICON[tone];
   const titleId = useId();
@@ -103,50 +135,36 @@ export function Band({
       data-band
       data-tone={tone}
       className={band}
-      role={announce ? "alert" : undefined}
+      role={announce ? (tone === "verde" ? "status" : "alert") : undefined}
       aria-label={label}
       aria-labelledby={label ? undefined : titleId}
     >
       <Icon size={20} strokeWidth={2} aria-hidden="true" className={iconColor[tone]} style={{ flexShrink: 0, marginTop: 1 }} />
-      <div className={css({ flex: "1 1 220px", minW: 0, display: "flex", flexDirection: "column", gap: "2px" })}>
+      <div className={css({ flex: "1 1 220px", minW: 0, display: "flex", flexDirection: "column", gap: roomy ? 0 : "2px" })}>
         <strong id={titleId} data-part="title" className={css({ display: "block", fontSize: "15px", fontWeight: "semibold", color: "text" })}>
           {title}
         </strong>
-        {text && (
-          <span data-part="text" data-selectable className={css({ fontSize: "13px", lineHeight: 1.45, color: "band.text" })}>
-            {text}
-          </span>
-        )}
+        {text &&
+          (roomy ? (
+            // Il testo piccolo sulle righe del titolo (15 px, 21 di riga), come lo `.sm` in linea delle tavole
+            <div className={textRoomyLine}>
+              <span data-part="text" data-selectable className={textRoomy}>
+                {text}
+              </span>
+            </div>
+          ) : (
+            <span data-part="text" data-selectable className={textSmall}>
+              {text}
+            </span>
+          ))}
       </div>
       {(secondary.length > 0 || primary) && (
-        <div className={css({ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end", alignSelf: "center", flexShrink: 0, ml: "auto" })}>
+        <div className={roomy ? actionsTop : actionsCenter}>
           {secondary.map((a) => (
-            <ActionButton key={a.label} action={a} />
+            <ActionButton key={a.label} action={a} roomy={roomy} />
           ))}
-          {primary && <ActionButton action={primary} primary />}
+          {primary && <ActionButton action={primary} primary roomy={roomy} />}
         </div>
-      )}
-      {onClose && (
-        <button
-          type="button"
-          aria-label="Chiudi"
-          onClick={onClose}
-          className={css({
-            border: 0,
-            bg: "transparent",
-            color: "muted",
-            p: "4px",
-            borderRadius: "6px",
-            display: "flex",
-            alignSelf: "center",
-            // Sopra e premuto cambiano anche il fondo, non solo il colore della ×
-            _hover: { color: "text", bg: "softHover" },
-            _active: { color: "text", bg: "ctl.lineHover" },
-            _focusVisible: { outline: "2px solid", outlineColor: "primary" },
-          })}
-        >
-          <X size={16} strokeWidth={2} aria-hidden="true" />
-        </button>
       )}
     </section>
   );

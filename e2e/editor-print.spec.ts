@@ -2,12 +2,14 @@
 // l'intervallo scritto, il fronte e retro in due giri, il senza bordi, e la
 // stampa in corso che resta nell'editor con le pagine segnate.
 import type { Page } from "@playwright/test";
+import { ARCHIVE } from "../src/e2e/scenarios";
 import {
-  BORDERLESS_NO,
   A4_300DPI,
   chooseFiles,
   choosePages,
   desk,
+  docCard,
+  docPanel,
   editorTitle,
   expect,
   expectBackendHealthy,
@@ -19,6 +21,7 @@ import {
   openApp,
   openMoreOptions,
   openPrint,
+  openSection,
   optionSwitch,
   printButton,
   printTile,
@@ -27,8 +30,10 @@ import {
   setScenario,
   sheetsBox,
   test,
+  titleBar,
   zoneWord,
 } from "./fixtures";
+import { expectStep, firstSheetWaiting, turnTitle } from "./aiuti/stampa";
 
 
 const pdf = (pages: number) => ({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(pages) });
@@ -40,14 +45,14 @@ const expectRows = (page: Page, rows: string[]) => expect(stripRows(page)).toHav
 /** I nomi dei lavori senza il riferimento della stampa e il nome del file */
 const sentNames = async (page: Page) => (await sentPages(page)).map((p) => p.jobName.replace(/^relazione\.pdf · | · #[0-9a-f]{4}$/g, ""));
 const finished = (page: Page) => expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
-const firstPageWaiting = (page: Page) => page.getByText(/^0 di 3 fogli stampati · pagina 1/);
+const firstPageWaiting = (page: Page) => firstSheetWaiting(page);
 /** L'anteprima: la pagina sul foglio */
 const sheetImage = (page: Page) => page.getByRole("main").getByRole("img", { name: /^La pagina \d+ sul foglio/ });
 
 test.describe("la colonna delle pagine", () => {
   test("scenario pronta: PDF di 3 pagine, la 3 esclusa e l'ordine 2-1: print_page due volte, in quell'ordine", async ({ page }) => {
     await openPrint(page, { file: pdf(3) });
-    await expect(page.getByRole("main").getByText("3 pagine · A4 · dal Mac")).toBeVisible();
+    await expect(page.getByRole("main").getByText("3 pagine, A4, dal Mac")).toBeVisible();
     await expectRows(page, ["1", "2", "3"]);
     await expect(printButton(page)).toHaveText("Stampa 3 pagine");
 
@@ -62,7 +67,7 @@ test.describe("la colonna delle pagine", () => {
 
     await expect(sheetsBox(page)).toHaveText("2 pagine, solo fronte, a colori: 2 fogli A4.");
     await expect(printButton(page)).toHaveText("Stampa 2 pagine");
-    await expect(page.getByText("Pagina 1 di 2 da stampare")).toBeVisible();
+    await expect(page.getByText("Foglio 1 di 2, la pagina 3 è esclusa", { exact: true })).toBeVisible();
     await expectNoLayoutShift(page);
 
     await printButton(page).click();
@@ -88,6 +93,9 @@ test.describe("la colonna delle pagine", () => {
     await choosePages(page, "1-3, 5");
     await expectRows(page, ["1", "2", "3", "4 · esclusa", "5"]);
     await expect(sheetsBox(page)).toHaveText("4 pagine, solo fronte, a colori: 4 fogli A4.");
+    await page.getByRole("button", { name: /^Colore, carta, margini/ }).click();
+    // La riga sparisce: il focus va al primo campo che si può usare
+    await expect(page.getByRole("group", { name: "Colore", exact: true }).getByRole("button", { name: "A colori" })).toBeFocused();
     await printButton(page).click();
     await finished(page);
     expect(await sentNames(page)).toEqual(["pagina 1 di 5", "pagina 2 di 5", "pagina 3 di 5", "pagina 5 di 5"]);
@@ -121,15 +129,15 @@ test.describe("anteprima", () => {
     await expect(sheetImage(page)).toHaveAccessibleName("La pagina 1 sul foglio A4");
     const tools = page.getByRole("toolbar", { name: "Pagina sul foglio" });
     await expect(tools.getByRole("button", { name: "Ritaglia" })).toBeEnabled();
-    await expect(tools.getByRole("group", { name: "Come sta la pagina sul foglio" }).getByRole("button", { name: "Adatta al foglio" })).toHaveAttribute(
+    await expect(tools.getByRole("group", { name: "Come sta la pagina sul foglio" }).getByRole("button", { name: "Adatta", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await tools.getByRole("button", { name: "Reale" }).click();
     await tools.getByRole("button", { name: "Ruota a destra" }).click();
 
-    await page.getByRole("button", { name: "Pagina successiva" }).click();
-    await expect(page.getByText("Pagina 2 di 3 da stampare")).toBeVisible();
+    await strip(page).getByRole("button", { name: "Mostra la pagina 2" }).click();
+    await expect(page.getByText("Foglio 2 di 3", { exact: true })).toBeVisible();
     await expect(sheetImage(page)).toHaveAccessibleName("La pagina 2 sul foglio A4");
     const zoom = page.getByRole("button", { name: /^Zoom \d+%/ });
     const before = await zoom.textContent();
@@ -158,13 +166,13 @@ test.describe("fronte e retro", () => {
     await expect(printButton(page)).toHaveText("Stampa i fronti (1° giro)");
     await printButton(page).click();
 
-    await expect(page.getByRole("main").getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await expect(zoneWord(page)).toHaveText("Gira i fogli");
     await expect(sheetImage(page)).toHaveCount(0);
     // Tornando all'editor il focus va sui fogli da girare, prima del pannello
     await goTo(page, "Scrivania");
     await goTo(page, "Stampa");
-    await expect(page.getByRole("main").getByRole("heading", { name: "Gira i fogli", exact: true })).toBeFocused();
+    await expect(turnTitle(page)).toBeFocused();
     // Il nome del documento resta in alto, e la colonna dice cosa è già uscito,
     // nell'ordine del documento: non si rimescola per i giri del fronte/retro
     await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
@@ -179,31 +187,49 @@ test.describe("fronte e retro", () => {
   });
 });
 
+test("barra del titolo: un documento aperto da Documenti dice il suo formato e da dove viene", async ({ page }) => {
+  // La tavola cp/editor-salva: «3 pagine, PDF, da Documenti»
+  await openSection(page, "Documenti", { scenario: "archivio" });
+  const bolletta = ARCHIVE.find((e) => e.name === "Bolletta luce")!;
+  await docCard(page, bolletta.name).click();
+  await docPanel(page).getByRole("button", { name: "Apri", exact: true }).click();
+  await expect(editorTitle(page, bolletta.name)).toBeVisible();
+  const detail = titleBar(page).getByText(`${bolletta.pages} pagine, PDF, da Documenti`, { exact: true });
+  await expect(detail).toBeVisible({ timeout: 10_000 });
+
+  // Con un file del Mac aggiunto non è più quel documento
+  const chooser = page.waitForEvent("filechooser");
+  await strip(page).getByRole("button", { name: /^Aggiungi/ }).click();
+  await (await chooser).setFiles({ name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(1) });
+  await expect(titleBar(page).getByText(`${bolletta.pages + 1} pagine, A4, dal Mac`, { exact: true })).toBeVisible({ timeout: 10_000 });
+});
+
 test.describe("senza bordi", () => {
-  test("scenario senza-bordi-busta: scelto sul 10 × 15, sulla busta l'interruttore si spegne e lo spiega", async ({ page }) => {
+  // T13: il senza bordi è una scelta della riga Margini; sulla busta la riga
+  // resta con il solo «Normali» e lo spiega sotto (catalogo editor.md,
+  // «Senza bordi spento sulla busta»)
+  test("scenario senza-bordi-busta: scelto sul 10 × 15, sulla busta Margini offre solo Normali e lo spiega", async ({ page }) => {
     await openPrint(page, { scenario: "senza-bordi-busta", file: { name: "mare.png", mimeType: "image/png", buffer: makePng(1500, 1000) } });
-    await page.getByRole("combobox", { name: "Formato" }).selectOption("om_small-photo_100x150mm");
     await openMoreOptions(page);
-    const none = optionSwitch(page, "Senza bordi");
+    await page.getByRole("combobox", { name: "Formato" }).selectOption("om_small-photo_100x150mm");
+    const margins = page.getByRole("group", { name: "Margini", exact: true });
+    const none = margins.getByRole("button", { name: "Senza bordi", exact: true });
     await expect(none).toBeEnabled();
     await none.click();
+    await expect(none).toHaveAttribute("aria-pressed", "true");
     await expect(sheetsBox(page)).toHaveText("1 pagina, solo fronte, a colori: 1 foglio Foto 10 × 15 cm senza bordi.");
     // Senza bordi la pagina riempie il foglio: Adatta non si sceglie, e l'anteprima mostra Riempi
-    await expect(page.getByRole("button", { name: "Adatta al foglio" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Adatta", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Riempi" })).toHaveAttribute("aria-pressed", "true");
 
-    await page.getByRole("button", { name: /^Copie, colore e carta/ }).click();
-    // La riga sparisce: il focus va al primo campo che si può usare (una copia sola: «in più»)
-    await expect(page.getByRole("button", { name: "Una copia in più" })).toBeFocused();
     await page.getByRole("combobox", { name: "Formato" }).selectOption("iso_dl_110x220mm");
-    await openMoreOptions(page);
-    await expect(none).toBeDisabled();
-    await expect(none).toHaveAttribute("aria-checked", "false");
-    await expect(page.getByText(BORDERLESS_NO)).toBeVisible();
+    await expect(none).toHaveCount(0);
+    await expect(margins.getByRole("button", { name: "Normali", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(margins).toHaveAccessibleDescription("Con le buste non si stampa senza bordi.");
     await expect(sheetsBox(page)).toHaveText("1 pagina, solo fronte, a colori: 1 foglio Busta DL.");
     // Sulla busta il senza bordi non parte: la pagina torna adattata, con i bordi
-    await expect(page.getByRole("button", { name: "Adatta al foglio" })).toBeEnabled();
-    await expect(page.getByRole("button", { name: "Adatta al foglio" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Adatta", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Adatta", exact: true })).toHaveAttribute("aria-pressed", "true");
 
     await printButton(page).click();
     await finished(page);
@@ -222,8 +248,8 @@ test.describe("la stampa in corso resta nell'editor", () => {
 
     await setScenario(page, "carta-finita-in-stampa");
     const panel = page.getByRole("complementary", { name: "Pannello" });
-    await expect(panel.getByRole("heading", { name: "Carica la carta" })).toBeVisible({ timeout: 3_000 });
-    await expect(panel.getByRole("region", { name: "Avanzamento" })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Stampa in pausa" })).toBeVisible({ timeout: 3_000 });
+    await expectStep(page, "Fogli usciti", "fermo", "In pausa: 0 di 3");
     await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
     await expectRows(page, ["1 · in attesa", "2 · da stampare", "3 · da stampare"]);
 
@@ -248,7 +274,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
     await printButton(page).click();
     const panel = page.getByRole("complementary", { name: "Pannello" });
     await expect(panel.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 10_000 });
-    await expect(panel.getByRole("alert").filter({ hasText: "Non è uscito nessun foglio." })).toContainText("non accetta queste opzioni");
+    await expect(panel.getByRole("alert", { name: "La stampante ha rifiutato il foglio 1" })).toContainText("non accetta queste opzioni");
     await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
     await panel.getByRole("button", { name: "Torna alle opzioni" }).click();
     await expect(page.getByRole("tab", { name: "Stampa", selected: true })).toBeVisible();
@@ -278,21 +304,28 @@ test.describe("la stampa in corso resta nell'editor", () => {
 
   test("scenario pronta: stampa fallita, Chiudi tiene la ripresa e la Scrivania la offre", async ({ page }) => {
     await openPrint(page);
-    await page.evaluate(() => window.__e2e.faults.push({ send: 2, error: { kind: "rejected", message: "documento non valido" } }));
+    // Rifiutata due volte: anche il primo tentativo di riprendere si ferma
+    await page.evaluate(() => {
+      const error = { kind: "rejected" as const, message: "documento non valido" };
+      window.__e2e.faults.push({ send: 2, error }, { send: 3, error });
+    });
     await printButton(page).click();
     const panel = page.getByRole("complementary", { name: "Pannello" });
     await expect(panel.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true }).click();
-    const card = page.getByRole("region", { name: "La stampa di relazione.pdf non è finita" });
-    await expect(card).toContainText("È uscito 1 foglio su 3.");
-    await card.getByRole("button", { name: "Torna alla stampa" }).click();
-    // Il focus va sul titolo del pannello, e chiudendo torna su chi ha aperto l'editor
-    await expect(panel.getByRole("heading", { name: "Stampa non riuscita" })).toBeFocused();
+    // La fascia della Scrivania: riprende da sola, senza un altro clic nell'editor
+    const band = page.getByRole("alert", { name: "relazione.pdf non è finita", exact: true });
+    const resume = band.getByRole("button", { name: "Riprendi dal foglio 2", exact: true });
+    await expect(band).toContainText("È uscito 1 foglio su 3, poi la stampante ha rifiutato il documento.");
+    await resume.click();
+    // L'editor si apre già sull'avanzamento, con il focus sul titolo; il secondo rifiuto lo ferma
+    await expect(panel.getByRole("heading", { name: "Stampa in corso" })).toBeFocused();
+    await expect(panel.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
+    // Chiudendo, il focus torna su chi ha aperto l'editor
     await page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true }).click();
-    await expect(card.getByRole("button", { name: "Torna alla stampa" })).toBeFocused();
-    await card.getByRole("button", { name: "Torna alla stampa" }).click();
-    await resumeRun(page, "Riprendi da pagina 2").click();
+    await expect(resume).toBeFocused();
+    await resume.click();
     await finished(page);
     expect(await sentNames(page)).toEqual(["pagina 1 di 3", "pagina 2 di 3", "pagina 3 di 3"]);
   });
@@ -313,7 +346,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
     await expect(resumeRun(page)).toHaveCount(0);
     await expect(printButton(page)).toBeEnabled();
     await goTo(page, "Scrivania");
-    await expect(page.getByRole("region", { name: /non è finita$/ })).toHaveCount(0);
+    await expect(page.getByRole("alert", { name: /non è finita$/ })).toHaveCount(0);
   });
 
   test("scenario pronta: il focus va sul nome del file aprendo, e torna sul riquadro chiudendo", async ({ page }) => {

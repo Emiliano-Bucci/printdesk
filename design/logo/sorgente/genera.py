@@ -1,7 +1,8 @@
 """Genera gli SVG del logo di PrintDesk (Pronta · Frontale).
 
 Le forme sono scritte a mano qui sotto (coordinate su griglia 1024, 32 e 16).
-Il testo dei logotipi diventa tracciato a partire da design/fredoka.woff2, così gli
+Il testo dei logotipi diventa tracciato a partire da public/fonts/bricolage-grotesque.woff2
+(peso 700, la stessa voce dell'app), così gli
 SVG non dipendono dal font installato. "HP" dentro i simboli è un lettering a tratto
 arrotondato disegnato qui, non il logo HP.
 
@@ -25,18 +26,22 @@ HERE = Path(__file__).resolve().parent
 LOGO = HERE.parent
 DESIGN = LOGO.parent
 
-# --- Palette (docs/PIANO.md, panda.config.ts) -----------------
-PRUSSIA = "#12305C"      # testo chiaro / blu di Prussia
-ZONE_A, ZONE_B, ZONE_C = "#1E4A86", "#12305C", "#0E2749"  # sfumato della zona stampante
-PRIMARY = "#1F4F96"
-PRIMARY_D = "#2F6CC7"
-LIGHT = "#E8F0F9"        # zona chiara
-TEXT_D = "#EAF1FA"
-SUB = "#4A6488"
-SUB_D = "#A3B7D3"
-AZZURRO = "#CFE0F5"      # azzurro su scuro
-HAIR = "#CFDDEE"
+# --- Palette Argilla e pino (.agents/design-context.md, panda.config.ts) -----------
+PRUSSIA = "#264E3A"      # testo in chiaro / pino profondo
+ZONE_A, ZONE_B, ZONE_C = "#2E5B44", "#264E3A", "#1D3F2E"  # sfumato della zona stampante
+PRIMARY = "#2E5B44"
+PRIMARY_D = "#5FC08E"    # la spia «pronta»
+LIGHT = "#F3EEE6"        # zona chiara
+TEXT_D = "#E9E8E0"
+SUB = "#5F6158"
+SUB_D = "#A3AAA2"
+ARGILLA = "#E5DCCF"      # la carta e le righe sul pino
+HAIR = "#DCD3C4"
 WHITE = "#FFFFFF"
+
+# Il font dei logotipi: lo stesso dell'app (Bricolage Grotesque, peso 700)
+FONT = DESIGN.parent / "public" / "fonts" / "bricolage-grotesque.woff2"
+LOGO_WEIGHT = 700
 
 
 # --- Font → tracciati ---------------------------------------------------------
@@ -45,12 +50,18 @@ _fonts: dict[int, TTFont] = {}
 
 def font(weight: int) -> TTFont:
     if weight not in _fonts:
-        f = TTFont(str(DESIGN / "fredoka.woff2"))
-        _fonts[weight] = instancer.instantiateVariableFont(f, {"wght": weight})
+        f = TTFont(str(FONT))
+        if "fvar" in f:
+            axes = {a.axisTag: a for a in f["fvar"].axes}
+            loc = {"wght": max(axes["wght"].minValue, min(axes["wght"].maxValue, weight))}
+            # Gli altri assi (es. opsz, wdth) restano al loro valore di default
+            loc |= {tag: a.defaultValue for tag, a in axes.items() if tag != "wght"}
+            f = instancer.instantiateVariableFont(f, loc)
+        _fonts[weight] = f
     return _fonts[weight]
 
 
-def text_path(text: str, x: float, baseline: float, size: float, weight: int = 600,
+def text_path(text: str, x: float, baseline: float, size: float, weight: int = LOGO_WEIGHT,
               tracking: float = -0.035) -> tuple[str, float]:
     """Restituisce (d, larghezza) del testo come un unico tracciato."""
     f = font(weight)
@@ -144,29 +155,29 @@ def out_sheet(x, y, w, h, r, fill=WHITE) -> str:
 
 
 def spia(cx, cy, r) -> str:
-    """La spia accesa: un punto blu con l'alone azzurro."""
-    return f'<circle cx="{f1(cx)}" cy="{f1(cy)}" r="{f1(r * 1.7)}" fill="{AZZURRO}"/><circle cx="{f1(cx)}" cy="{f1(cy)}" r="{f1(r)}" fill="{PRIMARY_D}"/>'
+    """La spia accesa: un punto verde con l'alone argilla."""
+    return f'<circle cx="{f1(cx)}" cy="{f1(cy)}" r="{f1(r * 1.7)}" fill="{ARGILLA}"/><circle cx="{f1(cx)}" cy="{f1(cy)}" r="{f1(r)}" fill="{PRIMARY_D}"/>'
 
 
 def v1_frontale(pid, hp, grid):
     """Pronta · Frontale: «HP» grande sul frontale, spia accesa, foglio che esce."""
     defs, bg = radial(pid + "g")
     if grid == "big":
-        c = [rect(362, 206, 300, 200, 28, AZZURRO),
+        c = [rect(362, 206, 300, 200, 28, ARGILLA),
              rect(192, 346, 640, 330, 92, WHITE),
              spia(742, 470, 28),
              out_sheet(342, 606, 340, 222, 36),
-             line(412, 700, 612, 700, AZZURRO, 22), line(412, 752, 552, 752, AZZURRO, 22),
+             line(412, 700, 612, 700, ARGILLA, 22), line(412, 752, 552, 752, ARGILLA, 22),
              rect(282, 588, 460, 36, 18, PRUSSIA)]
         c += [hp_letters(462, 466, 128, 36, PRIMARY)] if hp else [
-            rect(282, 424, 300, 88, 32, PRIMARY), line(332, 468, 452, 468, AZZURRO, 18)]
+            rect(282, 424, 300, 88, 32, PRIMARY), line(332, 468, 452, 468, ARGILLA, 18)]
     elif grid == "small":
-        c = [rect(10, 3, 12, 7, 1.5, AZZURRO), rect(3, 8, 26, 15, 4, WHITE),
+        c = [rect(10, 3, 12, 7, 1.5, ARGILLA), rect(3, 8, 26, 15, 4, WHITE),
              f'<circle cx="25" cy="13" r="1.9" fill="{PRIMARY_D}"/>',
              out_sheet(9, 22, 14, 8, 1.5), rect(7, 21, 18, 2, 1, PRUSSIA)]
         c += [hp_pixels(6, 10, 2, PRIMARY, .5)] if hp else [rect(6, 12, 13, 5, 2, PRIMARY)]
     else:
-        c = [rect(4, 1, 8, 4, 1, AZZURRO), rect(1, 4, 14, 8, 2, WHITE),
+        c = [rect(4, 1, 8, 4, 1, ARGILLA), rect(1, 4, 14, 8, 2, WHITE),
              rect(12, 6, 2, 2, .5, PRIMARY_D), out_sheet(4, 12, 8, 4, .5), rect(3, 11, 10, 1, .5, PRUSSIA)]
         c += [hp_pixels(3, 5, 1, PRIMARY)] if hp else [rect(3, 6, 7, 3, 1, PRIMARY)]
     return defs, bg, "".join(c)
@@ -227,13 +238,13 @@ def svg_logotype(p, dark=False, hp=True, pid=None) -> str:
     size = 104
     mode, sub = p["sub"]
     if mode == "below" and hp:
-        d, w = text_path("PrintDesk", x, 128, size, 600)
+        d, w = text_path("PrintDesk", x, 128, size, LOGO_WEIGHT)
         parts.append(f'<path d="{d}" fill="{text_c}"/>')
         d2, w2 = text_path(sub, x + 4, 190, 46, 500, 0.0)
         parts.append(f'<path d="{d2}" fill="{sub_c}"/>')
         width = x + max(w, w2) + 28
     else:
-        d, w = text_path("PrintDesk", x, 158, size, 600)
+        d, w = text_path("PrintDesk", x, 158, size, LOGO_WEIGHT)
         parts.append(f'<path d="{d}" fill="{text_c}"/>')
         width = x + w + 28
     width = math.ceil(width)

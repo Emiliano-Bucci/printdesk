@@ -10,10 +10,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
+import { Dialog } from "../components/Reveal";
 import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusPill } from "../components/StatusPill";
 import { IMAGE_ACCEPT } from "../lib/imageSize";
 import { choicesFor } from "../lib/printOptions";
+import { useNow } from "../lib/maintenanceTime";
 import { isRunning } from "../lib/printRun";
 import type { SavedPrinter } from "../lib/storage";
 import { readEntry, useArchive } from "../lib/useArchive";
@@ -33,8 +35,8 @@ import type { OnReprint } from "../lib/useReprint";
 import { PrinterScreen } from "./PrinterScreen";
 import { Editor } from "./editor/Editor";
 import type { DocSource } from "./editor/panels/SavePanel";
-import { outcomeText } from "./editor/RunResult";
-import { statusView } from "../lib/statusView";
+import { deskResume } from "./editor/RunResult";
+import { pagePill, statusView } from "../lib/statusView";
 
 type Page = Place | "editor";
 
@@ -115,7 +117,7 @@ export function Shell(props: {
   const pageRef = useRef(page);
   pageRef.current = page;
   // Chi ha aperto l'editor, per tornarci alla chiusura: il data-opener del
-  // pulsante (il riquadro, "Torna alla stampa"), detto da chi apre. Non dal
+  // pulsante (il riquadro, "Riprendi dal foglio N"), detto da chi apre. Non dal
   // focus: WebKit non lo dà al pulsante cliccato, e il pulsante si ridisegna
   const opener = useRef<{ from: Page; id: string } | null>(null);
   const goInside = useCallback((p: Page, openedBy: string | null = null) => {
@@ -124,6 +126,9 @@ export function Shell(props: {
     if (p === "editor") opener.current = openedBy ? { from: pageRef.current, id: openedBy } : null;
     setPage(p);
   }, []);
+  // Un file scelto dal risultato di una stampa, o al posto di uno che non si
+  // apre: la pagina resta l'editor, ma il pulsante premuto se ne va, e il focus va dove andrebbe aprendolo
+  const [reopened, setReopened] = useState(0);
   const lastPage = useRef(page);
   useEffect(() => {
     const leftEditor = lastPage.current === "editor";
@@ -146,15 +151,21 @@ export function Shell(props: {
     if (!heading) return;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
-  }, [page]);
+  }, [page, reopened]);
   const canChoose = !printing && !props.search;
   // Un file nuovo vuol dire passare ad altro: il risultato della stampa di prima
   // (e la sua ripresa) se ne va, così «Riprendi» non ristampa il file vecchio
   const runRef = useRef(run);
   runRef.current = run;
+  /** Il file aperto non si può stampare: la sua fascia ha «Scegli un altro file» */
+  const unreadable = useRef(false);
   // Il riquadro che ha chiesto il file (non un file trascinato)
   const choosingFrom = useRef<string | null>(null);
   const onChosen = useCallback(() => {
+    if (pageRef.current === "editor" && (runRef.current.state || unreadable.current)) {
+      focusTitle.current = true;
+      setReopened((n) => n + 1);
+    }
     runRef.current.dismiss();
     goInside("editor", choosingFrom.current);
     choosingFrom.current = null;
@@ -162,6 +173,7 @@ export function Shell(props: {
   // Il foglio Fotocopia è modale: sotto non si trascinano file. In modalità
   // scansione le pagine arrivano dallo scanner, non dal Mac
   const draft = usePrintDraft({ enabled: canChoose && !copyOpen && !scanMode, onChosen });
+  unreadable.current = !!draft.error;
   const onSearch = locked ? undefined : props.onSearch;
   // Un solo campo per scegliere il file: il riquadro "Stampa un file" e ⌘O lo
   // aprono tutti e due. Un altro aggiunge file al documento aperto
@@ -274,19 +286,32 @@ export function Shell(props: {
   const copy = useCopy(scanner, run, copyChoices, openCopy);
   const { busy: copyBusy, clear: clearCopy } = copy;
   const copyPrinted = copy.outcome?.kind === "printed";
-  const openCopySheet = useCallback(() => {
-    if (!copyBusy) clearCopy();
-    setCopyOpen(true);
-  }, [copyBusy, clearCopy]);
-  // Chiuso il foglio, il focus torna sul riquadro che l'ha aperto. La copia
-  // stampata lascia il posto: il suo esito non resta nell'editor né sulla Scrivania
+  // La copia che scansiona o stampa (anche partita, prima che il giro dica a
+  // che punto è): il foglio si può chiudere e lei continua
+  const copyWorking = copyBusy || (copyPrinted && (!run.state || printing));
+  // La copia stampata lascia il posto: il suo esito non resta nell'editor né sulla Scrivania
   const { dismiss: dismissRun } = run;
-  const closeCopy = useCallback(() => {
-    document.querySelector<HTMLElement>(`main [data-opener="${COPY_TILE}"]`)?.focus({ preventScroll: true });
+  const forgetCopy = useCallback(() => {
     if (copyPrinted) dismissRun();
     clearCopy();
-    setCopyOpen(false);
   }, [copyPrinted, dismissRun, clearCopy]);
+  // Riaperto durante la copia, il foglio la mostra a che punto è
+  const openCopySheet = useCallback(() => {
+    if (!copyWorking) forgetCopy();
+    setCopyOpen(true);
+  }, [copyWorking, forgetCopy]);
+  // Chiuso il foglio, il focus torna sul riquadro che l'ha aperto
+  const closeCopy = useCallback(() => {
+    document.querySelector<HTMLElement>(`main [data-opener="${COPY_TILE}"]`)?.focus({ preventScroll: true });
+    if (!copyWorking) forgetCopy();
+    setCopyOpen(false);
+  }, [copyWorking, forgetCopy]);
+  // La copia finita (o annullata) a foglio chiuso: la pillola torna allo stato
+  // della stampante. Una copia non riuscita resta, finché non si riapre il foglio
+  const copyRunPhase = copyPrinted ? run.state?.phase : undefined;
+  useEffect(() => {
+    if (!copyOpen && (copyRunPhase === "done" || copyRunPhase === "canceled")) forgetCopy();
+  }, [copyOpen, copyRunPhase, forgetCopy]);
   const anotherCopy = useCallback(() => {
     dismissRun();
     clearCopy();
@@ -339,21 +364,28 @@ export function Shell(props: {
   // Così anche una stampa fallita che si può riprendere: la Scrivania la offre.
   // Altrimenti il documento si chiude, col risultato dell'ultima
   const resumable = run.state?.phase === "failed" && run.resumeSheet !== null;
-  const closeEditor = useCallback(() => {
+  // La fascia della Scrivania per la stampa da riprendere: il file, quanto è uscito e il pulsante
+  const resumeBand = resumable && run.state ? deskResume(run.state) : null;
+  const deskResumable = resumeBand ? { name: run.info?.fileName ?? "", title: run.info?.testSheet ? "non è finito" : "non è finita", ...resumeBand } : null;
+  const leaveEditor = useCallback((to: Page) => {
     // Le pagine della modalità scansione si lasciano qui (le toglie l'effetto
     // più sotto): la stampa in corso, se c'è, è di un altro documento
-    if (scanMode) return goInside("scrivania");
+    if (scanMode) return goInside(to);
     if (!printing && !resumable) {
       run.dismiss();
       draft.clear();
     }
-    goInside("scrivania");
+    goInside(to);
   }, [scanMode, printing, resumable, run, draft, goInside]);
+  const closeEditor = useCallback(() => leaveEditor("scrivania"), [leaveEditor]);
   // Salvate le pagine con "Fatto", la modalità scansione finisce e l'editor
   // resta aperto con il documento salvato
+  const [savedScan, setSavedScan] = useState<{ name: string; file: File } | null>(null);
   const leaveScanMode = useCallback((entry: ArchiveEntry) => {
+    const file = draftFiles.current[0];
     setScanMode(false);
-    setArchived(sourceOf(entry, draftFiles.current[0]));
+    setArchived(sourceOf(entry, file));
+    setSavedScan(file ? { name: entry.name, file } : null);
   }, []);
   // Lasciato l'editor, la modalità scansione finisce: la scansione in corso si
   // ferma e le pagine non salvate se ne vanno
@@ -379,10 +411,13 @@ export function Shell(props: {
   }, [pick]);
 
   const runName = run.info?.fileName ?? "";
-  const maintenance = details.run && (details.run.phase === "running" || details.run.phase === "unsure") ? details.run.command : null;
+  const care = details.run && (details.run.phase === "running" || details.run.phase === "unsure") ? details.run : null;
+  // I minuti e la barra di pillola, titolo e riga: un solo orologio. Si rinfrescano ogni 5 secondi, solo durante la manutenzione
+  const now = useNow(care !== null, 5000);
   const view = statusView(state, { state: run.state, fileName: runName, copy: runName === COPY_NAME }, scanner.phase, {
     copyScan: copyBusy,
-    maintenance,
+    maintenance: care?.command ?? null,
+    maintenanceTime: care && { since: care.since, until: care.until, now: Math.max(now, care.since) },
   });
   // Il riquadro Scansiona, "Vai a Scansione" di Documenti e "Scansiona" della
   // scheda della stampante: l'editor in modalità scansione, con un documento
@@ -413,6 +448,7 @@ export function Shell(props: {
           run={editorRun}
           draft={draft}
           onAdd={() => canChooseRef.current && addInput.current?.click()}
+          onPick={pick}
           onClose={closeEditor}
           // Stampa e scansione non vanno insieme: la stampante ne fa una alla volta
           blocked={scanning ? "Non durante una scansione" : undefined}
@@ -428,6 +464,11 @@ export function Shell(props: {
           cropFirst={cropFirst}
           onCropFirst={croppedFirst}
           scan={scanMode ? { scanner, blocked: printing ? "Non durante una stampa" : undefined, onSaved: leaveScanMode } : undefined}
+          savedScan={
+            savedScan && draft.files[0] === savedScan.file
+              ? { name: savedScan.name, onOpenDocuments: () => leaveEditor("documenti") }
+              : undefined
+          }
         />
       );
       break;
@@ -436,6 +477,7 @@ export function Shell(props: {
         <DocumentsScreen
           archive={archive}
           onScan={toScan}
+          onPrint={openPrint}
           onReprint={reprint}
           onOpen={openDocument}
           reprintOff={reprintOff}
@@ -453,6 +495,7 @@ export function Shell(props: {
           onManual={props.onManual}
           locked={locked}
           details={details}
+          now={now}
         />
       );
       break;
@@ -472,8 +515,18 @@ export function Shell(props: {
           reprintOff={reprintOff}
           // Con una stampa in corso il suo avviso è nell'editor
           onTrouble={() => goInside(printing ? "editor" : "stampante")}
-          resumable={resumable && run.state ? { name: run.info?.fileName ?? "", outcome: outcomeText(run.state) } : null}
-          onResume={() => goInside("editor", RESUME_BUTTON)}
+          resumable={deskResumable}
+          onResume={() => {
+            goInside("editor", RESUME_BUTTON);
+            if (deskResumable?.auto) run.resume();
+          }}
+          resumeOff={scanning ? "Puoi riprendere quando la scansione è finita." : undefined}
+          onDismissResume={() => {
+            run.dismiss();
+            draft.clear();
+            // La fascia se ne va con il suo pulsante: il focus passa a «Scegli un file»
+            document.querySelector<HTMLElement>(`main [data-opener="${PRINT_TILE}"]`)?.focus({ preventScroll: true });
+          }}
         />
       );
   }
@@ -515,8 +568,8 @@ export function Shell(props: {
       {page !== "editor" && <Sidebar current={page} go={setPage} documents={archive.entries?.length ?? 0} />}
       {/* Al centro della barra del titolo, nello spazio accanto alla barra laterale */}
       <StatusPill
-        view={view}
-        onPrinter={() => goInside("stampante")}
+        view={page === "editor" ? view : { ...view, pill: pagePill(view) }}
+        wide={page !== "editor"}
         onOpenJob={() => goInside("editor")}
         // Metà finestra più metà barra: lo spostamento quando l'editor prende
         // la finestra intera è una trasformazione, che arriva con il cambio di pagina
@@ -531,9 +584,9 @@ export function Shell(props: {
           {content}
         </div>
       )}
-      {copyOpen && page === "scrivania" && (
+      <Dialog open={copyOpen && page === "scrivania"}>
         <CopySheet scanner={scanner} copy={copy} run={run} state={state} onClose={closeCopy} onAnother={anotherCopy} />
-      )}
+      </Dialog>
     </div>
   );
 }

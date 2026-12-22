@@ -1,7 +1,7 @@
-// Pezzi grafici comuni, dallo stile di design/proposte-ux/stile.css.
+// Pezzi grafici comuni, dalla tavola design/proposte-ux/cp/sistema.html.
 import type { ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
-import { css, cva, cx, sva } from "../styled-system/css";
+import { css, cva, cx } from "../styled-system/css";
 
 // Gli oggetti *Raw servono per comporre: css(h2Raw, { fontSize: "34px" }) fa vincere la modifica,
 // mentre accostare due classi con cx() lascia il risultato all'ordine del foglio di stile.
@@ -24,17 +24,12 @@ export const mainRaw = css.raw({
   pt: "66px",
   pb: "34px",
 });
-export const mainStyle = css(mainRaw);
 
 /**
  * Le pagine accanto alla barra laterale: Scrivania e Stampante. Cominciano
  * sotto la barra del titolo (Shell), con lo spazio della `.body` delle tavole
  */
 export const sectionMainRaw = css.raw(mainRaw, { gap: "18px", pt: "32px", px: "40px" });
-export const sectionMain = css(sectionMainRaw);
-
-/** Un po' meno spazio in fondo: la colonna delle impostazioni di Scansione sta nella finestra */
-export const sectionMainTight = css(sectionMainRaw, { pb: "30px" });
 
 /** Il titolo della pagina: "Stampa", "Scansione", "Documenti"… */
 export const sectionTitle = css(h2Raw, { fontSize: "34px" });
@@ -63,7 +58,8 @@ export const card = css(cardRaw);
 // Gli stati dei controlli seguono le tavole cp/stati.html e cp/stati-scuro.html
 // (valori nel catalogo, docs/design/catalogo/sistema.md, «Stati dei controlli»):
 // sopra, premuto, scelto e spento cambiano sempre uno sfondo o un bordo, mai
-// solo il colore del testo; spento è un fondo piatto con il testo a 4,5:1,
+// solo il colore del testo (salvo i pulsanti testuali, `textLink`: sopra e
+// premuto cambiano solo quello); spento è un fondo piatto con il testo a 4,5:1,
 // senza trasparenze. L'anello del fuoco da tastiera è quello globale
 // (panda.config.ts, `:focus-visible`). I selettori sono scritti per esteso
 // così premuto vince su sopra (una pseudoclasse in più) e lo stato scelto resta
@@ -83,11 +79,11 @@ const buttonBase = {
   fontWeight: "semibold",
   textDecoration: "none",
   whiteSpace: "nowrap",
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   _disabled: { bg: "ctl.off", color: "ctl.offText", boxShadow: "none", cursor: "not-allowed" },
 } as const;
 
-/** Pulsante di testo: "Tutti i documenti", "Cambia stampante", "Dettagli". Sopra e premuto hanno un fondo */
+/** Pulsante di testo: "Tutti i documenti", "Cambia stampante", "Dettagli". Sopra e premuto cambia solo il colore di testo e icona */
 export const textLink = cva({
   base: {
     minH: "touch",
@@ -97,17 +93,17 @@ export const textLink = cva({
     border: 0,
     borderRadius: "button",
     bg: "transparent",
-    // Il fondo di sopra e premuto sporge di 8 px: il testo resta dov'era
+    // 8 px di lato per il bersaglio e l'anello del fuoco; il margine negativo tiene il testo dov'era
     px: "8px",
     mx: "-8px",
     fontWeight: "semibold",
-    transition: "background .15s",
+    transition: "color {durations.ctl} {easings.ctl}",
     _disabled: { color: "ctl.offText", bg: "transparent", cursor: "default" },
   },
   variants: {
     surface: {
-      card: { fontSize: "14px", color: "ctl.ghostText", "&:hover:enabled": { bg: "ctl.ghostHover" }, "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive" } },
-      prussian: { fontSize: "13px", color: "onPrussian.sky", "&:hover:enabled": { bg: "onPrussian.hover" }, "&:active:enabled, &:active:hover:enabled": { bg: "onPrussian.pressed" } },
+      card: { fontSize: "14px", color: "ctl.ghostText", "&:hover:enabled": { color: "ctl.ghostHover" }, "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" } },
+      prussian: { fontSize: "13px", color: "onPrussian.sky", "&:hover:enabled": { color: "ctl.ghostHover" }, "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" } },
     },
   },
   defaultVariants: { surface: "card" },
@@ -121,9 +117,6 @@ export const buttonPrimaryRaw = css.raw({
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.primaryActive" },
 });
 export const buttonPrimary = css(buttonPrimaryRaw);
-
-/** Il comando principale di un pannello, a tutta larghezza: "Apri" in Documenti */
-export const buttonPrimaryBig = css(buttonPrimaryRaw, { w: "100%", minH: "48px", fontSize: "16px" });
 
 /** Pulsante secondario: bianco con filetto ("Modifica") */
 export const buttonSecondaryRaw = css.raw({
@@ -152,13 +145,13 @@ export const buttonSoftRaw = css.raw({
   bg: "soft",
   color: "ctl.ghostText",
   "&:hover:enabled": { bg: "softHover" },
-  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.lineHover" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "softActive" },
 });
 export const buttonSoft = css(buttonSoftRaw);
 
 /**
  * Il campo di testo (e i menu nativi). Sopra scurisce il filetto, a fuoco
- * diventa blu con un alone (anche col clic: si scrive lì), con un errore
+ * diventa del primario con un alone (anche col clic: si scrive lì), con un errore
  * (`aria-invalid`) è rosso
  */
 export const field = css({
@@ -172,7 +165,7 @@ export const field = css({
   fontSize: "15px",
   px: "12px",
   w: "100%",
-  transition: "border-color .15s, box-shadow .15s",
+  transition: "border-color {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:enabled:not(:focus)": { borderColor: "ctl.fieldLineHover" },
   "&:focus, &:focus:hover": {
     outline: "none",
@@ -183,7 +176,7 @@ export const field = css({
   _disabled: { bg: "ctl.fieldOff", borderColor: "divider", color: "ctl.offText", cursor: "not-allowed" },
 });
 
-/** Un menu che si apre (pulsante con la freccia): "A4, comune". Aperto (`aria-expanded`) ha il filetto blu */
+/** Un menu che si apre (pulsante con la freccia): "A4, comune". Aperto (`aria-expanded`) ha il filetto del primario */
 export const menuButton = css({
   display: "inline-flex",
   alignItems: "center",
@@ -197,7 +190,7 @@ export const menuButton = css({
   fontSize: "14px",
   whiteSpace: "nowrap",
   boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
-  transition: "background .15s, box-shadow .15s",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { bg: "ctl.menuHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.menuActive", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
   "&[aria-expanded=true], &[aria-expanded=true]:hover:enabled": { bg: "ctl.menuOpen", boxShadow: "inset 0 0 0 2px {colors.focusRing}" },
@@ -214,7 +207,7 @@ export const switchTrack = css({
   border: 0,
   borderRadius: "pill",
   bg: "ctl.switchTrack",
-  transition: "background .15s",
+  transition: "background {durations.ctl} {easings.ctl}",
   // Il bersaglio resta grande quanto un dito, anche se l'interruttore è più piccolo
   _before: { content: '""', position: "absolute", inset: "-11px -4px" },
   "&:hover:enabled:not([aria-checked=true])": { bg: "ctl.switchHover" },
@@ -231,37 +224,42 @@ export const switchKnob = css({
   borderRadius: "50%",
   bg: "#FFFFFF",
   boxShadow: "knob",
-  transition: "transform .15s",
-  "[aria-checked=true] > &": { transform: "translateX(14px)" },
+  transition: "transform {durations.ctl} {easings.ctl}",
+  "[aria-checked=true] > &": { bg: "onPrimary", transform: "translateX(14px)" },
   ":disabled > &": { bg: "ctl.switchKnobOff", boxShadow: "none" },
 });
 
-/** La casella (`<input type="checkbox">`): accesa è blu con il segno bianco */
-export const checkbox = css({
+/** La casella (`<input type="checkbox">`): accesa ha il fondo primario e il segno di `onPrimary` */
+export const checkboxRaw = css.raw({
   appearance: "none",
   flexShrink: 0,
   m: 0,
   w: "18px",
   h: "18px",
   borderRadius: "5px",
-  bg: "ctl.field",
+  // Sempre backgroundColor: `bg` azzera misura e posto della spunta, o la toglie
+  backgroundColor: "ctl.field",
   boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkLine}",
   backgroundPosition: "center",
   backgroundRepeat: "no-repeat",
   backgroundSize: "12px",
-  transition: "background-color .15s, box-shadow .15s",
+  transition: "background-color {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:enabled:not(:checked)": { boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkLineHover}" },
   "&:checked": {
-    bg: "primary",
+    backgroundColor: "primary",
     boxShadow: "none",
-    backgroundImage:
-      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E\")",
+    // File e non immagini data: la CSP dell'app (img-src) le bloccherebbe e la spunta non si vedrebbe.
+    // Un disegno non può leggere un token: ogni file ha scritto il suo colore (onPrimary, ctl.offText)
+    backgroundImage: { base: "url(/spunta.svg)", _dark: "url(/spunta-scura.svg)" },
   },
-  "&:checked:hover:enabled": { bg: "primaryHover" },
-  _disabled: { bg: "ctl.checkOff", boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkOffLine}", cursor: "not-allowed" },
+  "&:checked:hover:enabled": { backgroundColor: "primaryHover" },
+  _disabled: { backgroundColor: "ctl.checkOff", boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkOffLine}", cursor: "not-allowed" },
+  // Spenta e spuntata: il segno prende il valore di ctl.offText, chiaro e scuro
+  "&:disabled:checked": { backgroundImage: { base: "url(/spunta-spenta.svg)", _dark: "url(/spunta-spenta-scura.svg)" } },
 });
+export const checkbox = css(checkboxRaw);
 
-/** La riga di un elenco che si sceglie: scelta (`aria-current="true"`) ha la riga blu a sinistra */
+/** La riga di un elenco che si sceglie: scelta (`aria-current="true"`) ha la riga del primario a sinistra */
 export const listRow = css({
   display: "flex",
   alignItems: "center",
@@ -274,7 +272,7 @@ export const listRow = css({
   color: "text",
   textAlign: "left",
   fontSize: "14px",
-  transition: "background .15s",
+  transition: "background {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { bg: "ctl.rowHover" },
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.rowActive" },
   "&[aria-current=true], &[aria-current=true]:hover:enabled": { bg: "ctl.rowOn", boxShadow: "inset 3px 0 0 {colors.focusRing}" },
@@ -293,19 +291,7 @@ export const iconTile = css({
   color: "primary",
 });
 
-/** I tre puntini della tricromia: l'unico posto con ciano, magenta e giallo. */
-export function TricolorDots() {
-  const dot = css({ w: "6px", h: "6px", borderRadius: "50%" });
-  return (
-    <i aria-hidden="true" className={css({ display: "inline-flex", gap: "2px" })}>
-      <b className={cx(dot, css({ bg: "ink.cyan" }))} />
-      <b className={cx(dot, css({ bg: "ink.magenta" }))} />
-      <b className={cx(dot, css({ bg: "ink.yellow" }))} />
-    </i>
-  );
-}
-
-/** Pastiglia: "Bassa", "Ferma", "Risparmio energetico". Sul blu della barra o su una scheda chiara */
+/** Pastiglia: "Bassa", "Ferma", "Risparmio energetico". Sul fondo della barra o su una scheda chiara */
 const pill = cva({
   base: {
     display: "inline-flex",
@@ -351,36 +337,6 @@ export function Pill({
       {icon}
       {children}
     </span>
-  );
-}
-
-const levelBar = sva({
-  slots: ["track", "bar"],
-  base: { bar: { h: "100%", transition: "width .4s ease" } },
-  variants: {
-    surface: {
-      prussian: { track: { h: "4px", borderRadius: "2px", bg: "onPrussian.track" }, bar: { borderRadius: "2px", bg: "onPrussian.sky" } },
-      card: { track: { h: "6px", borderRadius: "3px", bg: "soft", overflow: "hidden" }, bar: { borderRadius: "3px", bg: "primary" } },
-    },
-    low: { true: {}, false: {} },
-  },
-  compoundVariants: [
-    { surface: "prussian", low: true, css: { bar: { bg: "onPrussian.bar" } } },
-    { surface: "card", low: true, css: { bar: { bg: "error" } } },
-  ],
-});
-
-/** Il livello di un inchiostro. Basso lo dice anche a parole, non solo col colore */
-export function LevelBar({ level, label, low, surface = "prussian" }: { level: number | null; label: string; low: boolean; surface?: Surface }) {
-  const c = levelBar({ surface, low });
-  return (
-    <div
-      role="img"
-      aria-label={level === null ? `${label}: livello sconosciuto` : `${label} al ${level} per cento${low ? ", bassa" : ""}`}
-      className={c.track}
-    >
-      <div style={{ width: `${level ?? 0}%` }} className={c.bar} />
-    </div>
   );
 }
 

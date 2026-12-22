@@ -33,14 +33,15 @@ test.describe("la misura degli spostamenti", () => {
 
   test("vede un pezzo rimontato in un altro posto", async ({ page }) => {
     // Lo stesso pulsante tolto e rimesso 30 px più in basso: è un elemento nuovo
+    // («Scegli un file» della zona Stampa un file, da T7)
     await page.evaluate(() => {
-      const button = [...document.querySelectorAll("main button")].find((b) => b.textContent?.includes("Stampa un file"));
+      const button = [...document.querySelectorAll("main button")].find((b) => b.textContent?.includes("Scegli un file"));
       if (!button?.parentElement) throw new Error("manca il pulsante");
       const copy = button.cloneNode(true) as HTMLElement;
       copy.style.marginTop = "30px";
       button.replaceWith(copy);
     });
-    expect(await layoutError(page)).toMatch(/Stampa un file.*\(rimontato\)/);
+    expect(await layoutError(page)).toMatch(/Scegli un file.*\(rimontato\)/);
   });
 
   // Il nome è di quando c'era il blocco di stato: da T6 lo stato è la pillola,

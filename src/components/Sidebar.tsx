@@ -1,10 +1,11 @@
 // La barra laterale (tavole cp/scrivania-stato.html e le altre della
-// contro-proposta): solo le tre voci, larga 220 px. Lo stato della stampante è
+// contro-proposta): le tre voci e in fondo il tema, larga 220 px. Lo stato della stampante è
 // nella pillola della barra del titolo; nell'editor, a finestra intera, la
 // barra non c'è.
 import type { ButtonHTMLAttributes } from "react";
 import { FolderOpen, House, Printer, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
+import { ThemePicker } from "./ThemePicker";
 
 /** Le tre voci della barra */
 export type Place = "scrivania" | "documenti" | "stampante";
@@ -28,6 +29,8 @@ export function Sidebar({ current, go, documents }: Props) {
     <aside
       className={css({
         position: "relative",
+        display: "flex",
+        flexDirection: "column",
         bg: "prussian",
         // Il filo che la separa dal tavolo
         boxShadow: "inset -1px 0 0 {colors.onPrussian.edge}",
@@ -51,6 +54,7 @@ export function Sidebar({ current, go, documents }: Props) {
           />
         ))}
       </nav>
+      <ThemePicker />
     </aside>
   );
 }
@@ -109,7 +113,7 @@ const item = css({
   fontSize: "15px",
   fontWeight: "medium",
   textAlign: "left",
-  transition: "background .15s, color .15s",
+  transition: "background {durations.ctl} {easings.ctl}, color {durations.ctl} {easings.ctl}",
   "&:hover:enabled": { bg: "onPrussian.hover" },
   "&:active:enabled, &:active:hover:enabled": { bg: "onPrussian.pressed" },
   _focusVisible: { outline: "2px solid", outlineColor: "focusRing", outlineOffset: "-2px" },
@@ -118,6 +122,9 @@ const item = css({
     color: "onPrussian.current",
     fontWeight: "semibold",
   },
+  // Sulla voce scelta l'anello prende il colore del testo e sta 2 px dentro il
+  // bordo: attaccato alla barra, al buio, si confonderebbe con il suo fondo
+  "&[aria-current]:focus-visible": { outlineColor: "onPrussian.current", outlineOffset: "-4px" },
   _disabled: { color: "onPrussian.muted", cursor: "not-allowed" },
 });
 

@@ -1,8 +1,8 @@
-// L'editor (design/proposte-ux/b2-editor-stampa.html): ogni file si apre qui.
-// In alto il documento, a sinistra le pagine, al centro l'anteprima, a destra
-// il pannello. La stampa in corso e i suoi avvisi restano nell'editor: il
+// L'editor (tavola cp/editor.html): ogni file si apre qui, a finestra intera.
+// In alto la barra con il documento, a sinistra le pagine (124 px), al centro
+// l'anteprima, a destra il pannello (320 px). La stampa in corso e i suoi avvisi restano nell'editor: il
 // pannello mostra come va, la colonna quali pagine sono uscite. In modalità
-// scansione (lotto 4) il pannello è "Scansiona più pagine": le pagine arrivano
+// scansione (lotto 4) il pannello è quello della scansione (ScanPanel): le pagine arrivano
 // dallo scanner, una dopo l'altra, in fondo alla colonna. Con "Fatto" vanno in
 // un PDF in Documenti, e l'editor torna al pannello Stampa con quel documento.
 // Il pannello ha le schede Stampa, Salva e Condividi: con la scheda scelta
@@ -11,9 +11,14 @@
 // l'avviso sopra le schede lo dice, e lo apre a richiesta.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ArchiveEntry } from "../../api";
+import { TriangleAlert } from "lucide-react";
 import { css } from "../../../styled-system/css";
+import { Band } from "../../components/Band";
 import { MovedCard } from "../../components/MovedCard";
+import { Unfold } from "../../components/Reveal";
+import { UndoNotice } from "../../components/UndoNotice";
 import { textLink } from "../../ui";
+import { describe, printNotice } from "../../lib/describe";
 import { haltFor } from "../../lib/halt";
 import { chosenPages } from "../../lib/pageRange";
 import { effectiveFit, type PageDocument } from "../../lib/pages";
@@ -32,17 +37,18 @@ import { usePrintSettings } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
 import { CropStage } from "./CropStage";
 import { DocHead } from "./DocHead";
-import { DuplexCheck } from "./DuplexCheck";
+import { type Answers, DuplexCheck, DuplexSide, NO_ANSWERS } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
-import { panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
+import { isOnePhoto, panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
 import { SavePanel, useDocSave, type DocSource, type OnSaved, type ReplacePages, type SavePages } from "./panels/SavePanel";
 import { SharePanel, useDocShare } from "./panels/SharePanel";
-import { SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
+import { lastOf, SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
 import { Preview } from "./Preview";
-import { RunPaused } from "./RunPaused";
+import { underPreviewText } from "./parts";
+import { RunPausedSide } from "./RunPaused";
 import { RunProgress } from "./RunProgress";
 import { RunResult } from "./RunResult";
-import { TurnSheets } from "./TurnSheets";
+import { TurnSheets, TurnSide } from "./TurnSheets";
 
 interface Props {
   printer: SavedPrinter;
@@ -53,6 +59,8 @@ interface Props {
   draft: EditorDraft;
   /** Apre la scelta dei file da aggiungere in fondo */
   onAdd: () => void;
+  /** Apre la scelta di un altro file da stampare: scelto, prende il posto di questo */
+  onPick: () => void;
   /** Torna alla Scrivania: la stampa in corso continua */
   onClose: () => void;
   /** Perché ora non si stampa: una scansione in corso (stampa e scansione
@@ -85,10 +93,14 @@ interface Props {
    * `onSaved`: le pagine sono in Documenti, la modalità scansione finisce
    */
   scan?: { scanner: ScannerState; blocked?: string; onSaved: (entry: ArchiveEntry) => void };
+  /** La scansione aperta è appena stata salvata con "Fatto": la fascia verde sopra l'anteprima */
+  savedScan?: { name: string; onOpenDocuments: () => void };
 }
 
-/** Il file riaperto o le sue impostazioni non sono più quelli della stampa */
-const STALE_REPRINT = "Alcune impostazioni non sono più disponibili: controlla prima di stampare";
+/** Le impostazioni della stampa riaperta che la stampante non ha più, già cambiate (catalogo editor.md) */
+const REPRINT_CHANGED = "Alcune impostazioni non ci sono più: le ho cambiate";
+/** Non torna qualcos'altro (le pagine, il senza bordi che non si sa): niente è stato cambiato, si controlla */
+const REPRINT_CHECK = "Alcune impostazioni non sono più disponibili: controlla prima di stampare";
 
 export function Editor({
   printer,
@@ -98,6 +110,7 @@ export function Editor({
   run,
   draft,
   onAdd,
+  onPick,
   onClose,
   blocked,
   autoPrint,
@@ -110,6 +123,7 @@ export function Editor({
   cropFirst,
   onCropFirst,
   scan,
+  savedScan,
 }: Props) {
   const { ensure } = caps;
   // Durante una scansione la coda della stampante è occupata: le capacità si chiedono dopo
@@ -138,9 +152,10 @@ export function Editor({
   const rs = session ? null : run.state;
   const running = isRunning(rs);
   const reopened = draft.reopened;
-  const print = usePrintSettings(caps, borderless, !running && !blocked, reopened?.settings ?? null, draft.dropReopened);
+  const print = usePrintSettings(caps, borderless, !running && !blocked, reopened?.settings ?? null, draft.dropReopened, draft.files);
   // La stampa riaperta non torna tutta: impostazioni non più offerte, o pagine diverse
-  const stale = !!reopened && !draft.error && (print.stale || reopened.same === false);
+  // L'avviso resta finché una riga cambiata non è stata toccata
+  const stale = !draft.error && (print.changed.size > 0 || (!!reopened && (print.stale || reopened.same === false)));
   const [duplex, confirmDuplex] = useDuplexSetup(printer);
   const info = run.info;
   const fileName = info?.fileName ?? "";
@@ -150,10 +165,12 @@ export function Editor({
   const halt = running && rs && rs.phase !== "turn" ? haltFor(rs, status, error) : undefined;
   const tried = info?.testSheet;
   const testDone = !!rs && !!tried && rs.phase === "done";
+  // Le risposte al foglio di prova, contate nel pannello
+  const [answers, setAnswers] = useState<Answers>(NO_ANSWERS);
 
   // Come sta la pagina davvero: senza bordi Adatta diventa Riempi, per l'anteprima e per le miniature
   const fit = effectiveFit(draft.fit, print.borderless);
-  const order = draft.list ? chosenPages(draft.list) : [];
+  const order = session ? (session.pages?.order ?? []) : draft.list ? chosenPages(draft.list) : [];
   // La pagina scelta vale per il documento in cui è stata scelta: un file nuovo
   // riparte dalla prima (un ritaglio non cambia documento)
   const { docKey } = draft;
@@ -169,7 +186,7 @@ export function Editor({
   // Durante la stampa l'anteprima segue il foglio in lavorazione
   const printingPage = running && !tried ? (rs?.current?.page ?? null) : null;
   const page =
-    printingPage ?? (selected !== null && draft.list?.order.includes(selected) ? selected : (order[0] ?? null));
+    printingPage ?? (selected !== null && (session ? order : draft.list?.order)?.includes(selected) ? selected : (order[0] ?? null));
 
   // Il ritaglio aperto su una pagina, finché il documento è quello e non si stampa
   const [cropping, setCropping] = useState<{ doc: PageDocument | null; page: number } | null>(null);
@@ -182,8 +199,8 @@ export function Editor({
     onCropFirst?.();
   }, [cropFirst, docKey, firstPage, rs, onCropFirst]);
 
-  const save = useDocSave(draft, source, onSavePages, onReplacePages, onSaved);
-  const share = useDocShare(draft);
+  const save = useDocSave(draft, print.media, source, onSavePages, onReplacePages, onSaved);
+  const share = useDocShare(draft, print.media);
   // La scheda scelta vale per il documento in cui è stata scelta: un altro riparte da Stampa
   const [tabPick, setTabPick] = useState<{ doc: PageDocument | null; tab: EditorTab } | null>(null);
   const tab = tabPick && tabPick.doc === docKey ? tabPick.tab : "Stampa";
@@ -201,6 +218,8 @@ export function Editor({
   // Ferma per un avviso o in attesa della stampante: in alto si vede dove è arrivata
   const stopped =
     rs && halt ? pausedAt(rs) : rs && running && rs.busy && rs.current ? `in attesa alla ${sheetText(rs.current, rs)}` : null;
+  // Una foto sola dice i suoi pixel (cp/editor-foto.html)
+  const photo = isOnePhoto(draft) ? draft.doc?.pixels : undefined;
   const detail = session
     ? session.detail
     : rs && info
@@ -209,30 +228,59 @@ export function Editor({
         ? "Non si può stampare"
         : draft.counting && !draft.pages
           ? "Apro il file…"
-          : [draft.pages && plural(draft.pages, "pagina", "pagine"), print.media && mediaShort(print.media), "dal Mac"]
-              .filter(Boolean)
-              .join(" · ");
+          : photo
+            ? `1 foto, ${photo.width} × ${photo.height}`
+            : [
+                draft.pages && plural(draft.pages, "pagina", "pagine"),
+                // Un documento di Documenti dice com'è salvato (cp/editor-salva.html), i file del Mac
+                // la carta. Con altri file aggiunti non ha più il suo nome, e non è più quello
+                ...(source && draft.name ? [source.format.toUpperCase(), "da Documenti"] : [print.media && mediaShort(print.media), "dal Mac"]),
+              ]
+                .filter(Boolean)
+                .join(", ");
+
+  // "Elimina pagina" in modalità scansione: si passa a quella dopo, o alla precedente se era l'ultima
+  const deletePage = (p: number) => {
+    const at = order.indexOf(p);
+    const next = order[at + 1] ?? order[at - 1];
+    session?.remove(p);
+    if (next !== undefined) setSelected(next);
+  };
+  // Annulla: si torna a vedere la pagina rimessa. Se non ce ne sono altre da
+  // rimettere l'avviso se ne va, e il fuoco passa alla sua miniatura
+  const removed = session?.removed ?? [];
+  const lastRemoved = lastOf(removed);
+  const undoDelete = () => {
+    if (!session || !lastRemoved) return;
+    session.restore();
+    setSelected(lastRemoved.page);
+    if (removed.length > 1) return;
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true }));
+  };
 
   let center: ReactNode;
-  if (session && (session.current !== null || !draft.doc)) {
+  if (session && (session.current !== null || session.ready === 0)) {
     center = <ScanStage session={session} />;
   } else if (testDone && tried && rs) {
     center = (
-      <div className={runCenter}>
+      // Le pagine del documento non c'entrano con la prova: il centro prende anche la loro colonna
+      <div className={css(runCenterRaw, { gridColumn: "1 / 3", px: "40px" })}>
         <DuplexCheck
           tried={tried.duplex}
+          saved={duplex}
           onSave={(setup) => {
             confirmDuplex(setup);
             run.dismiss();
           }}
           onRetry={(setup) => {
-            if (setup) confirmDuplex(setup);
+            // Le risposte valgono per questa prova: la calibrazione la registra solo Salva
             run.dismiss();
             // La stessa carta e lo stesso colore della prova appena fatta:
             // non dipende dalle capacità, che potrebbero essere da rileggere
             run.startTestSheet({ ...tried, duplex: setup ?? tried.duplex });
           }}
           onClose={run.dismiss}
+          onAnswers={setAnswers}
           blocked={blocked}
         />
       </div>
@@ -240,57 +288,84 @@ export function Editor({
   } else if (rs && running && rs.phase === "turn") {
     center = (
       <div className={runCenter}>
-        <TurnSheets
-          run={rs}
-          fileName={fileName}
-          summaryText={summaryText}
-          canceling={run.canceling}
-          onTurned={run.turned}
-          onCancel={run.cancel}
-        />
+        <TurnSheets run={rs} pages={(info?.sheets ?? []).slice(0, rs.turnAt ?? 0).flatMap((s) => (s.page === null ? [] : [s.page]))} />
       </div>
     );
   } else {
     center = (
-      <Preview
-        doc={draft.doc}
-        order={order}
-        page={page}
-        onPage={setSelected}
-        media={print.media}
-        borderless={print.borderless}
-        fit={fit}
-        onFit={draft.setFit}
-        turns={draft.turns}
-        onRotate={draft.rotate}
-        locked={!!rs}
-        following={running && !tried}
-        onCrop={(p) => setCropping({ doc: draft.docKey, page: p })}
-      />
+      <div className={previewColumn}>
+        {savedScan && !session && !rs && (
+          <div className={css({ pt: "14px", px: "20px" })}>
+            <Band
+              roomy
+              tone="verde"
+              title="Salvata in Documenti"
+              text={savedScan.name}
+              secondary={[{ label: "Apri in Documenti", onClick: savedScan.onOpenDocuments }]}
+            />
+          </div>
+        )}
+        {draft.error && !session && !rs && (
+          <div className={css({ pt: "14px", px: "20px" })}>
+            <Band
+              roomy
+              tone="rosso"
+              title={draft.files.length > 1 ? "Questi file non si possono stampare" : "Questo file non si può stampare"}
+              text={draft.error}
+              primary={{ label: "Scegli un altro file", onClick: onPick }}
+            />
+          </div>
+        )}
+        <Preview
+          doc={draft.doc}
+          order={order}
+          page={page}
+          excluded={draft.list ? draft.list.order.filter((p) => draft.list?.off.has(p)) : []}
+          media={print.media}
+          borderless={print.borderless}
+          fit={fit}
+          onFit={draft.setFit}
+          turns={draft.turns}
+          onRotate={draft.rotate}
+          locked={!!rs}
+          runText={rs ? underPreviewText(rs, !!halt) : undefined}
+          running={running}
+          onCrop={(p) => setCropping({ doc: draft.docKey, page: p })}
+          scan={session ? { onDelete: deletePage, saving: session.saving } : undefined}
+        />
+      </div>
     );
   }
 
+  // «Fatto» lascia il documento e torna alla Scrivania
+  const leave = () => {
+    run.dismiss();
+    draft.clear();
+    onClose();
+  };
   let side: ReactNode;
-  if (rs && !testDone && !running) {
+  if (rs && testDone) {
+    // La prova non è il documento, ma si fa per lui: il pannello dice il suo nome
+    side = <DuplexSide sheets={rs.turnAt ?? rs.total} fileName={draft.name ?? (draft.files.length ? documentName(draft.files) : fileName)} answers={answers} />;
+  } else if (rs && !running) {
     side = (
       <RunResult
         run={rs}
         resumeSheet={run.resumeSheet}
         fileName={fileName}
         summaryText={summaryText}
-        onAnother={() => {
-          run.dismiss();
-          draft.clear();
-          onClose();
-        }}
+        onDone={leave}
+        onAnother={onPick}
         onBack={run.dismiss}
         onResume={run.resume}
         blocked={blocked}
       />
     );
+  } else if (rs && rs.phase === "turn") {
+    side = <TurnSide run={rs} fileName={fileName} canceling={run.canceling} onTurned={run.turned} onCancel={run.cancel} />;
   } else if (rs && halt) {
     side = (
-      <RunPaused
+      <RunPausedSide
         run={rs}
         alert={halt}
         fileName={fileName}
@@ -311,22 +386,27 @@ export function Editor({
       ref={root}
       className={css({
         display: "grid",
-        gridTemplateColumns: "148px minmax(0, 1fr) 340px",
+        // Colonna delle pagine, anteprima e pannello, come la tavola cp/editor.html
+        gridTemplateColumns: "124px minmax(0, 1fr) 320px",
         gridTemplateRows: "auto minmax(0, 1fr)",
         h: "100vh",
         minW: 0,
         overflow: "hidden",
       })}
     >
-      <DocHead name={name} detail={detail} printing={running} onClose={onClose} />
+      {cropPage === null ? (
+        <DocHead name={name} detail={detail} printing={running} onClose={onClose} />
+      ) : (
+        <DocHead name={`Ritaglia la pagina ${cropPage}`} detail={name} printing={false} onClose={() => setCropping(null)} closeLabel="Annulla" />
+      )}
       {cropPage !== null && (
         <CropStage
           doc={draft.doc}
           page={cropPage}
           position={order.includes(cropPage) ? `Pagina ${order.indexOf(cropPage) + 1} di ${order.length}` : `Pagina ${cropPage}`}
           turns={draft.turns[cropPage] ?? 0}
-          onApply={async (jpeg) => {
-            await draft.setCrop(cropPage, jpeg);
+          onApply={async (jpeg, needed) => {
+            if (!(await draft.setCrop(cropPage, jpeg, needed))) return;
             setSelected(cropPage);
             setCropping(null);
           }}
@@ -335,32 +415,35 @@ export function Editor({
       )}
       {/* Durante il ritaglio la colonna, l'anteprima e il pannello restano, nascosti: tengono il loro stato */}
       <div className={css({ display: cropPage === null ? "contents" : "none" })}>
-        <PageStrip
-          doc={draft.doc}
-          list={draft.list}
-          sheet={print.media}
-          fit={fit}
-          turns={draft.turns}
-          current={page}
-          onSelect={setSelected}
-          onToggle={draft.toggle}
-          onMove={draft.move}
-          marks={marks}
-          onAdd={onAdd}
-          adding={draft.counting && !!draft.pages}
-          addError={draft.addError}
-          scan={session ? { pending: session.current } : undefined}
-        />
+        {!testDone && (
+          <PageStrip
+            doc={draft.doc}
+            list={session ? session.pages : draft.list}
+            sheet={print.media}
+            fit={fit}
+            turns={draft.turns}
+            current={page}
+            onSelect={setSelected}
+            onToggle={draft.toggle}
+            onMove={session ? session.move : draft.move}
+            marks={marks}
+            ended={rs?.phase === "failed" || rs?.phase === "canceled"}
+            onAdd={onAdd}
+            adding={draft.counting && !!draft.pages}
+            addError={draft.addError}
+            scan={session ? { pending: session.current } : undefined}
+          />
+        )}
         {center}
         {session && scan ? (
-          <ScanPanel scanner={scan.scanner} session={session} blocked={scan.blocked} />
+          <ScanPanel scanner={scan.scanner} session={session} sheet={print.media} blocked={scan.blocked} />
         ) : side ? (
-          <aside aria-label="Pannello" className={css(panelRaw)}>
+          <aside aria-label="Pannello" className={panelStyle}>
             {side}
           </aside>
         ) : (
           <aside aria-label="Pannello" className={panelStyle}>
-            {onOpenArrived && <ArrivedNotice onOpen={onOpenArrived} />}
+            <Unfold open={!!onOpenArrived}>{onOpenArrived && <ArrivedNotice onOpen={onOpenArrived} />}</Unfold>
             <PanelTabs current={tab} onChange={(t) => setTabPick({ doc: docKey, tab: t })} />
             {tab === "Salva" && <SavePanel save={save} />}
             {tab === "Condividi" && <SharePanel share={share} />}
@@ -373,17 +456,27 @@ export function Editor({
               draft={draft}
               printerDown={!status && !!error}
               printerBusy={status?.state === "processing"}
+              inks={{
+                black: status?.markers.find((m) => m.kind === "black")?.level ?? null,
+                color: status?.markers.find((m) => m.kind === "color")?.level ?? null,
+              }}
               notice={
                 <>
-                  <MovedCard state={state} />
-                  {stale && (
+                  <Unfold open={!!state.moved}>
+                    <div className={css({ pb: "12px" })}>
+                      <MovedCard state={state} />
+                    </div>
+                  </Unfold>
+                  <Unfold open={stale}>
                     <p role="status" className={staleNote}>
-                      {STALE_REPRINT}
+                      <TriangleAlert size={16} strokeWidth={2} aria-hidden="true" className={css({ flex: "none" })} />
+                      {print.changed.size > 0 ? REPRINT_CHANGED : REPRINT_CHECK}
                     </p>
-                  )}
+                  </Unfold>
                 </>
               }
-              blocked={blocked ?? (testDone ? "Prima rispondi alle domande sul foglio di prova." : undefined)}
+              warning={status && printNotice(describe(status))}
+              blocked={blocked}
               duplex={duplex}
               onPrint={(settings, choices, chosen) => {
                 if (draft.files.length && draft.pages) {
@@ -407,9 +500,16 @@ export function Editor({
           </aside>
         )}
       </div>
+      <UndoNotice
+        text={!lastRemoved ? null : removed.length > 1 ? `${removed.length} pagine eliminate` : `Pagina ${lastRemoved.number} eliminata`}
+        onUndo={undoDelete}
+      />
     </main>
   );
 }
+
+// L'anteprima, con sopra la fascia della scansione salvata o del file che non si apre
+const previewColumn = css({ display: "flex", flexDirection: "column", minW: 0, minH: 0, bg: "zone", "& > section": { flex: 1 } });
 
 const ARRIVED = "È arrivato un documento dal Mac. Salva il ritaglio o chiudi questo documento per aprirlo.";
 
@@ -430,37 +530,30 @@ function ArrivedNotice({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-// Le viste della stampa nel pannello: schede piene, una sotto l'altra
-const panelRaw = css.raw({
-  display: "flex",
-  flexDirection: "column",
-  gap: "16px",
-  minH: 0,
-  overflowY: "auto",
-  p: "20px",
-  bg: "card",
-  borderLeft: "1px solid {colors.divider}",
-  "& section": { maxW: "none", boxShadow: "none", bg: "zone" },
-});
-
 const staleNote = css({
   m: 0,
-  bg: "zone",
-  borderRadius: "12px",
-  p: "10px 12px",
+  mb: "12px",
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  bg: "band.ambra",
+  border: "1px solid {colors.band.ambraBorder}",
+  borderRadius: "10px",
+  p: "9px 12px",
   fontSize: "13px",
   lineHeight: 1.4,
-  color: "error",
+  color: "warningText",
 });
 
-const runCenter = css({
+// I fogli da girare e il foglio di prova, sul tavolo al posto dell'anteprima
+const runCenterRaw = css.raw({
   display: "flex",
   flexDirection: "column",
-  gap: "18px",
   minW: 0,
   minH: 0,
   overflowY: "auto",
   bg: "zone",
-  p: "32px",
-  "& > section": { bg: "card" },
+  py: "18px",
+  px: "24px",
 });
+const runCenter = css(runCenterRaw);

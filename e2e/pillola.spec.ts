@@ -1,39 +1,17 @@
 // La pillola di stato al centro della barra del titolo e il riquadro che apre
 // (T5, tavole cp/scrivania-stato.html, cp/scrivania-instampa.html e
 // cp/sistema.html). Le parti della pillola: fixtures.ts, `pill`.
-import type { Page } from "@playwright/test";
-import {
-  backend,
-  copyTile,
-  editorTitle,
-  expect,
-  goTo,
-  holdJobs,
-  navItem,
-  openApp,
-  openMoreOptions,
-  openPrint,
-  optionSwitch,
-  pill,
-  PILL_DOT,
-  pillDetail,
-  pillDotColor,
-  pillPanel,
-  pillPart,
-  pillWord,
-  printButton,
-  runSteps,
-  scanButton,
-  sidebar,
-  test,
-} from "./fixtures";
+import type { Locator, Page } from "@playwright/test";
+import { backend, copyTile, editorTitle, expect, goTo, holdJobs, navItem, openApp, openMoreOptions, openPrint, optionSwitch, pill, PILL_DOT, pillDetail, pillDotColor, pillPanel, pillPart, pillWord, printButton, runSteps, scanButton, setScenario, sidebar, test, zoneWord } from "./fixtures";
+import { turnTitle } from "./aiuti/stampa";
+import { printHeldAtSheet } from "./aiuti/scrivania";
 
 /** Il pallino della pillola ha il colore della tavola Sistema */
 async function expectDot(page: Page, color: string) {
   await expect.poll(() => pillDotColor(page)).toBe(color);
 }
 
-/** Un collegamento del riquadro: pulsante o link, come lo disegna l'app */
+/** «Apri» nel riquadro: pulsante o link, come lo disegna l'app */
 const panelLink = (page: Page, name: string) =>
   pillPanel(page).getByRole("button", { name, exact: true }).or(pillPanel(page).getByRole("link", { name, exact: true }));
 
@@ -78,8 +56,6 @@ test("pillola: riquadro dell'inchiostro", async ({ page }) => {
   await expect(panel.getByText("≈ 115 pagine", { exact: true })).toBeVisible();
   await expect(panel).toContainText("Le pagine sono una stima sulla resa dichiarata delle cartucce HP 302.");
   await expect(panel).toContainText("La linea tratteggiata è il 20%: lì ti avvisiamo.");
-  await expect(panelLink(page, "Stampante e manutenzione")).toBeVisible();
-  await expect(panelLink(page, "Cartucce HP 302")).toBeVisible();
 
   // Esc chiude, e il fuoco torna alla pillola
   await page.keyboard.press("Escape");
@@ -93,12 +69,27 @@ test("pillola: riquadro dell'inchiostro", async ({ page }) => {
   await page.mouse.click(page.viewportSize()!.width - 20, 14);
   await expect(panel).toHaveCount(0);
   await expect(pill(page)).toBeFocused();
+});
 
-  // Il collegamento porta alla pagina Stampante, e il riquadro si chiude
+// T39: il riquadro dice l'inchiostro, la stampa in corso e la nota, senza collegamenti
+test("pillola: nessun link nel riquadro", async ({ page }) => {
+  await openApp(page);
+  await expect(pillWord(page)).toHaveText("Pronta");
   await pill(page).click();
-  await panelLink(page, "Stampante e manutenzione").click();
+  const panel = pillPanel(page);
+  await expect(panel).toContainText("Le pagine sono una stima");
+  await expect(panel.getByRole("button")).toHaveCount(0);
+  await expect(panel.getByRole("link")).toHaveCount(0);
+});
+
+test("pillola: la pagina Stampante dalla barra laterale", async ({ page }) => {
+  await openApp(page);
+  await expect(pillWord(page)).toHaveText("Pronta");
+  await pill(page).click();
+  await expect(pillPanel(page)).toBeVisible();
+  await navItem(page, "Stampante").click();
   await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
-  await expect(panel).toHaveCount(0);
+  await expect(pillPanel(page)).toHaveCount(0);
 });
 
 test("pillola: stampa in corso", async ({ page }) => {
@@ -144,7 +135,7 @@ test.describe("pillola: gli stati", () => {
     await optionSwitch(page, "Fronte e retro").click();
     await expect(optionSwitch(page, "Fronte e retro")).toHaveAttribute("aria-checked", "true");
     await printButton(page).click();
-    await expect(page.getByRole("heading", { name: "Gira i fogli", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(turnTitle(page)).toBeVisible({ timeout: 15_000 });
     await expect(pillWord(page)).toHaveText("Gira i fogli");
     await expectDot(page, PILL_DOT.warn);
   });
@@ -209,3 +200,55 @@ test.describe("pillola: gli stati", () => {
     await expectDot(page, PILL_DOT.busy);
   });
 });
+
+// Con un nome lungo si accorcia il nome: il foglio da cui riparte si legge sempre
+test("pillola: carta finita, con un nome di file lungo", async ({ page }) => {
+  const name = "Bolletta della luce di ottobre 2026, seconda copia.pdf";
+  await openApp(page, { scenario: "pronta" });
+  await expect(zoneWord(page)).toHaveText("Pronta");
+  await printHeldAtSheet(page, { name, pages: 3, sheet: 2 });
+  await setScenario(page, "carta-finita");
+  await goTo(page, "Scrivania");
+  await expect(pillWord(page)).toHaveText("Serve carta", { timeout: 5_000 });
+
+  const detail = pillDetail(page);
+  await expect(detail).toHaveText(`${name} in pausa al foglio 2`);
+  const cut = (el: Element) => el.scrollWidth > el.clientWidth;
+  expect(await detail.locator("bdi").evaluate(cut), "il nome è accorciato").toBe(true);
+  // La coda resta dentro il dettaglio, tutta intera
+  const box = (await detail.boundingBox())!;
+  const tail = (await detail.locator("span").boundingBox())!;
+  expect(tail.x + tail.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  expect(await pillWord(page).evaluate(cut), "la parola resta intera").toBe(false);
+});
+
+// Nell'editor la pillola è stretta (360 px): con una cartuccia che manca o è
+// vuota la parola si legge intera, e a 1120 anche il dettaglio
+for (const { scenario, word } of [
+  { scenario: "cartuccia-mancante", word: "Manca una cartuccia" },
+  { scenario: "cartuccia-vuota", word: "Colore finito" },
+] as const) {
+  test(`pillola: ${scenario}, nell'editor la parola non è tagliata`, async ({ page }) => {
+    // Le misure frazionarie accanto a scrollWidth, che arrotonda al pixel
+    const widths = (el: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return { scroll: el.scrollWidth, client: el.clientWidth, text: range.getBoundingClientRect().width, box: el.getBoundingClientRect().width };
+    };
+    const expectWhole = async (part: Locator, what: string) => {
+      const { scroll, client, text, box } = await part.evaluate(widths);
+      expect(scroll, what).toBeLessThanOrEqual(client);
+      expect(text, what).toBeLessThanOrEqual(box + 0.05);
+    };
+    await openPrint(page, { scenario });
+    for (const size of [{ width: 1120, height: 720 }, { width: 960, height: 640 }]) {
+      await page.setViewportSize(size);
+      await expect(pillWord(page)).toHaveText(word);
+      await expect(pillDetail(page)).toHaveText("la stampa è ferma");
+      await expectWhole(pillWord(page), `${size.width}: la parola`);
+      if (size.width === 1120) await expectWhole(pillDetail(page), `${size.width}: il dettaglio`);
+      // Il nome accessibile dice le parole che si vedono
+      await expect(pill(page)).toHaveAccessibleName(`Stato della stampante: ${word}, la stampa è ferma`);
+    }
+  });
+}

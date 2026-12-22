@@ -57,6 +57,8 @@ interface OpenOptions {
    * riquadro, si apre l'app e poi `page.goto` con il parametro.
    */
   path?: string;
+  /** Con true le animazioni dell'app si vedono (animazioni.spec.ts); di solito si saltano */
+  motion?: boolean;
 }
 
 /** La stampante come la salva l'app dopo averla scelta (lib/storage.ts) */
@@ -68,15 +70,16 @@ const SAVED_PRINTER = {
 
 /** Apre l'app con il finto backend nello scenario scelto e avvia la misura del layout. */
 export async function openApp(page: Page, opts: OpenOptions = {}) {
-  const { scenario = "pronta", savedPrinter = true, savedStatus = savedPrinter, path = "/" } = opts;
+  const { scenario = "pronta", savedPrinter = true, savedStatus = savedPrinter, path = "/", motion = false } = opts;
   const last = savedStatus === false ? null : SCENARIOS[savedStatus === true ? scenario : savedStatus].status;
   await page.addInitScript(
-    ({ scenario, printer, last }) => {
+    ({ scenario, printer, last, motion }) => {
       window.__E2E_SCENARIO__ = scenario;
+      window.__E2E_MOTION__ = motion;
       if (printer) localStorage.setItem("printdesk.printer", JSON.stringify(printer));
       if (last) localStorage.setItem("printdesk.lastStatus", JSON.stringify({ ...last, checkedAt: Date.now() - 60_000 }));
     },
-    { scenario, printer: savedPrinter ? SAVED_PRINTER : null, last },
+    { scenario, printer: savedPrinter ? SAVED_PRINTER : null, last, motion },
   );
   await page.addInitScript(watchLayout);
   await page.goto(path);
@@ -95,7 +98,7 @@ async function openScanModeShim(page: Page) {
 }
 
 /**
- * La barra laterale: solo le voci (T6, il blocco di stato non c'è più). La
+ * La barra laterale: le voci e in fondo il tema (T6, il blocco di stato non c'è più). La
  * prima `complementary` della pagina: nell'editor è nascosta, e la
  * `complementary` che resta è il pannello dell'editor
  */
@@ -112,7 +115,7 @@ export const zoneWord = (page: Page) => pillWord(page);
 /**
  * La barra del titolo, alta 52 px in cima alla finestra (`data-titlebar`, T6):
  * nell'editor, a finestra intera, ha a sinistra `Chiudi`, il nome del file e
- * il dettaglio ("3 pagine · A4 · dal Mac"), come la `.bar` delle tavole. Sta
+ * il dettaglio ("3 pagine, A4, dal Mac"), come la `.bar` delle tavole. Sta
  * dentro il `main` dell'editor (nelle tavole `.main > .bar`): gli spec
  * cercano il dettaglio e `Chiudi` anche da lì.
  */
@@ -134,32 +137,21 @@ export const pillWord = (page: Page) => pillPart(page, "word");
 export const pillDetail = (page: Page) => pillPart(page, "detail");
 export type PillPart = "dot" | "word" | "detail" | "cartridge" | "arrow" | "progress";
 export const pillPart = (page: Page, part: PillPart) => pill(page).locator(`[data-part="${part}"]`);
-/** Il riquadro che la pillola apre: inchiostro, stampa in corso, collegamenti */
+/** Il riquadro che la pillola apre: inchiostro e stampa in corso */
 export const pillPanel = (page: Page) => page.getByRole("dialog", { name: "Stato della stampante" });
-
-/**
- * La pagina Stampante dal riquadro della pillola: il collegamento «Stampante
- * e manutenzione» (T6, prima «Dettagli e manutenzione» del blocco di stato)
- */
-export async function openPrinterFromPill(page: Page) {
-  await pill(page).click();
-  const name = "Stampante e manutenzione";
-  const panel = pillPanel(page);
-  await panel.getByRole("button", { name, exact: true }).or(panel.getByRole("link", { name, exact: true })).click();
-}
 
 /** I colori del pallino della pillola, dalla tavola Sistema (tema chiaro) */
 export const PILL_DOT = {
   /** Verde: pronta */
   ok: "rgb(47, 158, 107)",
-  /** Mirtillo: un lavoro in corso (stampa, scansione, fotocopia, manutenzione) */
-  busy: "rgb(60, 93, 222)",
+  /** Verde pino, il primario: un lavoro in corso (stampa, scansione, fotocopia, manutenzione) */
+  busy: "rgb(46, 91, 68)",
   /** Ambra: da fare o da guardare (gira i fogli, inchiostro basso) */
   warn: "rgb(214, 158, 46)",
   /** Rosso: un blocco (serve carta) */
-  block: "rgb(194, 65, 12)",
+  block: "rgb(181, 58, 10)",
   /** Grigio: a riposo o senza risposta */
-  idle: "rgb(150, 152, 159)",
+  idle: "rgb(144, 140, 128)",
 } as const;
 
 /** Il colore di sfondo del pallino della pillola, come lo disegna il browser */
@@ -249,7 +241,7 @@ export async function openPrint(page: Page, opts: OpenOptions & { file?: FilePay
   await (await chooser).setFiles(file);
   await expect(editorTitle(page, file.name)).toBeVisible();
   // Il file contato (o il motivo per cui non si apre): da qui il documento non cambia
-  await expect(page.getByRole("main").getByText(/^(\d+ pagin[ae] · |Non si può stampare$)/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("main").getByText(/^(\d+ pagin[ae], .*dal Mac|1 foto, \d+ × \d+|Non si può stampare)$/)).toBeVisible({ timeout: 10_000 });
   // Dalla Scrivania all'editor la barra laterale se ne va (voluto, dopo un clic): da qui in poi niente si muove
   await restartLayoutWatch(page);
 }

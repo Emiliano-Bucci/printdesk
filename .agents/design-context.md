@@ -1,6 +1,6 @@
 # Design Context
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 Fonte: panda.config.ts (colori e font dell'app), tavole della contro-proposta (canvas Design), risposte dell'utente del 2026-12-21.
 
 ## Brand Identity
@@ -10,51 +10,52 @@ Fonte: panda.config.ts (colori e font dell'app), tavole della contro-proposta (c
 - **Industry:** App desktop per la casa (Tauri 2 + React 19 + Rust), una sola stampante.
 
 ## Color System
-Palette **Mirtillo**, scelta dall'utente il 2026-12-21 tra tre proposte giocose. Sostituisce il blu prussia «variante E · Blu» di panda.config.ts (che va aggiornato nel codice). Scale generate con la skill color-palette: marchio OKLCH h 268, chroma di picco 0.20; neutri h 268, chroma 0.012. Riferimento visivo: canvas Design, tavola «Palette Mirtillo, scale 50–950» e pagine «Contro-proposta» e «Contro-proposta, scura».
+Palette **Argilla e pino**, scelta dall'utente il 2026-12-22 al posto di Mirtillo, che non convinceva al buio. Interfaccia neutra e calda, un solo accento; il colore lo portano documenti e foto. Scale generate con la skill color-palette: marchio OKLCH h 160, chroma di picco 0.063; neutri h 80, chroma 0.018. Riferimento visivo: `design/proposte-ux/cp/palette.html`, `sistema.html` e `sistema-scuro.html`.
 
 | Role | Hex | Usage |
 |------|-----|-------|
-| Primary | #3C5DDE | pulsanti principali (testo bianco), link, selezione, anello del fuoco |
-| Primary Light | #6C91FE | brand-400: dettagli su fondo scuro |
-| Primary Dark | #253CBC | testo della voce selezionata nella barra laterale |
-| Secondary | #DFE8FE | brand-100: fondi tinti, sopra e premuto dei pulsanti di testo |
-| Accent | #EFF3FF | barra laterale chiara |
-| Neutral 50 | #F4F5F8 | fondi chiari |
-| Neutral 100 | #E6E8EB | fondi dei controlli a segmenti |
-| Neutral 200 | #D2D4D8 | bordi |
-| Neutral 500 | #6E7179 | testo spento |
-| Neutral 800 | #303339 | testo della barra laterale |
-| Neutral 900 | #1D1F24 | titoli |
-| Success | #2F855A | fatto, pronta |
+| Primary | #2E5B44 | pino: pulsanti principali (testo bianco), link, selezione, anello del fuoco |
+| Primary Light | #A9D0C1 | giada: gli stessi ruoli al buio, con testo #10201A |
+| Primary Dark | #1D3F2E | pulsante premuto |
+| Secondary | #DDE6DC | fondi tinti: selezione, sopra e premuto |
+| Accent | #E5DCCF | argilla: barra laterale chiara, riquadro «Stampa un file» |
+| Neutral 50 | #F7F5F1 | fondi chiari |
+| Neutral 100 | #EAE7E3 | fondi dei controlli a segmenti |
+| Neutral 200 | #D7D4CE | bordi |
+| Neutral 500 | #777166 | testo spento |
+| Neutral 800 | #37322A | testo della barra laterale |
+| Neutral 900 | #231F18 | titoli |
+| Success | #2A7850 | fatto, pronta |
 | Warning | #B7791F | avvisi |
-| Error | #C2410C | blocchi |
+| Error | #B53A0A | blocchi |
 
 Scale complete:
-- Marchio 50–950: #F1F5FF #DFE8FE #C3D4FE #99B5FE #6C91FE #4163E4 #304CCC #1E31B1 #121A8C #090069 #030039
-- Neutri 50–950: #F4F5F8 #E6E8EB #D2D4D8 #B5B7BD #95989F #6E7179 #5B5D65 #45484E #303339 #1D1F24 #0C0D11
+- Marchio 50–950: #EBF9F1 #DAEDE2 #C3DBCD #A0C1AE #7CA38D #507D65 #3C6951 #25523C #133C28 #032617 #001208
+- Neutri 50–950: #F7F5F1 #EAE7E3 #D7D4CE #BCB7AF #9D978E #777166 #635D52 #4D473D #37322A #231F18 #100D07
 
-Ruoli della modalità chiara: tavolo #F0F1F4, pannelli e fogli #FFFFFF, testo #212328, testo secondario #676A71, linee #E4E5E9, selezione #F2F5FF; pulsante #3C5DDE, sopra #3250D0, premuto #2943C2. Barra laterale: fondo #EFF3FF, testo #33353B, conteggi #5B5D65, voce scelta #D1DEFE con testo #253CBC, sopra #E1E9FE, premuto #C7D7FF, filetto #DCDEE2.
+Ruoli della modalità chiara: tavolo #F3EEE6, pannelli e fogli #FFFFFF, barra del titolo #F6F1EA, testo #22261F, testo secondario #5F6158, linee #DCD3C4, selezione #F2F5F1; pulsante #2E5B44, sopra #264E3A, premuto #1D3F2E. Barra laterale: fondo #E5DCCF, testo #393D35, conteggi #53554D, voce scelta #2E5B44 con testo #FFFFFF, sopra #E1E9E0, premuto #D5E0D3, filetto #D6CDBE.
 
-Ruoli della modalità scura (fondi con la tinta del mirtillo): tavolo #0F1629, pannelli #171E32, barra del titolo #141B2F, testo #E8ECF7, testo secondario #AAAEB8, linee #293147, marchio come testo e selezione #80A1FE, pulsanti #3C5DDE con testo bianco. Barra laterale: fondo #080E21, testo #CED4E2, conteggi #9CA4B8, voce scelta #263873 con testo #FFFFFF.
+Ruoli della modalità scura (verde quasi nero e osso): tavolo #161C1A, pannelli #1F2725, barra del titolo #1A211F, riquadro «Stampa un file» #26302D, testo #E9E8E0, testo secondario #A3AAA2, linee #33403C, link, pulsanti di testo e anello del fuoco #B3D6C9; pulsanti e icone in evidenza #A9D0C1 con testo #10201A, sopra #BCDCCF, premuto #8FBBAA. Barra laterale: fondo #111615, testo #CCCFC7, conteggi #9AA29A, voce scelta #E3E2DA con testo #161C1A.
 
-Restano fissi:
+Colori di stato e colori fisici:
 
 | Ruolo | Chiaro | Scuro | Uso |
 |-------|--------|-------|-----|
-| Error | #C2410C | #F08A5D | blocchi: carta, sportello, cartuccia, non risponde |
+| Error | #B53A0A | #F08A5D | blocchi: carta, sportello, cartuccia, non risponde |
 | Warning | #B7791F | #E0A84A | avvisi: inchiostro basso |
-| Success | #2F855A | #5FC08E | fatto, pronta |
+| Success | #2A7850 | #5FC08E | fatto, pronta |
 | Cartucce | #1EA7D6 / #D94A92 / #F0C330 | uguali | colori fisici dell'inchiostro, mai ricolorati |
 
 Regole del colore:
-- I pulsanti principali hanno testo bianco: il marchio deve reggere almeno 5,5:1 sul bianco, così regge 4,5:1 anche come testo sui fondi tinti.
-- La modalità scura usa fondi scuri con la tinta del marchio (non grafite neutra, non blu notte generico).
+- Un solo accento: pulsante principale, link, selezione e fuoco. Il resto è neutro, il colore lo portano documenti e foto.
+- In chiaro i pulsanti principali hanno testo bianco sul pino, al buio testo #10201A sulla giada; il marchio regge almeno 5,5:1 sul bianco, così regge 4,5:1 anche come testo sui fondi tinti.
+- La modalità scura usa fondi verde quasi nero e testo osso (non grafite neutra, non blu notte generico).
 - La barra laterale è chiara in modalità chiara, come in Things.
 - Fogli disegnati e foto restano chiari anche in modalità scura: sono la carta vera.
 - Ogni stato (sopra, premuto, selezionato, fuoco, spento) cambia uno sfondo o un bordo, mai solo il colore del testo; il fuoco da tastiera è un anello sempre visibile.
 
 ## Typography
-- **Heading Font:** Bricolage Grotesque (tavole della contro-proposta); l'app oggi usa Fredoka (design/fredoka.woff2)
+- **Heading Font:** Bricolage Grotesque (`public/fonts/bricolage-grotesque.woff2`)
 - **Body Font:** come sopra, con numeri tabellari
 - **Mono Font:** —
 - **Base Size:** 15px
@@ -74,9 +75,9 @@ Regole del colore:
 - **Tone:** Amichevole e diretto, frasi brevi in italiano
 
 ## Brand Marks
-- **Logo:** Stampante frontale «pronta» (design/logo/01a-pronta-frontale-*.svg), oggi in blu prussia: da ricolorare con la palette scelta
+- **Logo:** Stampante frontale «pronta» (design/logo/01a-pronta-frontale-*.svg), pino #2E5B44 → #1D3F2E, carta argilla #E5DCCF, spia verde #5FC08E
 - **Logo Files:** design/logo/01a-pronta-frontale-logotipo.svg, design/logo/01a-pronta-frontale-logotipo-scuro.svg, design/logo/01a-pronta-frontale-icona.svg
-- **Reference Images:** canvas Design, pagine «Contro-proposta» e «Contro-proposta, scura»
+- **Reference Images:** tavole di `design/proposte-ux/cp/`, le stesse del canvas Design (pagine Scrivania, Editor, Documenti, Stampante, Logo e colori)
 - **Icon Style:** Lucide, tratto 2px, angoli arrotondati
 
 ## Brand Rules

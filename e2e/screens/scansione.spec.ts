@@ -44,6 +44,13 @@ test.describe("schermate di scansione e documenti", () => {
     await expect.poll(() => imagesDrawn(page), { timeout: 10_000 }).toBe(true);
     await page.mouse.move(0, 0);
     await snap(page, "scansione-salvata");
+
+    // "Fatto": la scansione è in Documenti, con la fascia verde sopra l'anteprima
+    await scanPanel(page).getByRole("button", { name: "Fatto: 1 pagina in un PDF", exact: true }).click();
+    await expect(page.getByRole("main").locator('[data-band][data-tone="verde"]')).toContainText("Salvata in Documenti", { timeout: 20_000 });
+    await expect.poll(() => imagesDrawn(page), { timeout: 10_000 }).toBe(true);
+    await page.mouse.move(0, 0);
+    await snap(page, "scansione-fatta");
   });
 
   test("scansione: più pagine dal vetro", async ({ page }) => {
@@ -67,7 +74,7 @@ test.describe("schermate di scansione e documenti", () => {
     await scanButton(page).click();
     // Le 2 pagine arrivate nella colonna, e l'avviso nel pannello
     await expect(pageLabels(page)).toHaveText(["1", "2"], { timeout: 10_000 });
-    await expect(statusLine(page)).toHaveText(/^Scansione incompleta: un foglio si è inceppato nell'alimentatore/, { timeout: 10_000 });
+    await expect(statusLine(page)).toHaveText(/^Sono arrivate 2 pagine\. Il foglio 3 si è inceppato/, { timeout: 10_000 });
     await expect.poll(() => imagesDrawn(page), { timeout: 10_000 }).toBe(true);
     await page.mouse.move(0, 0);
     await snap(page, "scansione-incompleta");
@@ -81,5 +88,12 @@ test.describe("schermate di scansione e documenti", () => {
     await expect(scanButton(page)).toBeEnabled();
     await page.mouse.move(0, 0);
     await snap(page, "alimentatore-vuoto");
+
+    // Dalle scelte di partenza: senza l'Alimentatore appena scelto
+    await page.evaluate(() => localStorage.clear());
+    await openSection(page, "Scansione", { scenario: "scanner-assente" });
+    await expect(statusLine(page)).toContainText("Non trovo lo scanner", { timeout: 10_000 });
+    await page.mouse.move(0, 0);
+    await snap(page, "scanner-non-trovato");
   });
 });

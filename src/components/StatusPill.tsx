@@ -1,24 +1,24 @@
 // La pillola di stato al centro della barra del titolo (tavole
 // cp/scrivania-stato.html, cp/scrivania-instampa.html e cp/sistema.html): il
 // pallino colorato, la parola, il dettaglio, le due cartucce piccole e la
-// freccia. Un clic apre il riquadro con l'inchiostro, la stampa in corso e i
-// collegamenti; Esc o un clic fuori lo chiudono e il fuoco torna alla pillola.
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { ChevronDown, ExternalLink } from "lucide-react";
+// freccia. Un clic apre il riquadro con l'inchiostro e la stampa in corso; Esc o un clic fuori lo chiudono e il fuoco torna alla pillola.
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { css, cva, cx } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
-import { CARTRIDGES_URL, inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
+import { inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import type { StatusView } from "../lib/statusView";
+import { Popover } from "./Reveal";
 
 interface Props {
   view: StatusView;
-  /** "Stampante e manutenzione": la pagina Stampante */
-  onPrinter: () => void;
   /** "Apri" sulla stampa in corso: l'editor sui passi della stampa */
   onOpenJob: () => void;
   /** Posizione e misura: la pillola sta al centro dello spazio accanto alla barra laterale */
   style?: CSSProperties;
+  /** Fuori dall'editor il pulsante è più largo: c'è posto per la pillola più
+   *  lunga delle pagine. Nell'editor resta stretto, accanto al nome del file */
+  wide?: boolean;
 }
 
 /** Quello che prende il fuoco col clic */
@@ -37,8 +37,9 @@ const dot = cva({
   },
 });
 
-export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
+export function StatusPill({ view, onOpenJob, style, wide = false }: Props) {
   const [open, setOpen] = useState(false);
+  const spoken = [view.pill.file, view.pill.detail].filter(Boolean).join(" ");
   const button = useRef<HTMLButtonElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -79,12 +80,12 @@ export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
       <button
         ref={button}
         type="button"
-        aria-label={`Stato della stampante: ${pill.word}${pill.detail ? `, ${pill.detail}` : ""}`}
+        aria-label={`Stato della stampante: ${pill.word}${spoken ? `, ${spoken}` : ""}`}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((o) => !o)}
-        className={pillClass}
+        className={pillButton({ wide })}
       >
         {/* La pillola che si vede, larga quanto le sue parole (almeno 300 px) e
             centrata nel pulsante, che ha una misura fissa */}
@@ -92,19 +93,20 @@ export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
           <span data-part="dot" className={dot({ tone: pill.tone })} />
           {/* Un nodo nuovo per ogni stato: le parole e le cartucce accanto si
               ridispongono, quello che c'era non si sposta */}
-          <span key={`${pill.word}|${pill.detail}`} className={css({ display: "flex", gap: "10px", minW: 0, overflow: "hidden" })}>
-            <b data-part="word" className={css({ fontWeight: 650, minW: 0, overflow: "hidden", textOverflow: "ellipsis" })}>
+          <span key={`${pill.word}|${spoken}`} className={css({ display: "flex", gap: "10px", minW: 0, overflow: "hidden" })}>
+            {/* Cede solo il dettaglio: anche una frazione di pixel tolta alla parola le metterebbe i puntini */}
+            <b data-part="word" className={css({ fontWeight: 650, maxW: "100%", flexShrink: 0, overflow: "hidden", textOverflow: "ellipsis" })}>
               {pill.word}
             </b>
             {pill.detail && (
-              // Si accorcia per primo: la parola resta intera finché il dettaglio ha spazio da cedere
-              <span data-part="detail" className={css({ color: "muted", minW: 0, flexShrink: 100, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" })}>
-                {pill.detail}
+              <span data-part="detail" className={pill.file ? detailWithFile : detailClass}>
+                {pill.file && <bdi className={css({ minW: 0, overflow: "hidden", textOverflow: "ellipsis" })}>{pill.file}</bdi>}
+                {pill.file ? <span className={css({ flexShrink: 0, whiteSpace: "pre" })}> {pill.detail}</span> : pill.detail}
               </span>
             )}
           </span>
           <span
-            key={`${pill.word}|${pill.detail}|${showInks}`}
+            key={`${pill.word}|${spoken}|${showInks}`}
             className={css({ ml: "auto", display: "flex", gap: "4px", alignItems: "center", flexShrink: 0 })}
           >
             {showInks &&
@@ -126,83 +128,65 @@ export function StatusPill({ view, onPrinter, onOpenJob, style }: Props) {
         </span>
       </button>
 
-      {open && (
-        <div id={panelId} role="dialog" aria-label="Stato della stampante" className={panelClass}>
-          {job && (
-            <div className={jobClass}>
-              {/* Il foglio disegnato: una riga di titolo e tre di testo */}
-              <span aria-hidden="true" className={sheetClass}>
-                <span className={css({ h: "3px", w: "60%", bg: "popover.sheetHeading", borderRadius: "1px" })} />
-                <span className={sheetLine} />
-                <span className={sheetLine} />
-                <span className={sheetLine} style={{ width: "70%" }} />
+      <Popover open={open} centered id={panelId} role="dialog" aria-label="Stato della stampante" className={panelClass}>
+        {job && (
+          <div className={jobClass}>
+            {/* Il foglio disegnato: una riga di titolo e tre di testo */}
+            <span aria-hidden="true" className={sheetClass}>
+              <span data-drawn className={css({ h: "3px", w: "60%", bg: "popover.sheetHeading", borderRadius: "1px" })} />
+              <span data-drawn className={sheetLine} />
+              <span data-drawn className={sheetLine} />
+              <span data-drawn className={sheetLine} style={{ width: "70%" }} />
+            </span>
+            <span className={css({ flex: 1, minW: 0, display: "flex", flexDirection: "column" })}>
+              <b className={css({ fontSize: "14px", fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" })}>
+                <bdi>{job.name}</bdi>
+              </b>
+              {/* Sul rigo del riquadro (15 px × 1,4), anche se il testo è più piccolo */}
+              <span className={css({ display: "block" })}>
+                <span className={css({ fontSize: "13px", color: "muted", fontVariantNumeric: "tabular-nums" })}>{job.text}</span>
               </span>
-              <span className={css({ flex: 1, minW: 0, display: "flex", flexDirection: "column" })}>
-                <b className={css({ fontSize: "14px", fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" })}>
-                  <bdi>{job.name}</bdi>
-                </b>
-                {/* Sul rigo del riquadro (15 px × 1,4), anche se il testo è più piccolo */}
-                <span className={css({ display: "block" })}>
-                  <span className={css({ fontSize: "13px", color: "muted", fontVariantNumeric: "tabular-nums" })}>{job.text}</span>
+              {progress !== null && (
+                <span className={css({ display: "block", mt: "6px", h: "4px", borderRadius: "2px", bg: "popover.jobTrack", overflow: "hidden" })}>
+                  <span
+                    className={css({ display: "block", h: "100%", bg: "pill.progress", borderRadius: "2px", transition: "width .4s ease" })}
+                    style={{ width: `${Math.round(progress * 100)}%` }}
+                  />
                 </span>
-                {progress !== null && (
-                  <span className={css({ display: "block", mt: "6px", h: "4px", borderRadius: "2px", bg: "popover.jobTrack", overflow: "hidden" })}>
-                    <span
-                      className={css({ display: "block", h: "100%", bg: "pill.progress", borderRadius: "2px", transition: "width .4s ease" })}
-                      style={{ width: `${Math.round(progress * 100)}%` }}
-                    />
-                  </span>
-                )}
-              </span>
-              {job.open && (
-                <button
-                  type="button"
-                  className={openClass}
-                  onClick={() => {
-                    close(false);
-                    onOpenJob();
-                  }}
-                >
-                  Apri
-                </button>
               )}
-            </div>
-          )}
-          {showInks ? (
-            <>
-              <div className={css({ display: "flex", flexDirection: "column", gap: "14px" })}>
-                {inks.map((ink) => (
-                  <InkRow key={ink.label} ink={ink} />
-                ))}
-              </div>
-              <p className={css({ m: 0, mt: "14px", pt: "12px", borderTop: "1px solid {colors.popover.divider}", fontSize: "13px", color: "muted" })}>
-                Le pagine sono una stima sulla resa dichiarata delle cartucce HP 302. La linea tratteggiata è il {LOW_INK_PERCENT}%: lì
-                ti avvisiamo.
-              </p>
-            </>
-          ) : (
-            <p className={css({ m: 0, fontSize: "13px", color: "muted" })}>
-              {stale ? "I livelli dell'inchiostro tornano quando la stampante risponde." : "Leggo i livelli dell'inchiostro."}
-            </p>
-          )}
-          <div className={css({ display: "flex", justifyContent: "space-between", mt: "12px" })}>
-            <button
-              type="button"
-              className={linkClass}
-              onClick={() => {
-                close(false);
-                onPrinter();
-              }}
-            >
-              Stampante e manutenzione
-            </button>
-            <button type="button" className={linkClass} onClick={() => void openUrl(CARTRIDGES_URL)}>
-              <ExternalLink size={16} strokeWidth={2} aria-hidden="true" />
-              Cartucce HP 302
-            </button>
+            </span>
+            {job.open && (
+              <button
+                type="button"
+                className={openClass}
+                onClick={() => {
+                  close(false);
+                  onOpenJob();
+                }}
+              >
+                Apri
+              </button>
+            )}
           </div>
-        </div>
-      )}
+        )}
+        {showInks ? (
+          <>
+            <div className={css({ display: "flex", flexDirection: "column", gap: "14px" })}>
+              {inks.map((ink) => (
+                <InkRow key={ink.label} ink={ink} />
+              ))}
+            </div>
+            <p className={css({ m: 0, mt: "14px", pt: "12px", borderTop: "1px solid {colors.popover.divider}", fontSize: "13px", color: "muted" })}>
+              Le pagine sono una stima sulla resa dichiarata delle cartucce HP 302. La linea tratteggiata è il {LOW_INK_PERCENT}%: lì
+              ti avvisiamo.
+            </p>
+          </>
+        ) : (
+          <p className={css({ m: 0, fontSize: "13px", color: "muted" })}>
+            {stale ? "I livelli dell'inchiostro tornano quando la stampante risponde." : "Leggo i livelli dell'inchiostro."}
+          </p>
+        )}
+      </Popover>
     </div>
   );
 }
@@ -227,7 +211,7 @@ function InkRow({ ink }: { ink: Ink }) {
 }
 
 /** La tricromia: ciano, magenta e giallo, l'unico posto con questi colori oltre ai puntini */
-const TRICOLOR = `linear-gradient(90deg, ${token.var("colors.ink.cyan")} 0 33.4%, ${token.var("colors.ink.magenta")} 33.4% 66.7%, ${token.var("colors.ink.yellow")} 66.7%)`;
+export const TRICOLOR = `linear-gradient(90deg, ${token.var("colors.ink.cyan")} 0 33.4%, ${token.var("colors.ink.magenta")} 33.4% 66.7%, ${token.var("colors.ink.yellow")} 66.7%)`;
 
 /** Una cartuccia disegnata: il livello che la riempie e la soglia tratteggiata del 20% */
 function Cartridge({ ink, size, part }: { ink: Ink; size: "mini" | "big"; part?: "cartridge" }) {
@@ -262,22 +246,36 @@ function Cartridge({ ink, size, part }: { ink: Ink; size: "mini" | "big"; part?:
 
 /**
  * Il pulsante: misura fissa, così quello che sta intorno non si muove quando
- * le parole cambiano; trasparente, quello che si vede è la faccia
+ * le parole cambiano; trasparente, quello che si vede è la faccia. Fuori
+ * dall'editor è largo quanto basta alla pillola più lunga delle tavole
+ * («Serve carta · relazione.pdf in pausa al foglio 2»,
+ * cp/scrivania-cartafinita: 392 px); nell'editor resta a 360 px, così il nome
+ * del file a finestra intera le sta a sinistra
  */
-const pillClass = css({
-  position: "relative",
-  display: "block",
-  h: "34px",
-  w: "360px",
-  p: 0,
-  border: 0,
-  bg: "transparent",
-  color: "text",
-  fontSize: "13.5px",
-  whiteSpace: "nowrap",
-  cursor: "pointer",
-  outline: "none",
+const pillButton = cva({
+  base: {
+    position: "relative",
+    display: "block",
+    h: "34px",
+    w: "360px",
+    p: 0,
+    border: 0,
+    bg: "transparent",
+    color: "text",
+    fontSize: "13.5px",
+    whiteSpace: "nowrap",
+    cursor: "pointer",
+    outline: "none",
+  },
+  variants: {
+    wide: { true: { w: "420px" }, false: {} },
+  },
 });
+
+const detailRaw = css.raw({ color: "muted", minW: 0, flexShrink: 100, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
+const detailClass = css(detailRaw);
+/** Con il nome di un file: l'ellissi va sul nome, «in pausa al foglio 2» resta intero */
+const detailWithFile = css(detailRaw, { display: "flex" });
 
 /** La pillola che si vede (`.pill` delle tavole): almeno 300 px, al massimo il pulsante */
 const faceClass = css({
@@ -298,6 +296,7 @@ const faceClass = css({
   bg: "pill.bg",
   border: "1px solid {colors.pill.border}",
   overflow: "hidden",
+  transition: "background {durations.ctl} {easings.ctl}",
   // Sopra il puntatore, e aperta, ha lo sfondo del sopra
   "button:hover > &, button[aria-expanded=true] > &": { bg: "zone" },
   "button:focus-visible > &": { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
@@ -345,15 +344,15 @@ const sheetClass = css({
 
 const sheetLine = css({ display: "block", h: "2px", bg: "popover.sheetLine", borderRadius: "1px" });
 
-/** I collegamenti in fondo al riquadro (`.btn.g` delle tavole, senza margini) */
-const linkRaw = css.raw({
+/** «Apri» sulla riga del lavoro: il pulsante di testo delle tavole (`.btn.g`), alto 30 px */
+const openClass = css({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
   gap: "8px",
-  h: "38px",
+  h: "30px",
+  px: "8px",
   whiteSpace: "nowrap",
-  p: 0,
   border: 0,
   bg: "transparent",
   color: "ctl.ghostText",
@@ -361,11 +360,9 @@ const linkRaw = css.raw({
   fontWeight: "semibold",
   cursor: "pointer",
   borderRadius: "button",
-  // Sopra e premuto hanno un fondo, come `.btn.g` delle tavole Stati
-  _hover: { textDecoration: "underline", bg: "ctl.ghostHover" },
-  _active: { bg: "ctl.ghostActive" },
+  transition: "color {durations.ctl} {easings.ctl}",
+  // Sopra e premuto cambia solo il colore, come `.btn.g` delle tavole Stati
+  _hover: { color: "ctl.ghostHover" },
+  _active: { color: "ctl.ghostActive" },
   _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
 });
-const linkClass = css(linkRaw);
-/** «Apri» sulla riga del lavoro: lo stesso collegamento, più basso e con un po' di margine */
-const openClass = css(linkRaw, { h: "30px", px: "8px" });

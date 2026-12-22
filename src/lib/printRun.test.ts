@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { JobStatus } from "../api";
+import { backResume, resumeLabel } from "../screens/editor/RunResult";
 import { allPages, chosenPages, movePage, togglePage } from "./pageRange";
 import {
   checkedDuplex,
@@ -207,6 +208,9 @@ describe("runPrint", () => {
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/non risponde/);
     expect(end.resumeFrom).toBe(0);
+    // Il lavoro era già della stampante: il foglio può uscire, non si riprende con un clic
+    expect(end.cause).toBe("unsure");
+    expect(end.error).toMatch(/Guarda nel vassoio prima di riprendere\.$/);
     // Annullata da sola: non passa durante l'attesa della stampa bloccata
     expect(log).toContain("cancel 100 da sola");
     expect(log.filter((l) => l.startsWith("send"))).toHaveLength(1);
@@ -418,11 +422,19 @@ describe("pagina partita senza risposta", () => {
     expect(end.printed).toBe(3);
   });
 
+  it("con una risposta che non si legge la pagina può essere partita", async () => {
+    const { deps } = fakePrinter({ sendErrors: { 2: { kind: "protocol", message: "risposta non valida" } } });
+    const end = await run(plan(3), deps);
+    expect(end.error).toBe("La pagina 2 potrebbe essere partita: risposta non valida. Guarda nel vassoio prima di riprendere.");
+    expect(end.cause).toBe("unsure");
+  });
+
   it("se non la ritrova dice che potrebbe essere partita, non che non è partita", async () => {
     const { deps, sent } = fakePrinter({ sendErrors: { 2: lost } });
     const end = await run(plan(3), deps);
     expect(end.phase).toBe("failed");
     expect(end.error).toMatch(/^La pagina 2 potrebbe essere partita/);
+    expect(end.cause).toBe("unsure");
     expect(end.resumeFrom).toBe(1);
     expect(sent()).toEqual(["p1"]);
   });
@@ -478,6 +490,59 @@ describe("ripresa", () => {
     const { deps, log } = fakePrinter();
     await run(plan(2, 1, 1), deps);
     expect(log.find((l) => l.startsWith("send"))).toBe("send 100 p2 Contratto.pdf · pagina 2 di 2 · #ab12");
+  });
+});
+
+// T16/INV1: cosa offre l'editor quando la stampa si ferma a ogni foglio, e da
+// dove riparte davvero. Una ripresa in più, o dal posto sbagliato, ristampa
+// fogli già usciti.
+describe("riprese offerte", () => {
+  const straight = { reverse: false, upsideDown: false };
+  /** Ferma la stampa a ogni foglio, rifiutato o interrotto, e dice i pulsanti offerti con i fogli che mandano */
+  async function offers(p: RunPlan, how: "rejected" | "aborted") {
+    const rows: string[][] = [];
+    for (let i = 0; i < p.sheets.length; i++) {
+      const broken = how === "aborted" ? { abortJob: 100 + i } : { sendErrors: { [i + 1]: { kind: "rejected", message: "no" } } };
+      const failed = await run(p, fakePrinter(broken).deps);
+      expect(failed).toMatchObject({ phase: "failed", resumeFrom: i, printed: i });
+      const sheet = p.sheets[i];
+      const sentFrom = async (start: number) => {
+        const { deps, sent } = fakePrinter();
+        expect((await run({ ...p, start }, deps)).phase).toBe("done");
+        return sent().join(" ");
+      };
+      const row = [`${resumeLabel(failed, sheet)}: ${await sentFrom(i)}`];
+      if (backResume(failed, sheet)?.next) row.push(`Riprendi dal retro successivo: ${await sentFrom(i + 1)}`);
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  it("riprese della stampa invariate", async () => {
+    for (const how of ["rejected", "aborted"] as const) {
+      // Una copia: da pagina N, che da T16 si dice «dal foglio N» come sulla Scrivania
+      expect(await offers(plan(3), how)).toEqual([["Riprova: p1 p2 p3"], ["Riprendi dal foglio 2: p2 p3"], ["Riprendi dal foglio 3: p3"]]);
+      // Più copie: la pagina e la copia
+      expect(await offers(plan(2, 2), how)).toEqual([
+        ["Riprova: p1 p2 p1 p2"],
+        ["Riprendi da pagina 2, copia 1: p2 p1 p2"],
+        ["Riprendi da pagina 1, copia 2: p1 p2"],
+        ["Riprendi da pagina 2, copia 2: p2"],
+      ]);
+      // Fronte e retro: sui fronti il foglio, sui retro questo o il successivo, che all'ultimo non c'è
+      expect(await offers(plan(3, 1, undefined, straight), how)).toEqual([
+        ["Riprova: p1 p3 p2 pbianca"],
+        ["Riprendi dal foglio 2: p3 p2 pbianca"],
+        ["Riprendi da questo retro: p2 pbianca", "Riprendi dal retro successivo: pbianca"],
+        ["Riprendi da questo retro: pbianca"],
+      ]);
+    }
+    // La pagina bianca fuori dai retro, e niente ripresa se non si sa da dove
+    const run4 = { copies: 1, turnAt: null, total: 4 };
+    expect(resumeLabel({ ...run4, resumeFrom: 3 }, { page: null, copy: 1 })).toBe("Riprendi dalla pagina bianca");
+    expect(resumeLabel({ ...run4, copies: 2, resumeFrom: 3 }, { page: null, copy: 1 })).toBe("Riprendi dalla pagina bianca, copia 1");
+    expect(resumeLabel({ ...run4, resumeFrom: null }, null)).toBeNull();
+    expect(resumeLabel({ ...run4, resumeFrom: 2 }, null)).toBeNull();
   });
 });
 
