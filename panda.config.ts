@@ -67,6 +67,9 @@ export default defineConfig({
         normal: { value: "400" },
         medium: { value: "500" },
         semibold: { value: "600" },
+        // I titoli di sezione delle tavole (`h2.t`, 650) e i titoli grandi e i nomi (`h1.t`, `b`, 700)
+        demibold: { value: "650" },
+        bold: { value: "700" },
       },
       letterSpacings: {
         title: { value: "-0.035em" },
@@ -122,6 +125,21 @@ export default defineConfig({
         },
         // La barra del titolo, in cima alla finestra
         titleBar: { value: { base: "#F8F9FC", _dark: "#141B2F" } },
+        // La Scrivania (tavole cp/scrivania*): la zona «Stampa un file», le
+        // schede Fotocopia e Scansiona, i fogli disegnati e la zona di rilascio
+        desk: {
+          drop: { value: { base: "#E7E8EC", _dark: "#273045" } },
+          dropLine: { value: { base: "#B7B9BE", _dark: "#5A5E67" } },
+          dropText: { value: { base: "#5C5F66", _dark: "#BBC0CA" } },
+          kbd: { value: { base: "rgba(0,0,0,.2)", _dark: "rgba(0,0,0,.26)" } },
+          icon: { value: { base: "#E8EEFF", _dark: "#232A3F" } },
+          chevron: { value: { base: "#96989F", _dark: "#B2B7C1" } },
+          cover: { value: { base: "rgba(238,239,242,.95)", _dark: "rgba(20,27,47,.95)" } },
+          sheetLine: { value: { base: "#E6E7EB", _dark: "#E3E7F2" } },
+          sheetHeading: { value: { base: "#D0D2D6", _dark: "#CDD2DC" } },
+          sheetSmallHeading: { value: { base: "#C4C6CB", _dark: "#C2C6D1" } },
+          sheetMark: { value: { base: "#D07A55", _dark: "#D07A55" } },
+        },
         // Sopra la barra laterale
         onPrussian: {
           DEFAULT: { value: { base: "#33353B", _dark: "#CED4E2" } },
@@ -289,6 +307,15 @@ export default defineConfig({
             _dark: "0 0 0 1px rgba(255,255,255,.08), 0 24px 50px -20px rgba(0,0,0,.8)",
           },
         },
+        // I fogli disegnati della Scrivania: un filo sotto e un'ombra lunga
+        deskSheet: {
+          value: {
+            base: "0 1px 0 #DEE0E4, 0 14px 30px -14px rgba(13,14,122,.4)",
+            _dark: "0 0 0 1px rgba(255,255,255,.06), 0 16px 32px -14px rgba(0,0,0,.85)",
+          },
+        },
+        // I foglietti del primo uso, con il bordo sottile
+        deskSheetEdge: { value: { base: "0 0 0 1px #D9DBDF", _dark: "0 0 0 1px rgba(255,255,255,.06)" } },
         // La manopola dell'interruttore sopra la sua guida
         knob: { value: "0 1px 2px rgba(0,0,0,.2)" },
         // L'alone della riga di luce durante la scansione

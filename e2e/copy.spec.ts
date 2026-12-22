@@ -148,7 +148,8 @@ test("fotocopia-chiudi-ed-esc: Chiudi ed Esc chiudono il foglio e riportano il f
   await page.keyboard.press("Escape");
   await expect(sheet(page)).toHaveCount(0);
   await expect(copyTile(page)).toBeFocused();
-  await expect(page.getByRole("heading", { name: /^Cosa facciamo/, level: 2 })).toBeVisible();
+  // La Scrivania della tavola non ha più il titolo «Cosa facciamo…»: si riconosce dal suo main (T7)
+  await expect(desk(page)).toBeVisible();
 });
 
 test("fotocopia-ricorda-fammela-vedere-prima: acceso l'interruttore, chiuso il foglio e ricaricata l'app, il foglio si riapre con l'interruttore acceso", async ({

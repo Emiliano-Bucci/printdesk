@@ -15,7 +15,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Dati: le stampe `relazione` (`2026-12-15T10:40`, `copies: 2`), `foto-mare` (`2026-12-12T16:30`), `biglietti-treno` (`2026-12-11T08:50`) e la scansione `Contratto affitto` (`2026-11-12T09:12`, `pages: 6`), all'ora `PRINTS_NOW`; nella barra laterale il conteggio di Documenti
 - Testi: via il titolo «Cosa facciamo oggi?»; «Stampa un file» con «Trascina qui un PDF o una foto. Si apre l'anteprima, pronta da stampare.» e «Scegli un file ⌘O» al posto di «PDF o foto, anche trascinati qui»; «Fotocopia · Dal vetro o dall'alimentatore» al posto di «Copie dal vetro o dall'alimentatore»; «Scansiona · In PDF o JPG, anche più pagine» al posto di «In PDF, anche più pagine»; sotto ogni recente nome, «3 pagine, 2 copie» e «oggi alle 10.40»
 - Layout: in alto una griglia 1,45 : 1 con la zona di rilascio alta 236 px a sinistra (bordo tratteggiato, due fogli disegnati) e le due schede Fotocopia e Scansiona impilate a destra; sotto, «Recenti» con «Tutti i documenti» a destra e cinque recenti in fila, miniatura alta 130 px; oggi tre riquadri uguali in fila e i recenti in un'altra griglia
-- Componenti: zona di rilascio con pulsante primario e scorciatoia, schede azione con icona in quadrato mirtillo chiaro, recenti con «Ristampa così» e il menu a tre punti
+- Componenti: zona di rilascio con pulsante primario e scorciatoia, schede azione con icona in quadrato mirtillo chiaro, recenti con «Ristampa così» e il pulsante con l'icona dei cursori «Modifica e stampa»
 - Stati: «Ristampa così» visibile sul primo recente e sopra il mouse; la voce Scrivania scelta nella barra laterale
 - Test: scrivania: pronta, con i recenti
 
@@ -43,8 +43,8 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Task scuro: T26
 - Dati: il file `relazione.pdf`
 - Testi: «Lascia qui relazione.pdf» e «Si apre con l'anteprima, pronta da stampare.»; oggi «Lascia qui il file: si apre pronto da stampare»
-- Layout: la zona di rilascio si colora di mirtillo chiaro e il bordo tratteggiato diventa pieno, senza spostare il resto
-- Componenti: zona di rilascio nello stato di trascinamento
+- Layout: un velo copre la pagina con al centro il titolo e la frase, sopra la Scrivania, senza spostarla
+- Componenti: velo di rilascio a pagina intera
 - Stati: lo stato di trascinamento finisce lasciando il file (si apre l'editor) o uscendo dalla finestra
 
 ### Carta finita

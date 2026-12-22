@@ -28,8 +28,11 @@ export interface PrintDraft {
   error: string | null;
   /** Un file aggiunto non è entrato: il documento resta com'era */
   addError: string | null;
-  /** Un file sta passando sopra la finestra */
-  dragging: boolean;
+  /**
+   * Un file sta passando sopra la finestra: come chiamarlo ("relazione.pdf",
+   * "3 file", "il file" se il sistema non dice il nome); false se non c'è
+   */
+  dragging: string | false;
   /** Le pagine nella colonna, in ordine, con quelle tolte dalla stampa */
   list: PageList | null;
   /** Il campo "Pagine" come lo scrive l'utente ("1-3, 5"); vuoto: tutte */
@@ -102,6 +105,18 @@ interface Cropped {
 const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
 
 /**
+ * Come chiamare quello che passa sopra la finestra: il nome se è un file solo,
+ * "3 file" se sono di più. Durante il trascinamento WebKit spesso non dà i
+ * file ma solo quanti sono (gli item): allora "il file".
+ */
+function dragLabel(e: DragEvent): string {
+  const files = e.dataTransfer?.files;
+  if (files && files.length === 1) return files[0].name;
+  const count = files?.length || Array.from(e.dataTransfer?.items ?? []).filter((i) => i.kind === "file").length;
+  return count > 1 ? `${count} file` : "il file";
+}
+
+/**
  * Da chiamare all'avvio: un file lasciato sulla finestra non deve mai aprirsi al
  * posto dell'app, anche nelle schermate senza usePrintDraft (la ricerca).
  */
@@ -154,7 +169,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const [counting, setCounting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
+  const [dragging, setDragging] = useState<string | false>(false);
   const [list, setList] = useState<PageList | null>(null);
   const [range, setRangeText] = useState("");
   const [rangeError, setRangeError] = useState<string | null>(null);
@@ -398,7 +413,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     const enter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       depth += 1;
-      if (enabledRef.current) setDragging(true);
+      if (enabledRef.current) setDragging(dragLabel(e));
     };
     const leave = (e: DragEvent) => {
       if (!hasFiles(e)) return;

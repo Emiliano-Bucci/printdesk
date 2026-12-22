@@ -4,6 +4,7 @@ import { daysAgo, dayGroup, filterCounts, groupByDay, matchesName, visibleDocume
 import { isValidDocumentName } from "./documents";
 import { copiesOf, documentTitle, formatPrinted, isScan, printedLine, printSettingsRows, recentLine } from "./documents";
 import { usageText } from "./documents";
+import { recentDetail, recentWhen } from "./documents";
 import type { PrintRecord } from "./printRecord";
 
 // Martedì 15 dicembre 2026, 10.12 in ora locale (come SCAN_NOW delle prove e2e)
@@ -293,5 +294,23 @@ suite("lo spazio delle copie delle stampe", () => {
     expect(usageText({ bytes: 1_293_942_784, prints: 80 })).toBe("Le copie delle stampe occupano 1.234 MB");
     expect(usageText({ bytes: 1000 * MB, prints: 80 })).toBe("Le copie delle stampe occupano 1.000 MB");
     expect(usageText({ bytes: 1_234_567 * MB, prints: 900 })).toBe("Le copie delle stampe occupano 1.234.567 MB");
+  });
+});
+
+suite("le due righe di un recente della Scrivania", () => {
+  it("dettaglio: pagine e copie di una stampa, pagine e formato di una scansione", () => {
+    expect(recentDetail({ ...printEntry("relazione", at(15, 10, 40), { copies: 2 }), pages: 3 })).toBe("3 pagine, 2 copie");
+    expect(recentDetail(printEntry("modulo", at(14, 15)))).toBe("1 pagina");
+    expect(recentDetail({ ...entry("Bolletta luce", at(15, 9)), pages: 2 })).toBe("2 pagine, PDF");
+    expect(recentDetail({ ...entry("Ricetta nonna", at(14, 9)), format: "jpeg" })).toBe("1 pagina, JPG");
+  });
+
+  it("quando: oggi con l'ora, ieri, il giorno della settimana, poi giorno e mese corto", () => {
+    expect(recentWhen(at(15, 10, 40), NOW)).toBe("oggi alle 10.40");
+    expect(recentWhen(at(15, 9, 5), NOW)).toBe("oggi alle 09.05");
+    expect(recentWhen(at(14, 23, 59), NOW)).toBe("ieri");
+    expect(recentWhen(at(13, 9), NOW)).toBe("domenica");
+    expect(recentWhen(new Date(2026, 10, 12, 9, 12).getTime(), NOW)).toBe("12 nov");
+    expect(recentWhen(new Date(2025, 10, 12, 9, 12).getTime(), NOW)).toBe("12 nov 2025");
   });
 });

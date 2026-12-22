@@ -5,17 +5,17 @@ import { expect, type Page } from "@playwright/test";
 import { navItem, sections, type Place } from "../fixtures";
 import { editorClose } from "./editor";
 
-/** I nomi interi dei riquadri, come li legge un lettore di schermo */
+/** I nomi interi delle schede Fotocopia e Scansiona, come li legge un lettore di schermo */
 export const TILE_NAMES = {
-  copy: "Fotocopia Copie dal vetro o dall'alimentatore",
-  scan: "Scansiona In PDF, anche più pagine",
+  copy: "Fotocopia Dal vetro o dall'alimentatore",
+  scan: "Scansiona In PDF o JPG, anche più pagine",
 } as const;
 
-/** Il riquadro Stampa un file della Scrivania: apre la scelta del file */
-export const printTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Stampa un file/ });
+/** «Scegli un file ⌘O» nella zona Stampa un file della Scrivania: apre la scelta del file */
+export const printTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Scegli un file/ });
 /** Il riquadro Fotocopia della Scrivania: apre il foglio Fotocopia */
 export const copyTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Fotocopia/ });
-/** Il riquadro Scansiona della Scrivania ("Scansiona In PDF, anche più pagine") */
+/** La scheda Scansiona della Scrivania ("Scansiona In PDF o JPG, anche più pagine") */
 export const scanTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Scansiona In PDF/ });
 
 /**

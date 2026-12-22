@@ -73,6 +73,34 @@ export function recentLine(entry: ArchiveEntry, now = Date.now()): string {
   return `${what} · ${amount} · ${formatWhen(entry.createdAt, now)}`;
 }
 
+/**
+ * La prima riga di dettaglio di un recente della Scrivania (tavola
+ * cp/scrivania): per una stampa le pagine e, se più di una, le copie ("3
+ * pagine, 2 copie"); per una scansione le pagine e il formato ("2 pagine, PDF")
+ */
+export function recentDetail(entry: ArchiveEntry): string {
+  const pages = plural(entry.pages, "pagina", "pagine");
+  if (isPrint(entry)) {
+    const copies = copiesOf(entry);
+    return copies > 1 ? `${pages}, ${plural(copies, "copia", "copie")}` : pages;
+  }
+  return `${pages}, ${entry.format === "pdf" ? "PDF" : "JPG"}`;
+}
+
+/**
+ * La seconda riga: quando. "oggi alle 10.40", "ieri", il giorno della
+ * settimana, poi "12 nov" (con l'anno se non è quest'anno)
+ */
+export function recentWhen(ms: number, now: number): string {
+  const d = new Date(ms);
+  const days = daysAgo(ms, now);
+  if (days === 0) return `oggi alle ${pad(d.getHours())}.${pad(d.getMinutes())}`;
+  if (days === 1) return "ieri";
+  if (days < 7) return d.toLocaleDateString("it-IT", { weekday: "long" });
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return d.toLocaleDateString("it-IT", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
 /** Il filtro Questa settimana: gli ultimi 7 giorni, oggi e ieri compresi */
 export const isThisWeek = (entry: ArchiveEntry, now: number) => daysAgo(entry.createdAt, now) < 7;
 
