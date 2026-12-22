@@ -150,7 +150,7 @@ export const buttonSoft = css(buttonSoftRaw);
 
 /**
  * Il campo di testo (e i menu nativi). Sopra scurisce il filetto, a fuoco
- * diventa blu con un alone (anche col clic: si scrive lì), con un errore
+ * diventa del primario con un alone (anche col clic: si scrive lì), con un errore
  * (`aria-invalid`) è rosso
  */
 export const field = css({
@@ -175,7 +175,7 @@ export const field = css({
   _disabled: { bg: "ctl.fieldOff", borderColor: "divider", color: "ctl.offText", cursor: "not-allowed" },
 });
 
-/** Un menu che si apre (pulsante con la freccia): "A4, comune". Aperto (`aria-expanded`) ha il filetto blu */
+/** Un menu che si apre (pulsante con la freccia): "A4, comune". Aperto (`aria-expanded`) ha il filetto del primario */
 export const menuButton = css({
   display: "inline-flex",
   alignItems: "center",
@@ -299,7 +299,7 @@ export const iconTile = css({
   color: "primary",
 });
 
-/** Pastiglia: "Bassa", "Ferma", "Risparmio energetico". Sul blu della barra o su una scheda chiara */
+/** Pastiglia: "Bassa", "Ferma", "Risparmio energetico". Sul fondo della barra o su una scheda chiara */
 const pill = cva({
   base: {
     display: "inline-flex",

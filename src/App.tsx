@@ -45,7 +45,7 @@ export default function App() {
   return (
     <>
       {/* Striscia in alto per trascinare la finestra (la barra del titolo è
-          nascosta) sopra la ricerca, trasparente: sotto c'è il pannello blu
+          nascosta) sopra la ricerca, trasparente: sotto c'è il pannello verde pino
           (tavole cp/ricerca); la finestra della stampante ha la sua barra del
           titolo, nella Shell e nell'editor */}
       {(!printer || searching) && (

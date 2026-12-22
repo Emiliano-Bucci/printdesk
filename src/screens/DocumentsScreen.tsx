@@ -732,11 +732,11 @@ function TrashNotice({ name, onUndo }: { name: string; onUndo: () => void }) {
 function Invite() {
   const small = (accent: boolean) => (
     <span className={smallSheet}>
-      <b className={css(lineRaw, { h: "3px", w: "60%", bg: "popover.sheetHeading" })} />
-      <b className={css(lineRaw, { h: "2px" })} />
-      <b className={css(lineRaw, { h: "2px" })} />
-      {accent && <b className={css(lineRaw, { h: "7px", w: "40%", bg: "error", opacity: 0.7 })} />}
-      <b className={css(lineRaw, { h: "2px", w: "70%" })} />
+      <b data-drawn className={css(lineRaw, { h: "3px", w: "60%", bg: "popover.sheetHeading" })} />
+      <b data-drawn className={css(lineRaw, { h: "2px" })} />
+      <b data-drawn className={css(lineRaw, { h: "2px" })} />
+      {accent && <b data-drawn className={css(lineRaw, { h: "7px", w: "40%", bg: "error", opacity: 0.7 })} />}
+      <b data-drawn className={css(lineRaw, { h: "2px", w: "70%" })} />
     </span>
   );
   return (
@@ -772,9 +772,9 @@ function FirstUse({ onScan, onPrint }: { onScan: () => void; onPrint: () => void
   const sheet = (style: { left: number; top: number; rotate: number }) => (
     <span className={bigSheet} style={{ left: style.left, top: style.top, transform: `rotate(${style.rotate}deg)` }}>
       <span className={css({ display: "flex", flexDirection: "column", gap: "9px" })}>
-        <b className={css(lineRaw, { h: "9px", w: "48%", bg: "popover.sheetHeading", mb: "6px" })} />
+        <b data-drawn className={css(lineRaw, { h: "9px", w: "48%", bg: "popover.sheetHeading", mb: "6px" })} />
         {[100, 92, 96, 70, 100, 88, 94].map((w, i) => (
-          <b key={i} className={css(lineRaw, { h: "4px" })} style={{ width: `${w}%` }} />
+          <b data-drawn key={i} className={css(lineRaw, { h: "4px" })} style={{ width: `${w}%` }} />
         ))}
       </span>
     </span>
@@ -913,12 +913,19 @@ const segOption = css({
     bg: "ctl.segOn",
     color: "ctl.segOnText",
     fontWeight: "semibold",
-    boxShadow: { base: "0 1px 2px rgba(33,35,40,.16)", _dark: "0 1px 2px rgba(0,0,0,.4)" },
+    boxShadow: { base: "0 1px 2px rgba(34,38,31,.16)", _dark: "0 1px 2px rgba(0,0,0,.4)" },
   },
 });
 
 /** Il numero accanto al filtro: grigio anche sul filtro scelto, con il suo spazio ai lati (la `.seg span` della tavola) */
-const segCount = css({ px: "11px", fontWeight: "medium", color: "ctl.segText", fontVariantNumeric: "tabular-nums" });
+const segCount = css({
+  px: "11px",
+  fontWeight: "medium",
+  color: "ctl.segText",
+  fontVariantNumeric: "tabular-nums",
+  // Al buio il filtro scelto è più chiaro: il numero prende il colore del testo
+  _dark: { "[aria-pressed=true] > &": { color: "text" } },
+});
 
 /** L'elenco che scorre: sporge di 14 px ai lati per le schede (−12 px) e il loro anello (2 px) */
 const groupsScroll = css({
@@ -1109,7 +1116,7 @@ const buttonDanger = css(btnRaw, {
   "&:active:enabled": { bg: "ctl.dangerActive", boxShadow: "inset 0 0 0 1px {colors.ctl.dangerLineActive}" },
 });
 
-/** Il campo del nome: filetto, a fuoco blu, rosso con un errore */
+/** Il campo del nome: filetto, a fuoco del primario, rosso con un errore */
 const nameField = css({
   boxSizing: "border-box",
   display: "block",
@@ -1161,7 +1168,7 @@ const toast = css({
   color: "onPrimary",
   fontSize: "14px",
   whiteSpace: "nowrap",
-  boxShadow: "0 20px 40px -16px rgba(33,35,40,.6)",
+  boxShadow: "0 20px 40px -16px rgba(34,38,31,.6)",
 });
 const toastButton = css(btnRaw, { h: "30px", bg: "onPrimary.tint", color: "onPrimary", "&:hover": { bg: "onPrimary.badge" } });
 
@@ -1185,5 +1192,5 @@ const bigSheet = css({
   p: "14px",
   bg: "paper",
   borderRadius: "sheet",
-  boxShadow: "0 1px 0 {colors.divider}, 0 14px 30px -14px rgba(13,14,122,.4)",
+  boxShadow: "deskSheet",
 });

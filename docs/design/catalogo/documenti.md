@@ -18,7 +18,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Testi: «Cerca per nome», filtri «Tutti · Scansioni · Stampe», gruppi «Oggi» e «Ieri»; sotto ogni scheda «Stampa, 3 pagine» e «×2»; pannello «relazione.pdf · Stampata oggi alle 10.40», «Ne ho tenuto una copia: la ristampi anche se sposti o cancelli il file originale.», righe «Copie», «Pagine», «Colore», «Carta: A4, comune», «Margini: Normali», «Fronte e retro», «Ristampa così», «Cambia e stampa»; in fondo «Copie delle stampe: 38 MB · Tienile per 90 giorni»; oggi «Impostazioni usate» e «Copia del file salvata.»
 - Layout: elenco a griglia di tre colonne con le schede di miniatura alta 124 px, pannello largo 320 px a destra con l'anteprima alta 226 px, le righe e i pulsanti
 - Componenti: campo di ricerca, segmenti dei filtri, schede con il badge delle copie, pannello del documento scelto, riga dello spazio con il menu dei giorni
-- Stati: la scheda scelta ha l'anello mirtillo di 2 px
+- Stati: la scheda scelta ha l'anello del primario di 2 px
 - Note: voce scura fatta in T33, confronto `cp/documenti-scuro` e leggibilità verdi
 
 ### Una scansione scelta
@@ -33,7 +33,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Testi: pannello con il nome, «Scansionata oggi alle 9.12», righe «Formato: PDF», «Pagine», «Colore: A colori», «Qualità: 300 dpi», «Dimensione», pulsanti «Apri» e «Stampa»; oggi le righe «File», «Formato», «Pagine», «Qualità», «Colore», «Dimensione» e «Mostra nel Finder» come pulsante
 - Layout: come «Una stampa scelta», senza le righe delle impostazioni di stampa
 - Componenti: pannello del documento scelto con due pulsanti, menu a tre punti per Rinomina, Mostra nel Finder e Sposta nel Cestino
-- Stati: la scheda scelta ha l'anello mirtillo
+- Stati: la scheda scelta ha l'anello del primario
 - Test: documenti con una scansione scelta
 - Note: voce scura fatta in T33, confronto `cp/documenti-scansione-scuro` e leggibilità verdi
 

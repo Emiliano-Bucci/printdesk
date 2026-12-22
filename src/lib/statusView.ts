@@ -12,7 +12,7 @@ import { haltFor, JOB_STOPPED, STALLED, UNREACHABLE } from "./halt";
 import { pausedAt, sheetText, waitText } from "./runText";
 
 /**
- * Il colore del pallino della pillola (tavola Sistema): verde pronta, mirtillo
+ * Il colore del pallino della pillola (tavola Sistema): verde pronta, verde pino
  * un lavoro in corso, ambra da fare o da guardare, rosso un blocco, grigio a
  * riposo o senza risposta
  */

@@ -1,6 +1,6 @@
 // La fascia comune (tavola Sistema, design/proposte-ux/cp/sistema.html, .band):
 // un problema alla volta, in alto, con il suo rimedio. Rossa per i blocchi,
-// ambra per gli avvisi, blu (mirtillo) per le domande. Icona, titolo, testo e
+// ambra per gli avvisi, blu (oggi verde pino chiaro: resta il nome del tono) per le domande. Icona, titolo, testo e
 // a destra i pulsanti: il principale (il rimedio) è al massimo uno.
 import { useId, type ReactNode } from "react";
 import { CircleAlert, Droplet, Info, X, type LucideIcon } from "lucide-react";

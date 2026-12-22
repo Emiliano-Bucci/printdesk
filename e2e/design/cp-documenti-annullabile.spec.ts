@@ -9,7 +9,8 @@
 // dell'AC. I semafori della finestra li disegna macOS, non il browser: si
 // aggiungono dove li mette la tavola.
 //
-// L'app nello stato della tavola: lo scenario "documenti", Documenti, clic su
+// L'app nello stato della tavola: lo scenario "documenti", Documenti, il
+// filtro Scansioni (scelto nella tavola), clic su
 // Bolletta luce, Elimina, Sposta nel Cestino, l'avviso visibile (entro i 6
 // secondi dell'Annulla), il mouse lontano.
 import { docCard, docCards, docPanel, expect, openSection, settle, test } from "../fixtures";
@@ -23,6 +24,9 @@ test("cp/documenti-annullabile: l'avviso con Annulla", async ({ page, browser })
   const board = await boardParts(browser, BOARD, {});
 
   await openSection(page, "Documenti", { scenario: "documenti" });
+  await expect(docCards(page)).toHaveCount(24);
+  // La tavola ha il filtro Scansioni scelto: nello scenario sono tutte scansioni
+  await page.getByRole("main").getByRole("button", { name: /^Scansioni\s*\d+$/ }).click();
   await expect(docCards(page)).toHaveCount(24);
   await docCard(page, "Bolletta luce").click();
   await docPanel(page).getByRole("button", { name: "Elimina", exact: true }).click();

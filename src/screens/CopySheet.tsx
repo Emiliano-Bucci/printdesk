@@ -420,8 +420,8 @@ function CopyStep({ label, text, done, active }: { label: string; text: string; 
   );
 }
 
-/** Il titolo e le righe del foglio disegnato (`.ln` delle tavole cp) */
-const LINES = [100, 92, 96, 70, 100, 88, 94, 60, 100];
+/** Le righe del foglio disegnato (`.ln` delle tavole cp): quante ne stanno nella carta, sotto il titolo */
+const LINES = [100, 92, 96, 70, 100, 88];
 
 /** La stampante aperta: il foglio sul vetro, nell'angolo con la freccia */
 function Glass() {
@@ -442,7 +442,7 @@ function Glass() {
             boxShadow: "deskSheet",
           })}
         >
-          <div className={css({ display: "flex", flexDirection: "column", gap: "9px" })}>
+          <div data-drawn className={css({ display: "flex", flexDirection: "column", gap: "9px" })}>
             <span className={css({ display: "block", h: "9px", w: "48%", bg: "sketch.heading", borderRadius: "1px", mb: "6px" })} />
             {LINES.map((w, i) => (
               <span key={i} className={css({ display: "block", h: "4px", bg: "sketch.line", borderRadius: "1px" })} style={{ width: `${w}%` }} />

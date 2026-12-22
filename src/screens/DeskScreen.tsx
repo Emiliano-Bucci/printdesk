@@ -6,7 +6,7 @@
 // problema, in cima c'è la fascia con il rimedio (un problema alla volta), e
 // sotto quella della stampa da riprendere (cp/scrivania-ripresa.html).
 import { useState, type ReactNode } from "react";
-import { ArrowRight, ChevronRight, Copy, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { ChevronRight, Copy, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
 import type { ArchiveEntry } from "../api";
 import { AlertBand, LowInkBand } from "../components/Alerts";
@@ -178,7 +178,7 @@ function blockText(alert: Alert, view: StatusView): ReactNode {
 function DrawnSheet({ lines, gap, className }: { lines: string[]; gap: number; className: string }) {
   return (
     <div className={className} aria-hidden="true">
-      <div className={css({ display: "flex", flexDirection: "column" })} style={{ gap }}>
+      <div data-drawn className={css({ display: "flex", flexDirection: "column" })} style={{ gap }}>
         <span className={css({ display: "block", h: "9px", w: "48%", mb: "6px", borderRadius: "1px", bg: "desk.sheetHeading" })} />
         {lines.map((w, i) => (
           <span key={i} className={css({ display: "block", h: "4px", borderRadius: "1px", bg: "desk.sheetLine" })} style={{ width: w }} />
@@ -202,7 +202,9 @@ function PrintZone({ onPrint }: { onPrint: () => void }) {
         h: "236px",
         borderRadius: "12px",
         bg: "desk.drop",
-        border: "1.5px dashed {colors.desk.dropLine}",
+        // Il tratteggio sta dentro il riquadro, come nella tavola: non sposta il contenuto
+        outline: "1.5px dashed {colors.desk.dropLine}",
+        outlineOffset: "-9px",
         display: "flex",
         alignItems: "center",
         gap: "28px",
@@ -252,7 +254,7 @@ function PrintZone({ onPrint }: { onPrint: () => void }) {
   );
 }
 
-/** Una scheda azione (Fotocopia, Scansiona): icona nel quadrato mirtillo chiaro, titolo, sottotitolo e freccia */
+/** Una scheda azione (Fotocopia, Scansiona): icona nel quadrato argilla, titolo, sottotitolo e freccia */
 function ActionCard({
   icon: Icon,
   title,
@@ -292,13 +294,14 @@ function ActionCard({
     >
       <span
         aria-hidden="true"
-        className={css({ w: "46px", h: "46px", flex: "none", borderRadius: "10px", bg: "desk.icon", color: "ctl.ghostText", display: "grid", placeItems: "center" })}
+        className={css({ w: "46px", h: "46px", flex: "none", borderRadius: "10px", bg: "desk.icon", color: "text", display: "grid", placeItems: "center" })}
       >
         <Icon size={22} strokeWidth={2} />
       </span>
       <span className={css({ flex: 1, minW: 0 })}>
         <b className={css({ display: "block", fontSize: "17px", fontWeight: "bold" })}>{title}</b>
-        <span className={css({ fontSize: "13px", color: "muted" })}>{text}</span>
+        {/* Premuta, al buio il fondo si schiarisce: il sottotitolo prende il colore del testo */}
+        <span className={css({ fontSize: "13px", color: "muted", "button:active &": { color: "text" } })}>{text}</span>
       </span>
       <ChevronRight size={18} strokeWidth={2} aria-hidden="true" className={css({ flex: "none", color: "desk.chevron" })} />
     </button>
@@ -347,7 +350,6 @@ function Recents({
         {recent.length > 0 && (
           <button type="button" onClick={onDocuments} className={allDocumentsLink}>
             Tutti i documenti
-            <ArrowRight size={13} strokeWidth={2} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -436,7 +438,7 @@ const editPrintOpener = (id: string) => `recente-modifica-${id}`;
 /** Il nome di un recente: il file copiato per una stampa ("relazione.pdf"), il file della scansione */
 const recentName = (entry: ArchiveEntry) => (isPrint(entry) ? documentTitle(entry) : fileLabel(entry));
 
-/** Un recente: 156 px con 10 di margine; scelto ha il fondo della scheda e l'anello mirtillo */
+/** Un recente: 156 px con 10 di margine; scelto ha il fondo della scheda e l'anello del primario */
 const recentItem = css({
   flex: "none",
   w: "156px",

@@ -29,7 +29,7 @@ export const noAnswer = (address: string) =>
 
 /**
  * Un colore CSS rosso o arancio bruciato come il segnale della tavola
- * (#c2410c): il rosso nettamente sopra verde e blu.
+ * (#b53a0a): il rosso nettamente sopra verde e blu.
  */
 const isSignal = (css: string) =>
   [...css.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/g)].some(([, r, g, b, a]) => {

@@ -92,8 +92,8 @@ test("stati: voci, righe e segmenti", async ({ page }) => {
   test.setTimeout(90_000);
   // I colori della voce scelta che il criterio nomina sono quelli del catalogo
   expect(rigaDelCatalogo("voce", "scelto"), "voce scelta nel catalogo come nel criterio").toEqual({
-    light: { sfondo: "#D1DEFE", bordo: null, testo: "#253CBC" },
-    dark: { sfondo: "#263873", bordo: null, testo: "#FFFFFF" },
+    light: { sfondo: "#2E5B44", bordo: null, testo: "#FFFFFF" },
+    dark: { sfondo: "#E3E2DA", bordo: null, testo: "#161C1A" },
   });
   expect(await controllaStati(page, VOCI_RIGHE_SEGMENTI), "voci, righe e segmenti come nella tavola Stati").toEqual([]);
 });
@@ -102,7 +102,7 @@ test("stati: campi, menu e caselle", async ({ page }) => {
   test.setTimeout(90_000);
   // Il bordo del campo con un errore che il criterio nomina è quello del catalogo
   const errore = rigaDelCatalogo("campo", "errore");
-  expect([errore?.light.bordo, errore?.dark.bordo], "bordo del campo con errore nel catalogo come nel criterio").toEqual(["#C2410C", "#F08A5D"]);
+  expect([errore?.light.bordo, errore?.dark.bordo], "bordo del campo con errore nel catalogo come nel criterio").toEqual(["#B53A0A", "#F08A5D"]);
   expect(await controllaStati(page, CAMPI_MENU_CASELLE), "campi, menu, interruttori e caselle come nella tavola Stati").toEqual([]);
 });
 

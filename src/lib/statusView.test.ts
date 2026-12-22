@@ -148,7 +148,7 @@ describe("statusView", () => {
   });
 
   // La pillola della barra del titolo (T5, tavola Sistema): parola, dettaglio
-  // e tono del pallino (ok verde, busy mirtillo, warn ambra, block rosso, idle grigio)
+  // e tono del pallino (ok verde, busy primario, warn ambra, block rosso, idle grigio)
   it("parole della pillola", () => {
     const ok = { status: ready, lastGood: ready, error: null };
     const low: PrinterStatus = {

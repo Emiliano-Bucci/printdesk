@@ -15,7 +15,7 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Dati: le stampe `relazione` (`2026-12-15T10:40`, `copies: 2`), `foto-mare` (`2026-12-12T16:30`), `biglietti-treno` (`2026-12-11T08:50`) e la scansione `Contratto affitto` (`2026-11-12T09:12`, `pages: 6`), all'ora `PRINTS_NOW`; nella barra laterale il conteggio di Documenti
 - Testi: via il titolo «Cosa facciamo oggi?»; «Stampa un file» con «Trascina qui un PDF o una foto. Si apre l'anteprima, pronta da stampare.» e «Scegli un file ⌘O» al posto di «PDF o foto, anche trascinati qui»; «Fotocopia · Dal vetro o dall'alimentatore» al posto di «Copie dal vetro o dall'alimentatore»; «Scansiona · In PDF o JPG, anche più pagine» al posto di «In PDF, anche più pagine»; sotto ogni recente nome, «3 pagine, 2 copie» e «oggi alle 10.40»
 - Layout: in alto una griglia 1,45 : 1 con la zona di rilascio alta 236 px a sinistra (bordo tratteggiato, due fogli disegnati) e le due schede Fotocopia e Scansiona impilate a destra; sotto, «Recenti» con «Tutti i documenti» a destra e cinque recenti in fila, miniatura alta 130 px; oggi tre riquadri uguali in fila e i recenti in un'altra griglia
-- Componenti: zona di rilascio con pulsante primario e scorciatoia, schede azione con icona in quadrato mirtillo chiaro, recenti con «Ristampa così» e il pulsante con l'icona dei cursori «Modifica e stampa»
+- Componenti: zona di rilascio con pulsante primario e scorciatoia, schede azione con icona in quadrato argilla, recenti con «Ristampa così» e il pulsante con l'icona dei cursori «Modifica e stampa»
 - Stati: «Ristampa così» visibile sul primo recente e sopra il mouse; la voce Scrivania scelta nella barra laterale
 - Test: scrivania: pronta, con i recenti
 - Note: voce scura fatta in T26, confronto `cp/scrivania-scura` e leggibilità verdi
@@ -106,9 +106,9 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Task: T9
 - Task scuro: T27
 - Dati: `relazione.pdf` di `makePdf(3)`, il rifiuto `codice IPP 0x040B`
-- Testi: fascia mirtillo «relazione.pdf non è finita» con «È uscito 1 foglio su 3, poi la stampante ha rifiutato il documento.», «Lascia stare» e «Riprendi dal foglio 2» (`deskResume` in `RunResult.tsx`: la causa in breve solo per rifiuto, interruzione e stampante che non risponde; fermata su un retro «Riprendi da questo retro», che apre l'editor senza ripartire; se il foglio forse è partito «Il foglio 2 forse è partito: guarda nel vassoio prima di riprendere.» e «Controlla e riprendi», che apre l'editor senza ripartire; dal primo foglio «Riprova»)
+- Testi: fascia di domanda «relazione.pdf non è finita» con «È uscito 1 foglio su 3, poi la stampante ha rifiutato il documento.», «Lascia stare» e «Riprendi dal foglio 2» (`deskResume` in `RunResult.tsx`: la causa in breve solo per rifiuto, interruzione e stampante che non risponde; fermata su un retro «Riprendi da questo retro», che apre l'editor senza ripartire; se il foglio forse è partito «Il foglio 2 forse è partito: guarda nel vassoio prima di riprendere.» e «Controlla e riprendi», che apre l'editor senza ripartire; dal primo foglio «Riprova»)
 - Layout: fascia in cima al contenuto, sotto quella della stampante se c'è, pillola «Pronta · A4 nel vassoio» (e2e: lo scenario `documenti-stampe-24`)
-- Componenti: fascia mirtillo (domanda) con pulsante secondario e primario, Band `roomy` composta in `DeskScreen.tsx`; «Lascia stare» è di solo testo (`plain`)
+- Componenti: fascia di domanda con pulsante secondario e primario, Band `roomy` composta in `DeskScreen.tsx`; «Lascia stare» è di solo testo (`plain`)
 - Stati: «Lascia stare» chiude la fascia; «Riprendi dal foglio 2» apre l'editor e riparte da lì
 - Note: voce scura fatta in T27, confronto `cp/scrivania-ripresa-scuro` e leggibilità verdi
 
@@ -121,9 +121,9 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Task: T9
 - Task scuro: T27
 - Dati: il vecchio indirizzo `192.168.1.20`, il nuovo `192.168.1.40`
-- Testi: pillola «Non risponde · all'indirizzo vecchio»; fascia mirtillo «La stampante ha un indirizzo nuovo» con «L'ho ritrovata in rete a 192.168.1.40: succede quando il router le assegna un indirizzo diverso.», «No, lascia stare» e «Usa il nuovo indirizzo» (la tavola scrive 192.168.1.57: lo scenario e2e `nuovo-indirizzo-documenti`)
+- Testi: pillola «Non risponde · all'indirizzo vecchio»; fascia di domanda «La stampante ha un indirizzo nuovo» con «L'ho ritrovata in rete a 192.168.1.40: succede quando il router le assegna un indirizzo diverso.», «No, lascia stare» e «Usa il nuovo indirizzo» (la tavola scrive 192.168.1.57: lo scenario e2e `nuovo-indirizzo-documenti`)
 - Layout: fascia in cima al contenuto, sopra le tre azioni, i recenti sotto
-- Componenti: fascia mirtillo con due pulsanti, `MovedCard` con `desk` (Band `roomy`); sulla Scrivania «No, lascia stare» è di solo testo (`plain`)
+- Componenti: fascia di domanda con due pulsanti, `MovedCard` con `desk` (Band `roomy`); sulla Scrivania «No, lascia stare» è di solo testo (`plain`)
 - Stati: «Usa il nuovo indirizzo» salva l'indirizzo e la pillola torna «Pronta»
 - Note: voce scura fatta in T27, confronto `cp/scrivania-nuovoindirizzo-scuro` e leggibilità verdi
 

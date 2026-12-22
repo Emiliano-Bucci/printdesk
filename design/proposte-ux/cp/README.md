@@ -1,7 +1,7 @@
 # Tavole della contro-proposta
 
 Riferimento per il redesign, confermato il 2026-12-21, con la palette Argilla e pino confermata il 2026-12-22 (`.agents/design-context.md`). Una tavola per file, finestra `.win` di 1120 × 720 (Sistema, Stati e Palette sono tavole di riferimento più alte). Ogni schermata ha la sua tavola chiara e la sua tavola scura (`-scuro` o `-scura`).
-Si esportano in PNG con `node scripts/design-snap.mjs <cartella> 1120 720 design/proposte-ux/cp/<slug>.html`.
+Si esportano in PNG con `node scripts/design-snap.mjs <cartella> 1120 720 design/proposte-ux/cp/<slug>.html --con-documenti`; senza `--con-documenti` i documenti di esempio nei fogli non si vedono, come nei riferimenti dei test (`e2e/design/*.png`).
 
 I documenti dentro i fogli sono di esempio. Le due foto stanno in `design/proposte-ux/img/`, ridotte: `lago.jpg` di Ximonic (Simo Räsänen), [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), da [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sl%C3%B8verfjorden_towards_northeast,_Austv%C3%A5g%C3%B8ya,_Lofoten,_Norway,_2015_September.jpg); `mare.jpg` di Eric Kilby, [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/), da [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:East_Coastal_Cliffs_-_Iceland.jpg). Servono solo alle tavole, non entrano nell'app.
 

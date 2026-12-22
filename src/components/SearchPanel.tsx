@@ -1,4 +1,4 @@
-// Il pannello blu della Ricerca (tavole cp/ricerca e cp/ricerca-nessuna): il
+// Il pannello verde pino della Ricerca (tavole cp/ricerca e cp/ricerca-nessuna): il
 // nome, il saluto, due righe su cosa succede e due fogli disegnati in basso.
 // Finché una stampante non è scelta; dopo c'è la barra laterale.
 import { css } from "../../styled-system/css";
@@ -65,9 +65,9 @@ const WIDTHS = ["100%", "92%", "96%", "70%", "100%", "88%"];
 function Sheet({ left, bottom, turn }: { left: string; bottom: string; turn: string }) {
   return (
     <div className={sheet} style={{ left, bottom, transform: `rotate(${turn})` }}>
-      <span className={heading} />
+      <span data-drawn className={heading} />
       {WIDTHS.map((w, i) => (
-        <span key={i} className={line} style={{ width: w }} />
+        <span key={i} data-drawn className={line} style={{ width: w }} />
       ))}
     </div>
   );

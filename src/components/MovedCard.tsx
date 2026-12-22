@@ -1,5 +1,5 @@
 // La stampante ritrovata a un altro indirizzo: si passa al nuovo solo dopo un sì.
-// È la fascia blu delle domande (cp/scrivania-nuovoindirizzo.html).
+// È la fascia delle domande (tono blu) (cp/scrivania-nuovoindirizzo.html).
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { Band } from "./Band";
 

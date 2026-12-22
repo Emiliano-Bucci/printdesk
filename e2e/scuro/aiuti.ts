@@ -3,13 +3,13 @@
 // l'app segue il Mac. Con `colorScheme: "dark"` `data-theme` su <html> diventa
 // `dark` e i ruoli dei colori prendono i valori `_dark` di panda.config.ts.
 //
-// Cosa si controlla, come colori calcolati dal browser (palette Mirtillo):
-// - `body`: sfondo #0F1629 (zone scuro) e testo #E8ECF7 (text scuro);
+// Cosa si controlla, come colori calcolati dal browser (palette Argilla e pino):
+// - `body`: sfondo #161C1A (zone scuro) e testo #E9E8E0 (text scuro);
 // - la barra laterale (l'<aside> con la navigazione "Sezioni"): sfondo pieno
-//   #080E21 (prussian scuro), senza sfumature sopra; le voci con testo
-//   #CED4E2, #FFFFFF o #9CA4B8;
-// - nessun elemento visibile con sfondo pieno #FFFFFF o #F0F1F4 (card e zone
-//   del modo chiaro) e nessun testo visibile #212328 o #676A71 (text e muted
+//   #111615 (prussian scuro), senza sfumature sopra; le voci con testo
+//   #CCCFC7 o #9AA29A, la voce scelta con testo #161C1A su fondo #E3E2DA;
+// - nessun elemento visibile con sfondo pieno #FFFFFF o #F3EEE6 (card e zone
+//   del modo chiaro) e nessun testo visibile #22261F o #5F6158 (text e muted
 //   del modo chiaro), fuori dal foglio (`bg_paper`, bianco anche al buio) e
 //   dalla manopola degli interruttori (`bg_onPrimary`) e dai loro discendenti.
 //
@@ -23,18 +23,20 @@ import config from "../../panda.config";
 import { expect, sections, sidebar } from "../fixtures";
 
 export const DARK = {
-  zone: "#0F1629",
-  text: "#E8ECF7",
-  card: "#171E32",
-  prussian: "#080E21",
+  zone: "#161C1A",
+  text: "#E9E8E0",
+  card: "#1F2725",
+  prussian: "#111615",
 };
-const LIGHT_ZONE = "#F0F1F4";
-/** I colori delle voci della barra laterale scura (testo, voce scelta, conteggi) */
-const NAV_TEXT = ["#CED4E2", "#FFFFFF", "#9CA4B8"];
+const LIGHT_ZONE = "#F3EEE6";
+/** I colori del testo delle voci non scelte della barra laterale scura */
+const NAV_TEXT = ["#CCCFC7", "#9AA29A"];
+/** La voce scelta (aria-current): testo scuro sul suo fondo chiaro, e solo lì */
+const NAV_CURRENT = { bg: "#E3E2DA", color: "#161C1A" };
 /** Sfondi del modo chiaro che al buio non devono restare (card, zone) */
 const FORBIDDEN_BG = ["#FFFFFF", LIGHT_ZONE];
 /** Testi del modo chiaro che al buio non devono restare (text, muted) */
-const FORBIDDEN_TEXT = ["#212328", "#676A71"];
+const FORBIDDEN_TEXT = ["#22261F", "#5F6158"];
 
 /**
  * Il valore chiaro e scuro di `zone` com'è scritto in panda.config.ts: il
@@ -133,8 +135,10 @@ export async function expectDark(page: Page, opts: { sidebar?: boolean } = {}) {
 
     await expect(navButtons(page)).toHaveCount(3);
     for (const item of await navButtons(page).all()) {
-      const { color } = await colorsOf(item);
-      expect(NAV_TEXT, `voce "${await item.textContent()}" con testo ${color}`).toContain(color);
+      const { bg, color } = await colorsOf(item);
+      const name = await item.textContent();
+      if (await item.getAttribute("aria-current")) expect({ bg, color }, `voce scelta "${name}"`).toEqual(NAV_CURRENT);
+      else expect(NAV_TEXT, `voce "${name}" con testo ${color}`).toContain(color);
     }
   }
 

@@ -27,6 +27,6 @@ test("il controllo dei colori chiari li trova in modo chiaro, fuori dal foglio",
   await expect(previewSheet(page)).toBeVisible();
   const problems = await lightLeftovers(page);
   expect(problems.some((p) => p.startsWith("sfondo #FFFFFF")), "vede le card bianche").toBe(true);
-  expect(problems.some((p) => p.startsWith("testo #212328")), "vede il testo text chiaro").toBe(true);
+  expect(problems.some((p) => p.startsWith("testo #22261F")), "vede il testo text chiaro").toBe(true);
   expect(problems.some((p) => p.includes("bg_paper")), "salta il foglio").toBe(false);
 });

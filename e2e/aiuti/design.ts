@@ -9,6 +9,12 @@
 // riesporta qui dalla tavola nello stesso modo, mai dall'app. Lo snapshot di
 // confronto si ritaglia dal riferimento a ogni giro, così --update-snapshots
 // non lo può adattare all'implementazione.
+//
+// I fogli delle tavole mostrano documenti di esempio, che servono solo alle
+// tavole (README di design/proposte-ux/cp): nell'app i fogli decorativi hanno
+// righe disegnate. Si nasconde quello che c'è scritto sopra, da tutte e due le
+// parti (`.dc` nella tavola, `data-drawn` nell'app); il foglio resta, e di lui
+// si confrontano posto, misura, rotazione, fondo e ombra.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -37,10 +43,16 @@ const boardFile = (board: string) => path.join(BOARDS, `${board}.html`);
 /** "cp/scrivania-stato" → e2e/design/cp-scrivania-stato.png */
 export const referenceFile = (board: string) => path.join(DESIGN, `${board.replace("/", "-")}.png`);
 
+/** I documenti di esempio nei fogli della tavola: gli stessi che nasconde scripts/design-snap.mjs */
+const HIDE_SAMPLES = ".sheet > .dc{visibility:hidden}";
+/** Le righe dei fogli disegnati nell'app */
+const HIDE_DRAWN = "[data-drawn]{visibility:hidden!important}";
+
 /** Apre la tavola come scripts/design-snap.mjs: font caricati e 150 ms */
 async function openBoard(browser: Browser, board: string): Promise<Page> {
   const page = await browser.newPage({ viewport: WINDOW, deviceScaleFactor: 1 });
   await page.goto(pathToFileURL(boardFile(board)).href);
+  await page.addStyleTag({ content: HIDE_SAMPLES });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(150);
   return page;
@@ -156,7 +168,7 @@ export async function expectPartMatches(page: Page, browser: Browser, png: Buffe
   } finally {
     await ref.close();
   }
-  const actual = await page.screenshot({ clip, animations: "disabled", caret: "hide" });
+  const actual = await page.screenshot({ clip, animations: "disabled", caret: "hide", style: HIDE_DRAWN });
   // Soft: ogni parte dice la sua differenza, anche se un'altra è già diversa
   expect.soft(actual).toMatchSnapshot(`${snapshot}.png`, { maxDiffPixelRatio: MAX_DIFF_PIXEL_RATIO, threshold: THRESHOLD });
 }

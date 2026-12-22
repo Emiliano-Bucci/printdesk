@@ -141,14 +141,14 @@ export const pillPanel = (page: Page) => page.getByRole("dialog", { name: "Stato
 export const PILL_DOT = {
   /** Verde: pronta */
   ok: "rgb(47, 158, 107)",
-  /** Mirtillo: un lavoro in corso (stampa, scansione, fotocopia, manutenzione) */
-  busy: "rgb(60, 93, 222)",
+  /** Verde pino, il primario: un lavoro in corso (stampa, scansione, fotocopia, manutenzione) */
+  busy: "rgb(46, 91, 68)",
   /** Ambra: da fare o da guardare (gira i fogli, inchiostro basso) */
   warn: "rgb(214, 158, 46)",
   /** Rosso: un blocco (serve carta) */
-  block: "rgb(194, 65, 12)",
+  block: "rgb(181, 58, 10)",
   /** Grigio: a riposo o senza risposta */
-  idle: "rgb(150, 152, 159)",
+  idle: "rgb(144, 140, 128)",
 } as const;
 
 /** Il colore di sfondo del pallino della pillola, come lo disegna il browser */

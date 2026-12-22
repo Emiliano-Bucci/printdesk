@@ -83,7 +83,7 @@ const optionOnRaw = css.raw(optionRaw, {
   bg: "ctl.segOn",
   color: "ctl.segOnText",
   fontWeight: "semibold",
-  boxShadow: { base: "0 1px 2px rgba(33,35,40,.16)", _dark: "0 1px 2px rgba(0,0,0,.4)" },
+  boxShadow: { base: "0 1px 2px rgba(34,38,31,.16)", _dark: "0 1px 2px rgba(0,0,0,.4)" },
   "&:hover:enabled": { bg: "ctl.segOn", color: "ctl.segOnText" },
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.segOn", color: "ctl.segOnText" },
   // Scelta fatta ma bloccata durante la scansione: resta la scelta, leggibile

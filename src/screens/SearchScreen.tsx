@@ -1,5 +1,5 @@
 // Ricerca della stampante in rete: al primo avvio e con «Cambia stampante»
-// (tavole cp/ricerca e cp/ricerca-nessuna). A sinistra il pannello blu, a
+// (tavole cp/ricerca e cp/ricerca-nessuna). A sinistra il pannello verde pino, a
 // destra il titolo che dice com'è andata, le stampanti trovate e l'indirizzo
 // scritto a mano.
 import { useCallback, useEffect, useState } from "react";
@@ -201,7 +201,7 @@ const compact = { minH: "38px", h: "38px", px: "16px", fontSize: "14px" } as con
 const usePrimary = css(buttonPrimaryRaw, compact);
 const useSecondary = css(buttonSecondaryRaw, compact);
 const againPrimary = css(buttonPrimaryRaw, compact);
-/** Il pulsante di testo della tavola (`.btn.g`): blu, senza fondo finché non ci si passa sopra */
+/** Il pulsante di testo della tavola (`.btn.g`): del primario, senza fondo finché non ci si passa sopra */
 const ghostRaw = css.raw({
   display: "inline-flex",
   alignItems: "center",

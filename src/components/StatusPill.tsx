@@ -134,10 +134,10 @@ export function StatusPill({ view, onOpenJob, style, wide = false }: Props) {
             <div className={jobClass}>
               {/* Il foglio disegnato: una riga di titolo e tre di testo */}
               <span aria-hidden="true" className={sheetClass}>
-                <span className={css({ h: "3px", w: "60%", bg: "popover.sheetHeading", borderRadius: "1px" })} />
-                <span className={sheetLine} />
-                <span className={sheetLine} />
-                <span className={sheetLine} style={{ width: "70%" }} />
+                <span data-drawn className={css({ h: "3px", w: "60%", bg: "popover.sheetHeading", borderRadius: "1px" })} />
+                <span data-drawn className={sheetLine} />
+                <span data-drawn className={sheetLine} />
+                <span data-drawn className={sheetLine} style={{ width: "70%" }} />
               </span>
               <span className={css({ flex: 1, minW: 0, display: "flex", flexDirection: "column" })}>
                 <b className={css({ fontSize: "14px", fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" })}>

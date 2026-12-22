@@ -132,16 +132,16 @@ export default defineConfig({
         // La Scrivania (tavole cp/scrivania*): la zona «Stampa un file», le
         // schede Fotocopia e Scansiona, i fogli disegnati e la zona di rilascio
         desk: {
-          drop: { value: { base: "#E7E8EC", _dark: "#273045" } },
-          dropLine: { value: { base: "#B7B9BE", _dark: "#5A5E67" } },
-          dropText: { value: { base: "#5C5F66", _dark: "#BBC0CA" } },
-          kbd: { value: { base: "rgba(0,0,0,.2)", _dark: "rgba(0,0,0,.26)" } },
-          icon: { value: { base: "#E8EEFF", _dark: "#232A3F" } },
-          chevron: { value: { base: "#96989F", _dark: "#B2B7C1" } },
-          cover: { value: { base: "rgba(238,239,242,.95)", _dark: "rgba(20,27,47,.95)" } },
-          sheetLine: { value: { base: "#E6E7EB", _dark: "#E3E7F2" } },
-          sheetHeading: { value: { base: "#D0D2D6", _dark: "#CDD2DC" } },
-          sheetSmallHeading: { value: { base: "#C4C6CB", _dark: "#C2C6D1" } },
+          drop: { value: { base: "#E5DCCF", _dark: "#26302D" } },
+          dropLine: { value: { base: "#22261F55", _dark: "#F0EFE755" } },
+          dropText: { value: { base: "#50534A", _dark: "#B6BDB4" } },
+          kbd: { value: { base: "rgba(255,255,255,.18)", _dark: "rgba(0,0,0,.12)" } },
+          icon: { value: { base: "#EBE3D7", _dark: "#2F3B37" } },
+          chevron: { value: { base: "#908C80", _dark: "#ADB3AB" } },
+          cover: { value: { base: "rgba(243,238,230,.95)", _dark: "rgba(22,28,26,.95)" } },
+          sheetLine: { value: { base: "#E0D7CA", _dark: "#E5E4DC" } },
+          sheetHeading: { value: { base: "#CBC2B3", _dark: "#CCCEC6" } },
+          sheetSmallHeading: { value: { base: "#C1B8A9", _dark: "#BFC3BB" } },
           sheetMark: { value: { base: "#D07A55", _dark: "#D07A55" } },
         },
         // Sopra la barra laterale
@@ -205,21 +205,21 @@ export default defineConfig({
           mark: { value: { base: "#848176", _dark: "#A3AAA2" } },
           black: { value: { base: "#22261F", _dark: "#66716B" } },
         },
-        // Il pannello blu della Ricerca (tavole cp/ricerca e cp/ricerca-nessuna):
+        // Il pannello verde pino della Ricerca (tavole cp/ricerca e cp/ricerca-nessuna):
         // fondo, testi e i due fogli disegnati in basso, che restano carta
         welcome: {
-          bg: { value: { base: "#2035B4", _dark: "#0A1124" } },
+          bg: { value: { base: "#2E5B44", _dark: "#131917" } },
           text: { value: { base: "#FFFFFF", _dark: "#FFFFFF" } },
-          caption: { value: { base: "#BABCC1", _dark: "#B8BCC6" } },
-          detail: { value: { base: "#D4D5DA", _dark: "#D1D6E0" } },
-          sheetEdge: { value: { base: "#DEE0E4", _dark: "#DCE0EA" } },
-          sheetHeading: { value: { base: "#D0D2D6", _dark: "#D0D2D6" } },
-          sheetLine: { value: { base: "#E6E7EB", _dark: "#E3E7F2" } },
+          caption: { value: { base: "#DDE6DC", _dark: "#B3B8B0" } },
+          detail: { value: { base: "#CEC5B6", _dark: "#D1D2CA" } },
+          sheetEdge: { value: { base: "#DCD3C4", _dark: "#DCDDD5" } },
+          sheetHeading: { value: { base: "#CBC2B3", _dark: "#CCCFC7" } },
+          sheetLine: { value: { base: "#E0D7CA", _dark: "#E5E4DC" } },
         },
         // L'elenco delle stampanti trovate: il filo fra le righe e il riquadro dell'icona
         found: {
-          rowLine: { value: { base: "#EFF0F3", _dark: "#232B40" } },
-          tile: { value: { base: "#E8EEFF", _dark: "#232A3F" } },
+          rowLine: { value: { base: "#F1EBE1", _dark: "#2D3835" } },
+          tile: { value: { base: "#E4EBE2", _dark: "#2C3734" } },
         },
         // Sopra il primario (pulsanti, scelte attive): bianco sul pino, verde scurissimo sulla giada
         onPrimary: {
@@ -277,7 +277,7 @@ export default defineConfig({
           rowActive: { value: { base: "#E4EBE2", _dark: "#2C3734" } },
           rowOn: { value: { base: "#F2F5F1", _dark: "#2B3D37" } },
           // La guida della barra di avanzamento dentro una riga (tavola cp/stampante-puliziaincorso)
-          rowTrack: { value: { base: "#E7E8EC", _dark: "#273045" } },
+          rowTrack: { value: { base: "#E5DCCF", _dark: "#323F3B" } },
           // Il campo
           field: { value: { base: "#FFFFFF", _dark: "#1B2321" } },
           fieldLine: { value: { base: "#CFC6B7", _dark: "#4C5753" } },
@@ -300,22 +300,22 @@ export default defineConfig({
         },
         // Il foglio disegnato delle tavole cp (`.sheet` e `.ln`): il titolo e le righe
         sketch: {
-          heading: { value: { base: "#D0D2D6", _dark: "#CDD2DC" } },
-          line: { value: { base: "#E6E7EB", _dark: "#E3E7F2" } },
+          heading: { value: { base: "#CBC2B3", _dark: "#CCCEC6" } },
+          line: { value: { base: "#E0D7CA", _dark: "#E5E4DC" } },
         },
         // La stampante disegnata del foglio Fotocopia (cp/fotocopia*.html): il
         // corpo, la cornice e il coperchio, la fessura dell'alimentatore, il vetro
         scanner: {
-          body: { value: { base: "#373940", _dark: "#31394F" } },
-          rim: { value: { base: "#484A51", _dark: "#414A61" } },
-          slot: { value: { base: "#65686F", _dark: "#646871" } },
-          glassFrom: { value: { base: "#565960", _dark: "#555962" } },
-          glassTo: { value: { base: "#42454C", _dark: "#3C445B" } },
+          body: { value: { base: "#343830", _dark: "#3B4743" } },
+          rim: { value: { base: "#43463E", _dark: "#4A5651" } },
+          slot: { value: { base: "#5C5E55", _dark: "#646F69" } },
+          glassFrom: { value: { base: "#4F5249", _dark: "#57625D" } },
+          glassTo: { value: { base: "#3E4139", _dark: "#45514C" } },
         },
         // Il filo fra le righe delle opzioni (`.row` delle tavole cp)
-        rowDivider: { value: { base: "#EFF0F3", _dark: "#232B40" } },
+        rowDivider: { value: { base: "#F1EBE1", _dark: "#2D3835" } },
         // Il velo sotto un foglio (`.scrim` delle tavole cp)
-        scrim: { value: { base: "rgba(33,35,40,.28)", _dark: "rgba(3,7,24,.6)" } },
+        scrim: { value: { base: "rgba(34,38,31,.28)", _dark: "rgba(6,10,8,.6)" } },
         // Il fondo scuro del ritaglio e i veli sopra la Scrivania: restano scuri
         // anche in modo chiaro, ora che la barra laterale (prussian) è chiara
         // (scritto con base e _dark uguali: tutti i ruoli di primo livello hanno la stessa forma)
@@ -350,23 +350,23 @@ export default defineConfig({
         // Un foglio sopra il velo (`.dlg` delle tavole cp)
         dialog: {
           value: {
-            base: "0 30px 70px -20px rgba(33,35,40,.55)",
+            base: "0 30px 70px -20px rgba(34,38,31,.55)",
             _dark: "0 0 0 1px rgba(255,255,255,.08), 0 24px 50px -20px rgba(0,0,0,.8)",
           },
         },
-        // I fogli disegnati della Scrivania e della Fotocopia (`.sheet` delle tavole cp): un filo sotto e un'ombra lunga
+        // I fogli disegnati della Scrivania e della Fotocopia (`.sheet` delle tavole cp): un filo intorno e un'ombra lunga
         deskSheet: {
           value: {
-            base: "0 1px 0 #DEE0E4, 0 14px 30px -14px rgba(13,14,122,.4)",
+            base: "0 0 0 1px {colors.divider}, 0 14px 26px -14px rgba(34,38,31,.3)",
             _dark: "0 0 0 1px rgba(255,255,255,.06), 0 16px 32px -14px rgba(0,0,0,.85)",
           },
         },
         // I foglietti del primo uso, con il bordo sottile
-        deskSheetEdge: { value: { base: "0 0 0 1px #D9DBDF", _dark: "0 0 0 1px rgba(255,255,255,.06)" } },
-        // I fogli disegnati nel pannello blu della Ricerca
+        deskSheetEdge: { value: { base: "0 0 0 1px #D3CABB", _dark: "0 0 0 1px rgba(255,255,255,.06)" } },
+        // I fogli disegnati nel pannello della Ricerca
         welcomeSheet: {
           value: {
-            base: "0 1px 0 {colors.welcome.sheetEdge}, 0 14px 30px -14px rgba(13,14,122,.4)",
+            base: "0 0 0 1px {colors.welcome.sheetEdge}, 0 14px 26px -14px rgba(34,38,31,.3)",
             _dark: "0 0 0 1px rgba(255,255,255,.06), 0 16px 32px -14px rgba(0,0,0,.85)",
           },
         },

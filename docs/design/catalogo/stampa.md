@@ -14,7 +14,7 @@ La stampa in corso nell'editor: avanzamento, pause, gira i fogli, foglio di prov
 - Testi: pillola «Stampa relazione.pdf · foglio 2 di 3»; «Sta stampando il foglio 2»; «Stampa in corso · 3 pagine, a colori, A4»; passi «Pagine pronte 3 di 3», «Inviate alla stampante Foglio 2 di 3», «Fogli usciti 1 di 3»; «Puoi chiudere questa finestra: la stampa continua e la segui dalla pillola in alto.» e «Annulla la stampa»; oggi «0 di 3 fogli stampati · pagina 1»
 - Layout: il pannello lascia il posto a tre passi con la loro barra, pulsante in fondo
 - Componenti: passi con il segno di fatto, la barra e il conteggio; pulsante secondario rosso «Annulla la stampa»
-- Stati: il passo in corso è mirtillo, quelli fatti verdi
+- Stati: il passo in corso è del primario, quelli fatti verdi
 - Test: editor: in corso e finita
 
 ### In pausa per la carta
