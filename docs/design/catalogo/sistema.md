@@ -42,6 +42,70 @@ Le tavole di riferimento (Sistema, Stati, Palette), la pillola di stato con il s
 - Componenti: pulsanti, segmenti, campi e voci della barra laterale come nella tavola Sistema
 - Stati: sopra, premuto, scelto, fuoco da tastiera (anello di 2 px a 2 px di distanza) e spento cambiano sempre uno sfondo o un bordo, mai solo il colore del testo; oggi alcuni stati cambiano solo il testo e il fuoco non ha l'anello
 
+Valori attesi, letti da `cp/stati.html` (chiaro) e `cp/stati-scuro.html` (scuro): sfondo composto fino al primo fondo opaco, colore del bordo (anche inset) e del testo, come `#RRGGBB`; `—` = non si controlla. Sopra, premuto e fuoco si provano sull'esemplare a riposo; nel segmento il riposo è l'opzione non scelta (`B/N`) e «scelto» quella scelta (`Colori`); il fuoco è un anello (outline) e non cambia sfondo, bordo e testo, salvo il campo, il cui bordo diventa blu.
+
+| Controllo | Stato | sfondo chiaro | bordo chiaro | testo chiaro | sfondo scuro | bordo scuro | testo scuro |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| principale | riposo | `#3C5DDE` | — | `#FFFFFF` | `#3C5DDE` | — | `#FFFFFF` |
+| principale | sopra | `#3250D0` | — | `#FFFFFF` | `#3350D0` | — | `#FFFFFF` |
+| principale | premuto | `#2943C2` | — | `#FFFFFF` | `#2942C2` | — | `#FFFFFF` |
+| principale | fuoco | `#3C5DDE` | — | `#FFFFFF` | `#3C5DDE` | — | `#FFFFFF` |
+| principale | spento | `#E9EAEE` | — | `#62656C` | `#232B40` | — | `#9DA1AB` |
+| secondario | riposo | `#FFFFFF` | `#D4D6DA` | `#212328` | `#1C2338` | `#434C63` | `#E8ECF7` |
+| secondario | sopra | `#F5F7F9` | `#C2C4C9` | `#212328` | `#252D42` | `#5A5E67` | `#E8ECF7` |
+| secondario | premuto | `#ECEDF1` | `#C2C4C9` | `#212328` | `#152196` | `#5A5E67` | `#E8ECF7` |
+| secondario | fuoco | `#FFFFFF` | `#D4D6DA` | `#212328` | `#1C2338` | `#434C63` | `#E8ECF7` |
+| secondario | spento | `#E9EAEE` | — | `#62656C` | `#232B40` | — | `#9DA1AB` |
+| testo | riposo | — | — | `#3C5DDE` | — | — | `#80A1FE` |
+| testo | sopra | `#EFF3FF` | — | `#3C5DDE` | `#0D0F7C` | — | `#80A1FE` |
+| testo | premuto | `#E1EAFF` | — | `#3C5DDE` | `#141E91` | — | `#80A1FE` |
+| testo | fuoco | — | — | `#3C5DDE` | — | — | `#80A1FE` |
+| testo | spento | — | — | `#62656C` | — | — | `#9DA1AB` |
+| pericolo | riposo | `#FFFFFF` | `#EFC7B5` | `#C2410C` | `#1C2338` | `#7A3A22` | `#F08A5D` |
+| pericolo | sopra | `#FFF4EE` | `#EFC7B5` | `#C2410C` | `#2A1A14` | `#7A3A22` | `#F08A5D` |
+| pericolo | premuto | `#FEECE3` | `#E9B49B` | `#C2410C` | `#341F17` | `#7A3A22` | `#F08A5D` |
+| pericolo | fuoco | `#FFFFFF` | `#EFC7B5` | `#C2410C` | `#1C2338` | `#7A3A22` | `#F08A5D` |
+| pericolo | spento | `#E9EAEE` | — | `#62656C` | `#232B40` | — | `#9DA1AB` |
+| segmento | riposo | `#E9EAEE` | — | `#676A71` | `#1F273B` | — | `#B2B7C1` |
+| segmento | sopra | `#F5F6F7` | — | `#212328` | `#2C3447` | — | `#E8ECF7` |
+| segmento | premuto | `#FCFCFC` | — | `#212328` | `#3A4153` | — | `#FFFFFF` |
+| segmento | scelto | `#FFFFFF` | — | `#212328` | `#1C2DAB` | — | `#FFFFFF` |
+| segmento | fuoco | `#E9EAEE` | — | `#676A71` | `#1F273B` | — | `#B2B7C1` |
+| segmento | spento | `#E9EAEE` | — | `#62656C` | `#1F273B` | — | `#9DA1AB` |
+| menu | riposo | `#FFFFFF` | `#D4D6DA` | `#212328` | `#1C2338` | `#434C63` | `#E8ECF7` |
+| menu | sopra | `#F9FAFD` | `#C2C4C9` | `#212328` | `#232A3F` | `#5A5E67` | `#E8ECF7` |
+| menu | premuto | `#F0F1F4` | `#C2C4C9` | `#212328` | `#273045` | `#5A5E67` | `#E8ECF7` |
+| menu | scelto | `#F2F5FF` | `#3C5DDE` | `#212328` | `#121B8D` | `#80A1FE` | `#E8ECF7` |
+| menu | fuoco | `#FFFFFF` | `#D4D6DA` | `#212328` | `#1C2338` | `#434C63` | `#E8ECF7` |
+| menu | spento | `#F5F7F9` | `#E4E5E9` | `#62656C` | `#171E32` | `#293147` | `#9DA1AB` |
+| interruttore | riposo | `#D0D2D6` | — | — | `#3A4259` | — | — |
+| interruttore | sopra | `#C2C4C9` | — | — | `#464F66` | — | — |
+| interruttore | acceso | `#3C5DDE` | — | — | `#3C5DDE` | — | — |
+| interruttore | fuoco | `#D0D2D6` | — | — | `#3A4259` | — | — |
+| interruttore | spento | `#E4E5E9` | — | — | `#293147` | — | — |
+| voce | riposo | `#EFF3FF` | — | `#33353B` | `#080E21` | — | `#CED4E2` |
+| voce | sopra | `#E1E9FE` | — | `#33353B` | `#171E32` | — | `#CED4E2` |
+| voce | premuto | `#C7D7FF` | — | `#33353B` | `#232B3F` | — | `#CED4E2` |
+| voce | scelto | `#D1DEFE` | — | `#253CBC` | `#263873` | — | `#FFFFFF` |
+| voce | fuoco | `#EFF3FF` | — | `#33353B` | `#080E21` | — | `#CED4E2` |
+| voce | spento | `#EFF3FF` | — | `#5B5D65` | `#080E21` | — | `#9CA4B8` |
+| riga | riposo | `#FFFFFF` | — | `#212328` | `#171E32` | — | `#E8ECF7` |
+| riga | sopra | `#F5F8FF` | — | `#212328` | `#1E253A` | — | `#E8ECF7` |
+| riga | premuto | `#E8EEFF` | — | `#212328` | `#232A3F` | — | `#E8ECF7` |
+| riga | scelto | `#F2F5FF` | `#3C5DDE` | `#212328` | `#121B8D` | `#80A1FE` | `#E8ECF7` |
+| riga | fuoco | `#FFFFFF` | — | `#212328` | `#171E32` | — | `#E8ECF7` |
+| riga | spento | `#FFFFFF` | — | `#62656C` | `#171E32` | — | `#9DA1AB` |
+| campo | riposo | `#FFFFFF` | `#D4D6DA` | `#212328` | `#141B2F` | `#434C63` | `#E8ECF7` |
+| campo | sopra | `#FFFFFF` | `#AEB1B6` | `#212328` | `#141B2F` | `#3756D7` | `#E8ECF7` |
+| campo | fuoco | `#FFFFFF` | `#3C5DDE` | `#212328` | `#141B2F` | `#80A1FE` | `#E8ECF7` |
+| campo | errore | `#FFFFFF` | `#C2410C` | `#212328` | `#141B2F` | `#F08A5D` | `#E8ECF7` |
+| campo | spento | `#F5F7F9` | `#E4E5E9` | `#62656C` | `#171E32` | `#293147` | `#9DA1AB` |
+| casella | riposo | `#FFFFFF` | `#8B8D94` | — | `#141B2F` | `#898D97` | — |
+| casella | sopra | `#FFFFFF` | `#676A71` | — | `#141B2F` | `#B2B7C1` | — |
+| casella | acceso | `#3C5DDE` | — | — | `#3C5DDE` | — | — |
+| casella | fuoco | `#FFFFFF` | `#8B8D94` | — | `#141B2F` | `#898D97` | — |
+| casella | spento | `#F0F1F4` | `#D4D6DA` | — | `#1C2338` | `#31394F` | — |
+
 ### Palette Mirtillo
 - Tavola: `cp/palette.html`
 - Tavola scura: nessuna
