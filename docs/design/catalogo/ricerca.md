@@ -17,6 +17,7 @@ La ricerca della stampante al primo avvio, senza stampante salvata: trovate, nes
 - Componenti: elenco a righe alte 58 px con icona della stampante e pulsante primario a destra, pulsante fantasma «Cerca di nuovo», collegamento per l'indirizzo a mano
 - Stati: la riga sopra il mouse ha lo sfondo del sopra
 - Test: ricerca
+- Note: voce scura fatta in T28, confronto `cp/ricerca-scuro` e leggibilità verdi
 
 ### Nessuna stampante e indirizzo a mano
 - Tavola: `cp/ricerca-nessuna.html`
@@ -31,6 +32,7 @@ La ricerca della stampante al primo avvio, senza stampante salvata: trovate, nes
 - Layout: il campo dell'indirizzo è già aperto sotto il messaggio, con «Collega» accanto, senza clic in più
 - Componenti: campo con errore sotto, pulsante primario «Collega», pulsante «Cerca di nuovo»
 - Stati: il campo in errore ha il bordo rosso e il messaggio sotto; Collega spento mentre prova
+- Note: voce scura fatta in T28, confronto `cp/ricerca-nessuna-scuro` e leggibilità verdi
 
 ### Ricerca in corso
 - Tavola: nessuna
