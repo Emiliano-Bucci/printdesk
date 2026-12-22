@@ -18,6 +18,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Componenti: cartucce a soglia tratteggiata, righe con titolo, sottotitolo e pulsante a destra, dettagli tecnici richiudibili
 - Stati: i comandi di manutenzione spenti durante una stampa, con il motivo
 - Test: stampante
+- Note: voce scura fatta in T34, confronto `cp/stampante-scuro` e leggibilità verdi
 
 ### Dettagli tecnici aperti
 - Tavola: `cp/stampante-dettagli.html`
@@ -32,6 +33,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Layout: i dettagli si aprono dentro la riga, spingendo giù quelle sotto
 - Componenti: righe chiave–valore, collegamento al pannello web
 - Stati: la riga aperta ha la freccia girata
+- Note: voce scura fatta in T34, confronto `cp/stampante-dettagli-scuro` e leggibilità verdi
 
 ### A riposo
 - Tavola: `cp/stampante-riposo.html`
@@ -46,6 +48,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Layout: come «Pronta», con il punto grigio
 - Componenti: come «Pronta»
 - Stati: i comandi restano usabili: la stampante si sveglia
+- Note: voce scura fatta in T34, confronto `cp/stampante-riposo-scuro` e leggibilità verdi
 
 ### Non risponde: cosa controllare
 - Tavola: `cp/stampante-nonrisponde.html`
@@ -60,6 +63,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Layout: le quattro domande in una scheda al posto delle righe, le cartucce sbiadite
 - Componenti: elenco di controlli con icona, pulsanti «Riprova ora» e «Cerca di nuovo in rete», campo dell'indirizzo
 - Stati: le cartucce mostrano gli ultimi livelli letti, sbiadite
+- Note: voce scura fatta in T34, confronto `cp/stampante-nonrisponde-scuro` e leggibilità verdi
 
 ### Conferma della pulizia
 - Tavola: `cp/stampante-pulizia.html`
@@ -75,6 +79,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Componenti: riquadro di conferma con pulsante di testo («Annulla») e primario
 - Stati: Esc annulla, e il focus torna sulla riga
 - Test: stampante: pulizia in corso
+- Note: voce scura fatta in T34, confronto `cp/stampante-pulizia-scuro` e leggibilità verdi
 
 ### Pulizia in corso
 - Tavola: `cp/stampante-puliziaincorso.html`
@@ -90,6 +95,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Componenti: barra di avanzamento nella riga (guida `ctl.rowTrack`), barra della pillola
 - Stati: gli altri comandi spenti con il motivo, il pulsante sbiadito (opacità .45)
 - Test: stampante: pulizia in corso
+- Note: voce scura fatta in T34, confronto `cp/stampante-puliziaincorso-scuro` e leggibilità verdi
 
 ### Con un problema
 - Tavola: nessuna
