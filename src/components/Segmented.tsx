@@ -20,13 +20,19 @@ interface Props<T extends string | number> {
   hideLabel?: boolean;
   /** Opzioni da 38 px invece di 44: il foglio Fotocopia (design/proposte-ux/b4-fotocopia.html) */
   dense?: boolean;
+  /**
+   * Piccola, larga quanto le sue opzioni, a destra in una riga con l'etichetta
+   * (`.seg` delle tavole cp: il foglio Fotocopia, cp/fotocopia.html)
+   */
+  inline?: boolean;
 }
 
-export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel, dense }: Props<T>) {
+export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel, dense, inline }: Props<T>) {
+  const optionClass = (on: boolean) => (inline ? (on ? optionOnInline : optionInline) : dense ? (on ? optionOnDense : optionDense) : on ? optionOn : option);
   return (
     <div className={css({ display: "flex", flexDirection: "column", gap: "6px" })}>
       {!hideLabel && <span className={labelStyle}>{label}</span>}
-      <div role="group" aria-label={label} className={group}>
+      <div role="group" aria-label={label} className={inline ? groupInline : group}>
         {options.map((o) => {
           const on = o.value === value;
           return (
@@ -39,7 +45,7 @@ export function Segmented<T extends string | number>({ label, options, value, on
               disabled={disabled || o.disabled}
               title={o.title}
               onClick={() => onChange(o.value)}
-              className={dense ? (on ? optionOnDense : optionDense) : on ? optionOn : option}
+              className={optionClass(on)}
             >
               {o.label}
             </button>
@@ -87,3 +93,8 @@ const optionOn = css(optionOnRaw);
 const denseRaw = css.raw({ minH: "38px" });
 const optionDense = css(optionRaw, denseRaw);
 const optionOnDense = css(optionOnRaw, denseRaw);
+// `.seg` delle tavole cp: guida di 2 px, opzioni alte 28 px larghe quanto il testo
+const groupInline = css({ display: "inline-flex", bg: "soft", borderRadius: "8px", p: "2px" });
+const inlineRaw = css.raw({ flex: "none", minH: "28px", h: "28px", px: "11px", borderRadius: "6px", fontSize: "13px" });
+const optionInline = css(optionRaw, inlineRaw);
+const optionOnInline = css(optionOnRaw, inlineRaw);

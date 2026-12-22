@@ -296,6 +296,24 @@ export default defineConfig({
           edge: { value: "#CFDDEE" },
           tint: { value: "#9CC3E4" },
         },
+        // Il foglio disegnato delle tavole cp (`.sheet` e `.ln`): il titolo e le righe
+        sketch: {
+          heading: { value: { base: "#D0D2D6", _dark: "#CDD2DC" } },
+          line: { value: { base: "#E6E7EB", _dark: "#E3E7F2" } },
+        },
+        // La stampante disegnata del foglio Fotocopia (cp/fotocopia*.html): il
+        // corpo, la cornice e il coperchio, la fessura dell'alimentatore, il vetro
+        scanner: {
+          body: { value: { base: "#373940", _dark: "#31394F" } },
+          rim: { value: { base: "#484A51", _dark: "#414A61" } },
+          slot: { value: { base: "#65686F", _dark: "#646871" } },
+          glassFrom: { value: { base: "#565960", _dark: "#555962" } },
+          glassTo: { value: { base: "#42454C", _dark: "#3C445B" } },
+        },
+        // Il filo fra le righe delle opzioni (`.row` delle tavole cp)
+        rowDivider: { value: { base: "#EFF0F3", _dark: "#232B40" } },
+        // Il velo sotto un foglio (`.scrim` delle tavole cp)
+        scrim: { value: { base: "rgba(33,35,40,.28)", _dark: "rgba(3,7,24,.6)" } },
         // Il fondo scuro del ritaglio e i veli sopra la Scrivania: restano scuri
         // anche in modo chiaro, ora che la barra laterale (prussian) è chiara
         // (scritto con base e _dark uguali: tutti i ruoli di primo livello hanno la stessa forma)
@@ -327,7 +345,14 @@ export default defineConfig({
             _dark: "0 0 0 1px rgba(255,255,255,.08), 0 24px 50px -20px rgba(0,0,0,.8)",
           },
         },
-        // I fogli disegnati della Scrivania: un filo sotto e un'ombra lunga
+        // Un foglio sopra il velo (`.dlg` delle tavole cp)
+        dialog: {
+          value: {
+            base: "0 30px 70px -20px rgba(33,35,40,.55)",
+            _dark: "0 0 0 1px rgba(255,255,255,.08), 0 24px 50px -20px rgba(0,0,0,.8)",
+          },
+        },
+        // I fogli disegnati della Scrivania e della Fotocopia (`.sheet` delle tavole cp): un filo sotto e un'ombra lunga
         deskSheet: {
           value: {
             base: "0 1px 0 #DEE0E4, 0 14px 30px -14px rgba(13,14,122,.4)",
@@ -353,6 +378,13 @@ export default defineConfig({
         preview: { value: { base: "drop-shadow(0 10px 14px rgba(33,35,40,.22))", _dark: "drop-shadow(0 10px 14px rgba(0,0,0,.6))" } },
       },
       gradients: {
+        // Il vetro della stampante disegnata del foglio Fotocopia
+        scannerGlass: {
+          value: {
+            base: "linear-gradient(135deg, {colors.scanner.glassFrom}, {colors.scanner.glassTo})",
+            _dark: "linear-gradient(135deg, {colors.scanner.glassFrom}, {colors.scanner.glassTo})",
+          },
+        },
         // Il pannello della ricerca: la barra laterale, appena più profonda in basso
         printerZone: {
           value: {
