@@ -1,7 +1,8 @@
 """Genera gli SVG del logo di PrintDesk (Pronta · Frontale).
 
 Le forme sono scritte a mano qui sotto (coordinate su griglia 1024, 32 e 16).
-Il testo dei logotipi diventa tracciato a partire da design/fredoka.woff2, così gli
+Il testo dei logotipi diventa tracciato a partire da public/fonts/bricolage-grotesque.woff2
+(peso 700, la stessa voce dell'app), così gli
 SVG non dipendono dal font installato. "HP" dentro i simboli è un lettering a tratto
 arrotondato disegnato qui, non il logo HP.
 
@@ -25,18 +26,22 @@ HERE = Path(__file__).resolve().parent
 LOGO = HERE.parent
 DESIGN = LOGO.parent
 
-# --- Palette (docs/PIANO.md, panda.config.ts) -----------------
-PRUSSIA = "#12305C"      # testo chiaro / blu di Prussia
-ZONE_A, ZONE_B, ZONE_C = "#1E4A86", "#12305C", "#0E2749"  # sfumato della zona stampante
-PRIMARY = "#1F4F96"
-PRIMARY_D = "#2F6CC7"
-LIGHT = "#E8F0F9"        # zona chiara
-TEXT_D = "#EAF1FA"
-SUB = "#4A6488"
-SUB_D = "#A3B7D3"
-AZZURRO = "#CFE0F5"      # azzurro su scuro
-HAIR = "#CFDDEE"
+# --- Palette Mirtillo (.agents/design-context.md, panda.config.ts) -----------
+PRUSSIA = "#1E31B1"      # testo chiaro / mirtillo profondo
+ZONE_A, ZONE_B, ZONE_C = "#304CCC", "#1E31B1", "#121A8C"  # sfumato della zona stampante
+PRIMARY = "#3C5DDE"
+PRIMARY_D = "#6C91FE"
+LIGHT = "#F1F5FF"        # zona chiara
+TEXT_D = "#E8ECF7"
+SUB = "#5B5D65"
+SUB_D = "#AAAEB8"
+AZZURRO = "#C3D4FE"      # azzurro su scuro
+HAIR = "#D2D4D8"
 WHITE = "#FFFFFF"
+
+# Il font dei logotipi: lo stesso dell'app (Bricolage Grotesque, peso 700)
+FONT = DESIGN.parent / "public" / "fonts" / "bricolage-grotesque.woff2"
+LOGO_WEIGHT = 700
 
 
 # --- Font → tracciati ---------------------------------------------------------
@@ -45,12 +50,18 @@ _fonts: dict[int, TTFont] = {}
 
 def font(weight: int) -> TTFont:
     if weight not in _fonts:
-        f = TTFont(str(DESIGN / "fredoka.woff2"))
-        _fonts[weight] = instancer.instantiateVariableFont(f, {"wght": weight})
+        f = TTFont(str(FONT))
+        if "fvar" in f:
+            axes = {a.axisTag: a for a in f["fvar"].axes}
+            loc = {"wght": max(axes["wght"].minValue, min(axes["wght"].maxValue, weight))}
+            # Gli altri assi (es. opsz, wdth) restano al loro valore di default
+            loc |= {tag: a.defaultValue for tag, a in axes.items() if tag != "wght"}
+            f = instancer.instantiateVariableFont(f, loc)
+        _fonts[weight] = f
     return _fonts[weight]
 
 
-def text_path(text: str, x: float, baseline: float, size: float, weight: int = 600,
+def text_path(text: str, x: float, baseline: float, size: float, weight: int = LOGO_WEIGHT,
               tracking: float = -0.035) -> tuple[str, float]:
     """Restituisce (d, larghezza) del testo come un unico tracciato."""
     f = font(weight)
@@ -227,13 +238,13 @@ def svg_logotype(p, dark=False, hp=True, pid=None) -> str:
     size = 104
     mode, sub = p["sub"]
     if mode == "below" and hp:
-        d, w = text_path("PrintDesk", x, 128, size, 600)
+        d, w = text_path("PrintDesk", x, 128, size, LOGO_WEIGHT)
         parts.append(f'<path d="{d}" fill="{text_c}"/>')
         d2, w2 = text_path(sub, x + 4, 190, 46, 500, 0.0)
         parts.append(f'<path d="{d2}" fill="{sub_c}"/>')
         width = x + max(w, w2) + 28
     else:
-        d, w = text_path("PrintDesk", x, 158, size, 600)
+        d, w = text_path("PrintDesk", x, 158, size, LOGO_WEIGHT)
         parts.append(f'<path d="{d}" fill="{text_c}"/>')
         width = x + w + 28
     width = math.ceil(width)

@@ -2,7 +2,8 @@
 
 PNG per src-tauri/icons (32, 128, 128@2x, 256, 512, 1024), icon.icns, icon.ico,
 icon.svg e favicon (SVG e ICO). Fino a 32 px usa le versioni disegnate a mano (32 e 16), da 48 px
-in su l'icona 1024. Non tocca src-tauri/icons: copiarli lì è un passo a parte.
+in su l'icona 1024. Poi copia il set con «HP» in src-tauri/icons/ e public/, e
+ridisegna dall'icona 1024 le icone di Windows (Square*Logo.png, StoreLogo.png).
 
 Uso (dopo genera.py; serve resvg-py + pillow, e iconutil di macOS):
     /tmp/ft/bin/pip install resvg-py pillow
@@ -79,6 +80,27 @@ def export(dest: Path, hp: bool) -> list[str]:
     return written
 
 
+# Le icone di Windows di Tauri: misure dai nomi, disegnate dall'icona 1024
+WINDOWS_ICONS = {f"Square{s}x{s}Logo.png": s for s in (30, 44, 71, 89, 107, 142, 150, 284, 310)} | {"StoreLogo.png": 50}
+
+
+def install(src: Path) -> list[str]:
+    """Copia il set con «HP» nell'app: src-tauri/icons/ e public/."""
+    repo = LOGO.parent.parent
+    icons, public = repo / "src-tauri" / "icons", repo / "public"
+    written = []
+    for name in ("32x32.png", "128x128.png", "128x128@2x.png", "icon.png", "icon.icns", "icon.ico"):
+        shutil.copyfile(src / name, icons / name)
+        written.append(str((icons / name).relative_to(repo)))
+    for name, size in WINDOWS_ICONS.items():
+        (icons / name).write_bytes(png(source(size, True), size))
+        written.append(str((icons / name).relative_to(repo)))
+    for name in ("favicon.svg", "favicon.ico"):
+        shutil.copyfile(src / name, public / name)
+        written.append(str((public / name).relative_to(repo)))
+    return written
+
+
 if __name__ == "__main__":
-    out = export(OUT, hp=True) + export(OUT / "senza-hp", hp=False)
+    out = export(OUT, hp=True) + export(OUT / "senza-hp", hp=False) + install(OUT)
     print("\n".join(out))
