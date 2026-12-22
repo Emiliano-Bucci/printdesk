@@ -5,8 +5,8 @@
 // "Formato" (PDF, JPEG), la riga sulle pagine e "Salva in Documenti", che
 // chiama save_pages e crea un documento nuovo in cima a Documenti. Per una
 // scansione di Documenti con una pagina ritagliata c'è anche il gruppo "Con
-// il ritaglio": "Salva come nuovo" ("<nome> ritagliato") o "Sostituisci
-// l'originale" (replace_pages, la voce resta al suo posto). Il pulsante
+// il ritaglio": "Nuovo" ("<nome> ritagliato") o "Sostituisci"
+// (replace_pages, la voce resta al suo posto). Il pulsante
 // "Salva in Documenti" dell'intestazione (lotto 3) non c'è più: i suoi casi,
 // che stavano in e2e/editor-save.spec.ts, sono qui con la scheda.
 //
@@ -56,7 +56,7 @@ const RELAZIONE_PRINT = PRINTS[0].entry;
 
 const SAVE = "Salva in Documenti";
 const REPLACE = "Sostituisci in Documenti";
-const ALL_PAGES = "Si salvano tutte le pagine, nell'ordine del documento.";
+const ALL_PAGES = "Si salvano tutte le pagine, nell'ordine della colonna.";
 const NO_UNDO = "L'originale in Documenti diventa questo documento. Non si torna indietro.";
 const SAVE_ERROR = /^Non ho salvato in Documenti/;
 /** I pixel per millimetro delle pagine salvate (300 dpi) */
@@ -365,8 +365,8 @@ test("salva-ritaglio-come-nuovo: una scansione aperta da Documenti con una pagin
 
   await chooseTab(page, "Salva");
   await expect(group(page, "Con il ritaglio")).toBeVisible();
-  await expect(option(page, "Con il ritaglio", "Salva come nuovo")).toHaveAttribute("aria-pressed", "true");
-  await expect(option(page, "Con il ritaglio", "Sostituisci l'originale")).toHaveAttribute("aria-pressed", "false");
+  await expect(option(page, "Con il ritaglio", "Nuovo")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "Con il ritaglio", "Sostituisci")).toHaveAttribute("aria-pressed", "false");
   await expect(saveButton(page)).toBeVisible();
   await expect(replaceButton(page)).toHaveCount(0);
   await saveButton(page).click();
@@ -403,8 +403,8 @@ test("salva-ritaglio-come-nuovo: una scansione aperta dalla Scrivania (Modifica)
   await cropSquare(page);
 
   await chooseTab(page, "Salva");
-  await expect(option(page, "Con il ritaglio", "Salva come nuovo")).toHaveAttribute("aria-pressed", "true");
-  await expect(option(page, "Con il ritaglio", "Sostituisci l'originale")).toHaveAttribute("aria-pressed", "false");
+  await expect(option(page, "Con il ritaglio", "Nuovo")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "Con il ritaglio", "Sostituisci")).toHaveAttribute("aria-pressed", "false");
   await saveButton(page).click();
   const saved = await firstSaved(page);
   expect(saved.name).toBe("Bolletta luce ritagliato");
@@ -433,8 +433,8 @@ test("salva-ritaglio-come-nuovo: una scansione appena fatta (Scansiona, poi Fatt
 
   await chooseTab(page, "Salva");
   await expect(group(page, "Con il ritaglio")).toBeVisible();
-  await expect(option(page, "Con il ritaglio", "Salva come nuovo")).toHaveAttribute("aria-pressed", "true");
-  await expect(option(page, "Con il ritaglio", "Sostituisci l'originale")).toHaveAttribute("aria-pressed", "false");
+  await expect(option(page, "Con il ritaglio", "Nuovo")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "Con il ritaglio", "Sostituisci")).toHaveAttribute("aria-pressed", "false");
   await saveButton(page).click();
   // Il secondo save_pages: quello del ritaglio, dopo quello di Fatto
   await expect.poll(async () => (await savedPages(page)).length, { timeout: 30_000 }).toBe(2);
@@ -463,9 +463,9 @@ test("salva-ritaglio-sostituisce: Sostituisci l'originale chiama replace_pages c
   const size = await cropSquare(page);
 
   await chooseTab(page, "Salva");
-  await option(page, "Con il ritaglio", "Sostituisci l'originale").click();
-  await expect(option(page, "Con il ritaglio", "Sostituisci l'originale")).toHaveAttribute("aria-pressed", "true");
-  await expect(option(page, "Con il ritaglio", "Salva come nuovo")).toHaveAttribute("aria-pressed", "false");
+  await option(page, "Con il ritaglio", "Sostituisci").click();
+  await expect(option(page, "Con il ritaglio", "Sostituisci")).toHaveAttribute("aria-pressed", "true");
+  await expect(option(page, "Con il ritaglio", "Nuovo")).toHaveAttribute("aria-pressed", "false");
   await expect(saveTab(page).getByText(NO_UNDO, { exact: true })).toBeVisible();
   // Il pulsante cambia nome con la sostituzione
   await expect(saveButton(page)).toHaveCount(0);
@@ -511,7 +511,7 @@ test("salva-sostituisci-solo-scansioni: un file scelto dal Mac, ritagliato, non 
   await expect(saveButton(page)).toBeVisible();
   await expect(group(page, "Formato")).toBeVisible();
   await expect(group(page, "Con il ritaglio")).toHaveCount(0);
-  await expect(saveTab(page).getByRole("button", { name: "Sostituisci l'originale", exact: true })).toHaveCount(0);
+  await expect(saveTab(page).getByRole("button", { name: "Sostituisci", exact: true })).toHaveCount(0);
   await expect(replaceButton(page)).toHaveCount(0);
 });
 
@@ -620,7 +620,7 @@ test("salva-documenti-errore: se replace_pages fallisce c'è un avviso che comin
   }, DISK_FULL);
 
   await chooseTab(page, "Salva");
-  await option(page, "Con il ritaglio", "Sostituisci l'originale").click();
+  await option(page, "Con il ritaglio", "Sostituisci").click();
   await replaceButton(page).click();
   await expect(saveAlert(page)).toBeVisible({ timeout: 30_000 });
   await expect(saveAlert(page)).toHaveText(SAVE_ERROR);

@@ -2,7 +2,7 @@
 // sulla finestra o aggiunti), le loro pagine e come stamparle.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { allPages, extendList, listFromRange, movePage, parseRange, rangeOf, togglePage, type PageList } from "./pageRange";
-import { joinDocuments, openDocument, openDocuments, pageImage, withCrops, type Fit, type Opened, type PageDocument } from "./pages";
+import { joinDocuments, openDocument, openDocuments, pageImage, shownTurns, withCrops, type Fit, type Opened, type PageDocument, type PageSize } from "./pages";
 import type { PrintSettings } from "./printOptions";
 import type { PrintRecord } from "./printRecord";
 
@@ -101,9 +101,10 @@ export interface EditorDraft extends PrintDraft {
   /**
    * Tutte le pagine del documento, nell'ordine del documento, come JPEG alla
    * loro misura vera (pageImage, a CROP_DPI): quelle ritagliate con il loro
-   * JPEG. Rifiuta se nel frattempo si è aperto un altro documento.
+   * JPEG. Con `turns` le pagine girate escono come le mostra l'anteprima sul
+   * foglio `sheet` (shownTurns); senza, tutte com'erano. Rifiuta se nel frattempo si è aperto un altro documento.
    */
-  pageJpegs: () => Promise<Blob[]>;
+  pageJpegs: (turns?: Readonly<Record<number, number>>, sheet?: PageSize | null) => Promise<Blob[]>;
 }
 
 interface Cropped {
@@ -374,16 +375,20 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     return true;
   }, []);
 
-  const pageJpegs = useCallback(async () => {
+  const pageJpegs = useCallback(async (turns: Readonly<Record<number, number>> = {}, sheet: PageSize | null = null) => {
     const mine = generation.current;
     const current = docRef.current;
     if (!current) throw new Error("Il documento non è ancora aperto");
-    const changed = () => generation.current !== mine || !docRef.current;
+    // Anche un ritaglio applicato intanto: ha già la rotazione dentro, e la pagina girerebbe due volte
+    const crops = croppedRef.current;
+    const changed = () => generation.current !== mine || !docRef.current || croppedRef.current !== crops;
+    const turned = await shownTurns(current, turns, sheet);
     const out: Blob[] = [];
     // Una pagina alla volta: a 300 dpi ognuna occupa decine di MB mentre si disegna
     for (let n = 1; n <= current.pages; n++) {
-      const crop = croppedRef.current[n];
-      out.push(crop ? crop.file : (await pageImage(current, n)).jpeg);
+      const crop = crops[n];
+      const turn = turned[n] ?? 0;
+      out.push(crop && !turn ? crop.file : (await pageImage(current, n, undefined, turn)).jpeg);
       if (changed()) throw new Error("Il documento è cambiato: non l'ho salvato");
     }
     return out;

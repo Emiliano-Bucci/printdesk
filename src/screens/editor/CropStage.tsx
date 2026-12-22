@@ -763,7 +763,7 @@ const ratioBlock = css({
   gap: "8px",
   pt: "6px",
   pb: "14px",
-  borderBottom: "1px solid {colors.editor.rowLine}",
+  borderBottom: "1px solid {colors.rowDivider}",
   // La guida è larga quanto il pannello, le opzioni quanto il loro testo
   "& [role=group]": { alignSelf: "stretch" },
 });
@@ -775,11 +775,11 @@ const turnRow = css({
   justifyContent: "space-between",
   gap: "12px",
   minH: "48px",
-  borderBottom: "1px solid {colors.editor.rowLine}",
+  borderBottom: "1px solid {colors.rowDivider}",
 });
 const turnButton = css(buttonSecondaryRaw, { w: "34px", h: "30px", minH: "30px", px: 0 });
 
-const straightenBlock = css({ py: "12px", borderBottom: "1px solid {colors.editor.rowLine}" });
+const straightenBlock = css({ py: "12px", borderBottom: "1px solid {colors.rowDivider}" });
 const angleValue = css({ fontWeight: "bold", fontVariantNumeric: "tabular-nums" });
 const ticks = css({ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "muted", fontVariantNumeric: "tabular-nums" });
 

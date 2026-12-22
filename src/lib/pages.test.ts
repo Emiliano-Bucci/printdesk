@@ -13,6 +13,7 @@ import {
   pagesProblem,
   placement,
   shouldRotate,
+  shownTurns,
   type Fit,
   type PageDocument,
   withCrops,
@@ -120,6 +121,28 @@ describe("rotazione scelta", () => {
 
   it("capovolta per il retro, sopra la rotazione scelta", () => {
     expect(placement(100, 200, 100, 200, { turns: 3, upsideDown: true }).rotation).toBe(90);
+  });
+});
+
+describe("shownTurns: come escono le pagine girate", () => {
+  const A4 = { widthHmm: 21000, heightHmm: 29700 };
+  const LANDSCAPE = { widthHmm: 29700, heightHmm: 21000 };
+  const measure = async (n: number) => (n === 2 ? LANDSCAPE : A4);
+
+  it("non toccate o rimesse com'erano: niente", async () => {
+    expect(await shownTurns({ measure }, {}, A4)).toEqual({});
+    expect(await shownTurns({ measure }, { 1: 0, 2: 0, 3: 4 }, A4)).toEqual({});
+  });
+
+  it("la rotazione automatica più quella scelta; dritta in tutto non c'è", async () => {
+    expect(await shownTurns({ measure }, { 1: 1, 2: 3 }, A4)).toEqual({ 1: 1 });
+    expect(await shownTurns({ measure }, { 2: 1 }, A4)).toEqual({ 2: 2 });
+    expect(await shownTurns({ measure }, { 2: -1, 3: -1 }, A4)).toEqual({ 3: 3 });
+  });
+
+  it("segue il foglio; senza foglio resta quella scelta", async () => {
+    expect(await shownTurns({ measure }, { 1: 1, 2: 3 }, LANDSCAPE)).toEqual({ 1: 2, 2: 3 });
+    expect(await shownTurns({ measure }, { 1: 1, 2: 3 }, null)).toEqual({ 1: 1, 2: 3 });
   });
 });
 

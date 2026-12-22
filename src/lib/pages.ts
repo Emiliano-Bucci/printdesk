@@ -717,15 +717,42 @@ export interface PageImage {
 /**
  * La pagina n intera alla sua misura vera, a CROP_DPI: una pagina PDF resa a
  * 300 dpi, una foto con i suoi pixel se è a 300 dpi. La disegna lo stesso
- * codice della stampa, su un foglio grande quanto la pagina.
+ * codice della stampa, su un foglio grande quanto la pagina. Con `turns` la
+ * pagina esce girata di quei quarti in senso orario, sul foglio girato anche lui.
  */
-export async function pageImage(doc: PageDocument, n: number, signal?: AbortSignal): Promise<PageImage> {
+export async function pageImage(doc: PageDocument, n: number, signal?: AbortSignal, turns = 0): Promise<PageImage> {
   const size = await doc.measure(n);
   throwIfAborted(signal);
-  const sheet = { widthHmm: size.widthHmm, heightHmm: size.heightHmm, dpi: CROP_DPI, quality: 0.95 };
+  const [widthHmm, heightHmm] = turns % 2 ? [size.heightHmm, size.widthHmm] : [size.widthHmm, size.heightHmm];
+  const sheet = { widthHmm, heightHmm, dpi: CROP_DPI, quality: 0.95 };
   const { width, height } = sheetPixels(sheet.widthHmm, sheet.heightHmm, CROP_DPI);
-  const jpeg = await doc.render(n, sheet, { fit: "fit" }, signal);
-  return { jpeg, width, height, dpi: width / (size.widthHmm / 100 / MM_PER_INCH) };
+  // Sul foglio girato la rotazione automatica fa già un quarto: gli altri li aggiunge `turns`
+  const auto = shouldRotate(size.widthHmm, size.heightHmm, width, height) ? 1 : 0;
+  const jpeg = await doc.render(n, sheet, { fit: "fit", turns: turns - auto }, signal);
+  return { jpeg, width, height, dpi: width / (widthHmm / 100 / MM_PER_INCH) };
+}
+
+/**
+ * I quarti di giro con cui escono le pagine, per numero di pagina, come le
+ * mostra l'anteprima sul foglio `sheet`: una pagina girata dall'utente ha la
+ * rotazione automatica più la sua (placement), una non girata esce com'è e
+ * non c'è, come una che in tutto torna dritta. Senza foglio l'automatica non c'è.
+ */
+export async function shownTurns(
+  doc: Pick<PageDocument, "measure">,
+  turns: Readonly<Record<number, number>>,
+  sheet: PageSize | null,
+): Promise<Record<number, number>> {
+  const out: Record<number, number> = {};
+  for (const [key, turn] of Object.entries(turns)) {
+    if (turn % 4 === 0) continue;
+    const page = Number(key);
+    const size = await doc.measure(page);
+    const { widthHmm, heightHmm } = sheet ?? size;
+    const quarters = placement(size.widthHmm, size.heightHmm, widthHmm, heightHmm, { turns: turn }).rotation / 90;
+    if (quarters) out[page] = quarters;
+  }
+  return out;
 }
 
 /** Come si ritaglia: in pixel della pagina già girata di `turns` quarti */

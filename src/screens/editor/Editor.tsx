@@ -187,8 +187,8 @@ export function Editor({
     onCropFirst?.();
   }, [cropFirst, docKey, firstPage, rs, onCropFirst]);
 
-  const save = useDocSave(draft, source, onSavePages, onReplacePages, onSaved);
-  const share = useDocShare(draft);
+  const save = useDocSave(draft, print.media, source, onSavePages, onReplacePages, onSaved);
+  const share = useDocShare(draft, print.media);
   // La scheda scelta vale per il documento in cui è stata scelta: un altro riparte da Stampa
   const [tabPick, setTabPick] = useState<{ doc: PageDocument | null; tab: EditorTab } | null>(null);
   const tab = tabPick && tabPick.doc === docKey ? tabPick.tab : "Stampa";
