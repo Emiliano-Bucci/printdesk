@@ -188,7 +188,7 @@ test.describe("schermate", () => {
     await expect(ink).toBeVisible({ timeout: 10_000 });
     await expect(ink).toContainText("Restano circa 20 pagine a colori.");
     await expect(desk(page).getByRole("region", { name: "Recenti" })).toBeVisible();
-    await expectBandOnTop(page, ink, ["Compra cartucce"]);
+    await expectBandOnTop(page, ink, []);
 
     await openApp(page, { scenario: "nuovo-indirizzo-documenti", savedStatus: "pronta" });
     await expect(zoneWord(page)).toHaveText("Non risponde");

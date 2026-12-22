@@ -7,6 +7,7 @@
 // quello delle tavole: i comandi "clean", "align", "test-page" di DETAILS; il
 // finto backend tiene la stampante occupata per maintenanceBusyMs (150 s:
 // «al massimo 3 minuti»).
+import type { Locator } from "@playwright/test";
 import { backend, expect, test } from "./fixtures";
 import { maintenanceButton, maintenanceRow, openPrinterPage, printerTitle } from "./aiuti/stampante";
 
@@ -37,6 +38,21 @@ test("manutenzione: conferma della pulizia", async ({ page }) => {
   await expect(clean.getByText(CLEAN_EXPLAINED)).toHaveCount(0);
 
   expect(await backend(page, "maintenance")).toEqual([]);
+});
+
+// T39: la conferma aperta non sta attaccata al titolo, e i pulsanti hanno il loro spazio
+test("manutenzione: spazi della conferma", async ({ page }) => {
+  await openPrinterPage(page, "stampante-colore-basso");
+  await maintenanceButton(page, "Pulisci").click();
+  const clean = maintenanceRow(page, "Pulisci le testine");
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const head = await box(clean.getByRole("button", { expanded: true }));
+  const text = await box(clean.getByText(CLEAN_EXPLAINED));
+  const cancel = await box(clean.getByRole("button", { name: "Annulla", exact: true }));
+  const go = await box(clean.getByRole("button", { name: "Pulisci le testine", exact: true }));
+  expect(text.y - (head.y + head.height), "fra la riga e la spiegazione").toBeGreaterThanOrEqual(12);
+  expect(Math.min(cancel.y, go.y) - (text.y + text.height), "fra la spiegazione e i pulsanti").toBeGreaterThanOrEqual(16);
+  expect(go.x - (cancel.x + cancel.width), "fra un pulsante e l'altro").toBeGreaterThanOrEqual(12);
 });
 
 test("manutenzione: pulizia in corso", async ({ page }) => {

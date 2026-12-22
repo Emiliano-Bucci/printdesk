@@ -17,7 +17,6 @@ import {
   navItem,
   openApp,
   openPrint,
-  openPrinterFromPill,
   printButton,
   printTile,
   scanTile,
@@ -150,9 +149,9 @@ test("un pulsante che cambia pagina porta il focus sul titolo della nuova", asyn
   await expect(navItem(page, "Documenti")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Documenti", level: 2 })).toBeFocused();
 
-  await goTo(page, "Scrivania");
-  // Dal riquadro della pillola (T6: il blocco di stato e il suo «Dettagli» non ci sono più)
-  await openPrinterFromPill(page);
+  // «Cosa controllare», nella fascia della stampante che non risponde
+  await openApp(page, { scenario: "non-risponde", savedStatus: "pronta" });
+  await desk(page).getByRole("button", { name: "Cosa controllare" }).click();
   await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeFocused();
 });

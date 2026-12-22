@@ -549,7 +549,6 @@ export function Shell(props: {
       <StatusPill
         view={page === "editor" ? view : { ...view, pill: pagePill(view) }}
         wide={page !== "editor"}
-        onPrinter={() => goInside("stampante")}
         onOpenJob={() => goInside("editor")}
         // Metà finestra più metà barra: lo spostamento quando l'editor prende
         // la finestra intera è una trasformazione, che arriva con il cambio di pagina

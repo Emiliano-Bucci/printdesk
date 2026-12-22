@@ -134,19 +134,8 @@ export const pillWord = (page: Page) => pillPart(page, "word");
 export const pillDetail = (page: Page) => pillPart(page, "detail");
 export type PillPart = "dot" | "word" | "detail" | "cartridge" | "arrow" | "progress";
 export const pillPart = (page: Page, part: PillPart) => pill(page).locator(`[data-part="${part}"]`);
-/** Il riquadro che la pillola apre: inchiostro, stampa in corso, collegamenti */
+/** Il riquadro che la pillola apre: inchiostro e stampa in corso */
 export const pillPanel = (page: Page) => page.getByRole("dialog", { name: "Stato della stampante" });
-
-/**
- * La pagina Stampante dal riquadro della pillola: il collegamento «Stampante
- * e manutenzione» (T6, prima «Dettagli e manutenzione» del blocco di stato)
- */
-export async function openPrinterFromPill(page: Page) {
-  await pill(page).click();
-  const name = "Stampante e manutenzione";
-  const panel = pillPanel(page);
-  await panel.getByRole("button", { name, exact: true }).or(panel.getByRole("link", { name, exact: true })).click();
-}
 
 /** I colori del pallino della pillola, dalla tavola Sistema (tema chiaro) */
 export const PILL_DOT = {

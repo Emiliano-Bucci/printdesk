@@ -10,7 +10,7 @@ async function expectDot(page: Page, color: string) {
   await expect.poll(() => pillDotColor(page)).toBe(color);
 }
 
-/** Un collegamento del riquadro: pulsante o link, come lo disegna l'app */
+/** «Apri» nel riquadro: pulsante o link, come lo disegna l'app */
 const panelLink = (page: Page, name: string) =>
   pillPanel(page).getByRole("button", { name, exact: true }).or(pillPanel(page).getByRole("link", { name, exact: true }));
 
@@ -55,8 +55,6 @@ test("pillola: riquadro dell'inchiostro", async ({ page }) => {
   await expect(panel.getByText("≈ 115 pagine", { exact: true })).toBeVisible();
   await expect(panel).toContainText("Le pagine sono una stima sulla resa dichiarata delle cartucce HP 302.");
   await expect(panel).toContainText("La linea tratteggiata è il 20%: lì ti avvisiamo.");
-  await expect(panelLink(page, "Stampante e manutenzione")).toBeVisible();
-  await expect(panelLink(page, "Cartucce HP 302")).toBeVisible();
 
   // Esc chiude, e il fuoco torna alla pillola
   await page.keyboard.press("Escape");
@@ -70,12 +68,27 @@ test("pillola: riquadro dell'inchiostro", async ({ page }) => {
   await page.mouse.click(page.viewportSize()!.width - 20, 14);
   await expect(panel).toHaveCount(0);
   await expect(pill(page)).toBeFocused();
+});
 
-  // Il collegamento porta alla pagina Stampante, e il riquadro si chiude
+// T39: il riquadro dice l'inchiostro, la stampa in corso e la nota, senza collegamenti
+test("pillola: nessun link nel riquadro", async ({ page }) => {
+  await openApp(page);
+  await expect(pillWord(page)).toHaveText("Pronta");
   await pill(page).click();
-  await panelLink(page, "Stampante e manutenzione").click();
+  const panel = pillPanel(page);
+  await expect(panel).toContainText("Le pagine sono una stima");
+  await expect(panel.getByRole("button")).toHaveCount(0);
+  await expect(panel.getByRole("link")).toHaveCount(0);
+});
+
+test("pillola: la pagina Stampante dalla barra laterale", async ({ page }) => {
+  await openApp(page);
+  await expect(pillWord(page)).toHaveText("Pronta");
+  await pill(page).click();
+  await expect(pillPanel(page)).toBeVisible();
+  await navItem(page, "Stampante").click();
   await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
-  await expect(panel).toHaveCount(0);
+  await expect(pillPanel(page)).toHaveCount(0);
 });
 
 test("pillola: stampa in corso", async ({ page }) => {

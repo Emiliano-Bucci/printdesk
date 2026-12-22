@@ -7,8 +7,6 @@ export const LOW_INK_PERCENT = 20;
 
 /** La cartuccia della OfficeJet 3833: HP 302, nera e tricromia */
 const CARTRIDGE = "302";
-/** Dove si comprano le cartucce della OfficeJet 3833 */
-export const CARTRIDGES_URL = "https://www.hp.com/it-it/shop/cartucce-inchiostro-hp-302";
 /** Pagine ISO di una HP 302 piena, per stimare quante ne restano dal livello */
 const HP302_YIELD = { black: 190, color: 165 } as const;
 

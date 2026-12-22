@@ -148,7 +148,7 @@ const BANDS: BandCase[] = [
     primary: "Riprova ora",
     secondary: ["Cosa controllare"],
   },
-  { tone: "ambra", scenario: "inchiostro-basso", title: "Colore quasi finito", primary: null, secondary: ["Compra cartucce"] },
+  { tone: "ambra", scenario: "inchiostro-basso", title: "Colore quasi finito", primary: null, secondary: [] },
   {
     tone: "blu",
     scenario: "nuovo-indirizzo",

@@ -8,7 +8,6 @@ import {
   goTo,
   navItem,
   openApp,
-  openPrinterFromPill,
   pill,
   pillPart,
   printTile,
@@ -253,7 +252,7 @@ test("Pannello web apre l'indirizzo della stampante nel browser", async ({ page 
 test("pagina Stampante: stato, cartucce, collegamento; dettagli tecnici chiusi", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await openPrinterFromPill(page);
+  await goTo(page, "Stampante");
   await expect(sections(page).getByRole("button", { name: "Stampante" })).toHaveAttribute("aria-current", "page");
   const main = page.getByRole("main");
   // T20 (tavola cp/stampante.html): lo stato è il titolo della testata, le cartucce grandi

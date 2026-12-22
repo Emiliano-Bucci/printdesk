@@ -19,12 +19,10 @@ import {
   sentPages,
   statusLine,
   test,
-  openPrinterFromPill,
   zoneWord,
   type ScenarioName,
 } from "./fixtures";
 import {
-  buyCartridges,
   cartridge,
   findAgain,
   maintenanceRow,
@@ -46,8 +44,7 @@ async function openPrinter(page: Page, scenario: ScenarioName = "stampante-detta
   await openApp(page, { scenario });
   // La prima lettura è arrivata: negli scenari in risparmio energetico la pillola dice «A riposo»
   await expect(zoneWord(page)).not.toHaveText("Un attimo");
-  // Dal riquadro della pillola (T6: il blocco di stato non c'è più)
-  await openPrinterFromPill(page);
+  await goTo(page, "Stampante");
   // Il titolo dello stato (T20): «A riposo» negli scenari in risparmio energetico
   await expect(page.getByRole("main").getByRole("heading", { name: /^(Pronta|A riposo)$/ })).toBeVisible();
 }
@@ -57,7 +54,6 @@ test("i dettagli: pagine, software, cartucce, rete, stand-by", async ({ page }) 
   // T20: la riga Collegamento, la riga Energia e i dettagli tecnici richiudibili
   await expect(printerList(page, "Collegamento")).toContainText("Wi-Fi di casa, 192.168.1.20");
   await expect(printerList(page, "Energia")).toContainText("Va a riposo dopo 15 minuti, si spegne dopo 2 ore");
-  await expect(buyCartridges(page)).toBeVisible();
   await technicalRow(page).click();
   await expect(printerList(page, "Collegamento")).toContainText("1.284");
   await expect(printerList(page, "Collegamento")).toContainText("FIRMWARE0001");
@@ -284,7 +280,6 @@ test("senza niente dalla stampante: le righe non ci sono, la cartuccia resta la 
   await expect(technicalRow(page)).toHaveAttribute("aria-expanded", "true");
   await expect(main.getByText("Pagine stampate", { exact: true })).toHaveCount(0);
   await expect(main.getByText("non disponibile", { exact: true })).toHaveCount(0);
-  await expect(buyCartridges(page)).toBeVisible();
   for (const name of ["Pulisci le testine", "Allinea le cartucce", "Stampa una pagina di prova"]) {
     await expect(row(page, name)).toBeDisabled();
   }
@@ -317,7 +312,6 @@ test("stampante: stato e inchiostro", async ({ page }) => {
   await expect(
     main.getByText("La linea tratteggiata è il 20%: lì ti avvisiamo. Le pagine sono una stima sulla resa delle cartucce HP 302.", { exact: true }),
   ).toBeVisible();
-  await expect(buyCartridges(page)).toBeVisible();
 
   // Tutto questo sta a sinistra degli elenchi
   const title = (await printerTitle(page, "Pronta").boundingBox())!;

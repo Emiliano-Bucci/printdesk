@@ -23,12 +23,6 @@ export const technicalRow = (page: Page) => printerList(page, "Collegamento").ge
 /** La colonna destra quando la stampante non risponde */
 export const findAgain = (page: Page) => printerMain(page).getByRole("region", { name: "Proviamo a ritrovarla", exact: true });
 
-/** «Compra cartucce HP 302», pulsante o collegamento */
-export const buyCartridges = (page: Page) => {
-  const name = "Compra cartucce HP 302";
-  return printerMain(page).getByRole("button", { name, exact: true }).or(printerMain(page).getByRole("link", { name, exact: true }));
-};
-
 /** Il disegno di una cartuccia, con il nome che dice colore e livello ("Nero al 80 per cento") */
 export const cartridge = (page: Page, ink: "Nero" | "Colore", level: number) =>
   printerMain(page).getByRole("img", { name: new RegExp(`^${ink}\\b.*\\b${level}\\b`) });

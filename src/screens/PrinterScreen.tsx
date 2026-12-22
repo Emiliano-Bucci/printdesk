@@ -1,19 +1,18 @@
 // Stampante (tavole cp/stampante.html, -dettagli, -riposo e -nonrisponde): a
 // sinistra il modello, lo stato come titolo con il pallino e la frase, le
-// cartucce grandi con la linea del 20%, la nota sulla stima e «Compra
-// cartucce HP 302». A destra gli elenchi Manutenzione, Energia, Collegamento
-// (con i dettagli tecnici richiudibili) e Dalle altre app; quando la stampante
+// cartucce grandi con la linea del 20% e la nota sulla stima. A destra
+// gli elenchi Manutenzione, Energia, Collegamento (con i dettagli tecnici richiudibili) e Dalle altre app; quando la stampante
 // non risponde, al loro posto «Proviamo a ritrovarla» (Trouble) e le cartucce
 // dell'ultimo contatto sbiadite. Pagine, firmware, rete e stand-by arrivano da
 // maintenance.rs (usePrinterDetails).
-import { ChevronDown, CircleAlert, ExternalLink, Info, Wifi } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { ChevronDown, CircleAlert, ExternalLink, Info, Wifi } from "lucide-react";
 import { useId, useState } from "react";
 import { css, cva } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { Endpoint, PrinterStatus } from "../api";
 import { TRICOLOR } from "../components/StatusPill";
-import { CARTRIDGES_URL, formatContact, inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
+import { formatContact, inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import { networkText, readValue, thousandsText } from "../lib/details";
 import type { SavedPrinter } from "../lib/storage";
 import type { PrinterDetailsState } from "../lib/usePrinterDetails";
@@ -22,7 +21,7 @@ import { webPanelUrl } from "../lib/webPanel";
 import { minutesLeft } from "../lib/maintenanceTime";
 import { MAINTENANCE_WORD, type PillTone, type StatusView } from "../lib/statusView";
 import { Pill, Spinner } from "../ui";
-import { button, ghost, ghostRaw, PrinterList, row, rowHint, rowIcon, rowRaw, rowText, rowTitle } from "./printer/list";
+import { ghost, ghostRaw, PrinterList, row, rowHint, rowIcon, rowRaw, rowText, rowTitle } from "./printer/list";
 import { Maintenance } from "./printer/Maintenance";
 import { PdfService } from "./printer/PdfService";
 import { PowerSettings } from "./printer/PowerSettings";
@@ -105,12 +104,6 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
             </p>
           </>
         )}
-        <div className={css({ mt: "auto" })}>
-          <button type="button" className={button} onClick={() => void openUrl(CARTRIDGES_URL)}>
-            <ExternalLink size={16} strokeWidth={2} aria-hidden="true" />
-            Compra cartucce HP 302
-          </button>
-        </div>
       </div>
 
       <div className={right}>

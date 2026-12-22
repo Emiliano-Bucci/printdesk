@@ -6,7 +6,7 @@
 // La regione del catalogo (docs/design/catalogo/scrivania.md, «Inchiostro in
 // esaurimento») è 0,0,1120,470: barra laterale, barra del titolo con la
 // pillola «Pronta · colore al 12%», la fascia ambra «Colore quasi finito» in
-// cima con «Compra cartucce», le tre azioni sotto e l'intestazione «Recenti».
+// cima, le tre azioni sotto e l'intestazione «Recenti».
 // Si confronta intera, con la tolleranza dell'AC.
 //
 // L'app nello stato della tavola: lo scenario "inchiostro-basso-documenti"

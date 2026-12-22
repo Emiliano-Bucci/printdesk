@@ -158,9 +158,9 @@ Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una
 - Task: T6
 - Task scuro: T36
 - Dati: inchiostro nero e colore di `INKS_OK` (`level: 80`, `level: 70`), cartucce `number: "302"`, carta `defaultMedia: "A4"`
-- Testi: la pillola dice «Pronta · A4 nel vassoio»; il riquadro dice «Nero ≈ 150 pagine 80%», «Colore ≈ 115 pagine 70%», la nota sulla resa delle HP 302 e la soglia del 20%, «Stampante e manutenzione»; oggi queste cose stanno nel blocco di stato della barra laterale
+- Testi: la pillola dice «Pronta · A4 nel vassoio»; il riquadro dice «Nero ≈ 150 pagine 80%», «Colore ≈ 115 pagine 70%», la nota sulla resa delle HP 302 e la soglia del 20%, senza collegamenti (T39); oggi queste cose stanno nel blocco di stato della barra laterale
 - Layout: riquadro largo 340 px sotto la pillola, centrato su di lei, sopra il contenuto della Scrivania; la barra laterale non ha più il blocco di stato in fondo
-- Componenti: pillola nuova (punto colorato, parola, carta, due cartucce mini, freccia), riquadro con due barre d'inchiostro a soglia tratteggiata e il collegamento alla pagina Stampante
+- Componenti: pillola nuova (punto colorato, parola, carta, due cartucce mini, freccia), riquadro con due barre d'inchiostro a soglia tratteggiata
 - Stati: la pillola aperta ha lo sfondo del sopra; Esc o un clic fuori chiudono il riquadro
 
 ### Riquadro durante una stampa

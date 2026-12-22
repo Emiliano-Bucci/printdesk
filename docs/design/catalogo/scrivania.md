@@ -91,9 +91,9 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 - Task: T9
 - Task scuro: T27
 - Dati: `INKS_LOW` (`level: 12` colore, `level: 30` nero), motivo `marker-supply-low`
-- Testi: pillola «Pronta · colore al 12%»; fascia ambra «Colore quasi finito» con «Restano circa 20 pagine a colori. Stampa pure: ti avvisiamo di nuovo quando serve cambiarla.» e «Compra cartucce»
+- Testi: pillola «Pronta · colore al 12%»; fascia ambra «Colore quasi finito» con «Restano circa 20 pagine a colori. Stampa pure: ti avvisiamo di nuovo quando serve cambiarla.»
 - Layout: fascia ambra in cima al contenuto, sopra le tre azioni, i recenti sotto (e2e: lo scenario `inchiostro-basso-documenti`, con i 24 documenti delle tavole)
-- Componenti: fascia ambra (avviso) con un pulsante, `LowInkBand` con `desk` (Band `roomy`, il pulsante da 38 px in alto)
+- Componenti: fascia ambra (avviso) senza pulsanti (T39), `LowInkBand` con `desk` (Band `roomy`)
 - Stati: la fascia si chiude e torna solo alla soglia successiva
 - Note: voce scura fatta in T27, confronto `cp/scrivania-inchiostro-scuro` e leggibilità verdi
 
@@ -167,10 +167,10 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 ### Cartuccia mancante
 - Tavola: nessuna
 - Perché: nessuna tavola disegna la cartuccia mancante; usa la fascia rossa di `cp/scrivania-cartafinita.html`
-- Scenario: nuovo: cartuccia-mancante
-- Passi: aprire l'app nello scenario nuovo (motivo `marker-supply-missing`, errore)
+- Scenario: cartuccia-mancante
+- Passi: aprire l'app nello scenario (motivo `marker-supply-missing`, errore)
 - Task: T8
-- Testi: pillola «Manca una cartuccia»; fascia «Manca la cartuccia a colori» con «Mettila al suo posto: senza non stampa.» e «Compra cartucce»
+- Testi: pillola «Manca una cartuccia»; fascia «Manca la cartuccia a colori» con «Mettila al suo posto: senza non stampa.» e «Fatto, controlla» (T39)
 - Layout: come «Carta finita»
 - Componenti: fascia rossa con un pulsante
 - Stati: la fascia sparisce quando la cartuccia torna
@@ -178,10 +178,10 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 ### Cartuccia vuota
 - Tavola: nessuna
 - Perché: nessuna tavola disegna la cartuccia vuota; è il passo dopo `cp/scrivania-inchiostro.html`, con la fascia rossa al posto dell'ambra
-- Scenario: nuovo: cartuccia-vuota
-- Passi: aprire l'app nello scenario nuovo (motivo `marker-supply-empty`, errore, livello 0)
+- Scenario: cartuccia-vuota
+- Passi: aprire l'app nello scenario (motivo `marker-supply-empty`, errore, livello 0)
 - Task: T8
-- Testi: pillola «Colore finito»; fascia «La cartuccia a colori è vuota» con «Cambiala per stampare a colori.» e «Compra cartucce»
+- Testi: pillola «Colore finito»; fascia «La cartuccia a colori è vuota» con «Cambiala per stampare a colori.» e «Fatto, controlla» (T39)
 - Layout: come «Carta finita»
 - Componenti: fascia rossa con un pulsante
 - Stati: la fascia sparisce con la cartuccia nuova

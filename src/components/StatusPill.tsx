@@ -1,20 +1,16 @@
 // La pillola di stato al centro della barra del titolo (tavole
 // cp/scrivania-stato.html, cp/scrivania-instampa.html e cp/sistema.html): il
 // pallino colorato, la parola, il dettaglio, le due cartucce piccole e la
-// freccia. Un clic apre il riquadro con l'inchiostro, la stampa in corso e i
-// collegamenti; Esc o un clic fuori lo chiudono e il fuoco torna alla pillola.
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { ChevronDown, ExternalLink } from "lucide-react";
+// freccia. Un clic apre il riquadro con l'inchiostro e la stampa in corso; Esc o un clic fuori lo chiudono e il fuoco torna alla pillola.
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { css, cva, cx } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
-import { CARTRIDGES_URL, inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
+import { inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import type { StatusView } from "../lib/statusView";
 
 interface Props {
   view: StatusView;
-  /** "Stampante e manutenzione": la pagina Stampante */
-  onPrinter: () => void;
   /** "Apri" sulla stampa in corso: l'editor sui passi della stampa */
   onOpenJob: () => void;
   /** Posizione e misura: la pillola sta al centro dello spazio accanto alla barra laterale */
@@ -40,7 +36,7 @@ const dot = cva({
   },
 });
 
-export function StatusPill({ view, onPrinter, onOpenJob, style, wide = false }: Props) {
+export function StatusPill({ view, onOpenJob, style, wide = false }: Props) {
   const [open, setOpen] = useState(false);
   const spoken = [view.pill.file, view.pill.detail].filter(Boolean).join(" ");
   const button = useRef<HTMLButtonElement>(null);
@@ -191,22 +187,6 @@ export function StatusPill({ view, onPrinter, onOpenJob, style, wide = false }: 
               {stale ? "I livelli dell'inchiostro tornano quando la stampante risponde." : "Leggo i livelli dell'inchiostro."}
             </p>
           )}
-          <div className={css({ display: "flex", justifyContent: "space-between", mt: "12px" })}>
-            <button
-              type="button"
-              className={linkClass}
-              onClick={() => {
-                close(false);
-                onPrinter();
-              }}
-            >
-              Stampante e manutenzione
-            </button>
-            <button type="button" className={linkClass} onClick={() => void openUrl(CARTRIDGES_URL)}>
-              <ExternalLink size={16} strokeWidth={2} aria-hidden="true" />
-              Cartucce HP 302
-            </button>
-          </div>
         </div>
       )}
     </div>
@@ -365,15 +345,15 @@ const sheetClass = css({
 
 const sheetLine = css({ display: "block", h: "2px", bg: "popover.sheetLine", borderRadius: "1px" });
 
-/** I collegamenti in fondo al riquadro (`.btn.g` delle tavole, senza margini) */
-const linkRaw = css.raw({
+/** «Apri» sulla riga del lavoro: il pulsante di testo delle tavole (`.btn.g`), alto 30 px */
+const openClass = css({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
   gap: "8px",
-  h: "38px",
+  h: "30px",
+  px: "8px",
   whiteSpace: "nowrap",
-  p: 0,
   border: 0,
   bg: "transparent",
   color: "ctl.ghostText",
@@ -386,6 +366,3 @@ const linkRaw = css.raw({
   _active: { bg: "ctl.ghostActive" },
   _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
 });
-const linkClass = css(linkRaw);
-/** «Apri» sulla riga del lavoro: lo stesso collegamento, più basso e con un po' di margine */
-const openClass = css(linkRaw, { h: "30px", px: "8px" });

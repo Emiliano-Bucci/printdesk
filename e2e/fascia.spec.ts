@@ -118,7 +118,7 @@ test("fascia: inchiostro basso", async ({ page }) => {
   await expect(bands(page, "rosso")).toHaveCount(0);
   await expect(part(band, "title")).toHaveText("Colore quasi finito");
   await expect(part(band, "text")).toContainText("Restano circa 20 pagine a colori.");
-  await expect(band.getByRole("button", { name: "Compra cartucce" })).toBeVisible();
+  await expect(band.getByRole("button")).toHaveCount(0);
 
   const bandBox = await band.boundingBox();
   const tileBox = await printTile(page).boundingBox();

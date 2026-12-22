@@ -1,10 +1,9 @@
 // Gli avvisi della stampante come fascia (Band): il blocco rosso con il suo
 // rimedio, l'inchiostro basso ambra. Un problema alla volta: chi li mostra
 // sceglie quale (il primo blocco, e l'inchiostro solo se niente blocca).
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { CircleAlert, DoorOpen, Droplet, ExternalLink, FileWarning, Info, RotateCw, StickyNote, type LucideIcon } from "lucide-react";
+import { CircleAlert, DoorOpen, Droplet, FileWarning, Info, RotateCw, StickyNote, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { CARTRIDGES_URL, lowInkNotice, type Alert, type AlertIcon, type Ink } from "../lib/describe";
+import { lowInkNotice, type Alert, type AlertIcon, type Ink } from "../lib/describe";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { Band, type BandAction } from "./Band";
 
@@ -20,16 +19,10 @@ const ALERT_ICONS: Record<AlertIcon, LucideIcon> = {
 /** I blocchi che le tavole della Scrivania disegnano con l'icona del blocco; gli altri tengono la loro */
 const ON_BOARDS = new Set(["paper", "unreachable", "stalled"]);
 
-const buyCartridges = (primary: boolean): BandAction => ({
-  label: "Compra cartucce",
-  icon: primary ? undefined : ExternalLink,
-  onClick: () => void openUrl(CARTRIDGES_URL),
-});
-
 /**
- * Il rimedio di un blocco (catalogo, docs/design/catalogo/scrivania.md): carta
- * e foglio inceppato si controllano di nuovo, la cartuccia si compra, chi non
- * risponde si riprova. Lo sportello basta chiuderlo: nessun pulsante.
+ * Il rimedio di un blocco (catalogo, docs/design/catalogo/scrivania.md): carta,
+ * foglio inceppato e cartuccia si controllano di nuovo, chi non risponde si
+ * riprova. Lo sportello basta chiuderlo: nessun pulsante.
  */
 function remedy(alert: Alert, state: Pick<PrinterStatusState, "refresh" | "refreshing">): BandAction | null {
   const check = (label: string, icon?: LucideIcon): BandAction => ({ label, icon, onClick: state.refresh, busy: state.refreshing });
@@ -38,9 +31,6 @@ function remedy(alert: Alert, state: Pick<PrinterStatusState, "refresh" | "refre
       return null;
     case "paper":
       return check("Ho messo la carta");
-    case "cartridge":
-    case "empty":
-      return buyCartridges(true);
     case "unreachable":
     case "stalled":
       return check("Riprova ora", RotateCw);
@@ -89,7 +79,7 @@ export function AlertBand({
   );
 }
 
-/** L'inchiostro basso come fascia ambra: la cartuccia, le pagine rimaste e «Compra cartucce» */
+/** L'inchiostro basso come fascia ambra: la cartuccia, e le pagine rimaste */
 export function LowInkBand({
   inks,
   onClose,
@@ -97,9 +87,9 @@ export function LowInkBand({
 }: {
   inks: Ink[];
   onClose?: () => void;
-  /** Sulla Scrivania (cp/scrivania-inchiostro): la fascia larga (Band roomy), con il pulsante in alto */
+  /** Sulla Scrivania (cp/scrivania-inchiostro): la fascia larga (Band roomy) */
   desk?: boolean;
 }) {
   const { title, text } = lowInkNotice(inks);
-  return <Band tone="ambra" title={title} text={text} secondary={[buyCartridges(false)]} onClose={onClose} roomy={desk} />;
+  return <Band tone="ambra" title={title} text={text} onClose={onClose} roomy={desk} />;
 }

@@ -209,13 +209,13 @@ export function Maintenance({
                 aria-label={`Conferma: ${step.title.toLowerCase()}`}
                 onFocus={() => (focusInConfirm.current = true)}
                 onBlur={() => (focusInConfirm.current = false)}
-                className={css({ p: "0 16px 14px 48px" })}
+                className={css({ p: "12px 16px 16px 48px" })}
               >
                 {/* Sul rigo della riga (15 px × 1,4), come l'aiuto, anche se il testo è più piccolo */}
                 <p id={`${confirmId}-text`} className={css({ m: 0, fontSize: "13px", lineHeight: "21px", color: "band.text" })}>
                   {step.confirm}
                 </p>
-                <div className={css({ display: "flex", justifyContent: "flex-end", gap: "8px", mt: "10px" })}>
+                <div className={css({ display: "flex", justifyContent: "flex-end", gap: "12px", mt: "16px" })}>
                   <button type="button" className={cancel} onClick={() => close(step.command)}>
                     Annulla
                   </button>
