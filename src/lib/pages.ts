@@ -208,6 +208,7 @@ export function isSupported(file: File): boolean {
 }
 
 type AnyCanvas = OffscreenCanvas | HTMLCanvasElement;
+export type Context2d = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
 function makeCanvas(width: number, height: number): AnyCanvas {
   if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height);
@@ -217,10 +218,10 @@ function makeCanvas(width: number, height: number): AnyCanvas {
   return canvas;
 }
 
-function context2d(canvas: AnyCanvas): OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D {
+function context2d(canvas: AnyCanvas): Context2d {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D non disponibile");
-  return ctx as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
+  return ctx as Context2d;
 }
 
 /** Libera subito la memoria del canvas (un A4 a 300 dpi ne occupa circa 35 MB). */
@@ -251,7 +252,7 @@ async function toJpeg(canvas: AnyCanvas, quality: number, maxBytes: number): Pro
 
 /** Disegna la parte scelta della sorgente al suo posto sul foglio. */
 function drawPlaced(
-  ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+  ctx: Context2d,
   source: ImageBitmap,
   p: Placement,
   width: number,
@@ -275,7 +276,22 @@ function blankSheet(width: number, height: number) {
   return { canvas, ctx };
 }
 
-function throwIfAborted(signal?: AbortSignal) {
+/**
+ * Un foglio disegnato da `draw` e reso come JPEG, con il canvas liberato subito
+ * dopo: per i fogli composti (composeSheet.ts).
+ */
+export async function drawSheet(sheet: SheetOptions, draw: (ctx: Context2d, width: number, height: number) => Promise<void>): Promise<Blob> {
+  const { width, height, quality, maxBytes } = sheetSettings(sheet);
+  const { canvas, ctx } = blankSheet(width, height);
+  try {
+    await draw(ctx, width, height);
+    return await toJpeg(canvas, quality, maxBytes);
+  } finally {
+    release(canvas);
+  }
+}
+
+export function throwIfAborted(signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException("Annullato", "AbortError");
 }
 
@@ -403,10 +419,29 @@ export interface PageDocument {
   release(): void;
 }
 
+/** Quanto è grande una pagina su un foglio composto, in pixel del foglio, e a che risoluzione è il foglio */
+export interface DrawSize {
+  width: number;
+  height: number;
+  dpi: number;
+}
+
+/**
+ * Disegna la pagina n, larga e alta `size`, centrata sull'origine del
+ * contesto: chi chiama ha già messo l'origine e la rotazione al loro posto.
+ */
+type Draw = (n: number, ctx: Context2d, size: DrawSize, signal?: AbortSignal) => Promise<void>;
+
+/** Un file aperto: si può anche disegnare su un foglio composto */
+export interface FileDocument extends PageDocument {
+  draw: Draw;
+}
+
 interface Loaded {
   pages: number;
   pixels?: ImagePixels;
   render: Render;
+  draw: Draw;
   measure(n: number): Promise<PageSize>;
   destroy(): void;
 }
@@ -417,7 +452,7 @@ interface Loaded {
  */
 const open = new Map<File, { loaded: Promise<Loaded>; users: number }>();
 
-export async function openDocument(file: File): Promise<PageDocument> {
+export async function openDocument(file: File): Promise<FileDocument> {
   let entry = open.get(file);
   if (!entry) {
     entry = { loaded: isPdf(file) ? loadPdf(file) : loadImage(file), users: 0 };
@@ -445,6 +480,10 @@ export async function openDocument(file: File): Promise<PageDocument> {
     render: (n, sheet, look, signal) => {
       if (released) return Promise.reject(new Error("documento già chiuso"));
       return loaded.render(n, sheet, look, signal);
+    },
+    draw: (n, ctx, size, signal) => {
+      if (released) return Promise.reject(new Error("documento già chiuso"));
+      return loaded.draw(n, ctx, size, signal);
     },
     measure: (n) => {
       if (released) return Promise.reject(new Error("documento già chiuso"));
@@ -571,24 +610,50 @@ async function loadImage(file: File): Promise<Loaded> {
   const key = {};
   // Chiusa: niente copie nuove, che nessuno chiuderebbe più
   let released = false;
+  // La miniatura si chiude quando il documento è chiuso e nessuno la sta disegnando, come le copie per l'anteprima
+  let thumbUsers = 0;
+  const closeThumb = () => {
+    if (released && thumbUsers === 0) void thumb?.then((b) => b.close(), () => undefined);
+  };
+  /** La foto da disegnare: una miniatura dalla copia piccola, l'anteprima da quella grande, la stampa dalla foto intera */
+  const borrow = async (longSide: number, sheetDpi: number): Promise<{ bitmap: ImageBitmap; done: () => void }> => {
+    if (longSide <= THUMB_LONG_SIDE) {
+      thumbUsers++;
+      const done = () => {
+        thumbUsers--;
+        closeThumb();
+      };
+      try {
+        return { bitmap: await thumbCopy(), done };
+      } catch (e) {
+        done();
+        throw e;
+      }
+    }
+    if (sheetDpi > PREVIEW_MAX_DPI) {
+      const bitmap = await openImage(file);
+      return { bitmap, done: () => bitmap.close() };
+    }
+    const copy = borrowCopy(key, () => scaledImage(file, size, PREVIEW_LONG_SIDE));
+    try {
+      return { bitmap: await copy.bitmap, done: copy.done };
+    } catch (e) {
+      copy.done();
+      throw e;
+    }
+  };
+  const checkOpen = (n: number, signal?: AbortSignal) => {
+    if (released) throw new Error("documento già chiuso");
+    if (n !== 1) throw new RangeError(`Pagina ${n} fuori dall'immagine`);
+    throwIfAborted(signal);
+  };
   return {
     pages: 1,
     pixels: { ...size, dpi },
     async render(n, sheet, look, signal) {
-      if (released) throw new Error("documento già chiuso");
-      if (n !== 1) throw new RangeError(`Pagina ${n} fuori dall'immagine`);
-      throwIfAborted(signal);
+      checkOpen(n, signal);
       const { width, height, quality, maxBytes } = sheetSettings(sheet);
-      // Una miniatura dalla copia piccola, l'anteprima da quella grande, la stampa dalla foto intera
-      const small = Math.max(width, height) <= THUMB_LONG_SIDE;
-      const borrowed = !small && (sheet.dpi ?? 300) <= PREVIEW_MAX_DPI ? borrowCopy(key, () => scaledImage(file, size, PREVIEW_LONG_SIDE)) : null;
-      let bitmap: ImageBitmap;
-      try {
-        bitmap = small ? await thumbCopy() : borrowed ? await borrowed.bitmap : await openImage(file);
-      } catch (e) {
-        borrowed?.done();
-        throw e;
-      }
+      const { bitmap, done } = await borrow(Math.max(width, height), sheet.dpi ?? 300);
       let canvas: AnyCanvas | undefined;
       try {
         const sheetCanvas = blankSheet(width, height);
@@ -600,9 +665,20 @@ async function loadImage(file: File): Promise<Loaded> {
         drawPlaced(ctx, bitmap, placement(bitmap.width, bitmap.height, width, height, look, actual), width, height);
         return await toJpeg(canvas, quality, maxBytes);
       } finally {
-        if (borrowed) borrowed.done();
-        else if (!small) bitmap.close();
+        done();
         if (canvas) release(canvas);
+      }
+    },
+    async draw(n, ctx, { width, height, dpi: sheetDpi }, signal) {
+      checkOpen(n, signal);
+      // Sulla carta sempre dalla foto intera, anche piccola: la copia per le miniature è solo per lo schermo
+      const { bitmap, done } = await borrow(sheetDpi > PREVIEW_MAX_DPI ? Infinity : Math.max(width, height), sheetDpi);
+      try {
+        throwIfAborted(signal);
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(bitmap, -width / 2, -height / 2, width, height);
+      } finally {
+        done();
       }
     },
     async measure(n) {
@@ -611,7 +687,7 @@ async function loadImage(file: File): Promise<Loaded> {
     },
     destroy() {
       released = true;
-      void thumb?.then((b) => b.close(), () => undefined);
+      closeThumb();
       dropCopy(key);
     },
   };
@@ -621,6 +697,26 @@ type RenderParams = Parameters<import("pdfjs-dist").PDFPageProxy["render"]>[0];
 
 /** Byte di canvas che pdf.js può usare per un passaggio intermedio (motivi, gruppi). */
 const PDF_CANVAS_MAX_BYTES = 256 * 1024 * 1024;
+
+/** La pagina disegnata sul contesto; annullando si ferma pdf.js */
+async function renderPage(
+  page: import("pdfjs-dist").PDFPageProxy,
+  ctx: Context2d,
+  viewport: import("pdfjs-dist").PageViewport,
+  signal?: AbortSignal,
+) {
+  // Annullata mentre pdf.js preparava la pagina: il segnale non avviserebbe più
+  throwIfAborted(signal);
+  const rendering = page.render({ canvasContext: ctx as CanvasRenderingContext2D, viewport } as RenderParams);
+  const stop = () => rendering.cancel();
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    await rendering.promise;
+  } finally {
+    signal?.removeEventListener("abort", stop);
+  }
+  throwIfAborted(signal);
+}
 
 async function loadPdf(file: File): Promise<Loaded> {
   check(fileProblem(file));
@@ -672,18 +768,34 @@ async function loadPdf(file: File): Promise<Loaded> {
         ctx.clip();
         // Solo il contesto: pdf.js disegna qui, sul thread principale, senza
         // un secondo canvas. La trasformazione sta già nel viewport (offset).
-        const rendering = page.render({ canvasContext: ctx as CanvasRenderingContext2D, viewport } as RenderParams);
-        const stop = () => rendering.cancel();
-        signal?.addEventListener("abort", stop, { once: true });
-        try {
-          await rendering.promise;
-        } finally {
-          signal?.removeEventListener("abort", stop);
-        }
-        throwIfAborted(signal);
+        await renderPage(page, ctx, viewport, signal);
         return await toJpeg(canvas, quality, maxBytes);
       } finally {
         release(canvas);
+        page.cleanup();
+      }
+    },
+    async draw(n, ctx, { width, height }, signal) {
+      checkPage(n);
+      throwIfAborted(signal);
+      const page = await doc.getPage(n);
+      ctx.save();
+      try {
+        const base = page.getViewport({ scale: 1 });
+        const scale = width / base.width;
+        // Una pagina è un foglio bianco: copre quello che ha sotto, e quello che disegna fuori non si vede
+        ctx.beginPath();
+        ctx.rect(-width / 2, -height / 2, width, height);
+        ctx.clip();
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(-width / 2, -height / 2, width, height);
+        // Il contesto è già girato: con l'opzione `transform` di pdf.js un quarto di giro
+        // varrebbe scala zero (outputScaleX). Le proporzioni cambiate stanno solo in altezza.
+        ctx.scale(1, height / (base.height * scale));
+        const viewport = page.getViewport({ scale, offsetX: -width / 2, offsetY: (-base.height * scale) / 2 });
+        await renderPage(page, ctx, viewport, signal);
+      } finally {
+        ctx.restore();
         page.cleanup();
       }
     },

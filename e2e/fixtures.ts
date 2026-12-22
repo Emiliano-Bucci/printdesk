@@ -489,7 +489,7 @@ export async function expectNoLayoutShift(page: Page) {
 // ——— File di prova ———
 
 /** Un PDF A4 di `pages` pagine, ognuna con un riquadro e il suo numero. */
-export function makePdf(pages: number): Buffer {
+export function makePdf(pages: number, page: { content?: string; mediaBox?: string; rotate?: number } = {}): Buffer {
   const objects: string[] = [];
   const add = (body: string) => objects.push(body) && objects.length;
   const catalog = add("<< /Type /Catalog /Pages 2 0 R >>");
@@ -497,11 +497,11 @@ export function makePdf(pages: number): Buffer {
   const font = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
   const kids: number[] = [];
   for (let n = 1; n <= pages; n++) {
-    const stream = `0.85 0.9 1 rg 60 60 475 722 re f 0 0 0 rg BT /F1 64 Tf 150 420 Td (Pagina ${n}) Tj ET`;
+    const stream = page.content ?? `0.85 0.9 1 rg 60 60 475 722 re f 0 0 0 rg BT /F1 64 Tf 150 420 Td (Pagina ${n}) Tj ET`;
     const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
     kids.push(
       add(
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${content} 0 R ` +
+        `<< /Type /Page /Parent 2 0 R /MediaBox [${page.mediaBox ?? "0 0 595 842"}] /Rotate ${page.rotate ?? 0} /Contents ${content} 0 R ` +
           `/Resources << /Font << /F1 ${font} 0 R >> >> >>`,
       ),
     );

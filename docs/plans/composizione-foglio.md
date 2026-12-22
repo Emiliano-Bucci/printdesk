@@ -12,6 +12,7 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 - Si salva da sola in Documenti e si riapre modificabile.
 - Più fogli per composizione, tutti dello stesso formato.
 - Niente testo libero per ora.
+- Recenti della Scrivania: proposta B, «schede larghe» (`design/proposte-ux/recenti/b.html` e `b-scuro.html`). Due per riga, quattro in tutto, ognuna con sfondo, bordo e i suoi pulsanti; il nome va su due righe.
 
 ## Come è fatta
 - **Modello in millimetri** (`src/lib/composition.ts`): formato, verso, fogli. Ogni elemento ha sorgente, pagina, centro, larghezza, altezza e angolo; l'ordine nell'elenco è l'ordine di sovrapposizione. Ogni elemento ha un `kind`, così il testo si potrà aggiungere senza cambiare i salvataggi.
@@ -36,7 +37,7 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
   - AC1: le capacità danno i quattro margini non nulli dichiarati, anche diversi fra loro; se mancano valgono 3 mm → Rust `margins_from_capabilities`
   - AC2: l'area stampabile segue formato, verso e senza bordi → unit `area stampabile`
   - INV1: la richiesta di stampa dell'editor e della fotocopia resta identica → Rust, i test di `jobs.rs` non cambiano
-- [ ] T5 — Disegno del foglio | file: src/lib/composeSheet.ts, src/lib/pages.ts (solo aggiunte), e2e/componi-resa.spec.ts, src/e2e/scenarios/componi.ts | dipende da: T1, T4
+- [x] T5 — Disegno del foglio | file: src/lib/composeSheet.ts, src/lib/pages.ts, e2e/componi-resa.spec.ts, e2e/fixtures.ts | dipende da: T1, T4
   - AC1: nel JPEG mandato a `print_page`, riportato in millimetri, gli angoli di una foto e di una pagina PDF a 0°, 90° e 12° distano al massimo 0,2 mm dal modello → e2e `componi resa: millimetri`
   - AC2: anteprima e stampa dello stesso foglio danno gli stessi angoli entro un pixel dell'anteprima → e2e `componi resa: anteprima uguale alla stampa`
   - AC3: un foglio orizzontale e uno con margini diversi rispettano la stessa tolleranza → e2e `componi resa: verso e margini`
@@ -65,9 +66,11 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 - [ ] T12 — Salvataggio automatico e ripresa | file: src/lib/useComposition.ts, src/screens/DocumentsScreen.tsx, src/screens/compose/, e2e/componi-salva.spec.ts | dipende da: T6, T8
   - AC1: dopo una modifica si salva entro un secondo e prima di chiudere; riaperta da Documenti ha gli stessi elementi, ancora spostabili → e2e `componi: salva e riapri`
   - AC2: se il salvataggio fallisce lo dice, non perde il lavoro aperto e riprova alla modifica dopo; un foglio mai riempito non si salva → e2e `componi: salvataggio non riuscito`
-- [ ] T13 — Ingressi dalla Scrivania e dall'editor | file: src/screens/DeskScreen.tsx, src/screens/editor/Preview.tsx, e2e/componi-ingressi.spec.ts | tavole: scrivania, editor | dipende da: T9, T12
+- [ ] T13 — Ingressi dalla Scrivania e dall'editor | file: src/screens/DeskScreen.tsx, src/screens/editor/Preview.tsx, e2e/componi-ingressi.spec.ts | tavole: scrivania, editor, recenti/b | dipende da: T9, T12
   - AC1: la scheda della Scrivania apre un foglio vuoto; una composizione fra i Recenti si riapre → e2e `componi: dalla Scrivania`
   - AC2: «Componi» nell'editor porta le pagine non escluse, con ritagli e rotazioni (`withCrops`, `shownTurns` e `pageImage` di `pages.ts`) → e2e `componi: dall'editor`
+  - AC3: i Recenti sono schede larghe come la tavola B: quattro, due per riga, con i pulsanti su ogni scheda dentro il bordo e il nome intero fino a due righe; Ristampa così, Modifica e stampa e l'apertura di una scansione funzionano come prima → e2e `componi: recenti a schede larghe`
+  - I Recenti nelle tavole `cp/scrivania*` e `componi/scrivania*` sono ancora quelli vecchi: per quel riquadro vale `recenti/b`, e gli spec di design della Scrivania si aggiornano con lui
 - [ ] T14 — Animazioni, transizioni e leggibilità | file: src/screens/compose/, e2e/leggibilita/componi.spec.ts, docs/design/catalogo/componi.md, src/lib/catalogo.test.ts | dipende da: T8, T9, T10, T11, T12, T13
   - AC1: finestre, menu e selezione si animano con react-spring, e ogni controllo ha la sua transizione; con «Riduci movimento» cambiano subito, e durante un gesto l'elemento segue il mouse senza ritardo → e2e `componi: animazioni`
   - AC2: in chiaro e in scuro il testo ha almeno 4,5:1 e il fuoco si vede → e2e `leggibilità componi`
@@ -82,8 +85,10 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 
 ## Stato (2026-12-22)
 - T1, T2 e T3 committati in locale (`811801d`), tavole e piano in `a5eebfe`; niente push.
-- T4 finito: fmt, clippy e test Rust verdi, review fatta.
-- Per T5: un foglio in orizzontale si manda girato di 90° in senso orario (`printableArea` in `printOptions.ts` lo dà per scontato); il JPEG è la sola area stampabile. Aggiungere elementi e fogli al modello tocca a T7, in `composition.ts`.
+- T4 committato (`341f7b9`). T5 finito: prove in millimetri e regressione di stampa e ritaglio verdi, review fatta.
+- Un foglio in orizzontale si manda girato di 90° in senso orario (`printableArea` in `printOptions.ts` lo dà per scontato); il JPEG è la sola area stampabile. Aggiungere elementi e fogli al modello tocca a T7, in `composition.ts`.
+- Per T7 e T8: `composeSheet` decodifica le foto a ogni chiamata (in memoria restano due copie d'anteprima, `PREVIEW_COPIES`), quindi non si chiama durante un gesto; un elemento che si muove si mostra con la sua immagine già pronta.
+- Per T11: un retro capovolto gira il foglio di altri due quarti (`turns`), e con margini diversi l'area stampabile va calcolata sui lati scambiati.
 - `cargo` sta in rustup, non nel PATH: vedi `tests.suite` di `.claude/flow.json`.
 
 ## Fuori dal piano
