@@ -428,7 +428,7 @@ export default defineConfig({
         },
         // La manopola dell'interruttore sopra la sua guida
         knob: { value: "0 1px 2px rgba(0,0,0,.2)" },
-        // L'alone della riga di luce durante la scansione
+        // L'alone della riga di luce sulla miniatura: uguale al buio, perché la miniatura resta carta bianca
         scanLight: { value: "0 0 14px 4px rgba(46,91,68,.35)" },
         // Lo stesso alone sulla pagina grande (cp/scansione-incorso.html e la scura)
         scanBeam: { value: { base: "0 0 14px 4px rgba(46,91,68,.35)", _dark: "0 0 14px 4px rgba(169,208,193,.35)" } },

@@ -230,7 +230,7 @@ const pagesInput = css({
   boxShadow: "inset 0 0 0 1px {colors.ctl.fieldLine}",
   transition: "box-shadow {durations.ctl} {easings.ctl}",
   "&:hover:enabled:not(:focus)": { boxShadow: "inset 0 0 0 1px {colors.ctl.fieldLineHover}" },
-  // A fuoco il filo diventa blu (cp/editor-pagine.html): niente anello fuori
+  // A fuoco il filo diventa verde pino (cp/editor-pagine.html): niente anello fuori
   "&:focus, &:focus-visible": { outline: "none", boxShadow: "inset 0 0 0 1.5px {colors.focusRing}" },
   "&[aria-invalid=true], &[aria-invalid=true]:focus": { boxShadow: "inset 0 0 0 1.5px {colors.error}" },
   _disabled: { bg: "ctl.fieldOff", color: "ctl.offText", cursor: "not-allowed" },

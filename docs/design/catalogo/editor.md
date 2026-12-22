@@ -18,7 +18,7 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Testi: barra con «Chiudi», «relazione.pdf» e «3 pagine, A4, dal Mac» (un documento di Documenti: «3 pagine, PDF, da Documenti», `cp/editor-salva.html`); colonna «Pagine» con «3 esclusa» e «Aggiungi»; sopra l'anteprima «Ritaglia», ruota a sinistra e a destra, «Adatta · Reale · Riempi»; sotto «Foglio 1 di 2, la pagina 3 è esclusa» e lo zoom «84%»; oggi l'editor sta dentro la finestra con la barra laterale
 - Layout: finestra intera senza barra laterale: barra del titolo alta 52 px con la pillola al centro, colonna delle pagine larga 124 px, anteprima al centro, pannello largo 320 px a destra
 - Componenti: miniature con la casella di inclusione, pulsante «Aggiungi», barra degli strumenti dell'anteprima con segmenti, controllo dello zoom
-- Stati: la pagina scelta ha l'anello mirtillo di 2 px; la pagina esclusa ha la miniatura sbiadita con la casella vuota, e il testo «3 esclusa» pieno
+- Stati: la pagina scelta ha l'anello verde pino di 2 px; la pagina esclusa ha la miniatura sbiadita con la casella vuota, e il testo «3 esclusa» pieno
 - Note: voce scura fatta in T30, confronto `cp/editor-scuro` e leggibilità verdi, tranne gli stati del numero dello zoom sotto l'anteprima, che sopra e premuto cambia solo il testo
 - Spec: e2e/design/cp-editor.spec.ts
 - Spec scuro: e2e/design/cp-editor-scuro.spec.ts
@@ -34,9 +34,9 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Task scuro: T30
 - Dati: `relazione.pdf` di `makePdf(3)`, inchiostro di `INKS_OK` (`level: 80`, `level: 70`)
 - Testi: schede «Stampa · Salva · Condividi»; preset «Documento · A4 comune» e «Foto · 10×15 lucida»; righe «Copie», «Pagine: Tutte · Scegli», «Colore: A colori · Bianco e nero», «Carta: A4, carta comune», «Margini: Normali · Senza bordi», «Qualità: Bozza · Normale · Alta», «Fronte e retro · In due giri: ti diciamo quando girare i fogli»; scontrino «2 fogli A4 · a colori, solo fronte» con «Nero 80 → 79%» e «Colore 70 → 67%»; pulsante «Stampa 2 pagine»; prima di T13 «3 pagine, solo fronte, a colori: 3 fogli A4.» e la riga «Altre opzioni»; con le pagine tolte dalla colonna Pagine resta «Tutte», come nella tavola
-- Layout: schede in alto, due preset affiancati, righe alte 48 px con l'etichetta a sinistra e il controllo a destra, scontrino in fondo su fondo `#F9FAFD` con il pulsante grande
+- Layout: schede in alto, due preset affiancati, righe alte 48 px con l'etichetta a sinistra e il controllo a destra, scontrino in fondo su fondo `#FBF8F3` con il pulsante grande
 - Componenti: preset a scheda, contatore, segmenti, menu della carta, interruttore, barre dell'inchiostro con la parte che si consuma tratteggiata
-- Stati: il preset scelto ha l'anello mirtillo e lo sfondo della selezione; Senza bordi non si mostra dove la carta non lo permette
+- Stati: il preset scelto ha l'anello verde pino e lo sfondo della selezione; Senza bordi non si mostra dove la carta non lo permette
 - Test: editor: pronto e altre opzioni
 - Note: voce scura fatta in T30, confronto `cp/editor-scuro` e leggibilità verdi
 - Spec: e2e/design/cp-editor-pannello.spec.ts

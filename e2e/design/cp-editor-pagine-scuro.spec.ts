@@ -21,7 +21,7 @@ test("cp/editor-pagine-scuro: al buio, il pannello Stampa con le pagine 1-2 in f
   await expect(panel.getByRole("switch", { name: "Fronte e retro" })).toHaveAttribute("aria-checked", "true");
   await expect(panel.getByRole("button", { name: "Stampa i fronti (1° giro)", exact: true })).toBeEnabled({ timeout: 10_000 });
 
-  // Nella tavola il campo delle pagine ha il fuoco (l'anello mirtillo)
+  // Nella tavola il campo delle pagine ha il fuoco (l'anello verde pino)
   await panel.getByRole("textbox", { name: "Quali pagine" }).focus();
   await page.mouse.move(400, 700);
   await page.evaluate(() => document.fonts.ready);
