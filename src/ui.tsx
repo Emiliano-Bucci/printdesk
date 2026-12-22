@@ -1,7 +1,7 @@
 // Pezzi grafici comuni, dallo stile di design/proposte-ux/stile.css.
 import type { ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
-import { css, cva, cx, sva } from "../styled-system/css";
+import { css, cva, cx } from "../styled-system/css";
 
 // Gli oggetti *Raw servono per comporre: css(h2Raw, { fontSize: "34px" }) fa vincere la modifica,
 // mentre accostare due classi con cx() lascia il risultato all'ordine del foglio di stile.
@@ -24,17 +24,12 @@ export const mainRaw = css.raw({
   pt: "66px",
   pb: "34px",
 });
-export const mainStyle = css(mainRaw);
 
 /**
  * Le pagine accanto alla barra laterale: Scrivania e Stampante. Cominciano
  * sotto la barra del titolo (Shell), con lo spazio della `.body` delle tavole
  */
 export const sectionMainRaw = css.raw(mainRaw, { gap: "18px", pt: "32px", px: "40px" });
-export const sectionMain = css(sectionMainRaw);
-
-/** Un po' meno spazio in fondo: la colonna delle impostazioni di Scansione sta nella finestra */
-export const sectionMainTight = css(sectionMainRaw, { pb: "30px" });
 
 /** Il titolo della pagina: "Stampa", "Scansione", "Documenti"… */
 export const sectionTitle = css(h2Raw, { fontSize: "34px" });
@@ -121,9 +116,6 @@ export const buttonPrimaryRaw = css.raw({
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.primaryActive" },
 });
 export const buttonPrimary = css(buttonPrimaryRaw);
-
-/** Il comando principale di un pannello, a tutta larghezza: "Apri" in Documenti */
-export const buttonPrimaryBig = css(buttonPrimaryRaw, { w: "100%", minH: "48px", fontSize: "16px" });
 
 /** Pulsante secondario: bianco con filetto ("Modifica") */
 export const buttonSecondaryRaw = css.raw({
@@ -293,18 +285,6 @@ export const iconTile = css({
   color: "primary",
 });
 
-/** I tre puntini della tricromia: l'unico posto con ciano, magenta e giallo. */
-export function TricolorDots() {
-  const dot = css({ w: "6px", h: "6px", borderRadius: "50%" });
-  return (
-    <i aria-hidden="true" className={css({ display: "inline-flex", gap: "2px" })}>
-      <b className={cx(dot, css({ bg: "ink.cyan" }))} />
-      <b className={cx(dot, css({ bg: "ink.magenta" }))} />
-      <b className={cx(dot, css({ bg: "ink.yellow" }))} />
-    </i>
-  );
-}
-
 /** Pastiglia: "Bassa", "Ferma", "Risparmio energetico". Sul blu della barra o su una scheda chiara */
 const pill = cva({
   base: {
@@ -351,36 +331,6 @@ export function Pill({
       {icon}
       {children}
     </span>
-  );
-}
-
-const levelBar = sva({
-  slots: ["track", "bar"],
-  base: { bar: { h: "100%", transition: "width .4s ease" } },
-  variants: {
-    surface: {
-      prussian: { track: { h: "4px", borderRadius: "2px", bg: "onPrussian.track" }, bar: { borderRadius: "2px", bg: "onPrussian.sky" } },
-      card: { track: { h: "6px", borderRadius: "3px", bg: "soft", overflow: "hidden" }, bar: { borderRadius: "3px", bg: "primary" } },
-    },
-    low: { true: {}, false: {} },
-  },
-  compoundVariants: [
-    { surface: "prussian", low: true, css: { bar: { bg: "onPrussian.bar" } } },
-    { surface: "card", low: true, css: { bar: { bg: "error" } } },
-  ],
-});
-
-/** Il livello di un inchiostro. Basso lo dice anche a parole, non solo col colore */
-export function LevelBar({ level, label, low, surface = "prussian" }: { level: number | null; label: string; low: boolean; surface?: Surface }) {
-  const c = levelBar({ surface, low });
-  return (
-    <div
-      role="img"
-      aria-label={level === null ? `${label}: livello sconosciuto` : `${label} al ${level} per cento${low ? ", bassa" : ""}`}
-      className={c.track}
-    >
-      <div style={{ width: `${level ?? 0}%` }} className={c.bar} />
-    </div>
   );
 }
 

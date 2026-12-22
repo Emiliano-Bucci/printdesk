@@ -2,7 +2,7 @@ import { describe as suite, expect, it } from "vitest";
 import type { ArchiveEntry } from "../api";
 import { daysAgo, dayLabel, filterCounts, groupByDay, matchesName, visibleDocuments } from "./documents";
 import { isNameTaken, isValidDocumentName } from "./documents";
-import { cardLine, copiesOf, documentTitle, formatPrinted, isScan, printSettingsRows, recentLine, scanRows, whenLine } from "./documents";
+import { cardLine, copiesOf, documentTitle, formatPrinted, isScan, printSettingsRows, scanRows, whenLine } from "./documents";
 import { usageSize } from "./documents";
 import { recentDetail, recentWhen } from "./documents";
 import type { PrintRecord } from "./printRecord";
@@ -189,13 +189,6 @@ suite("stampe nell'archivio", () => {
     expect(documentTitle(scans[0])).toBe("Bolletta luce");
     expect(matchesName(prints[0], "relazione.PDF")).toBe(true);
     expect(matchesName(prints[0], "foto")).toBe(false);
-  });
-
-  it("la riga di un recente: le copie di una stampa se più di una, altrimenti le pagine", () => {
-    expect(recentLine(prints[0], NOW)).toBe("Stampa · 2 copie · oggi, 10:40");
-    expect(recentLine(printEntry("modulo", at(14, 15)), NOW)).toBe("Stampa · 1 pagina · ieri, 15:00");
-    expect(recentLine({ ...printEntry("biglietti", at(15, 8, 5)), pages: 2 }, NOW)).toBe("Stampa · 2 pagine · oggi, 08:05");
-    expect(recentLine({ ...scans[0], pages: 2, copies: 3 }, NOW)).toBe("Scansione · 2 pagine · oggi, 09:00");
   });
 
   it("le copie: quelle della stampa, almeno 1; una scansione ne ha 1", () => {

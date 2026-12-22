@@ -5,7 +5,7 @@ import type { ArchiveEntry } from "../api";
 import { formatRange } from "./pageRange";
 import { mediaName, mediaTypeLabel } from "./printOptions";
 import type { PrintRecord } from "./printRecord";
-import { formatBytes, formatWhen } from "./scan";
+import { formatBytes } from "./scan";
 import { plural } from "./words";
 
 /** Le scelte sopra la lista */
@@ -58,18 +58,6 @@ export const copiesOf = (entry: ArchiveEntry) => (isPrint(entry) ? Math.max(1, e
 export function documentTitle(entry: ArchiveEntry): string {
   const file = isPrint(entry) ? entry.files[0] : undefined;
   return file ? file.slice(file.lastIndexOf("/") + 1) : entry.name;
-}
-
-/**
- * La riga sotto il nome di un recente della Scrivania: "Scansione · 2 pagine ·
- * oggi, 09:12"; per una stampa le copie, se più di una ("Stampa · 2 copie ·
- * oggi, 10:40"), altrimenti le pagine ("Stampa · 1 pagina · oggi, 15:00")
- */
-export function recentLine(entry: ArchiveEntry, now = Date.now()): string {
-  const copies = copiesOf(entry);
-  const what = isPrint(entry) ? "Stampa" : "Scansione";
-  const amount = copies > 1 ? plural(copies, "copia", "copie") : plural(entry.pages, "pagina", "pagine");
-  return `${what} · ${amount} · ${formatWhen(entry.createdAt, now)}`;
 }
 
 /**

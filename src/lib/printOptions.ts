@@ -107,8 +107,6 @@ export function mediaName(keyword: string): string {
 /** "stationery" → "Carta comune"; gli altri tipi con un nome generico */
 export const mediaTypeLabel = (keyword: string) => MEDIA_TYPE_LABELS[keyword] ?? genericMediaTypeLabel(keyword);
 
-export const qualityLabel = (quality: Quality) => QUALITY_LABELS[quality];
-
 /** "com.hp.advanced-photo" → "Advanced photo" */
 export function genericMediaTypeLabel(keyword: string): string {
   const name = keyword.slice(keyword.lastIndexOf(".") + 1).replace(/-/g, " ");

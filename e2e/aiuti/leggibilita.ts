@@ -16,11 +16,14 @@ const TEMI = ["light", "dark"] as const;
 type Tema = (typeof TEMI)[number];
 const NOME: Record<Tema, string> = { light: "in chiaro", dark: "in scuro" };
 
+/** Porta l'app nello stato e restituisce le radici da misurare negli stati dei controlli */
+type Apri = (page: Page) => Promise<Locator[]>;
+
 export interface Voce {
   /** Il titolo della voce nel catalogo (`### …`), uguale lettera per lettera */
   voce: string;
-  /** Porta l'app nello stato e restituisce le radici da misurare negli stati dei controlli */
-  apri: (page: Page) => Promise<Locator[]>;
+  /** Come arrivarci; più d'uno se la voce ha più aspetti (la Ricerca con e senza l'indirizzo a mano) */
+  apri: Apri | Apri[];
 }
 
 type ConFreno = Window & { __senzaClic?: boolean };
@@ -51,9 +54,9 @@ const senzaClic = (page: Page, acceso: boolean) =>
   }, acceso);
 
 /** Apre la voce nel tema, senza transizioni né animazioni */
-async function apriVoce(page: Page, tema: Tema, voce: Voce): Promise<Locator[]> {
+async function apriVoce(page: Page, tema: Tema, apri: Apri): Promise<Locator[]> {
   await page.emulateMedia({ colorScheme: tema });
-  const radici = await voce.apri(page);
+  const radici = await apri(page);
   await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important;animation:none!important}" });
   return radici;
 }
@@ -61,14 +64,17 @@ async function apriVoce(page: Page, tema: Tema, voce: Voce): Promise<Locator[]> 
 /** Registra i due test di ogni voce; `pagina` è la radice di cui si leggono tutti i testi */
 export function provaLeggibilita(area: string, voci: Voce[], pagina: (page: Page) => Locator) {
   for (const voce of voci) {
+    const aspetti = [voce.apri].flat();
     test(`leggibilità ${area}: chiaro e scuro — ${voce.voce}`, async ({ page }) => {
       test.setTimeout(60_000);
       const problemi: string[] = [];
       for (const tema of TEMI) {
-        await apriVoce(page, tema, voce);
-        await expect(pagina(page), `${NOME[tema]}: visibile`).toBeVisible({ timeout: 10_000 });
-        for (const t of await leggibilita(page, pagina(page))) {
-          problemi.push(`${NOME[tema]}: «${t.testo}» ${t.colore} su ${t.fondo} = ${t.rapporto.toFixed(2)}:1 (serve ${t.soglia}:1)`);
+        for (const apri of aspetti) {
+          await apriVoce(page, tema, apri);
+          await expect(pagina(page), `${NOME[tema]}: visibile`).toBeVisible({ timeout: 10_000 });
+          for (const t of await leggibilita(page, pagina(page))) {
+            problemi.push(`${NOME[tema]}: «${t.testo}» ${t.colore} su ${t.fondo} = ${t.rapporto.toFixed(2)}:1 (serve ${t.soglia}:1)`);
+          }
         }
       }
       expect(problemi, "testi leggibili, in chiaro e in scuro").toEqual([]);
@@ -78,17 +84,19 @@ export function provaLeggibilita(area: string, voci: Voce[], pagina: (page: Page
       test.setTimeout(180_000);
       const problemi: string[] = [];
       for (const tema of TEMI) {
-        const radici = await apriVoce(page, tema, voce);
-        await frenaClic(page);
-        for (const radice of radici) {
-          await expect(radice, `${NOME[tema]}: visibile`).toBeVisible({ timeout: 10_000 });
-          await senzaClic(page, true);
-          try {
-            for (const p of await statiDeiControlli(page, radice)) {
-              problemi.push(`${NOME[tema]}: ${p.controllo} ${p.stato}, ${p.motivo} (${p.dettaglio})`);
+        for (const apri of aspetti) {
+          const radici = await apriVoce(page, tema, apri);
+          await frenaClic(page);
+          for (const radice of radici) {
+            await expect(radice, `${NOME[tema]}: visibile`).toBeVisible({ timeout: 10_000 });
+            await senzaClic(page, true);
+            try {
+              for (const p of await statiDeiControlli(page, radice)) {
+                problemi.push(`${NOME[tema]}: ${p.controllo} ${p.stato}, ${p.motivo} (${p.dettaglio})`);
+              }
+            } finally {
+              await senzaClic(page, false);
             }
-          } finally {
-            await senzaClic(page, false);
           }
         }
       }
