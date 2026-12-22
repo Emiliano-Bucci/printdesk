@@ -19,6 +19,7 @@ import type { Page } from "@playwright/test";
 import type { CommandError } from "../src/api";
 import type { IncomingFile } from "../src/e2e/mockBackend";
 import { backend, editorTitle, expect, goTo, makePdf, navItem, openApp, printButton, test, zoneWord } from "./fixtures";
+import { printerList, printerTitle } from "./aiuti/stampante";
 
 // ——— I file che arrivano ———
 
@@ -120,17 +121,18 @@ test("arrivo-errore-ignorato: se take_opened_documents fallisce l'app resta sull
 
 // ——— «Stampa con PrintDesk» nel menu PDF ———
 
+// T20 (tavola cp/stampante.html): la riga «Stampa con PrintDesk» dell'elenco
+// «Dalle altre app», con «Aggiungi» a destra
 const SERVICE_TITLE = "Stampa con PrintDesk";
-const SERVICE_LINE = /^Aggiunge «Stampa con PrintDesk» al menu PDF/;
-const SERVICE_FULL =
-  "Aggiunge «Stampa con PrintDesk» al menu PDF della finestra di stampa del Mac: da ogni app il documento si apre qui, pronto da stampare.";
-const ADD = "Aggiungi al menu PDF";
+const SERVICE_LINE = /^Aggiunge PrintDesk al menu PDF/;
+const SERVICE_FULL = "Aggiunge PrintDesk al menu PDF della finestra di stampa del Mac";
+const ADD = /^Aggiungi\b/;
 const ADDED = "Nel menu PDF della finestra di stampa c'è «Stampa con PrintDesk».";
 const ADD_ERROR = /^Non l'ho aggiunto/;
 
 const main = (page: Page) => page.getByRole("main");
-const serviceTitle = (page: Page) => main(page).getByRole("heading", { level: 3, name: SERVICE_TITLE, exact: true });
-const addButton = (page: Page) => main(page).getByRole("button", { name: ADD, exact: true });
+const serviceTitle = (page: Page) => printerList(page, "Dalle altre app").getByText(SERVICE_TITLE, { exact: true });
+const addButton = (page: Page) => main(page).getByRole("button", { name: ADD });
 const addedLine = (page: Page) => main(page).getByText(ADDED, { exact: true });
 
 /** La pagina Stampante, con la risposta di pdf_service_installed e l'errore di install_pdf_service */
@@ -141,7 +143,7 @@ async function openPrinterPage(page: Page, service: { installed: boolean; error?
     window.__e2e.pdfService = { installed: s.installed, error: s.error ?? null };
   }, service);
   await goTo(page, "Stampante");
-  await expect(main(page).getByRole("heading", { level: 2 })).toHaveText("Pronta");
+  await expect(printerTitle(page, "Pronta")).toBeVisible();
 }
 
 // T6/AC8
@@ -157,8 +159,9 @@ test("menu-pdf-da-aggiungere: senza il servizio la pagina Stampante ha la scheda
   await expect(addedLine(page)).toHaveCount(0);
   expect(await callsOf(page, "pdf_service_installed"), "chiesto all'apertura della pagina").toBeGreaterThanOrEqual(1);
   expect(await callsOf(page, "install_pdf_service"), "niente si installa da solo").toBe(0);
-  // Un solo titolo di livello 2 nella pagina, "Pronta" (e2e/status.spec.ts)
-  await expect(main(page).getByRole("heading", { level: 2 })).toHaveCount(1);
+  // T20: la riga sta nell'elenco «Dalle altre app», con il suo titolo
+  await expect(main(page).getByRole("heading", { name: "Dalle altre app", exact: true })).toBeVisible();
+  await expect(printerList(page, "Dalle altre app").getByRole("button", { name: ADD })).toBeVisible();
 });
 
 // T6/AC9

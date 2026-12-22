@@ -112,6 +112,8 @@ export default defineConfig({
         error: { value: { base: "#C2410C", _dark: "#F08A5D" } },
         errorSoft: { value: { base: "#FFF4EE", _dark: "#2A1A14" } },
         warning: { value: { base: "#B7791F", _dark: "#E0A84A" } },
+        // L'avviso scritto piccolo su card («In esaurimento» della pagina Stampante): 4,5:1
+        warningText: { value: { base: "#8F5F14", _dark: "#E0A84A" } },
         success: { value: { base: "#2F855A", _dark: "#5FC08E" } },
         // La fascia comune (tavola Sistema, .band): blocco, avviso e domanda
         band: {

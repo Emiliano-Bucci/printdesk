@@ -13,8 +13,8 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Task: T20
 - Task scuro: T34
 - Dati: cartucce `number: "302"`, pagine `value: 1284`, rete `Wi-Fi di casa` a `192.168.1.20`, stand-by `minutes: 15` e spegnimento `minutes: 120`
-- Testi: testata «HP OfficeJet 3830 · Pronta · Carta A4 nel vassoio, sportelli chiusi.»; due cartucce «Nero circa 150 pagine 80%» e «Colore»; «La linea tratteggiata è il 20%: lì ti avvisiamo. Le pagine sono una stima sulla resa delle cartucce HP 302.» e «Compra cartucce HP 302»; righe «Stampa con PrintDesk · Dalle altre app · Aggiungi», «Manutenzione: Pulisci le testine, Allinea le cartucce, Stampa una pagina di prova», «Energia · Stand-by e spegnimento · Va a riposo dopo 15 minuti, si spegne dopo 2 ore · Cambia», «Collegamento · Wi-Fi di casa, 192.168.1.20 · Ultimo contatto adesso · Cambia stampante», «Dettagli tecnici · Modello, firmware, pagine stampate»; oggi «1.284 in tutto», la sezione «La stampante» e gli anelli dell'inchiostro
-- Layout: testata con le cartucce disegnate alte 150 px a sinistra e il testo a destra, poi un elenco di righe alte almeno 58 px in una scheda; oggi sezioni separate con titoli
+- Testi: testata «HP OfficeJet 3830 · Pronta · Carta A4 nel vassoio, sportelli chiusi.»; due cartucce «Nero circa 150 pagine 80%» e «Colore»; «La linea tratteggiata è il 20%: lì ti avvisiamo. Le pagine sono una stima sulla resa delle cartucce HP 302.» e «Compra cartucce HP 302»; righe «Stampa con PrintDesk · Dalle altre app · Aggiungi», «Manutenzione: Pulisci le testine, Allinea le cartucce, Stampa una pagina di prova», «Energia · Stand-by e spegnimento · Va a riposo dopo 15 minuti, si spegne dopo 2 ore · Cambia», «Collegamento · Wi-Fi di casa, 192.168.1.20 · Ultimo contatto adesso · Cambia stampante», «Dettagli tecnici · Modello, firmware, pagine stampate»; fatto in T20 (prima «1.284 in tutto», la sezione «La stampante» e gli anelli dell'inchiostro)
+- Layout: testata con le cartucce disegnate alte 150 px a sinistra e il testo a destra, poi un elenco di righe alte almeno 58 px in una scheda; fatto in T20 (prima sezioni separate con titoli)
 - Componenti: cartucce a soglia tratteggiata, righe con titolo, sottotitolo e pulsante a destra, dettagli tecnici richiudibili
 - Stati: i comandi di manutenzione spenti durante una stampa, con il motivo
 - Test: stampante
@@ -28,7 +28,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Task: T20
 - Task scuro: T34
 - Dati: firmware `FIRMWARE0001`, pagine `value: 1284`, modello `HP OfficeJet 3830 series`
-- Testi: righe «Modello · OfficeJet 3830, firmware …», «Pagine stampate», «Stato IPP · idle, media-ready», «Pannello web» e «Aggiorna ora»; oggi «Dettagli» con altre etichette
+- Testi: righe «Modello · OfficeJet 3830, firmware …», «Pagine stampate», «Stato IPP · idle, media-ready», «Pannello web» e «Aggiorna ora»; fatto in T20 (prima «Dettagli» con altre etichette)
 - Layout: i dettagli si aprono dentro la riga, spingendo giù quelle sotto
 - Componenti: righe chiave–valore, collegamento al pannello web
 - Stati: la riga aperta ha la freccia girata
@@ -42,7 +42,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Task: T20
 - Task scuro: T34
 - Dati: `powerSave: true`
-- Testi: pillola «A riposo · si sveglia da sola»; testata «A riposo» con «Si sveglia da sola alla prossima stampa: ci mette qualche secondo in più.»; oggi «Risparmio energetico» nel blocco di stato
+- Testi: pillola «A riposo · si sveglia da sola»; testata «A riposo» con «Si sveglia da sola alla prossima stampa: ci mette qualche secondo in più.»; fatto in T20 (prima «Risparmio energetico» nel blocco di stato)
 - Layout: come «Pronta», con il punto grigio
 - Componenti: come «Pronta»
 - Stati: i comandi restano usabili: la stampante si sveglia
@@ -56,7 +56,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Task: T20
 - Task scuro: T34
 - Dati: nessuna stampante trovata (`found: []`), l'indirizzo salvato `192.168.1.20`
-- Testi: testata «Non risponde · ultimo contatto alle 10.32»; «Riprovo da solo ogni 30 secondi. Intanto controlla:» con «È accesa? Il tasto di accensione deve essere illuminato.», «È sul Wi-Fi? La spia Wi-Fi deve essere fissa, non lampeggiante.», «È sulla stessa rete del Mac? Il Mac ora è su …», «Ha cambiato indirizzo? Cerca di nuovo in rete»; «Riprova ora»; «Dettaglio tecnico: connessione rifiutata …»; «Ultimo contatto oggi alle 10.32. I livelli sono di quel momento.»; oggi «È accesa?», «È sul Wi‑Fi?», «Stessa rete?» con altri testi
+- Testi: testata «Non risponde · ultimo contatto alle 10.32»; «Riprovo da solo ogni 30 secondi. Intanto controlla:» con «È accesa? Il tasto di accensione deve essere illuminato.», «È sul Wi-Fi? La spia Wi-Fi deve essere fissa, non lampeggiante.», «È sulla stessa rete del Mac? Il Mac ora è su …», «Ha cambiato indirizzo? Cerca di nuovo in rete»; «Riprova ora»; «Dettaglio tecnico: connessione rifiutata …»; «Ultimo contatto oggi alle 10.32. I livelli sono di quel momento.»; fatto in T20 (prima «È accesa?», «È sul Wi‑Fi?», «Stessa rete?» con altri testi)
 - Layout: le quattro domande in una scheda al posto delle righe, le cartucce sbiadite
 - Componenti: elenco di controlli con icona, pulsanti «Riprova ora» e «Cerca di nuovo in rete», campo dell'indirizzo
 - Stati: le cartucce mostrano gli ultimi livelli letti, sbiadite
@@ -170,7 +170,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Passi: andare a Stampante, premere «Cambia» nella riga Energia
 - Task: T20
 - Dati: stand-by `minutes: 15`, spegnimento `minutes: 120`
-- Testi: «Va a riposo dopo 15 minuti, si spegne dopo 2 ore»; oggi «Cambia stand-by e spegnimento nel pannello web»
+- Testi: «Va a riposo dopo 15 minuti, si spegne dopo 2 ore»; fatto in T20 (prima «Cambia stand-by e spegnimento nel pannello web»)
 - Layout: una riga dell'elenco
 - Componenti: pulsante secondario «Cambia» che apre il pannello web
 - Stati: senza le impostazioni la riga non si mostra
@@ -182,7 +182,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Passi: andare a Stampante, premere «Cambia stampante»
 - Task: T20
 - Dati: l'indirizzo `192.168.1.20`
-- Testi: «Wi-Fi di casa, 192.168.1.20 · Ultimo contatto adesso»; oggi le righe «Rete», «Indirizzo», «Ultimo contatto»
+- Testi: «Wi-Fi di casa, 192.168.1.20 · Ultimo contatto adesso»; fatto in T20 (prima le righe «Rete», «Indirizzo», «Ultimo contatto»)
 - Layout: una riga sola
 - Componenti: pulsante secondario «Cambia stampante»
 - Stati: spento durante una stampa, con «Non durante una stampa»

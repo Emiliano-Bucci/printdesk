@@ -233,7 +233,7 @@ function InkRow({ ink }: { ink: Ink }) {
 }
 
 /** La tricromia: ciano, magenta e giallo, l'unico posto con questi colori oltre ai puntini */
-const TRICOLOR = `linear-gradient(90deg, ${token.var("colors.ink.cyan")} 0 33.4%, ${token.var("colors.ink.magenta")} 33.4% 66.7%, ${token.var("colors.ink.yellow")} 66.7%)`;
+export const TRICOLOR = `linear-gradient(90deg, ${token.var("colors.ink.cyan")} 0 33.4%, ${token.var("colors.ink.magenta")} 33.4% 66.7%, ${token.var("colors.ink.yellow")} 66.7%)`;
 
 /** Una cartuccia disegnata: il livello che la riempie e la soglia tratteggiata del 20% */
 function Cartridge({ ink, size, part }: { ink: Ink; size: "mini" | "big"; part?: "cartridge" }) {

@@ -1,13 +1,12 @@
-// Stand-by e spegnimento automatico, nella scheda Manutenzione: si leggono
-// qui; si cambiano dal pannello web della stampante, finché non si conoscono
-// le richieste che fa lui (PIANO-LOTTI, lotto 7).
-import { ExternalLink, Moon } from "lucide-react";
+// Stand-by e spegnimento automatico, la riga dell'elenco «Energia» (tavola
+// cp/stampante.html): si leggono qui; si cambiano dal pannello web della
+// stampante, finché non si conoscono le richieste che fa lui (PIANO-LOTTI,
+// lotto 7). Senza le impostazioni la riga non c'è.
+import { ExternalLink, Power } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { css } from "../../../styled-system/css";
 import type { PrinterDetails } from "../../api";
-import { powerText, readText } from "../../lib/details";
-import { iconTile, textLink } from "../../ui";
-import { rowHint, rowTitle } from "./Maintenance";
+import { powerText } from "../../lib/details";
+import { ghost, PrinterList, row, rowHint, rowIcon, rowText, rowTitle } from "./list";
 
 export function PowerSettings({
   details,
@@ -20,33 +19,34 @@ export function PowerSettings({
   webPanel: string | null;
 }) {
   const power = details?.power;
-  const text =
-    power?.state === "unavailable"
-      ? "Non disponibile da qui"
-      : (readText(power, powerText) ?? (details || failed ? "Non letto: riprova più tardi" : "Lettura in corso…"));
+  // In attesa della prima lettura la riga c'è già, così niente si sposta
+  const text = power?.state === "ok" ? powerText(power.value) : !details && !failed ? "Lettura in corso…" : null;
+  if (!text) return null;
   return (
-    <li className={css({ display: "flex", alignItems: "center", gap: "14px", py: "10px" })}>
-      <span className={iconTile}>
-        <Moon size={20} strokeWidth={2} aria-hidden="true" />
-      </span>
-      <span className={css({ flex: 1, minW: 0, display: "flex", flexDirection: "column", gap: "2px" })}>
-        <span className={rowTitle}>Stand-by e spegnimento</span>
-        <span className={rowHint} data-selectable>
-          {text}
+    <PrinterList title="Energia">
+      <li className={row}>
+        <span className={rowIcon}>
+          <Power size={18} strokeWidth={2} aria-hidden="true" />
         </span>
-      </span>
-      {webPanel && (
-        <button
-          type="button"
-          title="Si cambia dal pannello web della stampante"
-          aria-label="Cambia stand-by e spegnimento nel pannello web"
-          className={css(textLink.raw(), { flexShrink: 0 })}
-          onClick={() => void openUrl(webPanel)}
-        >
-          Cambia
-          <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
-        </button>
-      )}
-    </li>
+        <span className={rowText}>
+          <b className={rowTitle}>Stand-by e spegnimento</b>
+          <span className={rowHint} data-selectable>
+            {text}
+          </span>
+        </span>
+        {webPanel && (
+          <button
+            type="button"
+            title="Si cambia dal pannello web della stampante"
+            aria-label="Cambia stand-by e spegnimento nel pannello web"
+            className={ghost}
+            onClick={() => void openUrl(webPanel)}
+          >
+            <ExternalLink size={16} strokeWidth={2} aria-hidden="true" />
+            Cambia
+          </button>
+        )}
+      </li>
+    </PrinterList>
   );
 }

@@ -7,7 +7,9 @@ test.describe("schermate", () => {
     await openApp(page);
     await expect(zoneWord(page)).toHaveText("Pronta");
     await goTo(page, "Stampante");
-    await expect(page.getByRole("main")).toContainText("1.284 in tutto");
+    // Da T20 lo stato è il titolo a sinistra e gli elenchi stanno a destra
+    await expect(page.getByRole("main").getByRole("heading", { name: "Pronta", exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("region", { name: "Dalle altre app", exact: true })).toBeVisible();
     await snap(page, "stampante");
   });
 

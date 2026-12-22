@@ -1,6 +1,8 @@
 // Dettagli e manutenzione nella pagina Stampante (maintenance.rs): pagine,
 // software, rete, stand-by; pulizia, allineamento e pagina di prova, ognuno
-// dopo una conferma che dice quanto inchiostro usa.
+// dopo una conferma che dice quanto inchiostro usa. In fondo i casi di T20:
+// la pagina come le tavole cp/stampante*.html (e2e/aiuti/stampante.ts, gli
+// scenari di src/e2e/scenarios/cp-stampante.ts).
 import type { Page } from "@playwright/test";
 import {
   backend,
@@ -21,6 +23,17 @@ import {
   zoneWord,
   type ScenarioName,
 } from "./fixtures";
+import {
+  buyCartridges,
+  cartridge,
+  findAgain,
+  openPrinterPage,
+  printerList,
+  printerMain,
+  printerTitle,
+  shownOpacity,
+  technicalRow,
+} from "./aiuti/stampante";
 
 const maintenance = (page: Page) => page.getByRole("main").getByRole("region", { name: "Manutenzione" });
 // La riga ha anche la spiegazione sotto: "Pulisci le testine Se escono…", non il pulsante della conferma
@@ -34,24 +47,26 @@ async function openPrinter(page: Page, scenario: ScenarioName = "stampante-detta
   await expect(zoneWord(page)).not.toHaveText("Un attimo");
   // Dal riquadro della pillola (T6: il blocco di stato non c'è più)
   await openPrinterFromPill(page);
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText("Pronta");
+  // Il titolo dello stato (T20): «A riposo» negli scenari in risparmio energetico
+  await expect(page.getByRole("main").getByRole("heading", { name: /^(Pronta|A riposo)$/ })).toBeVisible();
 }
 
 test("i dettagli: pagine, software, cartucce, rete, stand-by", async ({ page }) => {
   await openPrinter(page);
-  const main = page.getByRole("main");
-  await expect(main).toContainText("Pagine stampate1.284 in tutto");
-  await expect(main).toContainText("SoftwareFIRMWARE0001");
-  await expect(main.getByText("Nero · cartuccia 302")).toBeVisible();
-  await expect(main.getByRole("region", { name: "Collegamento" })).toContainText("ReteWi-Fi di casa");
-  await expect(maintenance(page)).toContainText("Stand-by e spegnimentoDopo 15 min · spegni dopo 2 ore");
+  // T20: la riga Collegamento, la riga Energia e i dettagli tecnici richiudibili
+  await expect(printerList(page, "Collegamento")).toContainText("Wi-Fi di casa, 192.168.1.20");
+  await expect(printerList(page, "Energia")).toContainText("Va a riposo dopo 15 minuti, si spegne dopo 2 ore");
+  await expect(buyCartridges(page)).toBeVisible();
+  await technicalRow(page).click();
+  await expect(printerList(page, "Collegamento")).toContainText("1.284");
+  await expect(printerList(page, "Collegamento")).toContainText("FIRMWARE0001");
   for (const name of ["Pulisci le testine", "Allinea le cartucce", "Stampa una pagina di prova"]) {
     await expect(row(page, name)).toBeEnabled();
   }
 
   // Lo stand-by si cambia dal pannello web
   await page.evaluate(() => (window.__e2e.calls.length = 0));
-  await maintenance(page).getByRole("button", { name: "Cambia" }).click();
+  await printerList(page, "Energia").getByRole("button", { name: /^Cambia/ }).click();
   await expect
     .poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "plugin:opener|open_url").map((c) => (c.args as { url: string }).url)))
     .toEqual(["http://192.168.1.20/"]);
@@ -239,27 +254,217 @@ test("una scansione lasciata a metà nell'editor si ferma: tornati sulla pagina 
 
 test("in risparmio energetico i comandi ci sono: la stampante si sveglia da sola", async ({ page }) => {
   await openPrinter(page, "risparmio-energetico");
-  await expect(page.getByRole("main").getByText("In risparmio energetico")).toBeVisible();
+  // T20: il titolo «A riposo» al posto di «In risparmio energetico»
+  await expect(printerTitle(page, "A riposo")).toBeVisible();
   await expect(row(page, "Pulisci le testine")).toBeEnabled();
 });
 
-test("quello che la stampante non dice è «non disponibile»", async ({ page }) => {
+// T20 (catalogo, stampante.md, «Dettagli in parte o non disponibili»): le
+// righe che la stampante non dice non si mostrano
+test("quello che la stampante non dice non si mostra", async ({ page }) => {
   await openPrinter(page, "dettagli-in-parte");
   await expect(row(page, "Pulisci le testine")).toBeDisabled();
   await expect(row(page, "Pulisci le testine")).toContainText("Non disponibile: c'è nel pannello web");
   await expect(row(page, "Allinea le cartucce")).toBeDisabled();
   await expect(row(page, "Stampa una pagina di prova")).toBeEnabled();
-  await expect(page.getByRole("region", { name: "Collegamento" })).toContainText("Retenon disponibile");
-  await expect(maintenance(page)).toContainText("Stand-by e spegnimentoNon disponibile da qui");
+  const main = page.getByRole("main");
+  await expect(printerList(page, "Collegamento")).toContainText("192.168.1.20");
+  await expect(printerList(page, "Collegamento")).not.toContainText("Wi-Fi di casa");
+  await expect(main.getByText("Stand-by e spegnimento")).toHaveCount(0);
+  await expect(main.getByText("Non disponibile da qui")).toHaveCount(0);
 });
 
-test("senza niente dalla stampante: tutto «non disponibile», la cartuccia resta la 302", async ({ page }) => {
+test("senza niente dalla stampante: le righe non ci sono, la cartuccia resta la 302", async ({ page }) => {
   await openPrinter(page, "dettagli-non-disponibili");
   const main = page.getByRole("main");
-  await expect(main).toContainText("Pagine stampatenon disponibile");
-  await expect(main).toContainText("Softwarenon disponibile");
-  await expect(main.getByText("Nero · cartuccia 302")).toBeVisible();
+  await technicalRow(page).click();
+  await expect(technicalRow(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(main.getByText("Pagine stampate", { exact: true })).toHaveCount(0);
+  await expect(main.getByText("non disponibile", { exact: true })).toHaveCount(0);
+  await expect(buyCartridges(page)).toBeVisible();
   for (const name of ["Pulisci le testine", "Allinea le cartucce", "Stampa una pagina di prova"]) {
     await expect(row(page, name)).toBeDisabled();
   }
+});
+
+// ——— T20: la pagina Stampante delle tavole cp/stampante*.html ———
+
+// T20/AC1
+test("stampante: stato e inchiostro", async ({ page }) => {
+  await openPrinterPage(page, "stampante-colore-basso");
+  const main = printerMain(page);
+  // A sinistra il modello e lo stato come titolo, con la frase
+  await expect(main.getByText(/^(HP )?OfficeJet 3830( series)?$/).first()).toBeVisible();
+  await expect(printerTitle(page, "Pronta")).toBeVisible();
+  await expect(main.getByText("Carta A4 nel vassoio, sportelli chiusi.", { exact: true })).toBeVisible();
+
+  // Le cartucce grandi (la tavola: 92 × 150 px), con percentuale, parola e pagine stimate
+  for (const [ink, level] of [
+    ["Nero", 80],
+    ["Colore", 12],
+  ] as const) {
+    await expect(cartridge(page, ink, level)).toBeVisible();
+    expect((await cartridge(page, ink, level).boundingBox())!.height, `la cartuccia ${ink} è grande`).toBeGreaterThanOrEqual(140);
+    await expect(main.getByText(`${level}%`, { exact: true })).toBeVisible();
+    await expect(main.getByText(ink, { exact: true })).toBeVisible();
+  }
+  // Il nero, sopra la linea del 20%: le pagine stimate; il colore, sotto: «In esaurimento»
+  await expect(main.getByText(/^circa \d+ pagine$/)).toHaveCount(1);
+  await expect(main.getByText("In esaurimento", { exact: true })).toBeVisible();
+  await expect(
+    main.getByText("La linea tratteggiata è il 20%: lì ti avvisiamo. Le pagine sono una stima sulla resa delle cartucce HP 302.", { exact: true }),
+  ).toBeVisible();
+  await expect(buyCartridges(page)).toBeVisible();
+
+  // Tutto questo sta a sinistra degli elenchi
+  const title = (await printerTitle(page, "Pronta").boundingBox())!;
+  const black = (await cartridge(page, "Nero", 80).boundingBox())!;
+  const lists = (await printerList(page, "Manutenzione").boundingBox())!;
+  expect(title.x + title.width, "il titolo sta a sinistra degli elenchi").toBeLessThanOrEqual(lists.x);
+  expect(black.x + black.width, "le cartucce stanno a sinistra degli elenchi").toBeLessThanOrEqual(lists.x);
+  // La pagina Stampante di prima non c'è più
+  await expect(main.getByText("In risparmio energetico")).toHaveCount(0);
+  await expect(main.getByRole("region", { name: "La stampante", exact: true })).toHaveCount(0);
+});
+
+// T20/AC2
+test("stampante: elenchi", async ({ page }) => {
+  await openPrinterPage(page, "stampante-colore-basso");
+  const main = printerMain(page);
+  const names = ["Manutenzione", "Energia", "Collegamento", "Dalle altre app"] as const;
+  for (const name of names) {
+    await expect(main.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(printerList(page, name)).toBeVisible();
+  }
+  // A destra della testata, uno sotto l'altro nell'ordine della tavola
+  const title = (await printerTitle(page, "Pronta").boundingBox())!;
+  let above = -1;
+  for (const name of names) {
+    const box = (await printerList(page, name).boundingBox())!;
+    expect(box.x, `${name} sta a destra`).toBeGreaterThanOrEqual(title.x + title.width);
+    expect(box.y, `${name} sta sotto l'elenco prima`).toBeGreaterThan(above);
+    above = box.y;
+  }
+
+  const care = printerList(page, "Manutenzione");
+  for (const name of ["Pulisci le testine", "Allinea le cartucce", "Stampa una pagina di prova"]) await expect(care).toContainText(name);
+
+  const power = printerList(page, "Energia");
+  await expect(power.getByText("Stand-by e spegnimento", { exact: true })).toBeVisible();
+  await expect(power.getByText("Va a riposo dopo 15 minuti, si spegne dopo 2 ore", { exact: true })).toBeVisible();
+  await expect(power.getByRole("button", { name: /^Cambia/ })).toBeVisible();
+
+  const link = printerList(page, "Collegamento");
+  await expect(link.getByText("Wi-Fi di casa, 192.168.1.20", { exact: true })).toBeVisible();
+  await expect(link.getByText("Ultimo contatto adesso", { exact: true })).toBeVisible();
+  await expect(link.getByRole("button", { name: "Cambia stampante", exact: true })).toBeEnabled();
+  // «Cambia stampante» una volta sola in tutta la finestra
+  await expect(page.getByRole("button", { name: "Cambia stampante" })).toHaveCount(1);
+  // Dettagli tecnici: una riga chiusa, con il sottotitolo
+  await expect(technicalRow(page)).toBeVisible();
+  await expect(technicalRow(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(link.getByText("Modello, firmware, pagine stampate", { exact: true })).toBeVisible();
+  await expect(link.getByText("Stato IPP", { exact: true })).toBeHidden();
+  await expect(link.getByRole("button", { name: "Aggiorna ora" })).toBeHidden();
+
+  const apps = printerList(page, "Dalle altre app");
+  await expect(apps.getByText("Stampa con PrintDesk", { exact: true })).toBeVisible();
+  await expect(apps.getByText("Aggiunge PrintDesk al menu PDF della finestra di stampa del Mac", { exact: true })).toBeVisible();
+  await expect(apps.getByRole("button", { name: /^Aggiungi\b/ })).toBeEnabled();
+});
+
+// T20/AC3
+test("stampante: dettagli tecnici", async ({ page }) => {
+  await openPrinterPage(page, "stampante-colore-basso");
+  const link = printerList(page, "Collegamento");
+  await technicalRow(page).click();
+  await expect(technicalRow(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(link.getByText("Modello", { exact: true })).toBeVisible();
+  await expect(link.getByText(/OfficeJet 3830.*firmware FIRMWARE0001/)).toBeVisible();
+  await expect(link.getByText("Pagine stampate", { exact: true })).toBeVisible();
+  await expect(link.getByText("1.284", { exact: true })).toBeVisible();
+  await expect(link.getByText("Stato IPP", { exact: true })).toBeVisible();
+  await expect(link.getByText(/^idle\b/)).toBeVisible();
+  await expect(link.getByRole("button", { name: "Aggiorna ora", exact: true })).toBeEnabled();
+  await expect(link.getByRole("button", { name: "Pannello web", exact: true })).toBeEnabled();
+
+  // Aggiorna ora chiede subito lo stato; Pannello web apre l'indirizzo della stampante
+  const before = await page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "printer_status").length);
+  await link.getByRole("button", { name: "Aggiorna ora", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "printer_status").length)).toBeGreaterThan(before);
+  await page.evaluate(() => (window.__e2e.calls.length = 0));
+  await link.getByRole("button", { name: "Pannello web", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "plugin:opener|open_url").map((c) => (c.args as { url: string }).url)))
+    .toEqual(["http://192.168.1.20/"]);
+
+  // Si richiude con un altro clic
+  await technicalRow(page).click();
+  await expect(technicalRow(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(link.getByText("Stato IPP", { exact: true })).toBeHidden();
+});
+
+// T20/AC4
+test("stampante: a riposo", async ({ page }) => {
+  await openPrinterPage(page, "stampante-a-riposo");
+  const main = printerMain(page);
+  await expect(printerTitle(page, "A riposo")).toBeVisible();
+  await expect(main.getByText("Si sveglia da sola alla prossima stampa: ci mette qualche secondo in più.", { exact: true })).toBeVisible();
+  await expect(main.getByText("In risparmio energetico")).toHaveCount(0);
+  await expect(printerTitle(page, "Pronta")).toHaveCount(0);
+  // Le cartucce e gli elenchi restano come «Pronta»
+  await expect(cartridge(page, "Nero", 80)).toBeVisible();
+  await expect(printerList(page, "Manutenzione")).toBeVisible();
+});
+
+// T20/AC5
+test("stampante: non risponde", async ({ page }) => {
+  await openPrinterPage(page, "stampante-non-risponde", { savedStatus: "stampante-colore-basso" });
+  const main = printerMain(page);
+  await expect(printerTitle(page, "Non risponde")).toBeVisible();
+
+  // A destra, al posto degli elenchi
+  const panel = findAgain(page);
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Proviamo a ritrovarla", exact: true })).toBeVisible();
+  const checks = panel.getByRole("listitem");
+  await expect(checks).toHaveCount(3);
+  await expect(checks.nth(0)).toContainText("È accesa?");
+  await expect(checks.nth(1)).toContainText(/È sul Wi.Fi\?/);
+  await expect(checks.nth(2)).toContainText("È sulla stessa rete del Mac?");
+  // Sotto i controlli, nella stessa colonna: i pulsanti, l'indirizzo a mano e il dettaglio tecnico
+  const retry = main.getByRole("button", { name: "Riprova ora", exact: true });
+  const search = main.getByRole("button", { name: "Cerca di nuovo in rete", exact: true });
+  const address = main.getByRole("textbox");
+  const connect = main.getByRole("button", { name: "Collega", exact: true });
+  const technical = main.getByText(/^Dettaglio tecnico: connessione rifiutata da 192\.168\.1\.42:8080/);
+  await expect(retry).toBeEnabled();
+  await expect(search).toBeEnabled();
+  await expect(address).toBeVisible();
+  await expect(connect).toBeVisible();
+  await expect(technical).toBeVisible();
+  const title = (await printerTitle(page, "Non risponde").boundingBox())!;
+  for (const [what, part] of [
+    ["Proviamo a ritrovarla", panel],
+    ["Riprova ora", retry],
+    ["Cerca di nuovo in rete", search],
+    ["il campo dell'indirizzo", address],
+    ["Collega", connect],
+    ["il dettaglio tecnico", technical],
+  ] as const) {
+    expect((await part.boundingBox())!.x, `${what} sta a destra`).toBeGreaterThanOrEqual(title.x + title.width);
+  }
+  await expect(printerList(page, "Manutenzione")).toHaveCount(0);
+
+  // Le cartucce dell'ultimo stato letto, a metà opacità
+  await expect(cartridge(page, "Nero", 80)).toBeVisible();
+  const faded = await shownOpacity(cartridge(page, "Nero", 80));
+  expect(faded, "le cartucce sono sbiadite").toBeGreaterThanOrEqual(0.4);
+  expect(faded, "le cartucce sono sbiadite").toBeLessThanOrEqual(0.6);
+  await expect(main.getByText("80%", { exact: true })).toBeVisible();
+
+  // Riprova ora chiede subito lo stato
+  const before = await page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "printer_status").length);
+  await retry.click();
+  await expect.poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "printer_status").length)).toBeGreaterThan(before);
 });

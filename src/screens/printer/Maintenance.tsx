@@ -1,19 +1,23 @@
-// La manutenzione della pagina Stampante (b8-stampante.html): pulizia delle
-// testine, allineamento e pagina di prova. Ognuno chiede prima una conferma
+// La manutenzione della pagina Stampante (tavola cp/stampante.html, elenco
+// «Manutenzione»): pulizia delle testine, allineamento e pagina di prova, una
+// riga ciascuno con il pulsante a destra. Ognuno chiede prima una conferma
 // che dice quanto inchiostro usa; partito, la stampante resta occupata per il
 // suo tempo (maintenance.rs) e qui lo si vede.
-import { ChevronRight, CircleAlert, Droplet, FileText, MoveHorizontal, type LucideIcon } from "lucide-react";
+import { CircleAlert, Droplet, FileText, MoveHorizontal, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { css } from "../../../styled-system/css";
+import { css, cx } from "../../../styled-system/css";
 import type { MaintenanceCommand } from "../../api";
 import { commandOffered, maintenanceErrorText, type Doing } from "../../lib/details";
 import type { MaintenanceRun, PrinterDetailsState } from "../../lib/usePrinterDetails";
-import { buttonPrimary, buttonSoft, card, iconTile, label, Spinner, textLink } from "../../ui";
+import { buttonPrimary, buttonSoft, Spinner, textLink } from "../../ui";
+import { PrinterList, rowButton, rowHint, rowIcon, rowRaw, rowText, rowTitle } from "./list";
 
 interface Step {
   command: MaintenanceCommand;
   title: string;
   hint: string;
+  /** Il pulsante a destra della riga: "Pulisci" */
+  short: string;
   Icon: LucideIcon;
   what: Doing;
   /** La conferma: quanto inchiostro usa e cosa succede */
@@ -28,6 +32,7 @@ const STEPS: Step[] = [
     command: "clean",
     title: "Pulisci le testine",
     hint: "Se escono righe o colori sbiaditi",
+    short: "Pulisci",
     Icon: Droplet,
     what: { noun: "la pulizia delle testine", feminine: true },
     confirm:
@@ -39,6 +44,7 @@ const STEPS: Step[] = [
     command: "align",
     title: "Allinea le cartucce",
     hint: "Dopo averne messa una nuova",
+    short: "Allinea",
     Icon: MoveHorizontal,
     what: { noun: "l'allineamento delle cartucce", feminine: false },
     confirm: "Stampa un foglio di allineamento e usa poco inchiostro. Serve dopo aver messo una cartuccia nuova, o se le righe escono storte. Lascia della carta nel vassoio.",
@@ -49,6 +55,7 @@ const STEPS: Step[] = [
     command: "test-page",
     title: "Stampa una pagina di prova",
     hint: "Usa poco inchiostro",
+    short: "Stampa",
     Icon: FileText,
     what: { noun: "la pagina di prova", feminine: true },
     confirm: "Stampa un foglio con i colori e qualche riga, per vedere come stampa: usa poco inchiostro. Lascia della carta nel vassoio.",
@@ -62,13 +69,10 @@ const stepOf = (command: MaintenanceCommand) => STEPS.find((s) => s.command === 
 export function Maintenance({
   details,
   locked,
-  children,
 }: {
   details: PrinterDetailsState;
   /** Perché ora no: una stampa o una scansione in corso */
   locked?: string;
-  /** Le righe che seguono i comandi (stand-by e spegnimento) */
-  children?: ReactNode;
 }) {
   const [open, setOpen] = useState<MaintenanceCommand | null>(null);
   const { run, starting } = details;
@@ -119,10 +123,17 @@ export function Maintenance({
   };
 
   return (
-    <section className={card} aria-label="Manutenzione">
-      <h3 className={label}>Manutenzione</h3>
-      <ul className={list}>
-        {STEPS.map((step) => {
+    <PrinterList
+      title="Manutenzione"
+      after={
+        // Sempre presente (non display: none), perché gli screen reader leggano
+        // quello che arriva; vuota non occupa spazio
+        <div role="status" className={css({ "&:not(:empty)": { mt: "10px" } })}>
+          {run && <RunLine run={run} onClose={details.dismiss} />}
+        </div>
+      }
+    >
+      {STEPS.map((step) => {
           const why = blocked(step.command);
           const expanded = open === step.command && !why;
           const confirmId = `${id}-${step.command}`;
@@ -142,18 +153,18 @@ export function Maintenance({
                   if (!why) setOpen(expanded ? null : step.command);
                 }}
               >
-                <span className={iconTile}>
-                  <step.Icon size={20} strokeWidth={2} aria-hidden="true" />
+                <span className={rowIcon}>
+                  <step.Icon size={18} strokeWidth={2} aria-hidden="true" />
                 </span>
-                <span className={css({ flex: 1, minW: 0, display: "flex", flexDirection: "column", gap: "2px" })}>
-                  <span className={rowTitle}>{step.title}</span>
+                <span className={rowText}>
+                  <b className={rowTitle}>{step.title}</b>
                   <span className={rowHint}>{starting === step.command ? "Sta partendo…" : (why ?? step.hint)}</span>
                 </span>
-                {starting === step.command ? (
-                  <Spinner size={16} />
-                ) : (
-                  <ChevronRight size={18} strokeWidth={2} aria-hidden="true" className={chevron} />
-                )}
+                {/* L'aspetto del pulsante: il pulsante vero è tutta la riga */}
+                <span className={cx(rowButton, shortButton)}>
+                  {starting === step.command && <Spinner size={14} />}
+                  {step.short}
+                </span>
               </button>
               {expanded && (
                 <div
@@ -162,7 +173,7 @@ export function Maintenance({
                   aria-label={`Conferma: ${step.title.toLowerCase()}`}
                   onFocus={() => (focusInConfirm.current = true)}
                   onBlur={() => (focusInConfirm.current = false)}
-                  className={css({ pl: "58px", pb: "14px", display: "flex", flexDirection: "column", gap: "12px" })}
+                  className={css({ pl: "48px", pr: "16px", pb: "14px", display: "flex", flexDirection: "column", gap: "12px" })}
                 >
                   <p id={`${confirmId}-text`} className={css({ m: 0, fontSize: "14px", lineHeight: 1.5, color: "muted" })}>
                     {step.confirm}
@@ -181,14 +192,7 @@ export function Maintenance({
             </li>
           );
         })}
-        {children}
-      </ul>
-      {/* Sempre presente (non display: none), perché gli screen reader leggano
-          quello che arriva; vuota, si mangia lo spazio fra le righe della scheda */}
-      <div role="status" className={css({ "&:empty": { mt: "-14px" } })}>
-        {run && <RunLine run={run} onClose={details.dismiss} />}
-      </div>
-    </section>
+    </PrinterList>
   );
 }
 
@@ -246,25 +250,17 @@ function RunLine({ run, onClose }: { run: MaintenanceRun; onClose: () => void })
   );
 }
 
-const chevron = css({ flexShrink: 0, transition: "transform .15s", "[aria-expanded=true] > &": { transform: "rotate(90deg)" } });
-
-const list = css({ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", "& > li + li": { borderTop: "1px solid {colors.divider}" } });
-
-export const row = css({
-  w: "100%",
-  display: "flex",
-  alignItems: "center",
-  gap: "14px",
-  py: "10px",
-  border: 0,
-  bg: "transparent",
-  color: "text",
-  textAlign: "left",
+/** Tutta la riga è il pulsante: sopra cambia il fondo, spenta resta raggiungibile (aria-disabled) */
+const row = css(rowRaw, {
   cursor: "pointer",
-  borderRadius: "field",
-  _disabled: { cursor: "default", "& > span:first-child, & svg": { opacity: 0.5 } },
-  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
+  transition: "background .15s",
+  "&:hover:not([aria-disabled=true])": { bg: "ctl.rowHover" },
+  "&[aria-disabled=true]": { cursor: "default" },
 });
 
-export const rowTitle = css({ fontSize: "15px", fontWeight: "semibold" });
-export const rowHint = css({ fontSize: "13px", color: "muted" });
+/** Il pulsante disegnato a destra: sopra la riga segue il pulsante, spenta è piatto */
+const shortButton = css({
+  pointerEvents: "none",
+  "button:hover:not([aria-disabled=true]) > &": { bg: "ctl.secondaryHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
+  "[aria-disabled=true] > &": { bg: "ctl.off", color: "ctl.offText", boxShadow: "none" },
+});
