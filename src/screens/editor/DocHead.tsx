@@ -18,7 +18,8 @@ export function DocHead({
   /** "3 pagine, A4, dal Mac", "3 pagine, PDF, da Documenti", o lo stato della stampa */
   detail: string;
   printing: boolean;
-  onClose: () => void;
+  /** Il pulsante premuto: chi chiede conferma ci riporta il fuoco */
+  onClose: (button: HTMLElement) => void;
   /** «Annulla» durante il ritaglio (tavola cp/ritaglio.html): torna all'editor, non alla Scrivania */
   closeLabel?: string;
 }) {
@@ -30,7 +31,7 @@ export function DocHead({
       className={bar}
     >
       <div className={left}>
-        <button type="button" className={closeButton} onClick={onClose}>
+        <button type="button" className={closeButton} onClick={(e) => onClose(e.currentTarget)}>
           <X size={16} strokeWidth={2} aria-hidden="true" />
           {closeLabel}
         </button>

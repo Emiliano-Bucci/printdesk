@@ -140,6 +140,33 @@ export const buttonDangerRaw = css.raw({
 });
 export const buttonDanger = css(buttonDangerRaw);
 
+// I pulsanti delle tavole (`.btn`): 38 px, 14 px semibold, angoli di 8
+export const boardButtonRaw = css.raw({
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "8px",
+  h: "38px",
+  px: "16px",
+  border: 0,
+  borderRadius: "button",
+  fontSize: "14px",
+  fontWeight: "semibold",
+  lineHeight: 1.4,
+  whiteSpace: "nowrap",
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
+  // Solo spento davvero: _disabled di Panda prende anche aria-disabled (Rinomina con il nome già usato)
+  "&:disabled": { bg: "ctl.off", color: "ctl.offText", boxShadow: "none", cursor: "not-allowed" },
+});
+export const boardGhostRaw = css.raw(boardButtonRaw, {
+  bg: "transparent",
+  color: "ctl.ghostText",
+  px: "8px",
+  transition: "color {durations.ctl} {easings.ctl}",
+  "&:hover:enabled": { color: "ctl.ghostHover" },
+  "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
+});
+
 export const buttonSoftRaw = css.raw({
   ...buttonBase,
   bg: "soft",

@@ -93,11 +93,12 @@ export interface EditorDraft extends PrintDraft {
   /**
    * Sostituisce la pagina con quella ritagliata (un JPEG con la sua densità):
    * finisce quando `doc` la mostra. I quarti di giro della pagina sono già nel
-   * ritaglio e ripartono da zero. Rifiuta se il JPEG non si apre o se nel
+   * ritaglio e ripartono da zero; una foto orizzontale raddrizzata a mano sul
+   * foglio `sheet` resta però dritta anche ritagliata. Rifiuta se il JPEG non si apre o se nel
    * frattempo si è aperto un altro documento. Se `needed` dice che il ritaglio
    * non serve più (annullato mentre il JPEG si apriva) non cambia niente e dà false.
    */
-  setCrop: (page: number, jpeg: File, needed: () => boolean) => Promise<boolean>;
+  setCrop: (page: number, jpeg: File, needed: () => boolean, sheet?: PageSize | null) => Promise<boolean>;
   /**
    * Tutte le pagine del documento, nell'ordine del documento, come JPEG alla
    * loro misura vera (pageImage, a CROP_DPI): quelle ritagliate con il loro
@@ -176,6 +177,13 @@ export function reopenedPages(record: Partial<PrintRecord>, total: number): { li
   return { list, turns, same };
 }
 
+/** I quarti di giro che annullano quello che il foglio dà da solo a una pagina orizzontale */
+const STRAIGHTENED = 3;
+
+/** Il foglio `sheet` gira da solo la pagina `page`: è orizzontale su un foglio verticale (o il contrario) */
+const turnedBySheet = async (doc: PageDocument, page: number, sheet: PageSize | null) =>
+  Object.keys(await shownTurns(doc, { [page]: STRAIGHTENED }, sheet)).length === 0;
+
 /** Apre i file; se non si può, il motivo in parole semplici */
 const tryOpen = (files: readonly File[], before?: Opened): Promise<PageDocument | string> =>
   openDocuments(files, before).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
@@ -197,6 +205,8 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const [picking, setPicking] = useState(false);
   const [fit, setFit] = useState<Fit>("fit");
   const [turns, setTurns] = useState<Readonly<Record<number, number>>>({});
+  const turnsRef = useRef(turns);
+  turnsRef.current = turns;
   const [reopened, setReopened] = useState<Reopened | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [cropped, setCropped] = useState<Readonly<Record<number, Cropped>>>({});
@@ -361,9 +371,19 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const rename = useCallback((named: string) => setName(named), []);
   const openArchived = useCallback((chosen: readonly File[], named: string) => choose(chosen, named), [choose]);
 
-  const setCrop = useCallback(async (page: number, jpeg: File, needed: () => boolean) => {
+  const setCrop = useCallback(async (page: number, jpeg: File, needed: () => boolean, sheet: PageSize | null = null) => {
     const mine = generation.current;
     const opened = await openDocument(jpeg);
+    const before = docRef.current;
+    const turned = turnsRef.current[page] ?? 0;
+    // Raddrizzata a mano: un numero dispari di giri annulla il quarto che dà il
+    // foglio, e la foto si vede orizzontale (anche se era capovolta)
+    let straightened = false;
+    try {
+      straightened = turned % 2 !== 0 && !!before && page <= before.pages && (await turnedBySheet(before, page, sheet)) && (await turnedBySheet(opened, 1, sheet));
+    } catch {
+      // Il documento si è chiuso mentre si misurava: lo dicono i controlli qui sotto
+    }
     if (!needed()) {
       opened.release();
       return false;
@@ -381,7 +401,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
       if (!t[page]) return t;
       const rest = { ...t };
       delete rest[page];
-      return rest;
+      return straightened ? { ...rest, [page]: STRAIGHTENED } : rest;
     });
     return true;
   }, []);

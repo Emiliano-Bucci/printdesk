@@ -12,9 +12,9 @@
 // cp/editor-salva.html e cp/editor-condividi.html (contro-proposta, T14).
 import type { Locator, Page } from "@playwright/test";
 import { MAX_SAVED_PAGES } from "../src/api";
-import { angolo, angoloInAnteprima, apriCondividi, apriSalva, apriScansione, apriScheda, CARTA_STESA, conCartaStesa, conPagineStese, fotoSegnata, giraPagina, pagineUscite, pannello, quarti, ritagliaPagina, scheda, tieniBuste, type Uscita } from "./aiuti/salva";
+import { angolo, angoloInAnteprima, apriCondividi, apriSalva, apriScansione, apriScheda, CARTA_STESA, conCartaStesa, conPagineStese, fotoSegnata, giraPagina, pagineUscite, pannello, quarti, ritagliaPagina, SCANSIONE, scheda, tieniBuste, type Uscita } from "./aiuti/salva";
 import { backend, expect, makePdf, openApp, openPrint, printButton, test } from "./fixtures";
-import { cropButton, cropHeading, openCrop } from "./aiuti/ritaglio";
+import { cropButton, cropHeading, cropSize, openCrop } from "./aiuti/ritaglio";
 
 const SAVE = "Salva in Documenti";
 
@@ -156,6 +156,8 @@ test("salva: l'ordine della colonna, con una pagina ritagliata, una ruotata e un
   };
   const nuovo = await esce(page, "Salva", "Salva in Documenti", "savedPages", 3);
   await expectOrdine(nuovo, 2);
+  // Con un ritaglio il nome dice quello, anche se le pagine sono riordinate
+  expect((await backend(page, "savedPages"))[2].name).toBe(`${SCANSIONE} ritagliato`);
 
   await gruppo(scheda(page, "Salva"), "Con il ritaglio").getByRole("button", { name: "Sostituisci", exact: true }).click();
   const sostituito = await esce(page, "Salva", "Sostituisci in Documenti", "replacedPages");
@@ -348,6 +350,54 @@ test("salva: una foto orizzontale ritagliata e poi raddrizzata esce dritta", asy
   const [ora] = await pagineDa(page, "Salva", "Salva in Documenti", 2);
   expect(quarti(prima, ora)).toBe(0);
   expect(misure(ora)).toEqual(misure(prima));
+});
+
+test("ritaglio: una foto orizzontale raddrizzata si apre dritta, e ritagliata resta dritta", async ({ page }) => {
+  test.slow();
+  await openApp(page);
+  await openPrint(page, { file: await fotoSegnata(page, "foto.png", 600, 400) });
+  await expect.poll(() => angoloInAnteprima(page), "sul foglio la stampa la gira").toBe(1);
+  await giraPagina(page, 1, "sinistra");
+  await expect.poll(() => angoloInAnteprima(page)).toBe(0);
+
+  await openCrop(page);
+  const aperta = await cropSize(page);
+  expect(aperta.width, "larga come si vede nell'anteprima").toBeGreaterThan(aperta.height);
+  await page.getByRole("button", { name: "Applica", exact: true }).click();
+  await expect(cropButton(page)).toBeVisible({ timeout: 10_000 });
+  await expect.poll(() => angoloInAnteprima(page)).toBe(0);
+
+  await tieniBuste(page);
+  await apriScheda(page, "Salva");
+  const [ora] = await pagineDa(page, "Salva", "Salva in Documenti", 1);
+  expect(ora.width).toBeGreaterThan(ora.height);
+  expect(angolo(ora.griglia)).toBe(0);
+});
+
+test("ritaglio: una foto orizzontale capovolta, girata finché è dritta, resta dritta anche ritagliata", async ({ page }) => {
+  await openApp(page);
+  await openPrint(page, { file: await fotoSegnata(page, "foto.png", 600, 400) });
+  await giraPagina(page, 1, "destra");
+  await expect.poll(() => angoloInAnteprima(page), "il quarto del foglio più quello a mano").toBe(2);
+  await ritagliaPagina(page);
+  await expect.poll(() => angoloInAnteprima(page)).toBe(2);
+});
+
+test("salva: riordinato o girato, il documento nuovo si chiama «modificato»", async ({ page }) => {
+  test.slow();
+  await apriScansione(page);
+  await apriScheda(page, "Salva");
+  const nome = async (n: number) => {
+    await esce(page, "Salva", "Salva in Documenti", "savedPages", n);
+    return (await backend(page, "savedPages"))[n - 1].name;
+  };
+  expect(await nome(1), "com'è").toBe(SCANSIONE);
+  await giraPagina(page, 2, "destra");
+  expect(await nome(2), "con una pagina girata").toBe(`${SCANSIONE} modificato`);
+  await giraPagina(page, 2, "sinistra");
+  expect(await nome(3), "rimessa dritta").toBe(SCANSIONE);
+  await inCima(page, 3);
+  expect(await nome(4), "riordinata").toBe(`${SCANSIONE} modificato`);
 });
 
 test("salva: una pagina orizzontale tra altre verticali segue l'anteprima, anche cambiando carta", async ({ page }) => {

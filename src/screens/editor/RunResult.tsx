@@ -177,8 +177,8 @@ export function RunResult({
   resumeSheet: Sheet | null;
   fileName: string;
   summaryText: string;
-  /** «Fatto»: chiude l'editor */
-  onDone: () => void;
+  /** «Fatto»: chiude l'editor; il pulsante serve a chi chiede conferma, per ridargli il fuoco */
+  onDone: (button: HTMLElement) => void;
   /** «Stampa un altro file»: apre la scelta del file; annullata, si resta qui */
   onAnother: () => void;
   onBack: () => void;
@@ -206,7 +206,7 @@ export function RunResult({
             </button>
           ) : (
             !failed && (
-              <button type="button" className={footMain} onClick={onDone}>
+              <button type="button" className={footMain} onClick={(e) => onDone(e.currentTarget)}>
                 Fatto
               </button>
             )

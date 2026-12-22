@@ -14,7 +14,7 @@ import { Segmented } from "../../components/Segmented";
 import { css, cx } from "../../../styled-system/css";
 import { MAX_STRAIGHTEN, type Ratio, type Rect } from "../../lib/crop";
 import { Unfold } from "../../components/Reveal";
-import type { PageDocument } from "../../lib/pages";
+import type { PageDocument, PageSize } from "../../lib/pages";
 import { dragRect, STRAIGHTEN_STEP, useCrop, type CropView } from "../../lib/useCrop";
 import { buttonPrimaryRaw, buttonSecondaryRaw, field, Spinner, textLink } from "../../ui";
 import { panelContent } from "./panels/MoreOptions";
@@ -64,6 +64,8 @@ interface Props {
   position: string;
   /** I quarti di giro della pagina nell'anteprima: il ritaglio parte da lì */
   turns: number;
+  /** Il foglio dell'anteprima: dice come si vede una pagina girata */
+  sheet: PageSize | null;
   /**
    * Applica: la pagina ritagliata, in JPEG. Finita, il ritaglio si chiude;
    * `needed` è falso se nel frattempo si è annullato
@@ -73,8 +75,8 @@ interface Props {
 }
 
 /** Il ritaglio: il fondo con la pagina e il pannello, due celle della griglia dell'editor */
-export function CropStage({ doc, page, position, turns, onApply, onCancel }: Props) {
-  const crop = useCrop(doc, page, turns);
+export function CropStage({ doc, page, position, turns, sheet, onApply, onCancel }: Props) {
+  const crop = useCrop(doc, page, turns, sheet);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   // Il riquadro delle misure è aperto

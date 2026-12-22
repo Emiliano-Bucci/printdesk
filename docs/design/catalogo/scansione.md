@@ -59,6 +59,24 @@ La scansione nell'editor: pronta, in corso, più pagine, alimentatore, incomplet
 - Spec scuro: e2e/design/cp-scansione-piupagine-scuro.spec.ts
 - Fatto: sì
 
+### Chiudere senza salvare
+- Tavola: `cp/scansione-chiudi.html`
+- Tavola scura: `cp/scansione-chiudi-scuro.html`
+- Scenario: pronta
+- Passi: scansionare tre pagine dal vetro, poi «Chiudi»
+- Regione: 82,60,290,152
+- Task: T17
+- Task scuro: T32
+- Dati: lo scanner `SCANNER`, all'ora `SCAN_NOW`
+- Testi: «Chiudere senza salvare?» con «Le 3 pagine scansionate non sono in Documenti: chiudendo si perdono.» (una sola: «La pagina scansionata non è in Documenti: chiudendo si perde.»), «Annulla» e «Chiudi senza salvare»; con un ritaglio «Il ritaglio non è salvato: chiudendo si perde. Il documento di partenza resta com'è.»; con il ritaglio di una fotocopia «Il foglio scansionato e il suo ritaglio non sono in Documenti: chiudendo si perdono.» («… aprendo l'altro documento si perdono.» dall'avviso); dall'avviso del documento arrivato «Aprire il documento arrivato?», «Il ritaglio non è salvato: aprendo l'altro documento si perde.» e «Apri senza salvare»
+- Layout: riquadro largo 290 px sotto «Chiudi»; per il documento arrivato, in alto sopra il pannello
+- Componenti: riquadro di conferma (come «Spostare nel Cestino») con pulsante senza fondo e pulsante rosso
+- Stati: Esc o «Annulla» chiudono la domanda e tengono tutto; senza pagine, con il ritaglio salvato o uscito con una stampa finita non si chiede niente; anche «Apri in Documenti» della fascia verde e «Fatto» dopo una stampa annullata chiedono, con un ritaglio non salvato
+- Note: aggiunta il 2026-12-22, dopo la contro-proposta
+- Spec: e2e/design/cp-scansione-chiudi.spec.ts
+- Spec scuro: e2e/design/cp-scansione-chiudi-scuro.spec.ts
+- Fatto: sì
+
 ### Dall'alimentatore, incompleta
 - Tavola: `cp/scansione-alimentatore.html`
 - Tavola scura: `cp/scansione-alimentatore-scuro.html`

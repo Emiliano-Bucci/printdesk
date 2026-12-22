@@ -489,8 +489,8 @@ export function joinDocuments(docs: readonly PageDocument[]): PageDocument {
   };
 }
 
-/** Quanti file si aprono insieme nello stesso documento, al massimo */
-export const MAX_FILES = 20;
+/** Quanti file si aprono insieme nello stesso documento, al massimo: quante le pagine di una scansione, che arrivano una per file */
+export const MAX_FILES = 40;
 
 /** Perché un file non si apre, in parole semplici */
 function openProblem(f: File, e: unknown): string {

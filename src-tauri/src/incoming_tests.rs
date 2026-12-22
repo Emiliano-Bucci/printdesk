@@ -14,7 +14,7 @@
 //!   files: [{ fileName, mime, bytes }] }`, poi i byte di ogni file
 //!   nell'ordine dell'intestazione. Il `mime` viene dall'estensione;
 //! - si saltano gli URL che non sono `file:`, le cartelle, i file che non si
-//!   leggono più e quelli oltre 200 MB; si tengono al massimo i primi 20
+//!   leggono più e quelli oltre 200 MB; si tengono al massimo i primi 40
 //!   file e al massimo 200 MB in tutto, nell'ordine di arrivo;
 //! - il comando `take_opened_documents` (`commands/mac.rs`) non riceve
 //!   argomenti dall'interfaccia: legge solo la coda.
@@ -254,24 +254,24 @@ fn file_aperti_illeggibili_saltati() {
 
 /// T2/AC4
 #[test]
-fn file_aperti_al_massimo_venti() {
-    let dir = temp_dir("incoming-venti");
+fn file_aperti_al_massimo_quaranta() {
+    let dir = temp_dir("incoming-quaranta");
     fs::create_dir_all(&dir).unwrap();
-    let paths: Vec<PathBuf> = (1..=25)
+    let paths: Vec<PathBuf> = (1..=45)
         .map(|n| write(&dir, &format!("Pagina {n:02}.pdf"), &content(n)))
         .collect();
     let urls: Vec<Url> = paths.iter().map(|p| url_of(p)).collect();
 
     let queue = Incoming::default();
-    // 25 file in due arrivi
+    // 45 file in due arrivi
     queue.push(&urls[..12]);
     queue.push(&urls[12..]);
 
     let body = take_all(&queue);
     let (header, files) = unframe(&body);
-    let expected: Vec<String> = (1..=20).map(|n| format!("Pagina {n:02}.pdf")).collect();
-    assert_eq!(names(&header), expected, "i primi 20, nell'ordine di arrivo");
-    let wanted: Vec<Vec<u8>> = (1..=20).map(content).collect();
+    let expected: Vec<String> = (1..=40).map(|n| format!("Pagina {n:02}.pdf")).collect();
+    assert_eq!(names(&header), expected, "i primi 40, nell'ordine di arrivo");
+    let wanted: Vec<Vec<u8>> = (1..=40).map(content).collect();
     let wanted: Vec<&[u8]> = wanted.iter().map(Vec::as_slice).collect();
     assert_eq!(files, wanted);
     let _ = fs::remove_dir_all(&dir);

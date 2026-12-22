@@ -12,7 +12,7 @@
 //! nell'ordine dell'intestazione.
 //!
 //! Si saltano le cartelle, i file che non si leggono più e quelli oltre
-//! 200 MB; si tengono i primi 20 file, al massimo 200 MB in tutto,
+//! 200 MB; si tengono i primi 40 file, al massimo 200 MB in tutto,
 //! nell'ordine di arrivo.
 
 use std::fs;
@@ -25,7 +25,7 @@ use tauri::Url;
 /// L'evento, senza dati, che avvisa l'interfaccia di un arrivo
 pub(crate) const DOCUMENT_OPENED: &str = "document-opened";
 /// I file restituiti in una volta
-const MAX_FILES: usize = 20;
+const MAX_FILES: usize = 40;
 /// Un file, e tutti i file insieme
 const MAX_BYTES: u64 = 200 * 1024 * 1024;
 /// I percorsi tenuti in coda: oltre, gli arrivi si scartano. Più largo di
@@ -93,7 +93,7 @@ pub(crate) fn read_files(paths: &[PathBuf]) -> Vec<u8> {
         files.push(data);
     }
     let header = serde_json::json!({ "name": "", "files": listed }).to_string();
-    // 20 nomi di file: l'intestazione resta di pochi KB
+    // 40 nomi di file: l'intestazione resta di pochi KB
     let header_len = u32::try_from(header.len()).unwrap_or(u32::MAX);
     let total: usize = files.iter().map(Vec::len).sum();
     let mut body = Vec::with_capacity(4 + header.len() + total);

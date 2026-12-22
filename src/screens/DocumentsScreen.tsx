@@ -10,7 +10,8 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, 
 import { ChevronDown, CircleAlert, FolderOpen, Layers, Printer, ScanLine, Search, Share, SlidersHorizontal, Trash } from "lucide-react";
 import { UndoNotice } from "../components/UndoNotice";
 import { MessageLine } from "../components/MessageLine";
-import { Popover, Unfold } from "../components/Reveal";
+import { Question } from "../components/Question";
+import { Unfold } from "../components/Reveal";
 import { css, cx } from "../../styled-system/css";
 import { anchorOf, archiveUsage, printSettings, type ArchiveEntry, type ArchiveUsage } from "../api";
 import {
@@ -34,7 +35,7 @@ import { parsePrintRecord } from "../lib/printRecord";
 import { revealEntry, shareEntry, TRASH_DELAY_MS, type ArchiveState } from "../lib/useArchive";
 import { useReprint, type OnReprint } from "../lib/useReprint";
 import { createPreviewCache, useCachedPreview } from "../lib/usePreview";
-import { Spinner, titleRaw } from "../ui";
+import { boardButtonRaw as btnRaw, boardGhostRaw as ghostRaw, Spinner, titleRaw } from "../ui";
 
 /**
  * Apre nell'editor il documento `id` (read_document). `openedBy`: il
@@ -704,44 +705,16 @@ function TrashQuestion({
   onCancel: () => void;
   onConfirm: (entry: ArchiveEntry) => void;
 }) {
-  const id = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const open = entry !== null;
-  useEffect(() => {
-    if (open) box.current?.focus({ preventScroll: true });
-  }, [open]);
   return (
-    <Popover
-      open={open}
-      from="below"
-      ref={box}
-      role="alertdialog"
-      aria-labelledby={`${id}-titolo`}
-      aria-describedby={`${id}-testo`}
-      tabIndex={-1}
-      className={trashBox}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          onCancel();
-        }
-      }}
-    >
-      <b id={`${id}-titolo`} className={css({ display: "block", fontWeight: 700 })}>
-        Spostare nel Cestino?
-      </b>
-      <span id={`${id}-testo`} className={css({ fontSize: "13px", color: "muted" })}>
-        {entry && documentTitle(entry)} va nel Cestino del Mac: la recuperi da lì finché non lo svuoti.
-      </span>
-      <div className={css({ display: "flex", justifyContent: "flex-end", gap: "8px", mt: "14px" })}>
-        <button type="button" className={buttonGhost} onClick={onCancel}>
-          Annulla
-        </button>
-        <button type="button" className={buttonDanger} onClick={() => entry && onConfirm(entry)}>
-          Sposta nel Cestino
-        </button>
-      </div>
-    </Popover>
+    <Question
+      open={entry !== null}
+      title="Spostare nel Cestino?"
+      text={entry ? `${documentTitle(entry)} va nel Cestino del Mac: la recuperi da lì finché non lo svuoti.` : ""}
+      confirm="Sposta nel Cestino"
+      onCancel={onCancel}
+      onConfirm={() => entry && onConfirm(entry)}
+      className={trashPlace}
+    />
   );
 }
 
@@ -1079,24 +1052,6 @@ const renameIcon = css({
   "&:active, &:active:hover": { color: "ctl.ghostActive" },
 });
 
-// I pulsanti delle tavole (`.btn`): 38 px, 14 px semibold, angoli di 8
-const btnRaw = css.raw({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: "8px",
-  h: "38px",
-  px: "16px",
-  border: 0,
-  borderRadius: "button",
-  fontSize: "14px",
-  fontWeight: "semibold",
-  lineHeight: 1.4,
-  whiteSpace: "nowrap",
-  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
-  // Solo spento davvero: _disabled di Panda prende anche aria-disabled (Rinomina con il nome già usato)
-  "&:disabled": { bg: "ctl.off", color: "ctl.offText", boxShadow: "none", cursor: "not-allowed" },
-});
 const primaryRaw = css.raw(btnRaw, {
   bg: "primary",
   color: "onPrimary",
@@ -1120,24 +1075,8 @@ const buttonSecondaryWide = css(secondaryRaw, { flex: 1 });
 const iconButtonRaw = css.raw(secondaryRaw, { w: "38px", px: 0, flexShrink: 0 });
 const iconButton = css(iconButtonRaw);
 const iconButtonDanger = css(iconButtonRaw, { color: "error" });
-const ghostRaw = css.raw(btnRaw, {
-  bg: "transparent",
-  color: "ctl.ghostText",
-  px: "8px",
-  transition: "color {durations.ctl} {easings.ctl}",
-  "&:hover:enabled": { color: "ctl.ghostHover" },
-  "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
-});
-const buttonGhost = css(ghostRaw);
 /** Annulla accanto a Rinomina: senza margini, come nella tavola */
 const buttonGhostTight = css(ghostRaw, { px: 0 });
-const buttonDanger = css(btnRaw, {
-  bg: "ctl.surface",
-  color: "error",
-  boxShadow: "inset 0 0 0 1px {colors.ctl.dangerLine}",
-  "&:hover:enabled": { bg: "ctl.dangerHover" },
-  "&:active:enabled": { bg: "ctl.dangerActive", boxShadow: "inset 0 0 0 1px {colors.ctl.dangerLineActive}" },
-});
 
 /** Il campo del nome: filetto, a fuoco del primario, rosso con un errore */
 const nameField = css({
@@ -1160,20 +1099,7 @@ const nameField = css({
 const fieldError = css({ m: "6px 0 0", display: "flex", alignItems: "center", gap: "6px", fontSize: "13px", color: "error" });
 
 /** La domanda sul Cestino (`.pop` delle tavole) */
-const trashBox = css({
-  position: "absolute",
-  right: "16px",
-  bottom: "22px",
-  w: "290px",
-  zIndex: 5,
-  bg: "popover.bg",
-  borderRadius: "14px",
-  boxShadow: "popover",
-  p: "18px",
-  textAlign: "left",
-  outline: "none",
-  _focusVisible: { outline: "none" },
-});
+const trashPlace = css({ right: "16px", bottom: "22px", zIndex: 5 });
 
 const smallSheet = css({
   display: "flex",

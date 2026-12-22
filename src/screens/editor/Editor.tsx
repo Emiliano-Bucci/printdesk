@@ -8,13 +8,15 @@
 // Il pannello ha le schede Stampa, Salva e Condividi: con la scheda scelta
 // cambia solo il suo contenuto, e un altro documento riparte da Stampa.
 // Un documento arrivato dal Mac mentre c'è un ritaglio non salvato aspetta:
-// l'avviso sopra le schede lo dice, e lo apre a richiesta.
+// l'avviso sopra le schede lo dice, e lo apre a richiesta. Prima di perdere
+// pagine scansionate o un ritaglio non salvati si chiede conferma.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ArchiveEntry } from "../../api";
 import { TriangleAlert } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { Band } from "../../components/Band";
 import { MovedCard } from "../../components/MovedCard";
+import { Question } from "../../components/Question";
 import { Unfold } from "../../components/Reveal";
 import { UndoNotice } from "../../components/UndoNotice";
 import { textLink } from "../../ui";
@@ -50,6 +52,9 @@ import { RunProgress } from "./RunProgress";
 import { RunResult } from "./RunResult";
 import { TurnSheets, TurnSide } from "./TurnSheets";
 
+/** Cosa ha aperto la domanda: Chiudi, «Apri in Documenti», il documento arrivato, «Fatto» dopo una stampa annullata */
+type Ask = "close" | "documents" | "arrived" | "done";
+
 interface Props {
   printer: SavedPrinter;
   state: PrinterStatusState;
@@ -80,9 +85,13 @@ interface Props {
   onSaved?: OnSaved;
   /**
    * Un documento arrivato dal Mac aspetta che il ritaglio sia salvato: c'è
-   * l'avviso, e questa funzione lo apre subito, lasciando il ritaglio
+   * l'avviso, e questa funzione lo apre lasciando il ritaglio (l'avviso chiede conferma)
    */
   onOpenArrived?: () => void;
+  /** Chiudendo si perde un ritaglio non salvato né stampato: Chiudi chiede conferma */
+  losesCrop?: boolean;
+  /** Il documento è la scansione di una fotocopia, che non è in Documenti: con il ritaglio si perde anche lei */
+  unsavedScan?: boolean;
   /** Una scansione dal vetro appena salvata: aperto il documento, il ritaglio parte sulla prima pagina */
   cropFirst?: boolean;
   /** Il ritaglio della scansione è aperto (o non serve più) */
@@ -120,6 +129,8 @@ export function Editor({
   source,
   onSaved,
   onOpenArrived,
+  losesCrop,
+  unsavedScan,
   cropFirst,
   onCropFirst,
   scan,
@@ -258,6 +269,51 @@ export function Editor({
     requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true }));
   };
 
+  // Prima di perdere qualcosa si chiede: chiudendo, le pagine scansionate non
+  // salvate o un ritaglio; aprendo il documento arrivato, il ritaglio. Salvate
+  // mentre la domanda è aperta, la domanda se ne va
+  const scanned = session?.ready ?? 0;
+  const loses = scanned > 0 || !!losesCrop;
+  // Quale domanda: chiusa, resta quella finché il riquadro non è uscito
+  const [question, setQuestion] = useState<{ for: Ask; open: boolean }>({ for: "close", open: false });
+  const arrivedAsked = question.for === "arrived";
+  const asking = question.open && cropPage === null && (arrivedAsked ? !!onOpenArrived : loses);
+  // Annulla: il fuoco torna sul pulsante che ha aperto la domanda. Anche se se
+  // ne va da sola, quando il fuoco era lì dentro
+  const askedBy = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!question.open || asking) return;
+    setQuestion({ ...question, open: false });
+    const at = document.activeElement;
+    if (at === document.body || at?.closest('[role="alertdialog"]')) askedBy.current?.focus({ preventScroll: true });
+  }, [question, asking]);
+  const ask = (what: Ask, button: HTMLElement) => {
+    askedBy.current = button;
+    setQuestion({ for: what, open: true });
+  };
+  const keep = () => {
+    setQuestion({ ...question, open: false });
+    askedBy.current?.focus({ preventScroll: true });
+  };
+  const lose = () => {
+    setQuestion({ ...question, open: false });
+    if (arrivedAsked) onOpenArrived?.();
+    else if (question.for === "documents") savedScan?.onOpenDocuments();
+    else if (question.for === "done") leave();
+    else onClose();
+  };
+  const questionText = arrivedAsked
+    ? unsavedScan
+      ? "Il foglio scansionato e il suo ritaglio non sono in Documenti: aprendo l'altro documento si perdono."
+      : "Il ritaglio non è salvato: aprendo l'altro documento si perde."
+    : scanned === 0
+      ? unsavedScan
+        ? "Il foglio scansionato e il suo ritaglio non sono in Documenti: chiudendo si perdono."
+        : "Il ritaglio non è salvato: chiudendo si perde. Il documento di partenza resta com'è."
+      : scanned === 1
+        ? "La pagina scansionata non è in Documenti: chiudendo si perde."
+        : `Le ${scanned} pagine scansionate non sono in Documenti: chiudendo si perdono.`;
+
   let center: ReactNode;
   if (session && (session.current !== null || session.ready === 0)) {
     center = <ScanStage session={session} />;
@@ -301,7 +357,7 @@ export function Editor({
               tone="verde"
               title="Salvata in Documenti"
               text={savedScan.name}
-              secondary={[{ label: "Apri in Documenti", onClick: savedScan.onOpenDocuments }]}
+              secondary={[{ label: "Apri in Documenti", onClick: (button) => (loses ? ask("documents", button) : savedScan.onOpenDocuments()) }]}
             />
           </div>
         )}
@@ -354,7 +410,7 @@ export function Editor({
         resumeSheet={run.resumeSheet}
         fileName={fileName}
         summaryText={summaryText}
-        onDone={leave}
+        onDone={(button) => (loses ? ask("done", button) : leave())}
         onAnother={onPick}
         onBack={run.dismiss}
         onResume={run.resume}
@@ -385,6 +441,7 @@ export function Editor({
     <main
       ref={root}
       className={css({
+        position: "relative",
         display: "grid",
         // Colonna delle pagine, anteprima e pannello, come la tavola cp/editor.html
         gridTemplateColumns: "124px minmax(0, 1fr) 320px",
@@ -395,7 +452,7 @@ export function Editor({
       })}
     >
       {cropPage === null ? (
-        <DocHead name={name} detail={detail} printing={running} onClose={onClose} />
+        <DocHead name={name} detail={detail} printing={running} onClose={(button) => (loses ? ask("close", button) : onClose())} />
       ) : (
         <DocHead name={`Ritaglia la pagina ${cropPage}`} detail={name} printing={false} onClose={() => setCropping(null)} closeLabel="Annulla" />
       )}
@@ -405,8 +462,9 @@ export function Editor({
           page={cropPage}
           position={order.includes(cropPage) ? `Pagina ${order.indexOf(cropPage) + 1} di ${order.length}` : `Pagina ${cropPage}`}
           turns={draft.turns[cropPage] ?? 0}
+          sheet={print.media}
           onApply={async (jpeg, needed) => {
-            if (!(await draft.setCrop(cropPage, jpeg, needed))) return;
+            if (!(await draft.setCrop(cropPage, jpeg, needed, print.media))) return;
             setSelected(cropPage);
             setCropping(null);
           }}
@@ -443,7 +501,7 @@ export function Editor({
           </aside>
         ) : (
           <aside aria-label="Pannello" className={panelStyle}>
-            <Unfold open={!!onOpenArrived}>{onOpenArrived && <ArrivedNotice onOpen={onOpenArrived} />}</Unfold>
+            <Unfold open={!!onOpenArrived}>{onOpenArrived && <ArrivedNotice onOpen={(button) => ask("arrived", button)} />}</Unfold>
             <PanelTabs current={tab} onChange={(t) => setTabPick({ doc: docKey, tab: t })} />
             {tab === "Salva" && <SavePanel save={save} />}
             {tab === "Condividi" && <SharePanel share={share} />}
@@ -500,6 +558,16 @@ export function Editor({
           </aside>
         )}
       </div>
+      <Question
+        open={asking}
+        title={arrivedAsked ? "Aprire il documento arrivato?" : "Chiudere senza salvare?"}
+        text={questionText}
+        confirm={arrivedAsked ? "Apri senza salvare" : "Chiudi senza salvare"}
+        onCancel={keep}
+        onConfirm={lose}
+        from="above"
+        className={arrivedAsked || question.for === "done" ? panelPlace : closePlace}
+      />
       <UndoNotice
         text={!lastRemoved ? null : removed.length > 1 ? `${removed.length} pagine eliminate` : `Pagina ${lastRemoved.number} eliminata`}
         onUndo={undoDelete}
@@ -507,6 +575,10 @@ export function Editor({
     </main>
   );
 }
+
+// La domanda, sotto il pulsante che l'ha aperta: Chiudi (cp/scansione-chiudi.html), o in cima al pannello per i pulsanti che stanno lì
+const closePlace = css({ left: "82px", top: "60px", zIndex: 12 });
+const panelPlace = css({ right: "16px", top: "68px", zIndex: 12 });
 
 // L'anteprima, con sopra la fascia della scansione salvata o del file che non si apre
 const previewColumn = css({ display: "flex", flexDirection: "column", minW: 0, minH: 0, bg: "zone", "& > section": { flex: 1 } });
@@ -517,13 +589,13 @@ const ARRIVED = "È arrivato un documento dal Mac. Salva il ritaglio o chiudi qu
  * L'avviso del documento arrivato, sopra le schede. role status e non
  * aria-live: l'ultimo [aria-live] del pannello è il riepilogo dei fogli
  */
-function ArrivedNotice({ onOpen }: { onOpen: () => void }) {
+function ArrivedNotice({ onOpen }: { onOpen: (button: HTMLElement) => void }) {
   return (
     <div className={css({ display: "flex", flexDirection: "column", gap: "10px", m: "16px", mb: 0, p: "12px 14px", bg: "zone", borderRadius: "12px" })}>
       <p role="status" className={css({ m: 0, fontSize: "13px", lineHeight: 1.4, color: "text" })}>
         {ARRIVED}
       </p>
-      <button type="button" className={css(textLink.raw(), { alignSelf: "flex-start" })} onClick={onOpen}>
+      <button type="button" className={css(textLink.raw(), { alignSelf: "flex-start" })} onClick={(e) => onOpen(e.currentTarget)}>
         Apri il documento arrivato
       </button>
     </div>

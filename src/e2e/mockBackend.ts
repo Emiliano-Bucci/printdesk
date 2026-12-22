@@ -205,12 +205,6 @@ export interface E2EControl {
    */
   tempScans: Record<string, ArchiveEntry>;
   /**
-   * Con true, read_document dà ogni scansione temporanea come un PDF solo di
-   * `pages` pagine, non un JPEG per pagina: la colonna dell'editor arriva a
-   * MAX_SAVED_PAGES (40) senza il limite di 20 file di openDocuments (lotto 4, T7)
-   */
-  tempScanPdf: boolean;
-  /**
    * Le ricerche dello scanner ancora senza risposta (find_scanner e
    * scanner_capabilities): `settle` di e2e/fixtures.ts le aspetta, perché
    * finita la ricerca l'interfaccia cambia (il foglio Fotocopia accende
@@ -802,7 +796,6 @@ export function installMockBackend() {
     scanEvents: [],
     scanEventsAt: [],
     tempScans: {},
-    tempScanPdf: false,
     scannerSearches: 0,
     opened: [],
     revealed: [],
@@ -1316,9 +1309,6 @@ export function installMockBackend() {
         const temp = control.tempScans[String(a.id)];
         if (temp) {
           delete control.tempScans[temp.id];
-          if (control.tempScanPdf) {
-            return documentEnvelope(temp.name, [{ fileName: `${temp.name}.pdf`, mime: "application/pdf", data: scanPdf(temp.pages) }]);
-          }
           // Ogni pagina temporanea con una misura sua, nell'ordine in cui
           // arriva: così save_pages (savedPages) dice in che ordine le riceve
           const tempPages: Parameters<typeof documentEnvelope>[1] = [];
