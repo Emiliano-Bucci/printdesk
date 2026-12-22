@@ -161,7 +161,7 @@ async function aspettoDi(el: Locator): Promise<{ aspetto: Aspetto; testi: TestoV
       boxShadow: s.boxShadow,
       testo: s.color,
       fondo: s.backgroundColor,
-      bottone: e.matches("button, a[href]"),
+      bottone: e.matches("button, a[href], [role=button]"),
     };
   });
   const testi = await el.evaluate(raccogliTesti);

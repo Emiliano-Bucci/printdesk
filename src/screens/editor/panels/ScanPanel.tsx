@@ -10,6 +10,7 @@ import { Check, Plus, ScanLine } from "lucide-react";
 import { css, cx } from "../../../../styled-system/css";
 import { asCommandError, MAX_SAVED_PAGES, type AdfKind, type ArchiveEntry, type CommandError, type ScanSettings } from "../../../api";
 import { Band } from "../../../components/Band";
+import { Unfold } from "../../../components/Reveal";
 import { Segmented } from "../../../components/Segmented";
 import {
   estimateChangeIn,
@@ -37,7 +38,7 @@ import type { EditorDraft } from "../../../lib/usePrintDraft";
 import type { ScannerState } from "../../../lib/useScanner";
 import { plural } from "../../../lib/words";
 import { buttonDangerRaw, buttonPrimaryRaw, buttonSecondaryRaw } from "../../../ui";
-import { Row } from "./MoreOptions";
+import { panelContent, panelFooterRaw, Row } from "./MoreOptions";
 
 /** Il titolo dell'editor in modalità scansione, e il nome del documento delle pagine */
 export const SCAN_TITLE = "Nuova scansione";
@@ -432,7 +433,7 @@ export function ScanPanel({
       <h3 id={titleId} className={css({ srOnly: true })}>
         Scansiona più pagine
       </h3>
-      <div className={content}>
+      <div className={panelContent}>
         <div className={rows}>
           <Row label="Da dove">
             <Segmented
@@ -479,37 +480,39 @@ export function ScanPanel({
             />
           </Row>
         </div>
-        {notice && (
-          <div className={noticeBox}>
-            <Band
-              // Una fascia nuova si annuncia di nuovo
-              key={notice.title + notice.text}
-              roomy
-              announce
-              tone={notice.tone}
-              title={
-                <>
-                  {notice.title}
-                  <span className={css({ srOnly: true })}>{notice.join}</span>
-                </>
-              }
-              text={notice.text && <Capital>{notice.text}</Capital>}
-              primary={
-                search
-                  ? { label: "Cerca di nuovo lo scanner", busy: finding, onClick: () => void scanner.reload().then(session.searched) }
-                  : null
-              }
-            />
-          </div>
-        )}
+        <Unfold open={!!notice}>
+          {notice && (
+            <div className={noticeBox}>
+              <Band
+                // Una fascia nuova si annuncia di nuovo
+                key={notice.title + notice.text}
+                roomy
+                announce
+                tone={notice.tone}
+                title={
+                  <>
+                    {notice.title}
+                    <span className={css({ srOnly: true })}>{notice.join}</span>
+                  </>
+                }
+                text={notice.text && <Capital>{notice.text}</Capital>}
+                primary={
+                  search
+                    ? { label: "Cerca di nuovo lo scanner", busy: finding, onClick: () => void scanner.reload().then(session.searched) }
+                    : null
+                }
+              />
+            </div>
+          )}
+        </Unfold>
       </div>
 
       <div className={footer}>
-        {hint && (
+        <Unfold open={!!hint} gap={8}>
           <p role="status" data-selectable className={css({ m: 0, fontSize: "13px", color: "muted" })}>
             {hint}
           </p>
-        )}
+        </Unfold>
         {/* Un pulsante solo che cambia: chi usa la tastiera non perde il fuoco quando la pagina
             parte e arriva. Un gesto fa una cosa sola: vedi onceAGesture e noRepeat */}
         {inProgress ? (
@@ -729,23 +732,12 @@ const panel = css({
   fontSize: "15px",
   lineHeight: 1.4,
 });
-const content = css({ flex: 1, minH: 0, overflowY: "auto", display: "flex", flexDirection: "column", pt: "12px", px: "18px" });
 // Sotto l'ultima riga niente filo (`last` di Row da solo non lo toglie)
 const rows = css({ "& > :last-child": { borderBottomWidth: 0 } });
 // Nel pannello il testo della fascia sta accanto all'icona, e solo il pulsante va a capo
-const noticeBox = css({ mt: "12px", pb: "12px", "& [data-band] > svg + div": { flexBasis: "180px" }, "& [data-part=text]": { color: "scan.bandText" } });
-const footer = css({
-  flexShrink: 0,
-  display: "flex",
-  flexDirection: "column",
-  gap: "8px",
-  pt: "14px",
-  px: "18px",
-  pb: "16px",
-  borderTop: "1px solid {colors.divider}",
-  bg: "editor.receipt",
-});
+const noticeBox = css({ mt: "12px", pb: "12px", "& [data-band] > svg + div": { flexBasis: "180px" } });
 
+const footer = css(panelFooterRaw, { gap: "8px" });
 const primaryBig = css(buttonPrimaryRaw, { minH: "46px" });
 const smallRaw = css.raw({ minH: "38px", px: "16px", fontSize: "14px" });
 const anotherButton = css(buttonSecondaryRaw, smallRaw);

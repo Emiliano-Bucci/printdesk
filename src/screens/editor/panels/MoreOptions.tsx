@@ -108,6 +108,22 @@ export function PagesField({ draft }: { draft: PrintDraft }) {
   );
 }
 
+// La scheda del pannello (`.insp` delle tavole): testo di 15 px, le righe che
+// scorrono, il piede sullo scontrino. Vale per Stampa, Salva, Condividi e la scansione
+export const panelBody = css({ flex: 1, minH: 0, display: "flex", flexDirection: "column", fontSize: "15px", lineHeight: 1.4, "&[hidden]": { display: "none" } });
+export const panelContent = css({ flex: 1, minH: 0, overflowY: "auto", display: "flex", flexDirection: "column", pt: "12px", px: "18px" });
+export const panelFooterRaw = css.raw({
+  flexShrink: 0,
+  display: "flex",
+  flexDirection: "column",
+  pt: "14px",
+  px: "18px",
+  pb: "16px",
+  borderTop: "1px solid {colors.divider}",
+  bg: "editor.receipt",
+});
+export const panelFooter = css(panelFooterRaw);
+
 const rowRaw = css.raw({
   display: "flex",
   alignItems: "center",
@@ -139,6 +155,7 @@ const summaryRaw = css.raw(rowRaw, {
   textAlign: "left",
   fontSize: "inherit",
   lineHeight: "inherit",
+  transition: "background .15s, box-shadow .15s",
   "&:hover": { bg: "ctl.rowHover" },
   "&:active": { bg: "ctl.rowActive" },
 });
@@ -187,8 +204,8 @@ const inlineAction = css({
   cursor: "pointer",
   transition: "color .15s",
   // Un pulsante testuale: cambia solo il colore, senza sfondo
-  "&:hover:not([aria-disabled=true])": { color: "text" },
-  "&:active:not([aria-disabled=true])": { color: "ctl.segActiveText" },
+  "&:hover:not([aria-disabled=true])": { color: "ctl.ghostHover" },
+  "&:active:not([aria-disabled=true]), &:active:hover:not([aria-disabled=true])": { color: "ctl.ghostActive" },
   "&[aria-disabled=true]": { opacity: 0.5, cursor: "not-allowed" },
 });
 

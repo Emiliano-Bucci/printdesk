@@ -182,9 +182,10 @@ export function Band({
             borderRadius: "6px",
             display: "flex",
             alignSelf: "center",
+            transition: "background .15s, color .15s",
             // Sopra e premuto cambiano anche il fondo, non solo il colore della ×
             _hover: { color: "text", bg: "softHover" },
-            _active: { color: "text", bg: "ctl.lineHover" },
+            _active: { color: "text", bg: "softActive" },
             _focusVisible: { outline: "2px solid", outlineColor: "primary" },
           })}
         >

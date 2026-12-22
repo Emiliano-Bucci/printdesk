@@ -62,6 +62,10 @@ export default defineConfig({
       scanSweep: { from: { transform: "translateY(0)" }, to: { transform: "translateY(calc(100% - 3px))" } },
     },
     tokens: {
+      // Il cambio di colore, fondo e filo dei controlli (sopra, premuto, a fuoco): un tempo e una
+      // curva soli. Aperture e finestre si muovono con le molle di lib/motion.ts
+      durations: { ctl: { value: "150ms" } },
+      easings: { ctl: { value: "ease" } },
       fonts: {
         body: { value: '"Bricolage Grotesque", system-ui, sans-serif' },
       },
@@ -113,6 +117,8 @@ export default defineConfig({
         divider: { value: { base: "#DCD3C4", _dark: "#33403C" } },
         soft: { value: { base: "#E4DCD0", _dark: "#131817" } },
         softHover: { value: { base: "#D9D0C1", _dark: "#2F3B37" } },
+        // Premuto: il testo del pulsante morbido ci resta leggibile (4,5:1)
+        softActive: { value: { base: "#CFC5B4", _dark: "#3B4843" } },
         // Il blocco (Segnale), l'avviso (Ambra) e il fatto (Verde). Avviso e
         // fatto come testo stanno solo su card: sul tavolo sono pallini, bordi e icone
         error: { value: { base: "#B53A0A", _dark: "#F08A5D" } },
@@ -129,7 +135,7 @@ export default defineConfig({
           ambraBorder: { value: { base: "#ECD49C", _dark: "#7A5D20" } },
           blu: { value: { base: "#EFF3EE", _dark: "#263430" } },
           bluBorder: { value: { base: "#B9CDBF", _dark: "#4C6D61" } },
-          text: { value: { base: "#43463E", _dark: "#A3AAA2" } },
+          text: { value: { base: "#43463E", _dark: "#C7CAC2" } },
         },
         // La barra del titolo, in cima alla finestra
         titleBar: { value: { base: "#F6F1EA", _dark: "#1A211F" } },
@@ -324,8 +330,6 @@ export default defineConfig({
         scan: {
           waiting: { value: { base: "#E8E1D6", _dark: "#EBEAE3" } },
           light: { value: { base: "#A9D0C1", _dark: "#B3D6C9" } },
-          // Il testo della fascia (cp/scansione-alimentatore-scuro.html), al buio più chiaro di `band.text`
-          bandText: { value: { base: "#43463E", _dark: "#C7CAC2" } },
         },
         // Il filo fra le righe delle opzioni (`.row` delle tavole cp)
         rowDivider: { value: { base: "#F1EBE1", _dark: "#2D3835" } },

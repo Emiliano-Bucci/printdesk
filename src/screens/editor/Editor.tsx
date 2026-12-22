@@ -15,6 +15,7 @@ import { TriangleAlert } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { Band } from "../../components/Band";
 import { MovedCard } from "../../components/MovedCard";
+import { Unfold } from "../../components/Reveal";
 import { UndoNotice } from "../../components/UndoNotice";
 import { textLink } from "../../ui";
 import { describe, printNotice } from "../../lib/describe";
@@ -417,7 +418,7 @@ export function Editor({
           </aside>
         ) : (
           <aside aria-label="Pannello" className={panelStyle}>
-            {onOpenArrived && <ArrivedNotice onOpen={onOpenArrived} />}
+            <Unfold open={!!onOpenArrived}>{onOpenArrived && <ArrivedNotice onOpen={onOpenArrived} />}</Unfold>
             <PanelTabs current={tab} onChange={(t) => setTabPick({ doc: docKey, tab: t })} />
             {tab === "Salva" && <SavePanel save={save} />}
             {tab === "Condividi" && <SharePanel share={share} />}
@@ -436,13 +437,17 @@ export function Editor({
               }}
               notice={
                 <>
-                  <MovedCard state={state} />
-                  {stale && (
+                  <Unfold open={!!state.moved}>
+                    <div className={css({ pb: "12px" })}>
+                      <MovedCard state={state} />
+                    </div>
+                  </Unfold>
+                  <Unfold open={stale}>
                     <p role="status" className={staleNote}>
                       <TriangleAlert size={16} strokeWidth={2} aria-hidden="true" className={css({ flex: "none" })} />
                       {print.changed.size > 0 ? REPRINT_CHANGED : REPRINT_CHECK}
                     </p>
-                  )}
+                  </Unfold>
                 </>
               }
               warning={status && printNotice(describe(status))}
@@ -515,6 +520,7 @@ const panelRaw = css.raw({
 
 const staleNote = css({
   m: 0,
+  mb: "12px",
   display: "flex",
   alignItems: "center",
   gap: "8px",

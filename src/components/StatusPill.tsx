@@ -297,6 +297,7 @@ const faceClass = css({
   bg: "pill.bg",
   border: "1px solid {colors.pill.border}",
   overflow: "hidden",
+  transition: "background .15s",
   // Sopra il puntatore, e aperta, ha lo sfondo del sopra
   "button:hover > &, button[aria-expanded=true] > &": { bg: "zone" },
   "button:focus-visible > &": { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },

@@ -13,6 +13,7 @@ import { Check, CircleAlert, History, RotateCcw, RotateCw } from "lucide-react";
 import { Segmented } from "../../components/Segmented";
 import { css, cx } from "../../../styled-system/css";
 import { MAX_STRAIGHTEN, type Ratio, type Rect } from "../../lib/crop";
+import { Unfold } from "../../components/Reveal";
 import type { PageDocument } from "../../lib/pages";
 import { dragRect, STRAIGHTEN_STEP, useCrop, type CropView } from "../../lib/useCrop";
 import { buttonPrimaryRaw, buttonSecondaryRaw, field, Spinner, textLink } from "../../ui";
@@ -512,11 +513,11 @@ function Panel({ crop, ready, applying, error, onApply, onCancel }: PanelProps) 
           </button>
         )}
 
-        {error && (
+        <Unfold open={!!error}>
           <p role="alert" className={css({ m: 0, mt: "12px", fontSize: "13px", color: "error" })}>
             {error}
           </p>
-        )}
+        </Unfold>
       </div>
 
       <div className={footer}>
@@ -692,7 +693,7 @@ const side = css({
   alignItems: "center",
   justifyContent: "center",
   touchAction: "none",
-  _before: { content: '""', borderRadius: "3px", bg: "paper", boxShadow: "0 0 0 2px {colors.focusRing}", opacity: 0 },
+  _before: { content: '""', borderRadius: "3px", bg: "paper", boxShadow: "0 0 0 2px {colors.focusRing}", opacity: 0, transition: "opacity .15s" },
   "&:hover::before, &:focus-visible::before": { opacity: 1 },
   "&[data-side=top], &[data-side=bottom]": { left: "14px", right: "14px", h: "20px", cursor: "ns-resize", _before: { w: "34px", h: "5px" } },
   "&[data-side=left], &[data-side=right]": { top: "14px", bottom: "14px", w: "20px", cursor: "ew-resize", _before: { w: "5px", h: "34px" } },
@@ -728,6 +729,7 @@ const sizeTag = css({
   fontVariantNumeric: "tabular-nums",
   whiteSpace: "nowrap",
   _after: { content: '""', position: "absolute", inset: "-8px 0" },
+  transition: "background .15s",
   "&:hover:enabled": { bg: "ctl.secondaryHover" },
   "&:active:enabled, &:active:hover:enabled": { bg: "ctl.secondaryActive" },
   _focusVisible: { outline: "2px solid", outlineColor: "onStage.sky", outlineOffset: "2px" },

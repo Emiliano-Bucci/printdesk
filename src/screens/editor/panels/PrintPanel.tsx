@@ -33,8 +33,9 @@ import type { CapabilitiesState } from "../../../lib/useCapabilities";
 import type { PrintDraft } from "../../../lib/usePrintDraft";
 import type { PrintSettingsState } from "../../../lib/usePrintSettings";
 import { plural } from "../../../lib/words";
+import { Unfold } from "../../../components/Reveal";
 import { buttonPrimaryRaw, field, Spinner } from "../../../ui";
-import { InlineAction, PagesField, Row, RowSwitch, summaryRow, summaryRowChanged, summaryValue, rowLabel } from "./MoreOptions";
+import { InlineAction, PagesField, panelBody, panelContent, panelFooter, Row, RowSwitch, summaryRow, summaryRowChanged, summaryValue, rowLabel } from "./MoreOptions";
 
 /** "Stampa 2 pagine", "Stampa 3 pagine × 2" con le copie, "Stampa la foto", o il primo giro del fronte e retro */
 export function printLabel(pages: number | null, twoSided: boolean, copies = 1, photo = false): string {
@@ -322,10 +323,10 @@ export function PrintPanel({
   const ink = sheets && settings && choices && order ? inkEstimate(settings, choices, order.length, inks) : null;
 
   return (
-    <div hidden={hidden} className={body}>
-      <div role="tabpanel" id={tabPanelId("Stampa")} aria-labelledby={tabId("Stampa")} className={content}>
-        <div className={noticeBox}>{notice}</div>
-        {!folded && (
+    <div hidden={hidden} className={panelBody}>
+      <div role="tabpanel" id={tabPanelId("Stampa")} aria-labelledby={tabId("Stampa")} className={panelContent}>
+        {notice}
+        <Unfold open={!folded}>
           <div className={css({ display: "flex", gap: "8px", mb: "6px" })}>
             <PresetButton
               on={preset === "document"}
@@ -344,7 +345,7 @@ export function PrintPanel({
               onClick={() => choosePreset("photo")}
             />
           </div>
-        )}
+        </Unfold>
 
         <Row label="Copie" changed={changed("copies")}>
           <span className={stepper}>
@@ -392,9 +393,11 @@ export function PrintPanel({
             />
           </Row>
         )}
-        {pagesMode === "choose" && <PagesField draft={draft} />}
+        <Unfold open={pagesMode === "choose"}>
+          <PagesField draft={draft} />
+        </Unfold>
 
-        {folded ? (
+        {folded && (
           <button
             type="button"
             className={foldedChanged ? summaryRowChanged : summaryRow}
@@ -412,7 +415,9 @@ export function PrintPanel({
               <ChevronDown size={13} strokeWidth={2} aria-hidden="true" className={css({ display: "inline", verticalAlign: "baseline" })} />
             </span>
           </button>
-        ) : (
+        )}
+        {/* Prende il posto della riga chiusa, alta 48 px */}
+        <Unfold open={!folded} swap={48}>
           <div ref={unfoldedRows} className={css({ display: "contents" })}>
             <Row label="Colore" changed={changed("color")}>
               <Segmented
@@ -442,39 +447,41 @@ export function PrintPanel({
                 <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
               </button>
             </Row>
-            {paperOpen && settings && choices && (
-              <div id="paper-menu" className={paperMenu}>
-                <label className={fieldLabel}>
-                  Formato
-                  <select className={field} value={settings.media} onChange={(e) => change({ media: e.target.value })}>
-                    {choices.media.map((m) => (
-                      <option key={m.keyword} value={m.keyword}>
-                        {m.label}
-                      </option>
-                    ))}
-                    {choices.otherMedia.length > 0 && (
-                      <optgroup label="Altri formati">
-                        {choices.otherMedia.map((m) => (
-                          <option key={m.keyword} value={m.keyword}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
-                </label>
-                <label className={fieldLabel}>
-                  Tipo
-                  <select className={field} value={settings.mediaType} onChange={(e) => change({ mediaType: e.target.value })}>
-                    {choices.mediaTypes.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            )}
+            <Unfold open={paperOpen && !!settings && !!choices}>
+              {settings && choices && (
+                <div id="paper-menu" className={paperMenu}>
+                  <label className={fieldLabel}>
+                    Formato
+                    <select className={field} value={settings.media} onChange={(e) => change({ media: e.target.value })}>
+                      {choices.media.map((m) => (
+                        <option key={m.keyword} value={m.keyword}>
+                          {m.label}
+                        </option>
+                      ))}
+                      {choices.otherMedia.length > 0 && (
+                        <optgroup label="Altri formati">
+                          {choices.otherMedia.map((m) => (
+                            <option key={m.keyword} value={m.keyword}>
+                              {m.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                  </label>
+                  <label className={fieldLabel}>
+                    Tipo
+                    <select className={field} value={settings.mediaType} onChange={(e) => change({ mediaType: e.target.value })}>
+                      {choices.mediaTypes.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
+            </Unfold>
             <Row label="Margini" help={marginHelp} helpId="margins-help" changed={changed("borderless")}>
               <Segmented<"normal" | "borderless">
                 inline
@@ -503,7 +510,7 @@ export function PrintPanel({
               />
             </Row>
           </div>
-        )}
+        </Unfold>
         {/* La carta cambiata da sola, o perché il senza bordi non c'è. Sempre montata: un cambio si annuncia solo in una regione che c'era già */}
         <span id="margins-news" aria-live="polite" className={css({ srOnly: true })}>
           {switched ? `Carta cambiata: ${switched}.` : marginNote === BORDERLESS_NONE || marginNote === BORDERLESS_UNKNOWN ? marginNote : null}
@@ -524,7 +531,7 @@ export function PrintPanel({
         )}
       </div>
 
-      <div className={footer}>
+      <div className={panelFooter}>
         {/* Per il lettore di schermo il riepilogo per intero, o il motivo per non stampare */}
         <div aria-live="polite">
           {sheets && ready && (
@@ -533,11 +540,11 @@ export function PrintPanel({
               {sheets.copies && ` ${sheets.copies}`}
             </span>
           )}
-          {hint && (
+          <Unfold open={!!hint}>
             <p className={hintRow} style={{ color: token.var(hintError ? "colors.error" : "colors.muted") }}>
               {hint}
             </p>
-          )}
+          </Unfold>
         </div>
         {sheets && media && (
           <div className={css({ display: "flex", flexDirection: "column", gap: "10px", mb: "10px" })}>
@@ -556,12 +563,12 @@ export function PrintPanel({
             )}
           </div>
         )}
-        {shownWarning && (
-          <p role="status" className={warningRow} style={{ color: token.var(shownWarning.stops ? "colors.error" : "colors.warningText") }}>
+        <Unfold open={!!shownWarning}>
+          <p role="status" className={warningRow} style={{ color: token.var(shownWarning?.stops ? "colors.error" : "colors.warningText") }}>
             <TriangleAlert size={15} strokeWidth={2} aria-hidden="true" className={css({ flex: "none" })} />
-            {shownWarning.text}
+            {shownWarning?.text}
           </p>
-        )}
+        </Unfold>
         <button
           type="button"
           className={printButton}
@@ -665,18 +672,6 @@ export const panel = css({
 
 // Il contenuto della scheda Stampa e lo scontrino, nel testo delle tavole cp
 // (15 px, interlinea 1,4); nascosto con un'altra scheda
-const body = css({
-  flex: 1,
-  minH: 0,
-  display: "flex",
-  flexDirection: "column",
-  fontSize: "15px",
-  lineHeight: 1.4,
-  "&[hidden]": { display: "none" },
-});
-const content = css({ flex: 1, minH: 0, overflowY: "auto", display: "flex", flexDirection: "column", pt: "12px", px: "18px" });
-// Gli avvisi in cima (la stampante ha cambiato indirizzo, le impostazioni cambiate): niente spazio se non ci sono
-const noticeBox = css({ display: "flex", flexDirection: "column", gap: "12px", mb: "12px", "&:empty": { display: "none" } });
 
 const tabList = css({ display: "flex", w: "100%", p: "2px", borderRadius: "button", bg: "soft" });
 const tabRaw = css.raw({
@@ -784,15 +779,6 @@ const fieldLabel = css({ display: "flex", flexDirection: "column", gap: "6px", f
 
 const onePhoto = css({ m: 0, mt: "12px", fontSize: "13px", color: "muted" });
 
-const footer = css({
-  display: "flex",
-  flexDirection: "column",
-  pt: "14px",
-  px: "18px",
-  pb: "16px",
-  borderTop: "1px solid {colors.divider}",
-  bg: "editor.receipt",
-});
 const hintRow = css({ m: 0, mb: "10px", display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", fontSize: "13px" });
 const warningRow = css({ m: 0, mb: "10px", display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "medium" });
 const receiptSheets = css({ fontSize: "18px", fontWeight: "bold", fontVariantNumeric: "tabular-nums" });
@@ -814,7 +800,7 @@ const linkButton = css({
   fontWeight: "semibold",
   textDecoration: "underline",
   transition: "color .15s",
-  "&:hover:enabled": { color: "text" },
-  "&:active:enabled": { color: "ctl.segActiveText" },
+  "&:hover:enabled": { color: "ctl.ghostHover" },
+  "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
   _disabled: { opacity: 0.5 },
 });

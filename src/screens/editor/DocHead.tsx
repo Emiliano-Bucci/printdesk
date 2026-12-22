@@ -108,8 +108,8 @@ const closeButton = css({
   color: "text",
   fontSize: "14px",
   fontWeight: "semibold",
-  transition: "background .15s",
-  _hover: { bg: "ctl.ghostHover" },
-  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive" },
-  _disabled: { color: "muted", cursor: "default", _hover: { bg: "transparent" } },
+  transition: "color .15s",
+  "&:hover:enabled": { color: "ctl.ghostHover" },
+  "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
+  _disabled: { color: "muted", cursor: "default" },
 });

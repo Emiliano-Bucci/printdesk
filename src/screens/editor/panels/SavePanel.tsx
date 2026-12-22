@@ -17,6 +17,7 @@ import {
   type OutDocument,
   type SaveFormat,
 } from "../../../api";
+import { Unfold } from "../../../components/Reveal";
 import { Segmented, type SegmentOption } from "../../../components/Segmented";
 import { formatRange } from "../../../lib/pageRange";
 import { CROP_DPI, shownTurns, type PageDocument, type PageSize } from "../../../lib/pages";
@@ -24,7 +25,7 @@ import { withCause } from "../../../lib/scan";
 import { croppedName, saveFailure, saveName } from "../../../lib/useArchive";
 import type { EditorDraft } from "../../../lib/usePrintDraft";
 import { buttonPrimaryRaw, Spinner } from "../../../ui";
-import { Row } from "./MoreOptions";
+import { panelBody, panelContent, panelFooter, Row } from "./MoreOptions";
 import { tabId, tabPanelId } from "./PrintPanel";
 
 /** Salva pagine JPEG come documento nuovo in Documenti: la voce salvata o il testo dell'errore */
@@ -282,8 +283,8 @@ export function SavePanel({ save }: { save: DocSave }) {
   const { where, setWhere, format, setFormat, canReplace, replace, setReplace, croppedPages, saving, result, disabled, onSave } = save;
   const folder = where === "folder";
   return (
-    <div role="tabpanel" id={tabPanelId("Salva")} aria-labelledby={tabId("Salva")} className={body}>
-      <div className={content}>
+    <div role="tabpanel" id={tabPanelId("Salva")} aria-labelledby={tabId("Salva")} className={panelBody}>
+      <div className={panelContent}>
         <Row label="Dove">
           <Segmented<SaveWhere>
             inline
@@ -326,13 +327,17 @@ export function SavePanel({ save }: { save: DocSave }) {
             />
           </Row>
         )}
-        {replace && <p className={css(noteRaw, { color: "error" })}>{NO_UNDO}</p>}
+        <Unfold open={replace}>
+          <p className={css(noteRaw, { color: "error" })}>{NO_UNDO}</p>
+        </Unfold>
         <p className={note}>{ALL_PAGES}</p>
       </div>
 
-      <div className={footer}>
+      <div className={panelFooter}>
         {/* role status o alert, non aria-live: l'ultimo [aria-live] del pannello è il riepilogo dei fogli */}
-        {saving ? <BusyLine>{folder ? "Salvo il documento…" : "Salvo in Documenti…"}</BusyLine> : result && <ResultLine result={result} />}
+        <Unfold open={saving || !!result}>
+          {saving ? <BusyLine>{folder ? "Salvo il documento…" : "Salvo in Documenti…"}</BusyLine> : result && <ResultLine result={result} />}
+        </Unfold>
         <button type="button" className={mainButton} onClick={onSave} disabled={disabled || saving} aria-busy={saving}>
           {folder ? (
             <FolderOpen size={16} strokeWidth={2} aria-hidden="true" />
@@ -364,25 +369,11 @@ export function ResultLine({ result }: { result: { text: string; error: boolean 
   );
 }
 
-// Gli stili delle due schede, Salva e Condividi: come quelli del pannello
-// Stampa (`.insp` delle tavole: testo di 15 px, righe, piede sullo scontrino)
-export const body = css({ flex: 1, minH: 0, display: "flex", flexDirection: "column", fontSize: "15px", lineHeight: 1.4 });
-export const content = css({ flex: 1, minH: 0, overflowY: "auto", display: "flex", flexDirection: "column", pt: "12px", px: "18px" });
-export const footer = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "10px",
-  pt: "14px",
-  px: "18px",
-  pb: "16px",
-  borderTop: "1px solid {colors.divider}",
-  bg: "editor.receipt",
-});
 
 const noteRaw = css.raw({ m: 0, mt: "12px", fontSize: "13px", color: "muted" });
 export const note = css(noteRaw);
 
-const resultRaw = css.raw({ m: 0, bg: "zone", borderRadius: "button", px: "12px", py: "8px", fontSize: "13px", color: "text" });
+const resultRaw = css.raw({ m: 0, mb: "10px", bg: "zone", borderRadius: "button", px: "12px", py: "8px", fontSize: "13px", color: "text" });
 
 // Alto come il pulsante Stampa: è quello che si cerca con gli occhi
 export const mainButton = css(buttonPrimaryRaw, { minH: "46px" });

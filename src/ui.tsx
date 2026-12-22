@@ -145,7 +145,7 @@ export const buttonSoftRaw = css.raw({
   bg: "soft",
   color: "ctl.ghostText",
   "&:hover:enabled": { bg: "softHover" },
-  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.lineHover" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "softActive" },
 });
 export const buttonSoft = css(buttonSoftRaw);
 
@@ -251,7 +251,8 @@ export const checkboxRaw = css.raw({
     // Un disegno non può leggere un token: ogni file ha scritto il suo colore (onPrimary, ctl.offText)
     backgroundImage: { base: "url(/spunta.svg)", _dark: "url(/spunta-scura.svg)" },
   },
-  "&:checked:hover:enabled": { bg: "primaryHover" },
+  // backgroundColor e non `bg`, che toglierebbe la spunta
+  "&:checked:hover:enabled": { backgroundColor: "primaryHover" },
   _disabled: { bg: "ctl.checkOff", boxShadow: "inset 0 0 0 1.5px {colors.ctl.checkOffLine}", cursor: "not-allowed" },
   // Spenta e spuntata: il segno prende il valore di ctl.offText, chiaro e scuro
   "&:disabled:checked": { backgroundImage: { base: "url(/spunta-spenta.svg)", _dark: "url(/spunta-spenta-scura.svg)" } },

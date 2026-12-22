@@ -888,6 +888,7 @@ const searchField = css({
   color: "muted",
   fontSize: "14px",
   cursor: "text",
+  transition: "box-shadow .15s",
   "&:hover:not(:focus-within)": { boxShadow: "inset 0 0 0 1px {colors.ctl.fieldLineHover}" },
   _focusWithin: { boxShadow: "inset 0 0 0 2px {colors.focusRing}" },
 });
@@ -1032,6 +1033,7 @@ const keepSelect = css({
   color: "text",
   boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
   fontSize: "13.5px",
+  transition: "background .15s, box-shadow .15s",
   "&:hover:enabled": { bg: "ctl.menuHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
   _disabled: { bg: "ctl.fieldOff", color: "ctl.offText", boxShadow: "inset 0 0 0 1px {colors.divider}", cursor: "not-allowed" },
 });

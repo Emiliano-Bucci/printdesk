@@ -8,6 +8,7 @@ import { Crop, Minus, Plus, RotateCcw, RotateCw, Trash } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { Segmented } from "../../components/Segmented";
 import { noRepeat, onceAGesture } from "../../lib/gesture";
+import { Popover } from "../../components/Reveal";
 import { FITS, placement, type Fit, type PageDocument, type PageSize } from "../../lib/pages";
 import { mediaShort, type MediaChoice } from "../../lib/printOptions";
 import { usePageImage } from "../../lib/usePageImage";
@@ -202,11 +203,9 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
             />
           )}
         </div>
-        {tooBig && (
-          <p role="status" className={oversize}>
-            Alla misura vera la pagina è più grande del foglio: se ne stampa il centro.
-          </p>
-        )}
+        <Popover open={tooBig} from="still" centered role="status" className={oversize}>
+          Alla misura vera la pagina è più grande del foglio: se ne stampa il centro.
+        </Popover>
       </div>
 
       <div className={footer}>
@@ -299,17 +298,18 @@ const toolButtonRaw = css.raw({
   fontSize: "14px",
   fontWeight: "semibold",
   whiteSpace: "nowrap",
-  transition: "background .15s",
-  "&:hover:enabled": { bg: "ctl.ghostHover" },
-  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.ghostActive" },
+  transition: "color .15s, background .15s",
+  // Un pulsante testuale: cambia solo il colore, senza sfondo
+  "&:hover:enabled": { color: "ctl.ghostHover" },
+  "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
   _disabled: { bg: "transparent", color: "ctl.offText", cursor: "not-allowed" },
 });
 
 const toolButton = css(toolButtonRaw);
 const deleteButton = css(toolButtonRaw, {
   color: "error",
-  "&:hover:enabled": { bg: "ctl.dangerHover" },
-  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.dangerActive" },
+  "&:hover:enabled": { bg: "ctl.dangerHover", color: "error" },
+  "&:active:enabled, &:active:hover:enabled": { bg: "ctl.dangerActive", color: "error" },
 });
 const divider = css({ flexShrink: 0, w: "1px", h: "20px", mx: "4px", bg: "divider", "&[hidden]": { display: "none" } });
 
@@ -335,5 +335,7 @@ const zoomValue = css({
   fontSize: "13px",
   fontVariantNumeric: "tabular-nums",
   borderRadius: "6px",
-  "&:hover": { color: "text" },
+  transition: "color .15s",
+  "&:hover:enabled": { color: "ctl.ghostHover" },
+  "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
 });

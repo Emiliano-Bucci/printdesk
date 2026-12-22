@@ -602,13 +602,14 @@ test("scansione: elimina pagina — due di fila, e Annulla le rimette dall'ultim
   await expect(undoNotice(page)).toHaveCount(0);
   await expect(scanPageLabels(page)).toHaveText(["1", "2", "3"]);
 
-  // La seconda è ancora girata, e ognuna è al suo posto: ogni pagina del finto backend è più larga di quella prima
+  // La seconda è ancora girata, e ognuna è al suo posto: ogni pagina del finto backend è più larga di quella prima. Nel PDF esce girata: la sua larghezza è l'altezza
   await expect.poll(async () => (await look()) === turned, { timeout: 10_000 }).toBe(true);
   await doneButton(page, "Fatto: 3 pagine in un PDF").click();
   await expect.poll(async () => (await backend(page, "savedPages")).length, { timeout: 20_000 }).toBe(1);
   const [first, second, third] = (await backend(page, "savedPages"))[0].pages;
-  expect(second.width).toBeGreaterThan(first.width);
-  expect(third.width).toBeGreaterThan(second.width);
+  expect(second.width).toBeGreaterThan(second.height);
+  expect(second.height).toBeGreaterThan(first.width);
+  expect(third.width).toBeGreaterThan(second.height);
 });
 
 test("scansione: elimina pagina — doppio clic e Invio tenuto premuto ne eliminano una sola", async ({ page }) => {

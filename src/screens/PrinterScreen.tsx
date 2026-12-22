@@ -193,16 +193,20 @@ const dot = cva({
 /** "Nero", "Colore": la tricromia si chiama col suo colore */
 const inkName = (ink: Ink) => (ink.kind === "black" ? "Nero" : ink.kind === "color" ? "Colore" : ink.label);
 
-/** Una cartuccia grande con la percentuale, il nome e le pagine stimate (o «In esaurimento») */
+/**
+ * Una cartuccia grande con la percentuale, il nome e le pagine stimate (o «In
+ * esaurimento»). Con un dato vecchio (`stale`) sbiadisce solo il disegno: il testo si legge
+ */
 function InkBlock({ ink, stale }: { ink: Ink; stale: boolean }) {
   const name = inkName(ink);
   const pages = inkPages(ink);
   return (
-    <div className={css({ display: "flex", alignItems: "flex-end", gap: "16px", "&[data-stale]": { opacity: 0.5 } })} data-stale={stale || undefined}>
+    <div className={css({ display: "flex", alignItems: "flex-end", gap: "16px" })}>
       <span
         role="img"
         aria-label={ink.level === null ? `${name}: livello sconosciuto` : `${name} al ${ink.level} per cento`}
         className={cartridge}
+        style={{ opacity: stale ? 0.5 : undefined }}
       >
         {ink.kind !== "other" && (
           <i

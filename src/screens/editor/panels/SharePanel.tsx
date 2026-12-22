@@ -8,14 +8,15 @@
 import { useRef, useState } from "react";
 import { Share } from "lucide-react";
 import { anchorOf, asCommandError, shareDocument, type SaveFormat, type ShareAnchor } from "../../../api";
+import { Unfold } from "../../../components/Reveal";
 import { Segmented } from "../../../components/Segmented";
 import { CROP_DPI, type PageDocument, type PageSize } from "../../../lib/pages";
 import { withCause } from "../../../lib/scan";
 import { saveName } from "../../../lib/useArchive";
 import type { EditorDraft } from "../../../lib/usePrintDraft";
-import { Row } from "./MoreOptions";
+import { panelBody, panelContent, panelFooter, Row } from "./MoreOptions";
 import { tabId, tabPanelId } from "./PrintPanel";
-import { body, BusyLine, content, footer, FORMATS, mainButton, note, outParts, ResultLine } from "./SavePanel";
+import { BusyLine, FORMATS, mainButton, note, outParts, ResultLine } from "./SavePanel";
 
 const SHARE_LINE = "Si apre il pannello di condivisione del Mac: AirDrop, Mail, Messaggi e le altre app.";
 
@@ -93,17 +94,19 @@ export function useDocShare(draft: EditorDraft, sheet: PageSize | null): DocShar
 export function SharePanel({ share }: { share: DocShare }) {
   const { format, setFormat, sharing, error, disabled, onShare } = share;
   return (
-    <div role="tabpanel" id={tabPanelId("Condividi")} aria-labelledby={tabId("Condividi")} className={body}>
-      <div className={content}>
+    <div role="tabpanel" id={tabPanelId("Condividi")} aria-labelledby={tabId("Condividi")} className={panelBody}>
+      <div className={panelContent}>
         <Row label="Formato" last>
           <Segmented<SaveFormat> inline hideLabel label="Formato" value={format} disabled={sharing} options={FORMATS} onChange={setFormat} />
         </Row>
         <p className={note}>{SHARE_LINE}</p>
       </div>
 
-      <div className={footer}>
+      <div className={panelFooter}>
         {/* role status o alert, non aria-live: l'ultimo [aria-live] del pannello è il riepilogo dei fogli */}
-        {sharing ? <BusyLine>Preparo la condivisione…</BusyLine> : error && <ResultLine result={{ text: error, error: true }} />}
+        <Unfold open={sharing || !!error}>
+          {sharing ? <BusyLine>Preparo la condivisione…</BusyLine> : error && <ResultLine result={{ text: error, error: true }} />}
+        </Unfold>
         <button
           type="button"
           className={mainButton}

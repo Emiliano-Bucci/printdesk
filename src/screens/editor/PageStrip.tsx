@@ -12,6 +12,7 @@ import { css } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
 import type { PageList } from "../../lib/pageRange";
 import type { PageMark } from "../../lib/printRun";
+import { Unfold } from "../../components/Reveal";
 import type { Fit, PageDocument, SheetOptions } from "../../lib/pages";
 import { usePageImage } from "../../lib/usePageImage";
 import { buttonSecondaryRaw, checkboxRaw, Spinner } from "../../ui";
@@ -238,11 +239,11 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
       </p>
       {!marks && !scan && (
         <div className={css({ alignSelf: "stretch", display: "flex", flexDirection: "column", gap: "6px" })}>
-          {addError && (
-            <span role="alert" className={css({ fontSize: "12px", color: "error", lineHeight: 1.35 })}>
+          <Unfold open={!!addError} gap={6}>
+            <span role="alert" className={css({ display: "block", fontSize: "12px", color: "error", lineHeight: 1.35 })}>
               {addError}
             </span>
-          )}
+          </Unfold>
           <button type="button" className={addButton} title="Aggiungi un file in fondo" onClick={onAdd} disabled={!list || adding}>
             {adding ? <Spinner size={15} /> : <Plus size={15} strokeWidth={2} aria-hidden="true" />}
             Aggiungi
@@ -427,6 +428,7 @@ const handle = css({
   bg: "transparent",
   color: "editor.onThumb",
   cursor: "grab",
+  transition: "background .15s, color .15s",
   _hover: { bg: "zone", color: "muted" },
   _focusVisible: { bg: "zone", color: "muted" },
 });
