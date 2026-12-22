@@ -2,7 +2,7 @@
 // pagine" al posto del pannello Stampa.
 //
 // Da T6 la schermata Scansione non c'è più: il riquadro Scansiona della
-// Scrivania, "Vai a Scansione" di Documenti vuoti e "Scansiona" della scheda
+// Scrivania, "Scansiona un foglio" di Documenti vuoti e "Scansiona" della scheda
 // "La stampante non stampa" aprono l'editor in modalità scansione (durante una
 // stampa, l'editor con la stampa), e il parametro di prova
 // `?modalita-scansione` di T5 non fa più niente. L'editor ha il titolo
@@ -326,14 +326,15 @@ test("scansione-dal-riquadro: il riquadro Scansiona della Scrivania apre l'edito
   expect(await callsOf(page, "start_scan")).toBe(0);
 });
 
-test("scansione-da-documenti-vuoti: in Documenti vuoti, Vai a Scansione apre l'editor in modalità scansione", async ({ page }) => {
+test("scansione-da-documenti-vuoti: in Documenti vuoti, Scansiona un foglio apre l'editor in modalità scansione", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
   await goTo(page, "Documenti");
   const main = page.getByRole("main");
-  await expect(main.getByText("Ancora nessun documento.")).toBeVisible();
+  // Lo stato vuoto della tavola cp/documenti-vuoti (T19)
+  await expect(main.getByText("Qui finisce tutto quello che fai con PrintDesk")).toBeVisible();
 
-  await main.getByRole("button", { name: "Vai a Scansione" }).click();
+  await main.getByRole("button", { name: "Scansiona un foglio" }).click();
   await expectScanMode(page);
   // L'editor è a finestra intera (T6): la barra laterale non c'è
   await expect(sections(page)).toBeHidden();

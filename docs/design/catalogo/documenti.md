@@ -14,7 +14,7 @@ Sparisce il filtro «Questa settimana» (restano Tutti, Scansioni, Stampe e i gr
 - Regione: 800,300,320,420
 - Task: T19
 - Task scuro: T33
-- Dati: la stampa `relazione` (`2026-12-15T10:40`, `copies: 2`, `bytes: 1_200_000`, `duplex: true`), le 24 scansioni di `ARCHIVE_24` e le 4 stampe di `PRINTS`, all'ora `PRINTS_NOW`
+- Dati: la stampa `relazione` (`2026-12-15T10:40`, `copies: 2`, `bytes: 1_200_000`, tutte e 3 le pagine, `duplex: false`, come nella tavola), le 24 scansioni di `ARCHIVE_24` e le 4 stampe di `PRINTS`, all'ora `PRINTS_NOW`
 - Testi: «Cerca per nome», filtri «Tutti · Scansioni · Stampe», gruppi «Oggi» e «Ieri»; sotto ogni scheda «Stampa, 3 pagine» e «×2»; pannello «relazione.pdf · Stampata oggi alle 10.40», «Ne ho tenuto una copia: la ristampi anche se sposti o cancelli il file originale.», righe «Copie», «Pagine», «Colore», «Carta: A4, comune», «Margini: Normali», «Fronte e retro», «Ristampa così», «Cambia e stampa»; in fondo «Copie delle stampe: 38 MB · Tienile per 90 giorni»; oggi «Impostazioni usate» e «Copia del file salvata.»
 - Layout: elenco a griglia di tre colonne con le schede di miniatura alta 124 px, pannello largo 320 px a destra con l'anteprima alta 226 px, le righe e i pulsanti
 - Componenti: campo di ricerca, segmenti dei filtri, schede con il badge delle copie, pannello del documento scelto, riga dello spazio con il menu dei giorni

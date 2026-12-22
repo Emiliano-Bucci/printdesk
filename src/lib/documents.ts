@@ -3,31 +3,19 @@
 // (le prove la fissano a SCAN_NOW).
 import type { ArchiveEntry } from "../api";
 import { formatRange } from "./pageRange";
-import { mediaName, mediaTypeLabel, qualityLabel } from "./printOptions";
+import { mediaName, mediaTypeLabel } from "./printOptions";
 import type { PrintRecord } from "./printRecord";
 import { formatBytes, formatWhen } from "./scan";
 import { plural } from "./words";
 
 /** Le scelte sopra la lista */
-export type DocumentFilter = "tutti" | "scansioni" | "stampe" | "settimana";
+export type DocumentFilter = "tutti" | "scansioni" | "stampe";
 
 export const FILTERS: { id: DocumentFilter; label: string }[] = [
   { id: "tutti", label: "Tutti" },
   { id: "scansioni", label: "Scansioni" },
   { id: "stampe", label: "Stampe" },
-  { id: "settimana", label: "Questa settimana" },
 ];
-
-export type DayGroup = "oggi" | "ieri" | "settimana" | "prima";
-
-export const GROUP_LABELS: Record<DayGroup, string> = {
-  oggi: "Oggi",
-  ieri: "Ieri",
-  settimana: "Questa settimana",
-  prima: "Prima",
-};
-
-const GROUP_ORDER: DayGroup[] = ["oggi", "ieri", "settimana", "prima"];
 
 /** Da quanti giorni di calendario (ora locale): 0 oggi, 1 ieri. Il futuro conta come oggi */
 export function daysAgo(ms: number, now: number): number {
@@ -36,13 +24,24 @@ export function daysAgo(ms: number, now: number): number {
   return Math.max(0, Math.round((start(now) - start(ms)) / 86_400_000));
 }
 
-/** Oggi = 0, Ieri = 1, Questa settimana = da 2 a 6 giorni fa, Prima = 7 o più */
-export function dayGroup(ms: number, now: number): DayGroup {
+/**
+ * Il titolo del gruppo di un giorno: "Oggi", "Ieri", poi il giorno con la
+ * data ("Sabato 13 dicembre"), con l'anno se non è quest'anno
+ */
+export function dayLabel(ms: number, now: number): string {
   const days = daysAgo(ms, now);
-  if (days === 0) return "oggi";
-  if (days === 1) return "ieri";
-  if (days < 7) return "settimana";
-  return "prima";
+  if (days === 0) return "Oggi";
+  if (days === 1) return "Ieri";
+  const d = new Date(ms);
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  const text = d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+  return text.charAt(0).toLocaleUpperCase("it") + text.slice(1);
+}
+
+/** Il giorno di calendario (ora locale) come chiave: "2026-12-15". Il futuro conta come oggi */
+function dayKey(ms: number, now: number): string {
+  const d = new Date(Math.min(ms, now));
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 /** Una stampa archiviata (archive_print); le voci senza `kind`, di prima, sono scansioni */
@@ -101,10 +100,7 @@ export function recentWhen(ms: number, now: number): string {
   return d.toLocaleDateString("it-IT", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
-/** Il filtro Questa settimana: gli ultimi 7 giorni, oggi e ieri compresi */
-export const isThisWeek = (entry: ArchiveEntry, now: number) => daysAgo(entry.createdAt, now) < 7;
-
-export function matchesFilter(entry: ArchiveEntry, filter: DocumentFilter, now: number): boolean {
+export function matchesFilter(entry: ArchiveEntry, filter: DocumentFilter): boolean {
   switch (filter) {
     case "tutti":
       return true;
@@ -112,8 +108,6 @@ export function matchesFilter(entry: ArchiveEntry, filter: DocumentFilter, now: 
       return isScan(entry);
     case "stampe":
       return !isScan(entry);
-    case "settimana":
-      return isThisWeek(entry, now);
   }
 }
 
@@ -137,6 +131,15 @@ export function isValidDocumentName(name: string): boolean {
   return !RESERVED.test(name.split(".")[0].trimEnd());
 }
 
+/**
+ * Il nome è già di un altro documento, senza guardare le maiuscole (come
+ * rename_with in archive.rs, che controlla anche i nomi dei file)
+ */
+export function isNameTaken(entries: readonly ArchiveEntry[], id: string, name: string): boolean {
+  const lower = name.trim().toLocaleLowerCase("it");
+  return entries.some((e) => e.id !== id && e.name.toLocaleLowerCase("it") === lower);
+}
+
 /** Il nome mostrato contiene il testo, senza distinguere maiuscole e minuscole. Vuoto = tutti */
 export function matchesName(entry: ArchiveEntry, query: string): boolean {
   const q = query.trim().toLocaleLowerCase("it");
@@ -144,51 +147,49 @@ export function matchesName(entry: ArchiveEntry, query: string): boolean {
 }
 
 /** Quanti documenti ha ogni filtro, prima della ricerca: i numeri dei chip non cambiano scrivendo */
-export function filterCounts(entries: readonly ArchiveEntry[], now: number): Record<DocumentFilter, number> {
-  const counts: Record<DocumentFilter, number> = { tutti: 0, scansioni: 0, stampe: 0, settimana: 0 };
+export function filterCounts(entries: readonly ArchiveEntry[]): Record<DocumentFilter, number> {
+  const counts: Record<DocumentFilter, number> = { tutti: 0, scansioni: 0, stampe: 0 };
   for (const e of entries) {
-    for (const { id } of FILTERS) if (matchesFilter(e, id, now)) counts[id]++;
+    for (const { id } of FILTERS) if (matchesFilter(e, id)) counts[id]++;
   }
   return counts;
 }
 
 /** I documenti da mostrare: filtro e ricerca insieme, dalla più recente */
-export function visibleDocuments(
-  entries: readonly ArchiveEntry[],
-  { filter, query }: { filter: DocumentFilter; query: string },
-  now: number,
-): ArchiveEntry[] {
-  return entries
-    .filter((e) => matchesFilter(e, filter, now) && matchesName(e, query))
-    .sort((a, b) => b.createdAt - a.createdAt);
+export function visibleDocuments(entries: readonly ArchiveEntry[], { filter, query }: { filter: DocumentFilter; query: string }): ArchiveEntry[] {
+  return entries.filter((e) => matchesFilter(e, filter) && matchesName(e, query)).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export interface DocumentGroup {
-  id: DayGroup;
+  /** Il giorno: "2026-12-15" */
+  id: string;
   label: string;
   entries: ArchiveEntry[];
 }
 
-/** Oggi, Ieri, Questa settimana, Prima: solo i gruppi con qualcosa, ognuno dalla più recente */
+/** Un gruppo per giorno di calendario, dal più recente, ognuno dalla più recente: Oggi, Ieri, poi le date */
 export function groupByDay(entries: readonly ArchiveEntry[], now: number): DocumentGroup[] {
   const sorted = [...entries].sort((a, b) => b.createdAt - a.createdAt);
-  return GROUP_ORDER.map((id) => ({
-    id,
-    label: GROUP_LABELS[id],
-    entries: sorted.filter((e) => dayGroup(e.createdAt, now) === id),
-  })).filter((g) => g.entries.length > 0);
+  const groups: DocumentGroup[] = [];
+  for (const e of sorted) {
+    const id = dayKey(e.createdAt, now);
+    const last = groups[groups.length - 1];
+    if (last?.id === id) last.entries.push(e);
+    else groups.push({ id, label: dayLabel(e.createdAt, now), entries: [e] });
+  }
+  return groups;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /**
- * Quando è uscita una stampa, da mettere dopo "Stampato": "oggi alle 10.40",
- * "ieri alle 17.05", "lunedì alle 09.30" in questa settimana, poi "il 2
+ * Quando, da mettere dopo "Stampata" o "Scansionata": "oggi alle 10.40",
+ * "ieri alle 17.05", "lunedì alle 9.30" in questa settimana, poi "il 2
  * dicembre" (con l'anno se non è quest'anno)
  */
 export function formatPrinted(ms: number, now: number): string {
   const d = new Date(ms);
-  const time = `alle ${pad(d.getHours())}.${pad(d.getMinutes())}`;
+  const time = `alle ${d.getHours()}.${pad(d.getMinutes())}`;
   const days = daysAgo(ms, now);
   if (days === 0) return `oggi ${time}`;
   if (days === 1) return `ieri ${time}`;
@@ -199,9 +200,23 @@ export function formatPrinted(ms: number, now: number): string {
   return `${[1, 8, 11].includes(d.getDate()) ? "l'" : "il "}${date}`;
 }
 
-/** La riga sotto il nome di una stampa: "Stampato oggi alle 10.40 · 3 pagine, 1,2 MB" */
-export const printedLine = (entry: ArchiveEntry, now: number) =>
-  `Stampato ${formatPrinted(entry.createdAt, now)} · ${plural(entry.pages, "pagina", "pagine")}, ${formatBytes(entry.bytes)}`;
+/** La riga sotto il nome nel pannello: "Stampata oggi alle 10.40", "Scansionata ieri alle 9.12" */
+export const whenLine = (entry: ArchiveEntry, now: number) =>
+  `${isPrint(entry) ? "Stampata" : "Scansionata"} ${formatPrinted(entry.createdAt, now)}`;
+
+/** Sotto una scheda: "Stampa, 3 pagine", "Scansione, 1 pagina" */
+export const cardLine = (entry: ArchiveEntry) => `${isPrint(entry) ? "Stampa" : "Scansione"}, ${plural(entry.pages, "pagina", "pagine")}`;
+
+/** Le righe dei dati di una scansione nel pannello */
+export function scanRows(entry: ArchiveEntry): [string, string][] {
+  return [
+    ["Pagine", String(entry.pages)],
+    ["Formato", entry.format === "pdf" ? "PDF" : entry.files.length > 1 ? `JPG, ${entry.files.length} immagini` : "JPG"],
+    ["Qualità", `${entry.resolution} dpi`],
+    ["Colore", entry.color === "color" ? "A colori" : "In grigi"],
+    ["Dimensione", formatBytes(entry.bytes)],
+  ];
+}
 
 /** Le pagine stampate: "1-2 di 3", "Tutte e 3", "1 di 1" */
 function pagesWords(order: readonly number[], pages: number): string {
@@ -213,15 +228,15 @@ function pagesWords(order: readonly number[], pages: number): string {
 const MB = 1_048_576;
 
 /**
- * La riga dello spazio sotto l'elenco (archive_usage): i MB interi
- * arrotondati, con il punto ogni tre cifre messo a mano (Intl it-IT non
- * raggruppa i numeri di quattro cifre).
+ * Lo spazio delle copie delle stampe, dopo «Copie delle stampe:» (archive_usage):
+ * "0 MB" senza copie, "meno di 1 MB", poi i MB interi arrotondati, con il
+ * punto ogni tre cifre messo a mano (Intl it-IT non raggruppa i numeri di
+ * quattro cifre).
  */
-export function usageText({ bytes, prints }: { bytes: number; prints: number }): string {
-  if (prints === 0) return "Nessuna copia di stampa salvata";
-  if (bytes < MB) return "Le copie delle stampe occupano meno di 1 MB";
-  const mb = String(Math.round(bytes / MB)).replace(/\B(?=(\d{3})+$)/g, ".");
-  return `Le copie delle stampe occupano ${mb} MB`;
+export function usageSize(bytes: number): string {
+  if (bytes <= 0) return "0 MB";
+  if (bytes < MB) return "meno di 1 MB";
+  return `${String(Math.round(bytes / MB)).replace(/\B(?=(\d{3})+$)/g, ".")} MB`;
 }
 
 /**
@@ -240,8 +255,9 @@ export function printSettingsRows(record: Partial<PrintRecord> | null): [string,
   if (order && pages) rows.push(["Pagine", pagesWords(order, pages)]);
   rows.push(
     ["Colore", s.color ? "A colori" : "In bianco e nero"],
-    ["Carta", `${mediaName(s.media)}, ${mediaTypeLabel(s.mediaType).toLocaleLowerCase("it")}`],
-    ["Qualità", qualityLabel(s.quality)],
+    // "A4, comune": la riga dice già Carta
+    ["Carta", `${mediaName(s.media)}, ${mediaTypeLabel(s.mediaType).toLocaleLowerCase("it").replace(/^carta\s+/, "")}`],
+    ["Margini", s.borderless ? "Senza bordi" : "Normali"],
     ["Fronte e retro", twoSided ? "Sì, in due giri" : "No"],
   );
   return rows;

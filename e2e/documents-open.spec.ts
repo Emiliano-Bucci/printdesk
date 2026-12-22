@@ -34,9 +34,8 @@ import {
 
 const [bolletta, ricetta, contratto] = ARCHIVE;
 
-/** La riga dei messaggi di Documenti, sotto l'elenco */
+/** La riga dei messaggi di Documenti, sotto l'elenco: c'è solo con un errore */
 const messageLine = (page: Page) => page.getByRole("main").getByRole("status");
-const KEEP_HERE = "Le scansioni restano solo su questo Mac, nella cartella di PrintDesk.";
 /** Il titolo della pagina Documenti */
 const documentsHeading = (page: Page) => page.getByRole("heading", { name: "Documenti", level: 2 });
 const panelButton = (page: Page, name: string) => docPanel(page).getByRole("button", { name, exact: true });
@@ -126,7 +125,8 @@ test("documenti-apri-file-sparito: se read_document risponde not-found la pagina
   await expect(docCards(page)).toHaveCount(3);
   await expect(docCard(page, "Contratto affitto")).toHaveAttribute("aria-pressed", "true");
   await expect(docPanel(page).getByRole("heading", { name: "Contratto affitto" })).toBeVisible();
-  await expect(printButton(page)).toHaveCount(0);
+  // Nessun editor: il pulsante Stampa della scansione scelta sì, quello dell'editor («Stampa N pagine») no
+  await expect(page.getByRole("main").getByRole("button", { name: /^Stampa \d+ pagin[ae]/ })).toHaveCount(0);
   expect(await backend(page, "opened")).toEqual([]);
   await expectNoLayoutShift(page);
 });
@@ -140,7 +140,8 @@ test("documenti-finder-invariato: Mostra nel Finder chiama reveal_scan con l'id 
   // Il Finder non apre l'editor e non legge i file
   await expect(documentsHeading(page)).toBeVisible();
   await expect(docPanel(page).getByRole("heading", { name: "Contratto affitto" })).toBeVisible();
-  await expect(messageLine(page)).toHaveText(KEEP_HERE);
+  // Nessun errore: la riga dei messaggi non c'è (T19, la tavola non la disegna)
+  await expect(messageLine(page)).toHaveCount(0);
   expect(await readIds(page)).toEqual([]);
   expect(await backend(page, "opened")).toEqual([]);
 

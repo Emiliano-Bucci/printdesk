@@ -1,7 +1,9 @@
-// Documenti (T2): Rinomina nel pannello della scansione scelta. Il campo
-// "Nome" ha il nome senza estensione; Salva o Invio chiamano rename_document,
-// Esc o Annulla chiudono senza chiamarlo. Gli errori, del campo o del
-// backend, stanno sotto il campo con ruolo alert.
+// Documenti (T2, contro-proposta T19): Rinomina nel pannello della scansione
+// scelta. Il campo "Nome" prende il posto del nome, con il nome senza
+// estensione; il pulsante Rinomina o Invio chiamano rename_document, Esc o
+// Annulla chiudono senza chiamarlo. Gli errori, del campo o del backend,
+// stanno sotto il campo con ruolo alert; un nome già usato si vede mentre si
+// scrive e non arriva al backend.
 // Scenario "documenti" (src/e2e/scenarios/archive.ts) all'ora fissa SCAN_NOW.
 import type { Page } from "@playwright/test";
 import { ARCHIVE_24 } from "../src/e2e/scenarios";
@@ -11,7 +13,8 @@ const byName = (name: string) => ARCHIVE_24.find((e) => e.name === name)!;
 
 const renameButton = (page: Page) => docPanel(page).getByRole("button", { name: "Rinomina", exact: true });
 const nameField = (page: Page) => docPanel(page).getByRole("textbox", { name: "Nome", exact: true });
-const saveButton = (page: Page) => docPanel(page).getByRole("button", { name: "Salva", exact: true });
+/** Con il campo aperto, il pulsante che rinomina (quello con l'icona accanto al nome non c'è più) */
+const saveButton = (page: Page) => docPanel(page).getByRole("button", { name: "Rinomina", exact: true });
 const cancelButton = (page: Page) => docPanel(page).getByRole("button", { name: "Annulla", exact: true });
 const fieldAlert = (page: Page) => docPanel(page).getByRole("alert");
 
@@ -45,20 +48,20 @@ async function expectAlertBelowField(page: Page) {
 }
 
 // T2/AC7
-test("documenti-rinomina: Salva rinomina il JPEG di due pagine, Invio il PDF, e la scansione resta scelta", async ({ page }) => {
+test("documenti-rinomina: Rinomina rinomina il JPEG di due pagine, Invio il PDF, e la scansione resta scelta", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "documenti" });
   await expect(docCards(page)).toHaveCount(24);
   const ricetta = byName("Ricetta nonna");
   const panel = docPanel(page);
 
-  // Con Salva
+  // Con il pulsante Rinomina
   await startRename(page, "Ricetta nonna");
   await nameField(page).fill("Ricetta della nonna");
   await saveButton(page).click();
 
   await expect(nameField(page)).toHaveCount(0);
   await expect(panel.getByRole("heading", { name: "Ricetta della nonna", exact: true })).toBeVisible();
-  await expect(panel).toContainText("Ricetta della nonna (2 JPG)");
+  await expect(panel).toContainText("JPG, 2 immagini");
   await expect(docCard(page, "Ricetta della nonna")).toHaveAttribute("aria-pressed", "true");
   await expect(docCard(page, "Ricetta nonna")).toHaveCount(0);
   await expect(docCards(page)).toHaveCount(24);
@@ -98,16 +101,25 @@ test("documenti-rinomina-errore: un nome già usato lascia il campo aperto con i
   await startRename(page, "Bolletta gas");
   // "Bolletta luce" c'è già: solo le maiuscole sono diverse
   await nameField(page).fill("bolletta LUCE");
-  await saveButton(page).click();
 
-  await expect(fieldAlert(page)).toContainText("Esiste già un documento con questo nome");
+  // Si vede mentre si scrive: il campo in errore e Rinomina che non parte
+  await expect(fieldAlert(page)).toContainText("C'è già un documento con questo nome");
+  await expect(nameField(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(saveButton(page)).toBeDisabled();
+  await nameField(page).press("Enter");
   await expect(nameField(page)).toBeVisible();
   await expect(nameField(page)).toHaveValue("bolletta LUCE");
   await expectAlertBelowField(page);
-  // Il salvataggio è arrivato al backend, che l'ha rifiutato
-  expect(await renameCalls(page)).toEqual([{ id: gas.id, name: "bolletta LUCE" }]);
+  // Niente arriva al backend
+  expect(await renameCalls(page)).toEqual([]);
+
+  // Un nome libero toglie l'errore
+  await nameField(page).fill("bolletta LUCE gennaio");
+  await expect(fieldAlert(page)).toHaveCount(0);
+  await expect(saveButton(page)).toBeEnabled();
 
   // Niente è cambiato
+  await nameField(page).press("Escape");
   await expect(docPanel(page).getByRole("heading", { name: "Bolletta gas", exact: true })).toBeVisible();
   await expect(docCard(page, "Bolletta gas")).toHaveAttribute("aria-pressed", "true");
   await expect(docCards(page)).toHaveCount(24);
@@ -136,7 +148,7 @@ test("documenti-rinomina-validazione: nome vuoto, con / o :, o oltre 150 byte �
     // Ogni nome da un campo appena aperto, senza l'errore del giro prima
     await openField(page, "Ricetta nonna");
     await nameField(page).fill(name);
-    // Invio come Salva: vale anche se Salva è spento con un nome non valido
+    // Invio come Rinomina: vale anche se Rinomina è spento con un nome non valido
     await nameField(page).press("Enter");
     await expect(fieldAlert(page), JSON.stringify(name)).toContainText("Nome non valido");
     await expect(nameField(page)).toBeVisible();
@@ -145,7 +157,7 @@ test("documenti-rinomina-validazione: nome vuoto, con / o :, o oltre 150 byte �
     await expect(nameField(page)).toHaveCount(0);
   }
 
-  // Anche con il clic su Salva, quando è cliccabile
+  // Anche con il clic su Rinomina, quando è cliccabile
   await openField(page, "Ricetta nonna");
   await nameField(page).fill("a/b");
   if (await saveButton(page).isEnabled()) await saveButton(page).click();

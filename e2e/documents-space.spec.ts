@@ -1,6 +1,7 @@
-// Documenti (lotto 5, T2): in fondo all'elenco la riga dello spazio delle
-// copie delle stampe e la scelta `Tieni le stampe per…`, che toglie le stampe
-// vecchie (prune_prints) alla scelta e a ogni apertura dell'app.
+// Documenti (lotto 5, T2; contro-proposta T19): in fondo all'elenco la riga
+// dello spazio delle copie delle stampe («Copie delle stampe: 3 MB») e la
+// scelta «Tienile per», che toglie le stampe vecchie (prune_prints) alla
+// scelta e a ogni apertura dell'app.
 import type { Page } from "@playwright/test";
 import {
   backend,
@@ -15,15 +16,16 @@ import {
 const KEEP_KEY = "printdesk.keepPrints";
 
 const main = (page: Page) => page.getByRole("main");
-/** La riga dei messaggi (MessageLine): l'unico `status` dentro main */
+/** La riga dei messaggi (MessageLine): c'è solo con un errore, l'unico `status` dentro main */
 const messageLine = (page: Page) => main(page).getByRole("status");
-/** La scelta `Tieni le stampe per…` */
-const keepSelect = (page: Page) => main(page).getByLabel("Tieni le stampe per…");
+/** La scelta «Tienile per» */
+const keepSelect = (page: Page) => main(page).getByLabel("Tienile per");
 /** La voce scelta ora nella scelta */
 const keepChoice = (page: Page) => keepSelect(page).locator("option:checked");
-/** La riga dello spazio, con qualunque testo */
-const spaceLine = (page: Page) => main(page).getByText(/^(Le copie delle stampe occupano .+|Nessuna copia di stampa salvata)$/);
-const spaceText = (page: Page, text: string) => main(page).getByText(text, { exact: true });
+/** La riga dello spazio, con qualunque numero */
+const spaceLine = (page: Page) => main(page).getByText(/^Copie delle stampe:\s*.+MB$/);
+/** «Copie delle stampe: 3 MB» */
+const spaceText = (page: Page, size: string) => main(page).getByText(`Copie delle stampe: ${size}`, { exact: true });
 
 /** I comandi arrivati al finto backend, nell'ordine */
 const commands = (page: Page) => backend(page, "calls").then((calls) => calls.map((c) => c.cmd));
@@ -39,28 +41,28 @@ const card = (page: Page, name: string) => docCards(page).filter({ hasText: name
 const saveKeepBeforeStart = (page: Page, value: string) =>
   page.addInitScript(({ key, value }) => localStorage.setItem(key, value), { key: KEEP_KEY, value });
 
-test("spazio-occupato: in fondo all'elenco «Le copie delle stampe occupano 3 MB»", async ({ page }) => {
+test("spazio-occupato: in fondo all'elenco «Copie delle stampe: 3 MB» con «Tienile per»", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "documenti-spazio" });
   await expect(docCards(page)).toHaveCount(4);
-  const line = spaceText(page, "Le copie delle stampe occupano 3 MB");
+  const line = spaceText(page, "3 MB");
   await expect(line).toBeVisible();
-  // Non è una riga di stato: l'unico status dentro main resta MessageLine
-  await expect(messageLine(page)).toHaveCount(1);
-  await expect(messageLine(page)).not.toContainText("Le copie delle stampe");
-  // In fondo all'elenco: sotto l'ultima scheda, sopra la riga dei messaggi
+  await expect(main(page).getByText("Tienile per", { exact: true })).toBeVisible();
+  // Non è una riga di stato
+  await expect(messageLine(page)).toHaveCount(0);
+  // In fondo alla colonna dell'elenco, sotto le schede che scorrono: in basso nella finestra, sotto la prima scheda
   const lineBox = await line.boundingBox();
-  const lastCard = await docCards(page).last().boundingBox();
-  const status = await messageLine(page).boundingBox();
-  expect(lineBox && lastCard && status).toBeTruthy();
-  if (!lineBox || !lastCard || !status) return;
-  expect(lineBox.y).toBeGreaterThanOrEqual(lastCard.y + lastCard.height);
-  expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(status.y);
+  const firstCard = await docCards(page).first().boundingBox();
+  const viewport = page.viewportSize();
+  expect(lineBox && firstCard && viewport).toBeTruthy();
+  if (!lineBox || !firstCard || !viewport) return;
+  expect(lineBox.y).toBeGreaterThanOrEqual(firstCard.y + firstCard.height);
+  expect(lineBox.y + lineBox.height).toBeGreaterThan(viewport.height - 60);
 });
 
 test("pulizia-alla-scelta: «30 giorni» toglie le stampe più vecchie, aggiorna lo spazio e si salva", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "documenti-spazio" });
   await expect(docCards(page)).toHaveCount(4);
-  await expect(spaceText(page, "Le copie delle stampe occupano 3 MB")).toBeVisible();
+  await expect(spaceText(page, "3 MB")).toBeVisible();
 
   await keepSelect(page).selectOption({ label: "30 giorni" });
 
@@ -70,7 +72,7 @@ test("pulizia-alla-scelta: «30 giorni» toglie le stampe più vecchie, aggiorna
   await expect(card(page, "Atto notarile")).toHaveCount(1);
   await expect(card(page, "biglietto-concerto")).toHaveCount(0);
   await expect(card(page, "vecchio-modulo")).toHaveCount(0);
-  await expect(spaceText(page, "Le copie delle stampe occupano 1 MB")).toBeVisible();
+  await expect(spaceText(page, "1 MB")).toBeVisible();
   await expect(keepChoice(page)).toHaveText("30 giorni");
   await expect.poll(() => storedKeep(page)).toBe("30");
   expect(await backend(page, "archive")).toHaveLength(2);
@@ -91,14 +93,14 @@ test("pulizia-all-apertura: con 90 salvato prune_prints parte prima di list_docu
   expect(firstPrune, "prune_prints chiamato").toBeGreaterThanOrEqual(0);
   expect(firstList, "list_documents chiamato").toBeGreaterThanOrEqual(0);
   expect(firstPrune, `ordine dei comandi: ${cmds.join(", ")}`).toBeLessThan(firstList);
-  await expect(spaceText(page, "Le copie delle stampe occupano 2 MB")).toBeVisible();
+  await expect(spaceText(page, "2 MB")).toBeVisible();
 });
 
 test("sempre-non-pulisce: senza una scelta salvata vale «Sempre» e prune_prints non parte", async ({ page }) => {
   await openSection(page, "Documenti", { scenario: "documenti-spazio" });
   await expect(docCards(page)).toHaveCount(4);
   await expect(keepChoice(page)).toHaveText("Sempre");
-  await expect(spaceText(page, "Le copie delle stampe occupano 3 MB")).toBeVisible();
+  await expect(spaceText(page, "3 MB")).toBeVisible();
   // Le voci della scelta, nell'ordine
   await expect(keepSelect(page).locator("option")).toHaveText(["30 giorni", "90 giorni", "Sempre"]);
   // Un giro in un'altra pagina e ritorno: ancora nessuna pulizia
@@ -122,7 +124,7 @@ test("pulizia-errore: se prune_prints fallisce lo dice la riga dei messaggi e l'
   for (const name of ["ricevuta-recente", "biglietto-concerto", "vecchio-modulo", "Atto notarile"]) {
     await expect(card(page, name)).toHaveCount(1);
   }
-  await expect(spaceText(page, "Le copie delle stampe occupano 3 MB")).toBeVisible();
+  await expect(spaceText(page, "3 MB")).toBeVisible();
 });
 
 test("scelta-spenta-durante-la-pulizia: mentre prune_prints è in corso la scelta è spenta", async ({ page }) => {
@@ -152,14 +154,14 @@ test("spazio-errore: se archive_usage fallisce la riga dello spazio non c'è e l
   await expect(keepSelect(page)).toBeVisible();
   await expect(keepSelect(page)).toBeEnabled();
   await expect(spaceLine(page)).toHaveCount(0);
-  // Nessun messaggio d'errore: la riga dei messaggi dice dove stanno i documenti
-  await expect(messageLine(page)).toHaveText("Le scansioni restano solo su questo Mac, nella cartella di PrintDesk.");
+  // Nessun messaggio d'errore: la riga dei messaggi non c'è
+  await expect(messageLine(page)).toHaveCount(0);
 
   await keepSelect(page).selectOption({ label: "30 giorni" });
   await expect.poll(() => pruneArgs(page)).toEqual([{ olderThanDays: 30 }]);
   await expect(docCards(page)).toHaveCount(2);
   await expect(spaceLine(page)).toHaveCount(0);
-  await expect(messageLine(page)).toHaveText("Le scansioni restano solo su questo Mac, nella cartella di PrintDesk.");
+  await expect(messageLine(page)).toHaveCount(0);
 });
 
 test("scelta-sempre-e-riavvio: «Sempre» toglie la scelta salvata, e dopo un riavvio con 90 si vede «90 giorni»", async ({ page }) => {

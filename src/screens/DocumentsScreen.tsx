@@ -1,49 +1,38 @@
-// Documenti (08-documenti): scansioni e stampe dell'archivio in miniatura,
-// divise per giorno, con la ricerca per nome e i filtri. Scelta una
-// scansione, il pannello a destra la mostra con Apri (nell'editor), Mostra nel
-// Finder, Rinomina ed Elimina; scelta una stampa, con la copia salvata, le
-// impostazioni usate (print_settings) e i comandi per ristamparla: Ristampa
-// così e Cambia e stampa la riaprono nell'editor.
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import {
-  CalendarDays,
-  Check,
-  ExternalLink,
-  FolderOpen,
-  MousePointerClick,
-  Pencil,
-  Printer,
-  ScanLine,
-  Search,
-  Share,
-  SlidersHorizontal,
-  Trash2,
-  type LucideIcon,
-} from "lucide-react";
+// Documenti (tavole cp/documenti*.html, catalogo docs/design/catalogo/documenti.md):
+// scansioni e stampe dell'archivio in miniatura, un gruppo per giorno, con la
+// ricerca per nome e i filtri Tutti, Scansioni, Stampe. Scelto un documento,
+// il pannello a destra lo mostra con i suoi dati e i comandi: per una
+// scansione Apri e Stampa (nell'editor), per una stampa Ristampa così e Cambia
+// e stampa; per tutti e due Condividi, Mostra nel Finder ed Elimina, che
+// chiede prima di spostarlo nel Cestino e lascia 6 secondi per Annulla. In
+// fondo all'elenco lo spazio delle copie delle stampe e «Tienile per».
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronDown, CircleAlert, FolderOpen, Layers, Printer, ScanLine, Search, Share, SlidersHorizontal, Trash } from "lucide-react";
 import { MessageLine } from "../components/MessageLine";
 import { css, cx } from "../../styled-system/css";
 import { anchorOf, archiveUsage, printSettings, type ArchiveEntry, type ArchiveUsage } from "../api";
 import {
+  cardLine,
   copiesOf,
   documentTitle,
   FILTERS,
   filterCounts,
   groupByDay,
+  isNameTaken,
   isPrint,
   isValidDocumentName,
-  printedLine,
   printSettingsRows,
-  usageText,
+  scanRows,
+  usageSize,
   visibleDocuments,
+  whenLine,
   type DocumentFilter,
 } from "../lib/documents";
 import { parsePrintRecord } from "../lib/printRecord";
-import { fileLabel, formatBytes, formatWhen } from "../lib/scan";
-import { revealEntry, shareEntry, type ArchiveState } from "../lib/useArchive";
+import { revealEntry, shareEntry, TRASH_DELAY_MS, type ArchiveState } from "../lib/useArchive";
 import { useReprint, type OnReprint } from "../lib/useReprint";
 import { createPreviewCache, useCachedPreview } from "../lib/usePreview";
-import { plural } from "../lib/words";
-import { buttonPrimary, buttonPrimaryBig, buttonSoft, field, iconTile, Spinner, titleRaw } from "../ui";
+import { Spinner, titleRaw } from "../ui";
 
 /**
  * Apre nell'editor il documento `id` (read_document). `openedBy`: il
@@ -54,35 +43,39 @@ export type OnOpenDocument = (id: string, openedBy: string) => Promise<void>;
 
 interface Props {
   archive: ArchiveState;
-  /** Porta alla Scansione, quando non c'è ancora niente */
+  /** Scansiona un foglio, quando non c'è ancora niente */
   onScan: () => void;
+  /** Stampa un file, quando non c'è ancora niente */
+  onPrint: () => void;
   onReprint: OnReprint;
-  /** Apri di una scansione: la porta nell'editor */
+  /** Apri e Stampa di una scansione: la portano nell'editor */
   onOpen: OnOpenDocument;
   /** Perché ora non si ristampa né si apre un documento: una stampa in corso */
   reprintOff?: string;
 }
 
-/** Il data-opener di Apri, che porta la scansione nell'editor */
+/** I data-opener di Apri e Stampa, che portano la scansione nell'editor */
 const OPEN_BUTTON = "apri-documento";
+const PRINT_BUTTON = "stampa-documento";
 
 /**
- * Le miniature delle schede e del pannello: una richiesta per scansione, poche
+ * Le miniature delle schede e del pannello: una richiesta per documento, poche
  * alla volta, riusate tra filtri, ricerca, pannello e visite alla pagina.
  */
 const thumbs = createPreviewCache();
 
-const FILTER_ICONS: Partial<Record<DocumentFilter, LucideIcon>> = {
-  scansioni: ScanLine,
-  stampe: Printer,
-  settimana: CalendarDays,
-};
+/** Il documento appena spostato verso il Cestino: l'avviso con Annulla */
+interface Trashed {
+  id: string;
+  name: string;
+}
 
-export function DocumentsScreen({ archive, onScan, onReprint, onOpen, reprintOff }: Props) {
+export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, reprintOff }: Props) {
   const { entries, refresh } = archive;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<DocumentFilter>("tutti");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [trashed, setTrashed] = useState<Trashed | null>(null);
 
   // All'apertura si rilegge l'archivio (file cancellati dal Finder);
   // dopo ogni scansione la lista si aggiorna da sola.
@@ -90,122 +83,129 @@ export function DocumentsScreen({ archive, onScan, onReprint, onOpen, reprintOff
     void refresh();
   }, [refresh]);
 
+  // L'avviso resta quanto Annulla: poi il documento è nel Cestino del Mac
+  useEffect(() => {
+    if (!trashed) return;
+    const timer = window.setTimeout(() => setTrashed(null), TRASH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [trashed]);
+
   // L'ora di adesso per i gruppi: si rilegge quando cambia l'elenco
   const now = useMemo(() => Date.now(), [entries]);
-  const counts = useMemo(() => filterCounts(entries ?? [], now), [entries, now]);
-  const groups = useMemo(() => groupByDay(visibleDocuments(entries ?? [], { filter, query }, now), now), [entries, filter, query, now]);
-  // Una scansione eliminata (anche dal Finder) non resta scelta
+  const counts = useMemo(() => filterCounts(entries ?? []), [entries]);
+  const groups = useMemo(() => groupByDay(visibleDocuments(entries ?? [], { filter, query }), now), [entries, filter, query, now]);
+  // Un documento eliminato (anche dal Finder) non resta scelto
   const selected = entries?.find((e) => e.id === selectedId) ?? null;
+
+  const moveToTrash = (entry: ArchiveEntry) => {
+    archive.trash(entry.id);
+    thumbs.drop(entry.id);
+    setSelectedId(null);
+    setTrashed({ id: entry.id, name: documentTitle(entry) });
+  };
+  const undo = () => {
+    if (!trashed) return;
+    archive.undoTrash(trashed.id);
+    setTrashed(null);
+  };
+  const notice = trashed && <TrashNotice name={trashed.name} onUndo={undo} />;
 
   // Ancora da leggere (succede solo nei primi istanti dopo l'avvio): solo il titolo
   if (entries === null || entries.length === 0) {
     return (
       <main className={page}>
-        <section className={css(listRaw, { gridColumn: "1 / -1", pr: "28px" })}>
-          <div className={bar}>
-            <h2 className={pageTitle}>Documenti</h2>
-          </div>
-          {entries !== null && (
-            <Notice
-              title="Ancora nessun documento."
-              text="Quello che scansioni con PrintDesk compare qui, dal più recente."
-              action={
-                <button type="button" className={buttonPrimary} onClick={onScan}>
-                  <ScanLine size={16} strokeWidth={2} aria-hidden="true" />
-                  Vai a Scansione
-                </button>
-              }
-            />
-          )}
-          <div className={css({ mt: "auto", display: "flex", flexDirection: "column", gap: "14px" })}>
-            {entries !== null && <SpaceRow archive={archive} />}
-            <MessageLine error={archive.message} />
-          </div>
+        <section className={emptyBody}>
+          <h2 className={pageTitle}>Documenti</h2>
+          {entries !== null && <FirstUse onScan={onScan} onPrint={onPrint} />}
+          {/* Solo un errore: la riga di dove stanno le scansioni la dice già lo stato vuoto */}
+          {archive.message && <MessageLine error={archive.message} />}
         </section>
+        {notice}
       </main>
     );
   }
 
+  const q = query.trim();
   const empty =
-    groups.length > 0 ? null : filter === "stampe" ? (
-      <Notice title="Ancora nessuna stampa." text="Le stampe arrivano qui da quando si archiviano: quelle fatte prima non ci sono." />
-    ) : counts[filter] === 0 ? (
-      <Notice title="Niente di questa settimana." text="Le scansioni degli ultimi sette giorni compaiono qui." />
+    groups.length > 0 ? null : q === "" ? (
+      <p className={css({ m: 0, color: "muted" })}>{filter === "stampe" ? "Ancora nessuna stampa." : "Ancora nessuna scansione."}</p>
     ) : (
-      <Notice title={`Nessun documento con «${query.trim()}» nel nome.`} text="Prova con una parte del nome, o scegli Tutti." />
+      <NoResults query={q} onAll={filter === "tutti" ? undefined : () => setFilter("tutti")} />
     );
 
   return (
     <main className={page}>
-      <section className={list} aria-label="Elenco dei documenti">
-        <div className={bar}>
-          <h2 className={pageTitle}>Documenti</h2>
-          <label className={searchField}>
-            <Search size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cerca per nome…"
-              aria-label="Cerca per nome"
-              spellCheck={false}
-              autoComplete="off"
-              className={searchInput}
-            />
-          </label>
+      <section className={body} aria-label="Elenco dei documenti">
+        <div className={css({ display: "flex", flexDirection: "column", gap: "14px", flexShrink: 0 })}>
+          <div className={css({ display: "flex", alignItems: "center", gap: "14px" })}>
+            <h2 className={cx(pageTitle, css({ mr: "auto" }))}>Documenti</h2>
+            <label className={searchField}>
+              <Search size={15} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cerca per nome"
+                aria-label="Cerca per nome"
+                spellCheck={false}
+                autoComplete="off"
+                className={searchInput}
+              />
+            </label>
+          </div>
+          <div>
+            <div role="group" aria-label="Filtri" className={seg}>
+              {FILTERS.map(({ id, label }) => (
+                <button key={id} type="button" aria-pressed={filter === id} className={segOption} onClick={() => setFilter(id)}>
+                  {label}
+                  <span className={segCount}>{counts[id]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <div role="group" aria-label="Filtri" className={css({ display: "flex", gap: "6px", flexShrink: 0 })}>
-          {FILTERS.map(({ id, label }) => {
-            const Icon = FILTER_ICONS[id];
-            return (
-              <button key={id} type="button" aria-pressed={filter === id} className={chip} onClick={() => setFilter(id)}>
-                {Icon && <Icon size={16} strokeWidth={2} aria-hidden="true" />}
-                {label}{" "}
-                <em className={css({ fontStyle: "normal", fontSize: "12px", opacity: 0.7 })}>{counts[id]}</em>
-              </button>
-            );
-          })}
-        </div>
-
+        {empty && <div className={css({ flex: 1, display: "grid", placeItems: "center", textAlign: "center" })}>{empty}</div>}
         {/* Scorre solo questa parte: titolo, ricerca e filtri restano in vista.
-            Il bordo di 3 px attorno lascia spazio all'anello della scheda scelta */}
-        <div className={css({ flex: 1, minH: 0, overflowY: "auto", m: "-3px", p: "3px", display: "flex", flexDirection: "column", gap: "14px" })}>
-          {empty}
-          {groups.map((g) => (
-            <section key={g.id} aria-labelledby={`giorno-${g.id}`} className={css({ display: "flex", flexDirection: "column", gap: "8px" })}>
-              <h3 id={`giorno-${g.id}`} className={css({ m: 0, fontSize: "13px", fontWeight: "semibold", color: "muted" })}>
-                {g.label}
-              </h3>
-              <ul className={css({ m: 0, p: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "12px" })}>
-                {g.entries.map((e) => (
-                  <li key={e.id}>
-                    <DocCard entry={e} selected={e.id === selectedId} onSelect={() => setSelectedId(e.id)} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+            Il bordo attorno lascia spazio alle schede, più larghe della colonna, e al loro anello */}
+        {groups.length > 0 && (
+          <div className={groupsScroll}>
+            {groups.map((g) => (
+              <section key={g.id} aria-labelledby={`giorno-${g.id}`} className={css({ display: "flex", flexDirection: "column", gap: "4px" })}>
+                <h3 id={`giorno-${g.id}`} className={groupTitle}>
+                  {g.label}
+                </h3>
+                <ul className={grid}>
+                  {g.entries.map((e) => (
+                    <li key={e.id}>
+                      <DocCard entry={e} selected={e.id === selectedId} onSelect={() => setSelectedId(e.id)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
 
+        {archive.message && <MessageLine error={archive.message} />}
         <SpaceRow archive={archive} />
-        <MessageLine error={archive.message} />
       </section>
 
       {selected ? (
         isPrint(selected) ? (
-          <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} onReprint={onReprint} reprintOff={reprintOff} />
+          <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} onReprint={onReprint} reprintOff={reprintOff} onTrash={moveToTrash} />
         ) : (
-          <Details key={selected.id} entry={selected} archive={archive} onOpen={onOpen} openOff={reprintOff} />
+          <ScanDetails key={selected.id} entry={selected} archive={archive} now={now} onOpen={onOpen} openOff={reprintOff} onTrash={moveToTrash} />
         )
       ) : (
         <Invite />
       )}
+      {notice}
     </main>
   );
 }
 
-/** Le voci di `Tieni le stampe per…`: il valore vuoto è «Sempre» */
+/** Le voci di «Tienile per»: il valore vuoto è «Sempre» */
 const KEEP_CHOICES: { value: string; label: string }[] = [
   { value: "30", label: "30 giorni" },
   { value: "90", label: "90 giorni" },
@@ -214,9 +214,8 @@ const KEEP_CHOICES: { value: string; label: string }[] = [
 
 /**
  * In fondo all'elenco: quanto occupano le copie delle stampe (archive_usage,
- * riletto a ogni cambio dell'elenco) e la scelta `Tieni le stampe per…`. Il
- * testo non è una riga di stato: quella resta MessageLine. Se lo spazio non
- * si legge la riga del testo non c'è, e la scelta resta.
+ * riletto a ogni cambio dell'elenco) e la scelta «Tienile per». Se lo spazio
+ * non si legge il testo non c'è, e la scelta resta.
  */
 function SpaceRow({ archive }: { archive: ArchiveState }) {
   const { entries, keepPrints, setKeepPrints, pruning } = archive;
@@ -236,12 +235,17 @@ function SpaceRow({ archive }: { archive: ArchiveState }) {
   }, [entries]);
 
   return (
-    <div className={css({ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0, minH: "32px" })}>
-      {usage && <p className={css({ m: 0, fontSize: "13px", color: "muted", truncate: true, minW: 0 })}>{usageText(usage)}</p>}
-      <span className={css({ ml: "auto", display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 })}>
-        <label htmlFor={selectId} className={css({ fontSize: "13px", color: "muted" })}>
-          Tieni le stampe per…
-        </label>
+    <div className={spaceRow}>
+      <Layers size={15} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0, color: "muted" })} />
+      {usage && (
+        <span className={css({ color: "muted", truncate: true, minW: 0 })}>
+          Copie delle stampe: <b className={css({ color: "text", fontWeight: 700, fontVariantNumeric: "tabular-nums" })}>{usageSize(usage.bytes)}</b>
+        </span>
+      )}
+      <label htmlFor={selectId} className={css({ ml: "auto", whiteSpace: "nowrap", color: "muted" })}>
+        Tienile per
+      </label>
+      <span className={css({ position: "relative", display: "inline-flex", flexShrink: 0 })}>
         <select
           id={selectId}
           className={keepSelect}
@@ -255,6 +259,7 @@ function SpaceRow({ archive }: { archive: ArchiveState }) {
             </option>
           ))}
         </select>
+        <ChevronDown size={14} strokeWidth={2} aria-hidden="true" className={selectChevron} />
       </span>
     </div>
   );
@@ -262,32 +267,25 @@ function SpaceRow({ archive }: { archive: ArchiveState }) {
 
 /** Una scheda della griglia: miniatura, nome e cosa è. Un clic la sceglie */
 function DocCard({ entry, selected, onSelect }: { entry: ArchiveEntry; selected: boolean; onSelect: () => void }) {
-  const print = isPrint(entry);
   const title = documentTitle(entry);
   const copies = copiesOf(entry);
-  const Icon = print ? Printer : ScanLine;
   return (
-    <button type="button" aria-pressed={selected} onClick={onSelect} className={selected ? docCardOn : docCard}>
-      <span
-        className={css({ position: "relative", h: "108px", bg: "zone", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" })}
-      >
-        <Thumb entry={entry} height={88} />
-        {copies > 1 && (
-          <span role="img" aria-label={`${copies} copie`} className={copiesBadge}>
-            ×{copies}
-          </span>
-        )}
+    <button type="button" aria-pressed={selected} onClick={onSelect} className={docCard}>
+      <span className={css({ h: "124px", display: "grid", placeItems: "center", bg: "soft", borderRadius: "8px" })}>
+        <span className={css({ position: "relative", display: "flex" })}>
+          <Thumb entry={entry} height={110} />
+          {copies > 1 && (
+            <span role="img" aria-label={`${copies} copie`} className={copiesBadge}>
+              ×{copies}
+            </span>
+          )}
+        </span>
       </span>
-      <span className={css({ display: "flex", flexDirection: "column", minW: 0 })}>
-        <span data-selectable className={css({ fontSize: "13px", fontWeight: "semibold", truncate: true })} title={title}>
+      <span className={css({ display: "block", minW: 0 })}>
+        <b data-selectable className={css({ display: "block", fontSize: "14px", fontWeight: 700, truncate: true })} title={title}>
           {title}
-        </span>
-        <span className={css({ fontSize: "12px", color: "muted", display: "flex", gap: "5px", alignItems: "center", minW: 0 })}>
-          <Icon size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
-          <span className={css({ truncate: true })}>
-            {print ? "Stampa" : "Scansione"} · {plural(entry.pages, "pagina", "pagine")}
-          </span>
-        </span>
+        </b>
+        <span className={css({ fontSize: "13px", color: "muted" })}>{cardLine(entry)}</span>
       </span>
     </button>
   );
@@ -296,15 +294,13 @@ function DocCard({ entry, selected, onSelect }: { entry: ArchiveEntry; selected:
 /**
  * La prima pagina (scan_preview) sul foglio disegnato. Il foglio c'è subito,
  * con le sue righe: l'anteprima ci arriva sopra e non sposta niente. Se non
- * si legge restano le righe, il segnaposto. Una stampa di più copie è un
- * foglio davanti a un altro, spostato in basso a destra (.thumb + .thumb del
- * design).
+ * si legge restano le righe, il segnaposto. Una stampa di più copie ha un
+ * altro foglio dietro, un po' girato.
  */
 function Thumb({ entry, height }: { entry: ArchiveEntry; height: number }) {
   const preview = useCachedPreview(thumbs, entry.id);
-  const color = entry.color === "color";
   const sheet = (
-    <PageGlyph color={color} height={height}>
+    <PageGlyph height={height}>
       {preview && (
         <img
           src={preview}
@@ -315,149 +311,177 @@ function Thumb({ entry, height }: { entry: ArchiveEntry; height: number }) {
     </PageGlyph>
   );
   if (copiesOf(entry) < 2) return sheet;
-  // Lo spostamento del foglio davanti, in proporzione: 23 e 6 px su 104 nel design
-  const dx = Math.round(height * 0.22);
-  const dy = Math.round(height * 0.06);
   return (
-    <span aria-hidden="true" data-sheets="2" className={css({ position: "relative", display: "block", flex: "none" })} style={{ paddingRight: dx, paddingBottom: dy }}>
-      <PageGlyph color={color} height={height} />
-      <span className={css({ position: "absolute" })} style={{ left: dx, top: dy }}>
-        {sheet}
+    <span data-sheets="2" className={css({ position: "relative", display: "flex" })}>
+      <span aria-hidden="true" className={css({ position: "absolute", left: "8px", top: "-5px", transform: "rotate(4deg)" })}>
+        <PageGlyph height={height} />
       </span>
+      <span className={css({ position: "relative" })}>{sheet}</span>
     </span>
   );
 }
 
-/**
- * Elimina con la conferma: il primo clic chiede, il secondo (entro 4 s)
- * elimina. Se va bene il pannello torna all'invito; altrimenti com'era.
- */
-function useDelete(entry: ArchiveEntry, archive: ArchiveState) {
-  const [confirming, setConfirming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  const onDelete = async () => {
-    if (!confirming) {
-      setConfirming(true);
-      timer.current = window.setTimeout(() => setConfirming(false), 4000);
-      return;
-    }
-    window.clearTimeout(timer.current);
-    setDeleting(true);
-    const ok = await archive.remove(entry.id);
-    if (ok) thumbs.drop(entry.id);
-    if (!ok) {
-      setDeleting(false);
-      setConfirming(false);
-    }
-  };
-  return { confirming, deleting, onDelete };
-}
-
-/** Il cestino: secondo clic per confermare, senza cambiare misura */
-function DeleteButton({ confirming, deleting, onDelete }: ReturnType<typeof useDelete>) {
+/** Il foglio disegnato con le sue righe (.sheet e .ln delle tavole), alto `height` px */
+function PageGlyph({ height, children }: { height: number; children?: ReactNode }) {
   return (
-    <button
-      type="button"
-      className={confirming ? iconButtonConfirm : iconButtonDanger}
-      aria-label={confirming ? "Conferma: elimina" : "Elimina"}
-      title={confirming ? "Conferma" : "Elimina"}
-      disabled={deleting}
-      onClick={() => void onDelete()}
-    >
-      {deleting ? (
-        <Spinner size={15} />
-      ) : confirming ? (
-        <Check size={17} strokeWidth={2.5} aria-hidden="true" />
-      ) : (
-        <Trash2 size={17} strokeWidth={2} aria-hidden="true" />
-      )}
-    </button>
+    <span aria-hidden="true" className={glyph} style={{ height }}>
+      <span className={css({ display: "flex", flexDirection: "column", gap: "3px", p: "7px 6px" })}>
+        <b className={css(lineRaw, { h: "3px", w: "60%", bg: "popover.sheetHeading" })} />
+        <b className={css(lineRaw, { h: "2px" })} />
+        <b className={css(lineRaw, { h: "2px" })} />
+        <b className={css(lineRaw, { h: "2px", w: "70%" })} />
+      </span>
+      {children}
+    </span>
   );
 }
 
-/** Il pannello a destra con la scansione scelta */
-function Details({ entry, archive, onOpen, openOff }: { entry: ArchiveEntry; archive: ArchiveState; onOpen: OnOpenDocument; openOff?: string }) {
-  const remove = useDelete(entry, archive);
-  const { confirming, deleting } = remove;
-  // Mentre si leggono i file: un clic solo, e la rotella al posto dell'icona
-  const [opening, setOpening] = useState(false);
-  const open = () => {
-    if (opening) return;
-    setOpening(true);
-    void onOpen(entry.id, OPEN_BUTTON).finally(() => setOpening(false));
-  };
+/** Le righe dei dati, nome a sinistra e valore a destra */
+function DetailRows({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl className={css({ m: 0 })}>
+      {rows.map(([dt, dd]) => (
+        <div key={dt} className={detailRow}>
+          <dt className={css({ color: "muted" })}>{dt}</dt>
+          <dd data-selectable className={css({ m: 0, fontWeight: 550, fontVariantNumeric: "tabular-nums", truncate: true, minW: 0 })} title={dd}>
+            {dd}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** L'anteprima grande del pannello: la prima pagina sul tavolo */
+function PanelPreview({ entry }: { entry: ArchiveEntry }) {
+  const preview = useCachedPreview(thumbs, entry.id);
+  return (
+    <div className={panelPreview}>
+      <span className={css({ position: "relative", display: "block", w: "150px", h: "200px", bg: "paper", borderRadius: "sheet", boxShadow: "paper", overflow: "hidden" })}>
+        {preview && <img src={preview} alt="" className={css({ display: "block", w: "100%", h: "100%", objectFit: "contain" })} />}
+      </span>
+    </div>
+  );
+}
+
+interface DetailsProps {
+  entry: ArchiveEntry;
+  archive: ArchiveState;
+  now: number;
+  onTrash: (entry: ArchiveEntry) => void;
+}
+
+/**
+ * La parte comune dei due pannelli: anteprima, nome con Rinomina (o il campo
+ * del nome), quando, le righe e i comandi; Elimina apre la domanda sul Cestino.
+ */
+function DetailsPanel({
+  entry,
+  archive,
+  now,
+  onTrash,
+  rows,
+  note,
+  primary,
+  secondary,
+}: DetailsProps & { rows: ReactNode; note?: ReactNode; primary: ReactNode; secondary: ReactNode }) {
+  const title = documentTitle(entry);
   const [renaming, setRenaming] = useState(false);
+  const [asking, setAsking] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
-
-  const rows: [string, string][] = [
-    ["File", fileLabel(entry)],
-    ["Formato", entry.format === "pdf" ? "PDF" : entry.files.length > 1 ? `JPG, ${entry.files.length} immagini` : "JPG"],
-    ["Pagine", String(entry.pages)],
-    ["Qualità", `${entry.resolution} dpi`],
-    ["Colore", entry.color === "color" ? "A colori" : "In grigi"],
-    ["Dimensione", formatBytes(entry.bytes)],
-  ];
-
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const when = <span className={css({ fontSize: "13px", color: "muted" })}>{whenLine(entry, now)}</span>;
   return (
     <section aria-label="Documento scelto" className={panel}>
-      <div className={css({ h: "130px", flex: "none", bg: "zone", borderRadius: "14px", display: "flex", alignItems: "center", justifyContent: "center" })}>
-        <Thumb entry={entry} height={104} />
-      </div>
-      <div className={css({ minW: 0 })}>
-        <h3 data-selectable className={css({ m: 0, fontSize: "19px", fontWeight: "semibold", truncate: true })} title={entry.name}>
-          {entry.name}
-        </h3>
-        <div aria-live="polite" className={css({ fontSize: "12px", mt: "2px", truncate: true, color: confirming ? "error" : "muted" })}>
-          {confirming ? "Clicca di nuovo il cestino per eliminarla dal Mac." : `Scansione · ${formatWhen(entry.createdAt)}`}
+      <PanelPreview entry={entry} />
+      {renaming ? (
+        <div>
+          <RenameForm
+            entry={entry}
+            archive={archive}
+            onClose={() => {
+              setRenaming(false);
+              requestAnimationFrame(() => renameButton.current?.focus());
+            }}
+          />
+          {when}
+        </div>
+      ) : (
+        <div>
+          <span className={css({ display: "flex", alignItems: "center", gap: "8px", minW: 0 })}>
+            <h3 data-selectable className={css({ m: 0, fontSize: "18px", fontWeight: 700, lineHeight: 1.4, truncate: true, minW: 0 })} title={title}>
+              {title}
+            </h3>
+            <button ref={renameButton} type="button" className={renameIcon} aria-label="Rinomina" title="Rinomina" onClick={() => setRenaming(true)}>
+              <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </span>
+          {when}
+        </div>
+      )}
+      {rows}
+      {note}
+      <div className={css({ mt: "auto", display: "flex", flexDirection: "column", gap: "8px" })}>
+        {primary}
+        <div className={css({ display: "flex", gap: "8px" })}>
+          {secondary}
+          <ShareButton id={entry.id} archive={archive} />
+          <button type="button" className={iconButton} aria-label="Mostra nel Finder" title="Mostra nel Finder" onClick={() => void revealEntry(entry.id).then(archive.report)}>
+            <FolderOpen size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <button ref={deleteButton} type="button" className={iconButtonDanger} aria-label="Elimina" title="Elimina" onClick={() => setAsking(true)}>
+            <Trash size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
         </div>
       </div>
-      {renaming && (
-        <RenameForm
-          entry={entry}
-          archive={archive}
-          onClose={() => {
-            setRenaming(false);
-            renameButton.current?.focus();
+      {asking && (
+        <TrashQuestion
+          name={title}
+          onCancel={() => {
+            setAsking(false);
+            deleteButton.current?.focus();
           }}
+          onConfirm={() => onTrash(entry)}
         />
       )}
-      <div className={sectionLabel}>Dettagli</div>
-      <DetailRows rows={rows} />
-      <div className={css({ mt: "auto", display: "flex", flexDirection: "column", gap: "8px" })}>
-        <button
-          type="button"
-          className={buttonPrimaryBig}
-          data-opener={OPEN_BUTTON}
-          disabled={!!openOff || deleting}
-          title={openOff}
-          onClick={open}
-        >
-          {opening ? <Spinner size={18} /> : <ExternalLink size={18} strokeWidth={2} aria-hidden="true" />}
+    </section>
+  );
+}
+
+/** Il pannello a destra con la scansione scelta: i suoi dati, Apri e Stampa */
+function ScanDetails({ onOpen, openOff, ...props }: DetailsProps & { onOpen: OnOpenDocument; openOff?: string }) {
+  const { entry } = props;
+  // Mentre si leggono i file: un clic solo, e la rotella sul pulsante
+  const [opening, setOpening] = useState<string | null>(null);
+  const open = (opener: string) => {
+    if (opening) return;
+    setOpening(opener);
+    void onOpen(entry.id, opener).finally(() => setOpening(null));
+  };
+  return (
+    <DetailsPanel
+      {...props}
+      rows={<DetailRows rows={scanRows(entry)} />}
+      primary={
+        <button type="button" className={buttonBig} data-opener={OPEN_BUTTON} disabled={!!openOff} title={openOff} onClick={() => open(OPEN_BUTTON)}>
+          {opening === OPEN_BUTTON && <Spinner size={16} />}
           Apri
         </button>
-        <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" })}>
-          <button type="button" className={iconButton} aria-label="Mostra nel Finder" title="Mostra nel Finder" onClick={() => void revealEntry(entry.id).then(archive.report)}>
-            <FolderOpen size={17} strokeWidth={2} aria-hidden="true" />
-          </button>
-          <button
-            ref={renameButton}
-            type="button"
-            className={iconButton}
-            aria-label="Rinomina"
-            title="Rinomina"
-            aria-expanded={renaming}
-            disabled={deleting}
-            onClick={() => setRenaming(true)}
-          >
-            <Pencil size={17} strokeWidth={2} aria-hidden="true" />
-          </button>
-          <DeleteButton {...remove} />
-        </div>
-      </div>
-    </section>
+      }
+      secondary={
+        <button
+          type="button"
+          className={buttonSecondaryWide}
+          data-opener={PRINT_BUTTON}
+          disabled={!!openOff}
+          title={openOff}
+          onClick={() => open(PRINT_BUTTON)}
+        >
+          {opening === PRINT_BUTTON ? <Spinner size={16} /> : <Printer size={16} strokeWidth={2} aria-hidden="true" />}
+          Stampa
+        </button>
+      }
+    />
   );
 }
 
@@ -481,80 +505,50 @@ function usePrintSettingsRows(id: string): [string, string][] | null | undefined
 }
 
 /**
- * Il pannello a destra con la stampa scelta (08-documenti): la copia del
- * file, le impostazioni usate e i comandi. Ristampa così e Cambia e stampa
- * sono spenti durante una stampa. Condividi apre il pannello del Mac sui
- * file della stampa.
+ * Il pannello a destra con la stampa scelta: le impostazioni usate, la nota
+ * sulla copia salvata e i comandi. Ristampa così e Cambia e stampa sono spenti
+ * durante una stampa.
  */
-function PrintDetails({
-  entry,
-  archive,
-  now,
-  onReprint,
-  reprintOff,
-}: {
-  entry: ArchiveEntry;
-  archive: ArchiveState;
-  now: number;
-  onReprint: OnReprint;
-  reprintOff?: string;
-}) {
-  const remove = useDelete(entry, archive);
+function PrintDetails({ onReprint, reprintOff, ...props }: DetailsProps & { onReprint: OnReprint; reprintOff?: string }) {
+  const { entry } = props;
   const rows = usePrintSettingsRows(entry.id);
-  const title = documentTitle(entry);
   // Ristampa così e Cambia e stampa: se la stampa non si rilegge, l'errore resta nel pannello
   const [error, setError] = useState<string | null>(null);
   const { busy, reprint } = useReprint(onReprint, setError);
-  const off = !!reprintOff || !!busy || remove.deleting;
+  const off = !!reprintOff || !!busy;
   return (
-    <section aria-label="Documento scelto" className={panel}>
-      <div className={css({ h: "130px", flex: "none", bg: "zone", borderRadius: "14px", display: "flex", alignItems: "center", justifyContent: "center" })}>
-        <Thumb entry={entry} height={104} />
-      </div>
-      {/* L'interlinea del design (normal): è la parte confrontata con l'artboard (e2e/design/T4.spec.ts) */}
-      <div className={css({ minW: 0, lineHeight: "normal" })}>
-        <h3 data-selectable className={css({ m: 0, fontSize: "19px", fontWeight: "semibold", truncate: true })} title={title}>
-          {title}
-        </h3>
-        <div aria-live="polite" className={css({ fontSize: "12px", mt: "2px", truncate: true, color: remove.confirming ? "error" : "muted" })}>
-          {remove.confirming ? "Clicca di nuovo il cestino per eliminarla dal Mac." : printedLine(entry, now)}
-        </div>
-      </div>
-      <p className={copyNote}>
-        <Check size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
-        <span>
-          <b className={css({ fontWeight: "semibold" })}>Copia del file salvata.</b> Ristampa funziona anche se sposti o cancelli l'originale.
-        </span>
-      </p>
-      <div className={sectionLabel}>Impostazioni usate</div>
-      {rows === null ? (
-        <p className={css({ m: 0, fontSize: "13px", color: "muted" })}>Impostazioni non disponibili</p>
-      ) : (
-        rows && <DetailRows rows={rows} />
-      )}
-      <div className={css({ mt: "auto", display: "flex", flexDirection: "column", gap: "8px" })}>
-        {error && (
-          <p role="alert" data-selectable className={css({ m: 0, fontSize: "13px", color: "error", lineHeight: 1.45 })}>
-            {error}
-          </p>
-        )}
-        <button type="button" className={buttonPrimaryBig} disabled={off} title={reprintOff} onClick={() => void reprint(entry.id, true)}>
-          {busy?.auto ? <Spinner size={18} /> : <Printer size={18} strokeWidth={2} aria-hidden="true" />}
+    <DetailsPanel
+      {...props}
+      rows={
+        rows === null ? (
+          <p className={css({ m: 0, fontSize: "13px", color: "muted" })}>Impostazioni non disponibili</p>
+        ) : (
+          rows && <DetailRows rows={rows} />
+        )
+      }
+      note={
+        <>
+          <p className={css({ m: 0, fontSize: "12.5px", color: "muted" })}>Ne ho tenuto una copia: la ristampi anche se sposti o cancelli il file originale.</p>
+          {error && (
+            <p role="alert" data-selectable className={css({ m: 0, fontSize: "13px", color: "error" })}>
+              {error}
+            </p>
+          )}
+        </>
+      }
+      primary={
+        <button type="button" className={buttonBig} disabled={off} title={reprintOff} onClick={() => void reprint(entry.id, true)}>
+          {busy?.auto ? <Spinner size={16} /> : <Printer size={16} strokeWidth={2} aria-hidden="true" />}
           Ristampa così
         </button>
-        <button type="button" className={cx(buttonSoft, css({ w: "100%" }))} disabled={off} title={reprintOff} onClick={() => void reprint(entry.id, false)}>
-          {busy && !busy.auto ? <Spinner size={16} /> : <SlidersHorizontal size={16} strokeWidth={2} aria-hidden="true" />}
+      }
+      secondary={
+        <button type="button" className={buttonSecondaryWide} disabled={off} title={reprintOff} onClick={() => void reprint(entry.id, false)}>
+          {busy && !busy.auto && <Spinner size={16} />}
           Cambia e stampa
         </button>
-        <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" })}>
-          <ShareButton id={entry.id} archive={archive} />
-          <button type="button" className={iconButton} aria-label="Mostra nel Finder" title="Mostra nel Finder" onClick={() => void revealEntry(entry.id).then(archive.report)}>
-            <FolderOpen size={17} strokeWidth={2} aria-hidden="true" />
-          </button>
-          <DeleteButton {...remove} />
-        </div>
-      </div>
-    </section>
+      }
+    />
   );
 }
 
@@ -580,32 +574,17 @@ function ShareButton({ id, archive }: { id: string; archive: ArchiveState }) {
       });
   };
   return (
-    <button type="button" className={iconButton} aria-label="Condividi" disabled={sharing} aria-busy={sharing} onClick={(e) => onShare(e.currentTarget)}>
-      {sharing ? <Spinner size={16} /> : <Share size={17} strokeWidth={2} aria-hidden="true" />}
+    <button type="button" className={iconButton} aria-label="Condividi" aria-busy={sharing} onClick={(e) => onShare(e.currentTarget)}>
+      {sharing ? <Spinner size={16} /> : <Share size={16} strokeWidth={2} aria-hidden="true" />}
     </button>
   );
 }
 
-/** Le righe di Dettagli e di Impostazioni usate: nome a sinistra, valore a destra */
-function DetailRows({ rows }: { rows: [string, string][] }) {
-  return (
-    <dl className={css({ m: 0, display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "5px 14px", fontSize: "13px" })}>
-      {rows.map(([dt, dd]) => (
-        <div key={dt} className={css({ display: "contents" })}>
-          <dt className={css({ color: "muted" })}>{dt}</dt>
-          <dd data-selectable className={css({ m: 0, fontWeight: "medium", truncate: true })} title={dd}>
-            {dd}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 /**
- * Il campo del nome, sotto il titolo: il nome senza estensione. Salva o Invio
- * lo mandano a rename_document se è valido; Esc o Annulla chiudono senza
- * mandarlo. L'errore, del campo o di Rust, resta sotto il campo.
+ * Il campo del nome al posto del nome: Rinomina o Invio lo mandano a
+ * rename_document; Esc o Annulla chiudono senza mandarlo. Un nome già usato
+ * da un altro documento si vede mentre si scrive, e Rinomina non parte;
+ * l'errore, del campo o di Rust, resta sotto il campo.
  */
 function RenameForm({ entry, archive, onClose }: { entry: ArchiveEntry; archive: ArchiveState; onClose: () => void }) {
   const id = useId();
@@ -613,6 +592,8 @@ function RenameForm({ entry, archive, onClose }: { entry: ArchiveEntry; archive:
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const taken = isNameTaken(archive.entries ?? [], entry.id, value);
+  const shown = taken ? "C'è già un documento con questo nome" : error;
 
   // Il campo si apre con il nome già scelto: si scrive subito quello nuovo
   useEffect(() => {
@@ -623,7 +604,7 @@ function RenameForm({ entry, archive, onClose }: { entry: ArchiveEntry; archive:
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     // Un secondo Invio mentre salva non parte due volte
-    if (saving) return;
+    if (saving || taken) return;
     const name = value.trim();
     if (!isValidDocumentName(name)) {
       setError("Nome non valido");
@@ -644,191 +625,252 @@ function RenameForm({ entry, archive, onClose }: { entry: ArchiveEntry; archive:
     input.current?.focus();
   };
 
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape" && !saving) {
+      e.preventDefault();
+      onClose();
+    }
+  };
+
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate className={css({ display: "flex", flexDirection: "column", gap: "6px" })}>
-      <label htmlFor={id} className={css({ fontSize: "13px", color: "muted" })}>
-        Nome
-      </label>
+    <form onSubmit={(e) => void submit(e)} noValidate>
       <input
         ref={input}
         id={id}
         type="text"
-        className={field}
+        aria-label="Nome"
+        className={nameField}
         value={value}
         onChange={(e) => {
           setValue(e.target.value);
           setError(null);
         }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && !saving) {
-            e.preventDefault();
-            onClose();
-          }
-        }}
+        onKeyDown={onKeyDown}
         readOnly={saving}
         spellCheck={false}
         autoComplete="off"
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-errore` : undefined}
+        aria-invalid={shown ? true : undefined}
+        aria-describedby={shown ? `${id}-errore` : undefined}
       />
-      {error && (
-        <p id={`${id}-errore`} role="alert" data-selectable className={css({ m: 0, fontSize: "13px", color: "error", lineHeight: 1.45 })}>
-          {error}
+      {shown && (
+        <p id={`${id}-errore`} role="alert" data-selectable className={fieldError}>
+          <CircleAlert size={14} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
+          {shown}
         </p>
       )}
-      <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", mt: "2px" })}>
-        <button type="submit" className={buttonPrimary} disabled={saving}>
-          {saving && <Spinner />}
-          Salva
-        </button>
-        <button type="button" className={buttonSoft} disabled={saving} onClick={onClose}>
+      <div className={css({ display: "flex", gap: "8px", mt: "8px" })}>
+        <button type="button" className={buttonGhostTight} disabled={saving} onClick={onClose}>
           Annulla
+        </button>
+        {/* Con il nome già usato resta del suo colore, come nella tavola, ma non parte (aria-disabled) */}
+        <button type="submit" className={buttonPrimarySmall} disabled={saving} aria-disabled={taken || undefined}>
+          {saving && <Spinner />}
+          Rinomina
         </button>
       </div>
     </form>
   );
 }
 
-/** Il pannello senza un documento scelto: stessa larghezza, la lista non si muove */
-function Invite() {
-  return (
-    <section aria-label="Documento scelto" className={css(panelRaw, { alignItems: "center", justifyContent: "center", textAlign: "center" })}>
-      <span className={iconTile}>
-        <MousePointerClick size={20} strokeWidth={2} aria-hidden="true" />
-      </span>
-      <strong className={css({ fontSize: "15px", fontWeight: "semibold" })}>Scegli un documento</strong>
-      <span className={css({ fontSize: "13px", color: "muted", lineHeight: 1.45 })}>Qui vedi la sua anteprima, i dettagli e i comandi per aprirlo.</span>
-    </section>
-  );
-}
-
-/** Al posto della griglia: archivio vuoto, nessuna stampa, nessun nome trovato */
-function Notice({ title, text, action }: { title: string; text: string; action?: ReactNode }) {
+/**
+ * La domanda prima del Cestino, in basso a destra sopra il pannello: Annulla
+ * o Esc la chiudono senza toccare il documento.
+ */
+function TrashQuestion({ name, onCancel, onConfirm }: { name: string; onCancel: () => void; onConfirm: () => void }) {
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <div
-      className={css({
-        bg: "card",
-        borderRadius: "16px",
-        p: "24px",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "flex-start",
-        gap: "10px",
-      })}
+      ref={box}
+      role="alertdialog"
+      aria-labelledby={`${id}-titolo`}
+      aria-describedby={`${id}-testo`}
+      tabIndex={-1}
+      className={trashBox}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
     >
-      <PageGlyph color={false} height={56} />
-      <strong className={css({ fontSize: "17px", fontWeight: "semibold" })}>{title}</strong>
-      <span className={css({ fontSize: "14px", color: "muted" })}>{text}</span>
-      {action && <div className={css({ mt: "4px" })}>{action}</div>}
+      <b id={`${id}-titolo`} className={css({ display: "block", fontWeight: 700 })}>
+        Spostare nel Cestino?
+      </b>
+      <span id={`${id}-testo`} className={css({ fontSize: "13px", color: "muted" })}>
+        {name} va nel Cestino del Mac: la recuperi da lì finché non lo svuoti.
+      </span>
+      <div className={css({ display: "flex", justifyContent: "flex-end", gap: "8px", mt: "14px" })}>
+        <button type="button" className={buttonGhost} onClick={onCancel}>
+          Annulla
+        </button>
+        <button type="button" className={buttonDanger} onClick={onConfirm}>
+          Sposta nel Cestino
+        </button>
+      </div>
     </div>
   );
 }
 
-/** Il foglio disegnato con le sue righe (.thumb e .lines del design), alto `height` px */
-function PageGlyph({ color, height, children }: { color: boolean; height: number; children?: ReactNode }) {
-  // Margini del foglio in proporzione (10% in alto, 11% ai lati), e quante righe ci stanno
-  const padY = Math.round(height * 0.1);
-  const padX = Math.round(((height * 210) / 297) * 0.11);
-  const lines = Math.max(2, Math.floor((height - 2 * padY - 6) / 8));
+/** In basso, per 6 secondi: il documento è nel Cestino, con Annulla che lo rimette */
+function TrashNotice({ name, onUndo }: { name: string; onUndo: () => void }) {
   return (
-    <span
-      aria-hidden="true"
-      className={css({
-        position: "relative",
-        display: "block",
-        flex: "none",
-        aspectRatio: "210 / 297",
-        borderRadius: "4px",
-        bg: "paper",
-        boxShadow: "paperEdge",
-        overflow: "hidden",
-      })}
-      style={{ height }}
-    >
-      <span className={css({ display: "flex", flexDirection: "column", gap: "5px" })} style={{ padding: `${padY}px ${padX}px` }}>
-        {/* La prima riga è azzurra se la scansione è a colori */}
-        <b className={css(glyphBarRaw, { h: "6px", w: "55%", bg: color ? "paper.tint" : "paper.heading" })} />
-        {Array.from({ length: lines }, (_, i) => (
-          <b key={i} className={css(glyphBarRaw)} style={{ width: `${LINE_WIDTHS[i % LINE_WIDTHS.length]}%` }} />
-        ))}
-      </span>
-      {children}
-    </span>
+    <div role="status" className={toast}>
+      <Trash size={16} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0, color: "onPrimary.muted" })} />
+      <span>{name} è nel Cestino</span>
+      <button type="button" className={toastButton} onClick={onUndo}>
+        Annulla
+      </button>
+    </div>
   );
 }
 
-const LINE_WIDTHS = [100, 94, 97, 70, 100, 90, 96, 60];
-const glyphBarRaw = css.raw({ display: "block", flex: "none", h: "3px", bg: "paper.line", borderRadius: "2px" });
+/** Il pannello senza un documento scelto: stessa larghezza, la lista non si muove */
+function Invite() {
+  const small = (accent: boolean) => (
+    <span className={smallSheet}>
+      <b className={css(lineRaw, { h: "3px", w: "60%", bg: "popover.sheetHeading" })} />
+      <b className={css(lineRaw, { h: "2px" })} />
+      <b className={css(lineRaw, { h: "2px" })} />
+      {accent && <b className={css(lineRaw, { h: "7px", w: "40%", bg: "error", opacity: 0.7 })} />}
+      <b className={css(lineRaw, { h: "2px", w: "70%" })} />
+    </span>
+  );
+  return (
+    <section aria-label="Documento scelto" className={css(panelRaw, { p: "22px 20px", alignItems: "center", justifyContent: "center", textAlign: "center", gap: "10px" })}>
+      <span aria-hidden="true" className={css({ display: "flex", opacity: 0.7 })}>
+        {small(false)}
+        <span className={css({ ml: "-16px", mt: "10px", display: "flex" })}>{small(true)}</span>
+      </span>
+      <b className={css({ fontWeight: 700 })}>Scegli un documento</b>
+      <span className={css({ fontSize: "13px", color: "muted", maxW: "24ch" })}>Qui vedi l'anteprima e i comandi per riaprirlo o ristamparlo.</span>
+    </section>
+  );
+}
+
+/** La ricerca senza risultati, al posto dell'elenco; con un filtro, «Cerca in Tutti» */
+function NoResults({ query, onAll }: { query: string; onAll?: () => void }) {
+  return (
+    <div className={css({ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" })}>
+      <Search size={30} strokeWidth={2} aria-hidden="true" className={css({ color: "pill.arrow" })} />
+      <b className={css({ fontSize: "17px", fontWeight: 700 })}>{`Nessun documento con «${query}» nel nome`}</b>
+      <span className={css({ color: "muted" })}>{onAll ? "Prova con una parte del nome, o cerca in Tutti." : "Prova con una parte del nome."}</span>
+      {onAll && (
+        <button type="button" className={cx(buttonSecondary, css({ mt: "8px" }))} onClick={onAll}>
+          Cerca in Tutti
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** L'archivio vuoto, al primo uso: cosa ci finisce, Scansiona un foglio e Stampa un file */
+function FirstUse({ onScan, onPrint }: { onScan: () => void; onPrint: () => void }) {
+  const sheet = (style: { left: number; top: number; rotate: number }) => (
+    <span className={bigSheet} style={{ left: style.left, top: style.top, transform: `rotate(${style.rotate}deg)` }}>
+      <span className={css({ display: "flex", flexDirection: "column", gap: "9px" })}>
+        <b className={css(lineRaw, { h: "9px", w: "48%", bg: "popover.sheetHeading", mb: "6px" })} />
+        {[100, 92, 96, 70, 100, 88, 94].map((w, i) => (
+          <b key={i} className={css(lineRaw, { h: "4px" })} style={{ width: `${w}%` }} />
+        ))}
+      </span>
+    </span>
+  );
+  return (
+    <div className={css({ flex: 1, display: "grid", placeItems: "center" })}>
+      <div className={css({ display: "flex", alignItems: "center", gap: "36px", maxW: "640px" })}>
+        <span aria-hidden="true" className={css({ position: "relative", w: "170px", h: "190px", flex: "none" })}>
+          {sheet({ left: 0, top: 20, rotate: -6 })}
+          {sheet({ left: 48, top: 0, rotate: 5 })}
+        </span>
+        <div>
+          <h3 className={css({ m: 0, fontSize: "22px", fontWeight: 650, letterSpacing: "-.005em", lineHeight: 1.4, textWrap: "wrap" })}>Qui finisce tutto quello che fai con PrintDesk</h3>
+          <p className={css({ m: "8px 0 18px", color: "muted" })}>
+            Le scansioni restano finché non le elimini. Le stampe si tengono per 90 giorni, così le ristampi uguali con un clic.
+          </p>
+          <div className={css({ display: "flex", gap: "10px" })}>
+            <button type="button" className={buttonPrimary} onClick={onScan}>
+              <ScanLine size={16} strokeWidth={2} aria-hidden="true" />
+              Scansiona un foglio
+            </button>
+            <button type="button" className={buttonSecondary} onClick={onPrint}>
+              <Printer size={16} strokeWidth={2} aria-hidden="true" />
+              Stampa un file
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // ——— Stili ———
 
-/**
- * La lista con le misure dell'artboard 08-documenti (538 px) e il pannello a
- * destra: la barra laterale è di 256 px invece dei 232 del design, e nella
- * finestra di 1120 px i 24 px in più li cede il pannello (276 invece di 300).
- * Con la finestra più larga il pannello cresce fino ai 300 px del design
- * prima della lista: 100% è la pagina senza il margine a sinistra, 560 px
- * sono la lista di 538 e lo spazio di 22.
- */
+/** La pagina accanto alla barra laterale, sotto la barra del titolo: l'elenco e il pannello largo 320 px */
 const page = css({
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) clamp(276px, calc(100% - 560px), 300px)",
-  columnGap: "22px",
-  pl: "28px",
+  display: "flex",
   h: "100%",
   minW: 0,
   minH: 0,
   overflow: "hidden",
   bg: "zone",
+  fontSize: "15px",
+  lineHeight: 1.4,
 });
 
-const listRaw = css.raw({
-  display: "flex",
-  flexDirection: "column",
-  gap: "14px",
+/** La `.body` delle tavole con l'elenco */
+const body = css({
+  flex: 1,
   minW: 0,
   minH: 0,
-  // Sotto la barra del titolo (Shell), con lo spazio della `.body` della tavola cp/documenti
-  pt: "26px",
-  pb: "18px",
-});
-const list = css(listRaw);
-
-/** La scelta `Tieni le stampe per…`: come un campo, ma della misura della riga di 13 px */
-const keepSelect = css({
-  h: "32px",
-  border: "1.5px solid",
-  borderColor: "fieldBorder",
-  borderRadius: "field",
-  bg: "card",
-  color: "text",
-  fontSize: "13px",
-  px: "8px",
-  _disabled: { opacity: 0.6 },
-  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "1px" },
+  display: "flex",
+  flexDirection: "column",
+  gap: "18px",
+  p: "26px 32px 18px",
+  overflow: "hidden",
 });
 
-/** Titolo e ricerca: la parte confrontata con l'artboard (e2e/design/T1.spec.ts) */
-const bar = css({ display: "flex", alignItems: "center", gap: "10px", minH: "40px", flexShrink: 0 });
+/** La `.body` della tavola cp/documenti-vuoti */
+const emptyBody = css({
+  flex: 1,
+  minW: 0,
+  minH: 0,
+  display: "flex",
+  flexDirection: "column",
+  gap: "22px",
+  p: "32px 40px",
+  overflow: "hidden",
+});
 
-const pageTitle = css(titleRaw, { m: 0, fontSize: "30px", lineHeight: "normal" });
+const pageTitle = css(titleRaw, {
+  m: 0,
+  fontSize: "30px",
+  fontWeight: 700,
+  letterSpacing: "-.02em",
+  lineHeight: 1.1,
+  fontVariationSettings: '"opsz" 72',
+});
 
 const searchField = css({
-  ml: "auto",
   boxSizing: "border-box",
-  w: "210px",
-  minH: "40px",
+  w: "220px",
+  h: "34px",
+  flexShrink: 0,
   display: "flex",
   alignItems: "center",
   gap: "8px",
-  px: "12px",
-  bg: "card",
-  border: "1.5px solid transparent",
+  px: "10px",
+  bg: "ctl.field",
   borderRadius: "field",
+  boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
   color: "muted",
   fontSize: "14px",
   cursor: "text",
-  _focusWithin: { outline: "2px solid", outlineColor: "primary", outlineOffset: "1px" },
+  "&:hover:not(:focus-within)": { boxShadow: "inset 0 0 0 1px {colors.ctl.fieldLineHover}" },
+  _focusWithin: { boxShadow: "inset 0 0 0 2px {colors.focusRing}" },
 });
 
 const searchInput = css({
@@ -840,110 +882,306 @@ const searchInput = css({
   bg: "transparent",
   color: "text",
   fontSize: "14px",
+  lineHeight: 1.4,
   appearance: "none",
   outline: "none",
   _placeholder: { color: "muted", opacity: 1 },
   _focusVisible: { outline: "none" },
   "&::-webkit-search-decoration": { appearance: "none" },
+  "&::-webkit-search-cancel-button": { appearance: "none" },
 });
 
-const chip = css({
-  minH: "36px",
-  px: "13px",
-  border: 0,
-  borderRadius: "pill",
-  bg: "card",
-  color: "text",
-  display: "inline-flex",
+/** I filtri: la `.seg` delle tavole */
+const seg = css({ display: "inline-flex", p: "2px", borderRadius: "8px", bg: "soft" });
+const segOption = css({
+  display: "flex",
   alignItems: "center",
   gap: "6px",
-  fontSize: "14px",
+  h: "28px",
+  px: "11px",
+  border: 0,
+  borderRadius: "6px",
+  bg: "transparent",
+  fontSize: "13px",
   fontWeight: "medium",
+  color: "ctl.segText",
   whiteSpace: "nowrap",
   transition: "background .15s, color .15s",
-  _hover: { bg: "soft" },
-  "&[aria-pressed=true]": { bg: "primary", color: "onPrimary", _hover: { bg: "primaryHover" } },
-  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
+  "&:hover": { bg: "ctl.segHover", color: "text" },
+  "&:active, &:active:hover": { bg: "ctl.segActive", color: "ctl.segActiveText" },
+  "&[aria-pressed=true], &[aria-pressed=true]:hover": {
+    bg: "ctl.segOn",
+    color: "ctl.segOnText",
+    fontWeight: "semibold",
+    boxShadow: { base: "0 1px 2px rgba(33,35,40,.16)", _dark: "0 1px 2px rgba(0,0,0,.4)" },
+  },
 });
 
-const docCardRaw = css.raw({
+/** Il numero accanto al filtro: grigio anche sul filtro scelto, con il suo spazio ai lati (la `.seg span` della tavola) */
+const segCount = css({ px: "11px", fontWeight: "medium", color: "ctl.segText", fontVariantNumeric: "tabular-nums" });
+
+/** L'elenco che scorre: sporge di 14 px ai lati per le schede (−12 px) e il loro anello (2 px) */
+const groupsScroll = css({
+  flex: 1,
+  minH: 0,
+  overflowY: "auto",
+  display: "flex",
+  flexDirection: "column",
+  gap: "18px",
+  m: "-2px -14px",
+  p: "2px 14px",
+});
+
+const groupTitle = css({ m: 0, fontSize: "15px", fontWeight: 650, letterSpacing: "-.005em", color: "muted" });
+
+const grid = css({ m: "0 -12px", p: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "4px" });
+
+const docCard = css({
   w: "100%",
   border: 0,
-  bg: "card",
+  bg: "transparent",
   color: "text",
-  borderRadius: "16px",
-  p: "10px",
+  borderRadius: "12px",
+  p: "12px",
   display: "flex",
   flexDirection: "column",
   gap: "8px",
   textAlign: "left",
-  transition: "box-shadow .15s",
-  _hover: { boxShadow: "0 0 0 1px {colors.soft}" },
-  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
-});
-const docCard = css(docCardRaw);
-const docCardOn = css(docCardRaw, { boxShadow: "0 0 0 3px {colors.primary}", _hover: { boxShadow: "0 0 0 3px {colors.primary}" } });
-
-const panelRaw = css.raw({
-  bg: "card",
-  borderLeftWidth: "1px",
-  borderLeftStyle: "solid",
-  borderLeftColor: "divider",
-  // Sotto la barra del titolo (Shell)
-  p: "22px",
-  display: "flex",
-  flexDirection: "column",
-  gap: "12px",
-  minW: 0,
-  minH: 0,
-  overflowY: "auto",
-});
-const panel = css(panelRaw);
-
-const sectionLabel = css({ fontSize: "11px", fontWeight: "semibold", letterSpacing: "label", textTransform: "uppercase", color: "muted" });
-
-/** "Copia del file salvata.": il riquadro .copy del design, con la spunta del colore del testo */
-const copyNote = css({
-  m: 0,
-  bg: "zone",
-  borderRadius: "12px",
-  p: "10px 12px",
-  fontSize: "12.5px",
+  fontSize: "15px",
   lineHeight: 1.4,
-  display: "flex",
-  gap: "8px",
+  transition: "background .15s, box-shadow .15s",
+  "&:hover": { bg: "ctl.rowHover" },
+  "&[aria-pressed=true], &[aria-pressed=true]:hover": { bg: "card", boxShadow: "0 0 0 2px {colors.primary}" },
 });
 
-/** "×2" sulla miniatura di una stampa di più copie (.badge del design) */
+/** "×2" sul foglio di una stampa di più copie */
 const copiesBadge = css({
   position: "absolute",
-  top: "8px",
-  right: "8px",
-  bg: "card",
-  color: "primary",
+  right: "-8px",
+  bottom: "-6px",
+  bg: "ctl.primaryActive",
+  color: "onPrimary",
   borderRadius: "pill",
-  fontSize: "11px",
-  fontWeight: "semibold",
-  p: "3px 8px",
-  lineHeight: "normal",
+  fontSize: "11.5px",
+  fontWeight: 700,
+  p: "1px 7px",
+  lineHeight: 1.4,
+  fontVariantNumeric: "tabular-nums",
 });
 
-const iconButtonRaw = css.raw({
-  w: "100%",
-  h: "touch",
-  borderRadius: "12px",
+const glyph = css({
+  position: "relative",
+  display: "block",
+  flex: "none",
+  aspectRatio: "84 / 110",
+  borderRadius: "sheet",
+  bg: "paper",
+  boxShadow: "0 0 0 1px {colors.popover.sheetEdge}",
+  overflow: "hidden",
+});
+
+const lineRaw = css.raw({ display: "block", flex: "none", h: "4px", w: "100%", bg: "popover.sheetLine", borderRadius: "1px" });
+
+/** La riga dello spazio, in fondo all'elenco */
+const spaceRow = css({
+  mt: "auto",
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  gap: "10px",
+  pt: "12px",
+  borderTop: "1px solid {colors.divider}",
+  fontSize: "13px",
+});
+
+/** «Tienile per»: la `.sel` delle tavole, con la freccia disegnata sopra il menu nativo */
+const keepSelect = css({
+  appearance: "none",
+  h: "30px",
+  pl: "10px",
+  pr: "30px",
   border: 0,
-  bg: "zone",
-  color: "primary",
+  borderRadius: "7px",
+  bg: "ctl.surface",
+  color: "text",
+  boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
+  fontSize: "13.5px",
+  "&:hover:enabled": { bg: "ctl.menuHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
+  _disabled: { bg: "ctl.fieldOff", color: "ctl.offText", boxShadow: "inset 0 0 0 1px {colors.divider}", cursor: "not-allowed" },
+});
+const selectChevron = css({ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", pointerEvents: "none" });
+
+const panelRaw = css.raw({
+  position: "relative",
+  w: "320px",
+  flex: "none",
+  bg: "card",
+  borderLeft: "1px solid {colors.divider}",
+  display: "flex",
+  flexDirection: "column",
+  minH: 0,
+  overflow: "hidden",
+});
+/** Il pannello del documento scelto (`.insp` delle tavole) */
+const panel = css(panelRaw, { p: "22px 20px 18px", gap: "14px" });
+
+/** L'anteprima: alta 226 px, si stringe fino al foglio di 200 se il pannello non basta */
+const panelPreview = css({ display: "grid", placeItems: "center", h: "226px", minH: "200px", flexShrink: 1, bg: "zone", borderRadius: "10px" });
+
+const detailRow = css({
+  display: "flex",
+  justifyContent: "space-between",
+  gap: "12px",
+  py: "7px",
+  borderBottom: "1px solid {colors.divider}",
+  fontSize: "13.5px",
+});
+
+const renameIcon = css({
+  display: "flex",
+  flexShrink: 0,
+  p: 0,
+  border: 0,
+  bg: "transparent",
+  color: "muted",
+  borderRadius: "4px",
+  "&:hover": { color: "text" },
+});
+
+// I pulsanti delle tavole (`.btn`): 38 px, 14 px semibold, angoli di 8
+const btnRaw = css.raw({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  transition: "background .15s, color .15s",
-  _hover: { _enabled: { bg: "soft" } },
-  _disabled: { opacity: 0.6 },
-  _focusVisible: { outline: "2px solid", outlineColor: "primary", outlineOffset: "1px" },
+  gap: "8px",
+  h: "38px",
+  px: "16px",
+  border: 0,
+  borderRadius: "button",
+  fontSize: "14px",
+  fontWeight: "semibold",
+  lineHeight: 1.4,
+  whiteSpace: "nowrap",
+  transition: "background .15s, box-shadow .15s",
+  // Solo spento davvero: _disabled di Panda prende anche aria-disabled (Rinomina con il nome già usato)
+  "&:disabled": { bg: "ctl.off", color: "ctl.offText", boxShadow: "none", cursor: "not-allowed" },
 });
+const primaryRaw = css.raw(btnRaw, {
+  bg: "primary",
+  color: "onPrimary",
+  "&:hover:enabled:not([aria-disabled=true])": { bg: "primaryHover" },
+  "&:active:enabled:not([aria-disabled=true])": { bg: "ctl.primaryActive" },
+  "&[aria-disabled=true]": { cursor: "not-allowed" },
+});
+const buttonPrimary = css(primaryRaw);
+/** Rinomina accanto ad Annulla: alto 32 */
+const buttonPrimarySmall = css(primaryRaw, { h: "32px" });
+const buttonBig = css(primaryRaw, { w: "100%", h: "46px", fontSize: "15px", px: "20px" });
+const secondaryRaw = css.raw(btnRaw, {
+  bg: "ctl.surface",
+  color: "text",
+  boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
+  "&:hover:enabled": { bg: "ctl.secondaryHover", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
+  "&:active:enabled": { bg: "ctl.secondaryActive", boxShadow: "inset 0 0 0 1px {colors.ctl.lineHover}" },
+});
+const buttonSecondary = css(secondaryRaw);
+const buttonSecondaryWide = css(secondaryRaw, { flex: 1 });
+const iconButtonRaw = css.raw(secondaryRaw, { w: "38px", px: 0, flexShrink: 0 });
 const iconButton = css(iconButtonRaw);
 const iconButtonDanger = css(iconButtonRaw, { color: "error" });
-// Secondo clic su Elimina: stessa misura, colori dell'errore
-const iconButtonConfirm = css(iconButtonRaw, { bg: "errorSoft", color: "error", _hover: { _enabled: { bg: "errorSoft" } } });
+const ghostRaw = css.raw(btnRaw, {
+  bg: "transparent",
+  color: "ctl.ghostText",
+  px: "8px",
+  "&:hover:enabled": { bg: "ctl.ghostHover" },
+  "&:active:enabled": { bg: "ctl.ghostActive" },
+});
+const buttonGhost = css(ghostRaw);
+/** Annulla accanto a Rinomina: senza margini, come nella tavola */
+const buttonGhostTight = css(ghostRaw, { px: 0 });
+const buttonDanger = css(btnRaw, {
+  bg: "ctl.surface",
+  color: "error",
+  boxShadow: "inset 0 0 0 1px {colors.ctl.dangerLine}",
+  "&:hover:enabled": { bg: "ctl.dangerHover" },
+  "&:active:enabled": { bg: "ctl.dangerActive", boxShadow: "inset 0 0 0 1px {colors.ctl.dangerLineActive}" },
+});
+
+/** Il campo del nome: filetto, a fuoco blu, rosso con un errore */
+const nameField = css({
+  boxSizing: "border-box",
+  display: "block",
+  w: "100%",
+  h: "38px",
+  px: "10px",
+  border: 0,
+  borderRadius: "8px",
+  bg: "ctl.field",
+  color: "text",
+  fontSize: "15px",
+  fontWeight: "semibold",
+  boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
+  outline: "none",
+  "&:focus, &:focus-visible": { outline: "none", boxShadow: "inset 0 0 0 2px {colors.focusRing}" },
+  "&[aria-invalid=true], &[aria-invalid=true]:focus": { boxShadow: "inset 0 0 0 2px {colors.error}" },
+});
+const fieldError = css({ m: "6px 0 0", display: "flex", alignItems: "center", gap: "6px", fontSize: "13px", color: "error" });
+
+/** La domanda sul Cestino (`.pop` delle tavole) */
+const trashBox = css({
+  position: "absolute",
+  right: "16px",
+  bottom: "22px",
+  w: "290px",
+  zIndex: 5,
+  bg: "popover.bg",
+  borderRadius: "14px",
+  boxShadow: "popover",
+  p: "18px",
+  textAlign: "left",
+  outline: "none",
+  _focusVisible: { outline: "none" },
+});
+
+/** L'avviso con Annulla, in basso al centro della finestra */
+const toast = css({
+  position: "fixed",
+  left: "50%",
+  bottom: "26px",
+  transform: "translateX(-50%)",
+  zIndex: 5,
+  display: "flex",
+  alignItems: "center",
+  gap: "16px",
+  p: "10px 10px 10px 16px",
+  borderRadius: "10px",
+  bg: "ctl.primaryActive",
+  color: "onPrimary",
+  fontSize: "14px",
+  whiteSpace: "nowrap",
+  boxShadow: "0 20px 40px -16px rgba(33,35,40,.6)",
+});
+const toastButton = css(btnRaw, { h: "30px", bg: "onPrimary.tint", color: "onPrimary", "&:hover": { bg: "onPrimary.badge" } });
+
+const smallSheet = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "3px",
+  w: "46px",
+  h: "60px",
+  p: "7px 6px",
+  flex: "none",
+  bg: "paper",
+  borderRadius: "sheet",
+  boxShadow: "0 0 0 1px {colors.popover.sheetEdge}",
+});
+
+const bigSheet = css({
+  position: "absolute",
+  w: "120px",
+  h: "160px",
+  p: "14px",
+  bg: "paper",
+  borderRadius: "sheet",
+  boxShadow: "0 1px 0 {colors.divider}, 0 14px 30px -14px rgba(13,14,122,.4)",
+});

@@ -29,7 +29,7 @@ test.describe("schermate di scansione e documenti", () => {
 
   test("documenti vuoti", async ({ page }) => {
     await openSection(page, "Documenti");
-    await expect(page.getByText("Ancora nessun documento.")).toBeVisible();
+    await expect(page.getByText("Qui finisce tutto quello che fai con PrintDesk")).toBeVisible();
     await snap(page, "documenti-vuoti");
   });
 });

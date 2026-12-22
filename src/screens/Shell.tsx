@@ -456,6 +456,7 @@ export function Shell(props: {
         <DocumentsScreen
           archive={archive}
           onScan={toScan}
+          onPrint={openPrint}
           onReprint={reprint}
           onOpen={openDocument}
           reprintOff={reprintOff}

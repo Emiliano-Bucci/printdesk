@@ -129,9 +129,9 @@ function print(n: number, name: string, when: string, file: { format: "pdf" | "j
 const A4 = { media: "iso_a4_210x297mm", mediaType: "stationery", quality: "normal", borderless: false } as const;
 
 /**
- * Quattro stampe. La prima è quella scelta nell'artboard 08-documenti:
- * relazione.pdf di oggi alle 10.40, 3 pagine e 1,2 MB, 2 copie delle pagine
- * 1-2 a colori su A4 comune, fronte e retro.
+ * Quattro stampe. La prima è quella scelta nella tavola cp/documenti:
+ * relazione.pdf di oggi alle 10.40, 3 pagine e 1,2 MB, 2 copie di tutte e 3
+ * le pagine a colori su A4 comune, margini normali, solo fronte.
  */
 export const PRINTS = [
   print(
@@ -140,12 +140,12 @@ export const PRINTS = [
     "2026-12-15T10:40",
     { format: "pdf", pages: 3, bytes: 1_200_000 },
     {
-      settings: { ...A4, color: true, copies: 2, duplex: true },
+      settings: { ...A4, color: true, copies: 2, duplex: false },
       pages: 3,
-      order: [1, 2],
+      order: [1, 2, 3],
       fit: "fit",
       turns: {},
-      duplex: { reverse: false, upsideDown: false },
+      duplex: null,
     },
   ),
   print(
