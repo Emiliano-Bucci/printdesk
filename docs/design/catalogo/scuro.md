@@ -4,6 +4,8 @@ Il modo scuro. Ogni schermata ha la sua tavola scura, nominata nella riga `Tavol
 
 Regole comuni a tutte le tavole scure: tavolo `#161C1A`, pannelli `#1F2725`, barra del titolo `#1A211F`, testo `#E9E8E0`, secondario `#A3AAA2`, linea `#33403C`, selezione `#B3D6C9`, barra laterale `#111615` con la voce scelta `#E3E2DA`; blocco `#F08A5D`, avviso `#E0A84A`, fatto `#5FC08E`; fogli, miniature e foto restano chiari.
 
+Tutti gli stati di `SCENARIOS` si controllano in chiaro e in scuro in `e2e/leggibilita/tutte.spec.ts`, schermata per schermata: l'elenco è `DESTINAZIONI` in `e2e/aiuti/tappe.ts`, e uno scenario nuovo senza le sue schermate non passa `tsc`. Si misurano testi, controlli a riposo, sopra, premuti, a fuoco e spenti.
+
 ### Scrivania al buio
 - Tavola: nessuna
 - Perché: è lo screenshot di regressione del modo scuro di oggi; la tavola scura è `cp/scrivania-scura.html`, nella voce «Con i recenti» di `scrivania.md`
