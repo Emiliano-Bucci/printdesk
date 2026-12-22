@@ -177,6 +177,45 @@ export const fieldRaw = css.raw({
 });
 export const field = css(fieldRaw);
 
+/** Il campo «Cerca per nome», con la lente: l'etichetta `searchField` intorno a un `<input type="search">` */
+export const searchField = css({
+  boxSizing: "border-box",
+  w: "220px",
+  h: "34px",
+  flexShrink: 0,
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  px: "10px",
+  bg: "ctl.field",
+  borderRadius: "field",
+  boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
+  color: "muted",
+  fontSize: "14px",
+  cursor: "text",
+  transition: "box-shadow {durations.ctl} {easings.ctl}",
+  "&:hover:not(:focus-within)": { boxShadow: "inset 0 0 0 1px {colors.ctl.fieldLineHover}" },
+  _focusWithin: { boxShadow: "inset 0 0 0 2px {colors.focusRing}" },
+});
+
+export const searchInput = css({
+  flex: 1,
+  minW: 0,
+  border: 0,
+  p: 0,
+  m: 0,
+  bg: "transparent",
+  color: "text",
+  fontSize: "14px",
+  lineHeight: 1.4,
+  appearance: "none",
+  outline: "none",
+  _placeholder: { color: "muted", opacity: 1 },
+  _focusVisible: { outline: "none" },
+  "&::-webkit-search-decoration": { appearance: "none" },
+  "&::-webkit-search-cancel-button": { appearance: "none" },
+});
+
 /** Un menu che si apre (pulsante con la freccia): "A4, comune". Aperto (`aria-expanded`) ha il filetto del primario */
 export const menuButton = css({
   display: "inline-flex",

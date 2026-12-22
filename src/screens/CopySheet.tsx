@@ -17,7 +17,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, CircleAlert, Copy, Info, Minus, Plus, TriangleAlert, X } from "lucide-react";
 import { css } from "../../styled-system/css";
 import type { AdfKind, ScanSource } from "../api";
-import { DialogBox, Unfold, useDialogLeaving } from "../components/Reveal";
+import { DialogBox, Unfold } from "../components/Reveal";
 import { Segmented } from "../components/Segmented";
 import { haltFor } from "../lib/halt";
 import { MAX_COPIES } from "../lib/printOptions";
@@ -25,6 +25,7 @@ import { isRunning, type RunState } from "../lib/printRun";
 import { feederHint, inputFor, progressText } from "../lib/scan";
 import { loadCopyPreview, saveCopyPreview } from "../lib/storage";
 import type { CopyState } from "../lib/useCopy";
+import { useDialogKeys } from "../lib/useDialogKeys";
 import { useFeederStatus } from "../lib/useFeederStatus";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import type { PrintRun } from "../lib/usePrintRun";
@@ -46,9 +47,6 @@ interface Props {
   /** "Un'altra copia": a copia finita si torna alle scelte */
   onAnother: () => void;
 }
-
-/** Quello che prende il focus con Tab dentro il foglio */
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Il tono della riga sopra i pulsanti: ambra un avviso, rosso un blocco, null neutra */
 type Tone = "ambra" | "rosso" | null;
@@ -102,7 +100,6 @@ export function CopySheet({ scanner, copy, run, state, onClose, onAnother }: Pro
   const [color, setColor] = useState(false);
   const [preview, setPreview] = useState(loadCopyPreview);
   const box = useRef<HTMLDivElement>(null);
-  const leaving = useDialogLeaving();
   const ids = useId();
   const titleId = `${ids}-titolo`;
 
@@ -124,32 +121,8 @@ export function CopySheet({ scanner, copy, run, state, onClose, onAnother }: Pro
   // Lo scanner ancora da trovare, un'altra stampa in corso o l'alimentatore che non può: la copia non parte
   const off = (!target && scanner.finding) || (step.kind === "choices" && isRunning(rs)) || feederTone !== null;
 
-  // Il focus entra nel foglio; Esc lo chiude (anche durante la copia, che continua), Tab gira dentro di lui
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  useEffect(() => {
-    // Mentre esce i tasti sono già della Scrivania
-    if (leaving) return;
-    box.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      const sheet = box.current;
-      if (e.key !== "Tab" || !sheet) return;
-      // Sempre a mano: WebKit su Mac salta i pulsanti con Tab, e il focus uscirebbe
-      e.preventDefault();
-      const items = Array.from(sheet.querySelectorAll<HTMLElement>(FOCUSABLE));
-      if (!items.length) return sheet.focus({ preventScroll: true });
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      const next = e.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : at < 0 || at === items.length - 1 ? 0 : at + 1;
-      items[next]?.focus({ preventScroll: true });
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [leaving]);
+  // Esc lo chiude anche durante la copia, che continua
+  useDialogKeys(box, onClose);
   // Cambiando vista il pulsante premuto sparisce o si spegne: il focus resta nel foglio
   useEffect(() => {
     const sheet = box.current;

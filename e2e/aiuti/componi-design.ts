@@ -6,7 +6,7 @@ import { boardParts, drawWindowButtons, expectPartMatches, type Box } from "./de
 const COLUMNS = ".win > div:nth-child(3)";
 const CENTER = `${COLUMNS} > div:nth-child(2)`;
 
-type Part = "bar" | "pill" | "strip" | "stripHead" | "stripFoot" | "stage" | "tools" | "footer" | "panel" | "tabs" | "fields" | "band";
+type Part = "bar" | "pill" | "strip" | "stripHead" | "stripFoot" | "stage" | "tools" | "footer" | "panel" | "tabs" | "fields" | "band" | "menu" | "dialogHead" | "dialogFoot";
 
 export async function expectComposeParts(page: Page, browser: Browser, board: string, parts: Part[]) {
   const { png, boxes, lights } = await boardParts(browser, `componi/${board}`, {
@@ -15,12 +15,16 @@ export async function expectComposeParts(page: Page, browser: Browser, board: st
     center: CENTER,
     tools: `${CENTER} > .tb`,
     sheet: `${CENTER} .sheet`,
-    footer: `${CENTER} > div:last-child > span:first-child`,
+    // Nella tavola aggiungi il menu è l'ultimo
+    footer: `${CENTER} > div:nth-last-child(${parts.includes("menu") ? 2 : 1}) > span:first-child`,
     panel: ".insp",
     // La fascia c'è solo in fuori-area: nelle altre tavole la parte non si chiede
     ...(parts.includes("band") && { band: `${CENTER} > .band` }),
+    ...(parts.includes("menu") && { menu: ".pop" }),
+    ...(parts.includes("dialogFoot") && { dialog: ".dlg", dialogEnd: ".dlg > div:last-child" }),
   });
   const { bar, strip, center, footer } = boxes;
+  const some = boxes as Partial<Record<string, Box>>;
   const clips: Record<Part, Box> = {
     bar,
     // La pillola e il resto della barra, senza il nome del documento
@@ -36,9 +40,14 @@ export async function expectComposeParts(page: Page, browser: Browser, board: st
     tabs: { ...boxes.panel, height: 56 },
     // Dalle misure in giù, scontrino compreso: sopra ci sono la foto e il suo nome
     fields: { ...boxes.panel, y: boxes.panel.y + 126, height: boxes.panel.height - 126 },
-    band: (boxes as Partial<Record<string, Box>>).band ?? boxes.panel,
+    band: some.band ?? boxes.panel,
+    menu: some.menu ?? boxes.panel,
+    // La testata senza gli angoli tondi, dietro cui c'è il foglio
+    dialogHead: { ...(some.dialog ?? boxes.panel), x: (some.dialog ?? boxes.panel).x + 16, width: 500, height: 72 },
+    dialogFoot: { ...(some.dialogEnd ?? boxes.panel), x: (some.dialogEnd ?? boxes.panel).x + 16, width: (some.dialogEnd ?? boxes.panel).width - 32 },
   };
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // Il menu si guarda con la voce illuminata, che ha il fuoco
+  if (!parts.includes("menu")) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   // Sul tavolo, lontano dai controlli
   await page.mouse.move(150, 500);
   await page.evaluate(() => document.fonts.ready);

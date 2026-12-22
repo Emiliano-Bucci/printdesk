@@ -108,3 +108,13 @@ export async function placePhoto(page: Page, at: { left: string; top: string }) 
   }
   await expect(composePanel(page).getByLabel(/^Larghezza,/)).toHaveValue("150");
 }
+
+export const addButton = (page: Page) => sheetStage(page).getByRole("button", { name: "Aggiungi", exact: true });
+export const pagesDialog = (page: Page) => page.getByRole("dialog", { name: "Quali pagine?" });
+export const documentsDialog = (page: Page) => page.getByRole("dialog", { name: "Quale documento?" });
+
+/** Una voce del menu «Aggiungi» */
+export async function addFrom(page: Page, what: "Un file" | "Una scansione" | "Un documento") {
+  await addButton(page).click();
+  await page.getByRole("menuitem", { name: new RegExp(`^${what}`) }).click();
+}

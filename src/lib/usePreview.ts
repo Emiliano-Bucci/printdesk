@@ -158,6 +158,12 @@ export function createPreviewCache({
   };
 }
 
+/**
+ * Le anteprime dei documenti: una richiesta per documento, poche alla volta, riusate
+ * fra Documenti (filtri, ricerca, pannello, visite) e la scelta di un documento.
+ */
+export const documentPreviews = createPreviewCache();
+
 /** L'anteprima di id da una cache condivisa: null finché non è letta o se non si legge */
 export function useCachedPreview(cache: PreviewCache, id: string | null): string | null {
   const subscribe = useCallback((onChange: () => void) => (id ? cache.acquire(id, onChange) : () => {}), [cache, id]);

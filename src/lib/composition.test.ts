@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  addOnePerSheet,
+  arrangeNew,
   gestureStep,
   addElements,
   addSheet,
@@ -378,4 +380,51 @@ it("composizione: un gesto cambia solo il suo elemento, e tornando indietro torn
   const next = gestureStep(now, before, "a", moveElement(a, 20, 0));
   expect(next.sheets[0].elements.map((e) => [e.id, e.cx])).toEqual([["a", a.cx + 20], ["b", a.cx]]);
   expect(next.paper).toBe(small);
+});
+
+const inside = (e: { cx: number; cy: number; width: number; height: number }, r: { x: number; y: number; width: number; height: number }) =>
+  e.cx - e.width / 2 >= r.x - 0.01 && e.cy - e.height / 2 >= r.y - 0.01 && e.cx + e.width / 2 <= r.x + r.width + 0.01 && e.cy + e.height / 2 <= r.y + r.height + 0.01;
+const overlap = (a: { cx: number; cy: number; width: number; height: number }, b: typeof a) =>
+  Math.abs(a.cx - b.cx) < (a.width + b.width) / 2 - 0.01 && Math.abs(a.cy - b.cy) < (a.height + b.height) / 2 - 0.01;
+
+it("composizione: più pagine insieme stanno nell'area senza coprirsi, con le loro proporzioni", () => {
+  const area = { x: 3, y: 3, width: 204, height: 291 };
+  for (let n = 1; n <= 30; n++) {
+    const items = Array.from({ length: n }, (_, i) => ({ id: `${i}`, source: "s", page: i + 1, ...(i % 3 ? { width: 210, height: 297 } : { width: 150, height: 100 }) }));
+    const placed = arrangeNew(items, area);
+    expect(placed.map((e) => e.id)).toEqual(items.map((e) => e.id));
+    placed.forEach((e, i) => {
+      expect(inside(e, area)).toBe(true);
+      expect(e.width / e.height).toBeCloseTo(items[i].width / items[i].height, 6);
+      placed.slice(0, i).forEach((o) => expect(overlap(e, o)).toBe(false));
+    });
+  }
+  // Se ci stanno, alla loro misura
+  const small = arrangeNew([1, 2].map((page) => ({ id: `${page}`, source: "s", page, width: 80, height: 60 })), area);
+  expect(small.map((e) => [e.width, e.height])).toEqual([[80, 60], [80, 60]]);
+});
+
+it("composizione: un elemento nuovo va accanto a quelli che ci sono, o sopra se accanto sarebbe troppo piccolo", () => {
+  const area = { x: 3, y: 3, width: 204, height: 291 };
+  const photo = placeNew({ id: "p", source: "s", page: 1 }, { width: 200, height: 90 }, { x: 3, y: 3, width: 204, height: 90 });
+  const [page] = arrangeNew([{ id: "a", source: "s", page: 1, width: 210, height: 297 }], area, [photo]);
+  expect(overlap(page, photo)).toBe(false);
+  expect(inside(page, area)).toBe(true);
+  const middle = placeNew({ id: "m", source: "s", page: 1 }, { width: 180, height: 250 }, area);
+  const [over] = arrangeNew([{ id: "b", source: "s", page: 1, width: 210, height: 297 }], area, [middle]);
+  expect([over.cx, over.cy]).toEqual([105, 148.5]);
+});
+
+it("composizione: una pagina per foglio, dal foglio vuoto o da quello dopo, fino al massimo dei fogli", () => {
+  const paper = { media: "iso_a4_210x297mm", width: 210, height: 297 };
+  const area = { x: 3, y: 3, width: 204, height: 291 };
+  const items = [1, 2, 3].map((page) => ({ id: `e${page}`, source: "s", page, width: 100, height: 100 }));
+  let k = 0;
+  const id = () => `n${++k}`;
+  const start = startComposition(paper, "f1");
+  const first = addOnePerSheet(start, "f1", items, area, id)!;
+  expect(first.sheets.map((s) => [s.id, s.elements.map((e) => e.id)])).toEqual([["f1", ["e1"]], ["n1", ["e2"]], ["n2", ["e3"]]]);
+  const second = addOnePerSheet(first, "f1", items.slice(0, 1), area, id)!;
+  expect(second.sheets.map((s) => s.id)).toEqual(["f1", "n3", "n1", "n2"]);
+  expect(addOnePerSheet(start, "f1", Array.from({ length: 101 }, (_, i) => ({ ...items[0], id: `${i}` })), area, id)).toBeNull();
 });

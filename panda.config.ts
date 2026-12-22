@@ -387,6 +387,7 @@ export default defineConfig({
         compose: {
           margin: { value: "rgba(94,96,87,.13)" },
           dash: { value: "#ABA496" },
+          check: { value: "#908C80" },
           empty: { value: "#FBF8F3" },
           ink: { value: "#22261F" },
           text: { value: "#50534A" },

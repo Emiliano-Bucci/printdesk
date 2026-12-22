@@ -1,19 +1,15 @@
 // Il foglio ancora vuoto (componi/vuoto.html): come riempirlo, e da dove prendere le cose.
 import { File, FolderOpen, ScanLine, type LucideIcon } from "lucide-react";
 import { css } from "../../../styled-system/css";
+import type { AddFrom } from "./AddMenu";
 
-/** `onScan` e `onDocument` arrivano con le loro finestre: finché mancano i due pulsanti non fanno niente */
 export function EmptySheet({
   opening,
-  onFile,
-  onScan,
-  onDocument,
+  from: { onFile, onScan, onDocument },
 }: {
   /** I file scelti si stanno aprendo: intanto non se ne aggiungono altri */
   opening: boolean;
-  onFile: () => void;
-  onScan?: () => void;
-  onDocument?: () => void;
+  from: AddFrom;
 }) {
   return (
     <div className={middle}>

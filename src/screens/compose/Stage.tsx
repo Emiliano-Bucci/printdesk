@@ -1,11 +1,9 @@
 // Il foglio che si guarda, al centro: sopra Aggiungi, Annulla e Ripeti, sotto quale foglio è e lo zoom. Gli elementi
 // stanno al loro posto in millimetri, con il bordo che la stampante non raggiunge disegnato sopra.
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import {
   BringToFront,
-  ChevronDown,
   Copy,
-  Plus,
   Redo2,
   RotateCcw,
   RotateCw,
@@ -39,9 +37,9 @@ import { formatTenths } from "../../lib/mm";
 import { useElementImage } from "../../lib/useElementImage";
 import { useSettled } from "../../lib/useSettled";
 import { plural } from "../../lib/words";
-import { buttonSecondaryRaw, Spinner } from "../../ui";
 import { dividerRaw, footer, stageColumnRaw, toolButtonRaw } from "../editor/Preview";
 import { useZoom, ZoomButtons } from "../editor/Zoom";
+import { AddMenu, type AddFrom } from "./AddMenu";
 import { EmptySheet } from "./EmptySheet";
 import { OutsideHatch, placedStyle, Selection } from "./Selection";
 import { useSheetGestures, type SheetGestures } from "./useSheetGestures";
@@ -57,22 +55,24 @@ interface Props {
   work: CompositionState;
   /** Dove la stampante arriva; null finché non si sa */
   area: Rect | null;
-  /** Apre la scelta di un file da mettere sul foglio */
-  onPick: () => void;
+  /** Da dove si prende quello che va sul foglio */
+  from: AddFrom;
+  /** «Aggiungi» e il foglio: dove torna il fuoco chiudendo una finestra */
+  addRef: RefObject<HTMLButtonElement | null>;
+  surface: RefObject<HTMLDivElement | null>;
   /** Trascinando un angolo le proporzioni restano */
   locked: boolean;
   undo: (() => void) | null;
   redo: (() => void) | null;
 }
 
-export function Stage({ work, area, onPick, locked, undo, redo }: Props) {
+export function Stage({ work, area, from, addRef, surface, locked, undo, redo }: Props) {
   const { composition, sheet, index, sources, chosen, busy } = work;
   const stage = useRef<HTMLDivElement>(null);
   const size = sheetSize(composition);
   const view = useZoom(stage, size, { room: ROOM });
   const { scale } = view;
   const { elements } = sheet;
-  const surface = useRef<HTMLDivElement>(null);
   const gestures = useSheetGestures(work, surface, { scale, area, locked });
   // Tolto l'elemento, il suo pulsante non c'è più: il fuoco resta sul foglio
   const focusSheet = () => surface.current?.focus({ preventScroll: true });
@@ -99,11 +99,7 @@ export function Stage({ work, area, onPick, locked, undo, redo }: Props) {
   return (
     <section aria-label="Foglio" className={center}>
       <div role="toolbar" aria-label="Il foglio" className={tools}>
-        <button type="button" className={addButton} disabled={work.opening} title="Aggiungi un file (⌘O)" onClick={onPick}>
-          {work.opening ? <Spinner size={16} /> : <Plus size={16} strokeWidth={2} aria-hidden="true" />}
-          Aggiungi
-          <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
-        </button>
+        <AddMenu from={from} opening={work.opening} button={addRef} />
         <span aria-hidden="true" className={separator} />
         <button type="button" className={stepButton} aria-label="Annulla" title="Annulla" disabled={!undo} onClick={() => undo?.()}>
           <Undo2 size={16} strokeWidth={2} aria-hidden="true" />
@@ -150,7 +146,7 @@ export function Stage({ work, area, onPick, locked, undo, redo }: Props) {
             ))}
             {area && <OutsideHatch elements={elements.filter((e) => isOutside(e, area))} area={area} scale={scale} />}
             {chosen && <Selection element={chosen} scale={scale} sheet={size} gestures={gestures} />}
-            {elements.length === 0 && <EmptySheet opening={work.opening} onFile={onPick} />}
+            {elements.length === 0 && <EmptySheet opening={work.opening} from={from} />}
           </div>
         </div>
         {/* Sopra il foglio, nello spazio libero: comparendo non lo sposta e non lo rimpicciolisce */}
@@ -351,7 +347,6 @@ function Margins({ area, width, height, scale }: { area: Rect; width: number; he
 
 const center = css(stageColumnRaw, { gap: "10px", pt: "12px" });
 const tools = css({ display: "flex", alignItems: "center", gap: "4px", h: "38px", flexShrink: 0 });
-const addButton = css(buttonSecondaryRaw, { h: "34px", minH: "34px", px: "16px", fontSize: "14px" });
 const separator = css(dividerRaw, { mx: "6px" });
 const stepButton = css(toolButtonRaw, { h: "34px", _disabled: { color: "text", opacity: 0.4 } });
 const table = css({ flex: 1, minW: 0, display: "flex", p: "32px" });

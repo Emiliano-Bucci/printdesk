@@ -33,8 +33,8 @@ import {
 import { parsePrintRecord } from "../lib/printRecord";
 import { revealEntry, shareEntry, TRASH_DELAY_MS, type ArchiveState } from "../lib/useArchive";
 import { useReprint, type OnReprint } from "../lib/useReprint";
-import { createPreviewCache, useCachedPreview } from "../lib/usePreview";
-import { Spinner, titleRaw } from "../ui";
+import { documentPreviews, useCachedPreview } from "../lib/usePreview";
+import { searchField, searchInput, Spinner, titleRaw } from "../ui";
 
 /**
  * Apre nell'editor il documento `id` (read_document). `openedBy`: il
@@ -59,12 +59,6 @@ interface Props {
 /** I data-opener di Apri e Stampa, che portano la scansione nell'editor */
 const OPEN_BUTTON = "apri-documento";
 const PRINT_BUTTON = "stampa-documento";
-
-/**
- * Le miniature delle schede e del pannello: una richiesta per documento, poche
- * alla volta, riusate tra filtri, ricerca, pannello e visite alla pagina.
- */
-const thumbs = createPreviewCache();
 
 /** Il documento appena spostato verso il Cestino: l'avviso con Annulla */
 interface Trashed {
@@ -112,7 +106,7 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
   };
   const moveToTrash = (entry: ArchiveEntry) => {
     archive.trash(entry.id);
-    thumbs.drop(entry.id);
+    documentPreviews.drop(entry.id);
     setSelectedId(null);
     setTrashed({ id: entry.id, name: documentTitle(entry) });
   };
@@ -328,7 +322,7 @@ function DocCard({ entry, selected, onSelect }: { entry: ArchiveEntry; selected:
  * altro foglio dietro, un po' girato.
  */
 function Thumb({ entry, height }: { entry: ArchiveEntry; height: number }) {
-  const preview = useCachedPreview(thumbs, entry.id);
+  const preview = useCachedPreview(documentPreviews, entry.id);
   const sheet = (
     <PageGlyph height={height}>
       {preview && (
@@ -384,7 +378,7 @@ function DetailRows({ rows }: { rows: [string, string][] }) {
 
 /** L'anteprima grande del pannello: la prima pagina sul tavolo */
 function PanelPreview({ entry }: { entry: ArchiveEntry }) {
-  const preview = useCachedPreview(thumbs, entry.id);
+  const preview = useCachedPreview(documentPreviews, entry.id);
   return (
     <div className={panelPreview}>
       <span className={css({ position: "relative", display: "block", w: "150px", h: "200px", bg: "paper", borderRadius: "sheet", boxShadow: "paper", overflow: "hidden" })}>
@@ -871,44 +865,6 @@ const pageTitle = css(titleRaw, {
   letterSpacing: "-.02em",
   lineHeight: 1.1,
   fontVariationSettings: '"opsz" 72',
-});
-
-const searchField = css({
-  boxSizing: "border-box",
-  w: "220px",
-  h: "34px",
-  flexShrink: 0,
-  display: "flex",
-  alignItems: "center",
-  gap: "8px",
-  px: "10px",
-  bg: "ctl.field",
-  borderRadius: "field",
-  boxShadow: "inset 0 0 0 1px {colors.ctl.line}",
-  color: "muted",
-  fontSize: "14px",
-  cursor: "text",
-  transition: "box-shadow {durations.ctl} {easings.ctl}",
-  "&:hover:not(:focus-within)": { boxShadow: "inset 0 0 0 1px {colors.ctl.fieldLineHover}" },
-  _focusWithin: { boxShadow: "inset 0 0 0 2px {colors.focusRing}" },
-});
-
-const searchInput = css({
-  flex: 1,
-  minW: 0,
-  border: 0,
-  p: 0,
-  m: 0,
-  bg: "transparent",
-  color: "text",
-  fontSize: "14px",
-  lineHeight: 1.4,
-  appearance: "none",
-  outline: "none",
-  _placeholder: { color: "muted", opacity: 1 },
-  _focusVisible: { outline: "none" },
-  "&::-webkit-search-decoration": { appearance: "none" },
-  "&::-webkit-search-cancel-button": { appearance: "none" },
 });
 
 /** I filtri: la `.seg` delle tavole */

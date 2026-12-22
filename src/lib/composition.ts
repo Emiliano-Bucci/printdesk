@@ -211,6 +211,63 @@ export function placeNew(source: Pick<Placed, "id" | "source" | "page">, size: S
   return withGeometry(e, scaledBy(e, Math.min(1, scaleToFit(e, area))));
 }
 
+/** Una pagina da mettere sul foglio, con la sua misura vera */
+export type NewElement = Pick<Placed, "id" | "source" | "page"> & Size;
+
+/** Lo spazio fra due elementi messi insieme */
+const GAP_MM = 5;
+/** Una striscia più stretta non è un posto dove mettere qualcosa */
+const MIN_ROOM_MM = 25;
+
+const covered = (elements: readonly Placed[]) => elements.reduce((n, e) => n + e.width * e.height, 0);
+
+/** In righe e colonne, ognuno in mezzo alla sua casella: le colonne con cui restano più grandi */
+function inGrid(items: readonly NewElement[], area: Rect): Placed[] {
+  let best: Placed[] = [];
+  for (let cols = 1; cols <= items.length; cols++) {
+    const rows = Math.ceil(items.length / cols);
+    const width = (area.width - GAP_MM * (cols - 1)) / cols;
+    const height = (area.height - GAP_MM * (rows - 1)) / rows;
+    if (width <= 0 || height <= 0) continue;
+    const placed = items.map(({ id, source, page, ...size }, i) => {
+      const cell = { x: area.x + (i % cols) * (width + GAP_MM), y: area.y + Math.floor(i / cols) * (height + GAP_MM), width, height };
+      return placeNew({ id, source, page }, size, cell);
+    });
+    if (covered(placed) > covered(best) + 1e-6) best = placed;
+  }
+  return best;
+}
+
+/**
+ * Elementi nuovi sul foglio, senza che si coprano fra loro. Se c'è già
+ * qualcosa (`there`) si mettono accanto; dove verrebbero troppo piccoli stanno
+ * sopra, e li si sposta.
+ */
+export function arrangeNew(items: readonly NewElement[], area: Rect, there: readonly Placed[] = []): Placed[] {
+  const whole = inGrid(items, area);
+  if (there.length === 0) return whole;
+  const boxes = there.map(bounds);
+  const left = Math.min(...boxes.map((b) => b.x)) - GAP_MM;
+  const top = Math.min(...boxes.map((b) => b.y)) - GAP_MM;
+  const right = Math.max(...boxes.map((b) => b.x + b.width)) + GAP_MM;
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + GAP_MM;
+  const end = { x: area.x + area.width, y: area.y + area.height };
+  const rooms: Rect[] = [
+    { ...area, y: Math.max(bottom, area.y), height: end.y - Math.max(bottom, area.y) },
+    { ...area, height: Math.min(top, end.y) - area.y },
+    { ...area, x: Math.max(right, area.x), width: end.x - Math.max(right, area.x) },
+    { ...area, width: Math.min(left, end.x) - area.x },
+  ];
+  let best: Placed[] = [];
+  for (const room of rooms) {
+    if (room.width < MIN_ROOM_MM || room.height < MIN_ROOM_MM) continue;
+    const placed = inGrid(items, room);
+    if (covered(placed) > covered(best) + 1e-6) best = placed;
+  }
+  // Metà lato, un quarto della superficie: meno di così non conviene
+  return covered(best) >= covered(whole) / 4 ? best : whole;
+}
+
 // ——— I fogli ———
 
 export const startComposition = (paper: Composition["paper"], sheetId: string): Composition => ({
@@ -273,6 +330,20 @@ export function addElements(c: Composition, sheetId: string, added: readonly Pla
   if (n < 0 || added.length === 0) return c;
   const sheet = c.sheets[n];
   return { ...c, sheets: replaceAt(c.sheets, n, { ...sheet, elements: [...sheet.elements, ...added] }) };
+}
+
+/**
+ * Un elemento per foglio, ognuno da solo, dopo `sheetId`; il primo va su
+ * quello se è vuoto. `newId` dà gli id ai fogli nuovi. Null se i fogli
+ * diventerebbero troppi.
+ */
+export function addOnePerSheet(c: Composition, sheetId: string, items: readonly NewElement[], area: Rect, newId: () => string): Composition | null {
+  const n = c.sheets.findIndex((s) => s.id === sheetId);
+  if (n < 0 || items.length === 0) return c;
+  const reuse = c.sheets[n].elements.length === 0;
+  if (c.sheets.length + items.length - (reuse ? 1 : 0) > MAX_SHEETS) return null;
+  const added = items.map((item, i) => ({ id: reuse && i === 0 ? sheetId : newId(), elements: arrangeNew([item], area) }));
+  return { ...c, sheets: [...c.sheets.slice(0, reuse ? n : n + 1), ...added, ...c.sheets.slice(n + 1)] };
 }
 
 const replaceAt = <T>(items: readonly T[], index: number, item: T): T[] => items.map((x, i) => (i === index ? item : x));
