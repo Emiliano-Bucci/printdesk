@@ -27,6 +27,7 @@ import {
   buyCartridges,
   cartridge,
   findAgain,
+  maintenanceRow,
   openPrinterPage,
   printerList,
   printerMain,
@@ -89,17 +90,19 @@ test("pulizia: prima la conferma con l'inchiostro, poi in corso, e gli altri asp
 
   await row(page, "Pulisci le testine").click();
   await confirm(page).getByRole("button", { name: "Pulisci le testine" }).click();
-  await expect(result(page)).toContainText("Sta pulendo le testine: ci vuole al massimo 3 minuti.");
+  // T21: l'avanzamento sta nella riga della pulizia, le altre aspettano
+  await expect(maintenanceRow(page, "Pulisci le testine")).toContainText("In corso: al massimo 3 minuti");
   expect(await backend(page, "maintenance")).toEqual(["clean"]);
-  for (const name of ["Pulisci le testine", "Allinea le cartucce", "Stampa una pagina di prova"]) {
+  await expect(row(page, "Pulisci le testine")).toBeDisabled();
+  for (const name of ["Allinea le cartucce", "Stampa una pagina di prova"] as const) {
     await expect(row(page, name)).toBeDisabled();
-    await expect(row(page, name)).toContainText("Dopo quella in corso");
+    await expect(maintenanceRow(page, name)).toContainText("Dopo la pulizia in corso");
   }
 
   // Tornando sulla pagina si vede ancora
   await goTo(page, "Documenti");
   await goTo(page, "Stampante");
-  await expect(result(page)).toContainText("Sta pulendo le testine");
+  await expect(maintenanceRow(page, "Pulisci le testine")).toContainText("In corso: al massimo 3 minuti");
 
   // Intanto la scansione aspetta, e dice perché: nel pannello dell'editor in modalità scansione
   await goTo(page, "Scansione");
@@ -183,7 +186,7 @@ test("passato il suo tempo, la stampante torna libera", async ({ page }) => {
   await row(page, "Stampa una pagina di prova").click();
   await expect(confirm(page)).toContainText("usa poco inchiostro");
   await confirm(page).getByRole("button", { name: "Stampa la prova" }).click();
-  await expect(result(page)).toContainText("Sta stampando la pagina di prova: ci vuole al massimo un minuto.");
+  await expect(maintenanceRow(page, "Stampa una pagina di prova")).toContainText("al massimo un minuto");
   await expect(result(page)).toContainText("Dovrebbe aver finito", { timeout: 5_000 });
   await expect(row(page, "Pulisci le testine")).toBeEnabled();
   await result(page).getByRole("button", { name: "Chiudi" }).click();

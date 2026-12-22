@@ -70,10 +70,10 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Task: T21
 - Task scuro: T34
 - Dati: i comandi `"clean", "align", "test-page"`
-- Testi: «Pulisci le testine · Usa un po' d'inchiostro di tutte e due le cartucce. Dura qualche minuto e alla fine stampa un foglio di controllo: lascia carta nel vassoio.», «Annulla» e «Pulisci»; oggi il gruppo «Conferma» con «Pulisci le testine»
-- Layout: la conferma si apre dentro la riga Manutenzione
-- Componenti: riquadro di conferma con pulsante secondario e primario
-- Stati: Esc annulla
+- Testi: «Pulisci le testine · Usa un po' d'inchiostro di tutte e due le cartucce. Dura qualche minuto e alla fine stampa un foglio di controllo: lascia carta nel vassoio.», «Annulla» e «Pulisci le testine» (la tavola disegna «Pulisci le testine» sul pulsante primario); fatto in T21 (prima il gruppo «Conferma» sotto la riga, con un altro testo)
+- Layout: la conferma si apre dentro la riga Manutenzione, con il fondo della riga sotto il puntatore: icona blu, titolo, la spiegazione al posto dell'aiuto e i pulsanti in basso a destra; fatto in T21
+- Componenti: riquadro di conferma con pulsante di testo («Annulla») e primario
+- Stati: Esc annulla, e il focus torna sulla riga
 - Test: stampante: pulizia in corso
 
 ### Pulizia in corso
@@ -85,10 +85,10 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Task: T21
 - Task scuro: T34
 - Dati: i comandi `"clean", "align", "test-page"`
-- Testi: pillola «Pulisce le testine · al massimo 3 minuti»; riga «In corso: al massimo 3 minuti, poi esce un foglio di controllo»; «Ci mette al massimo 3 minuti. Le stampe aspettano che finisca.»; gli altri comandi «Dopo la pulizia in corso»; oggi «Sta pulendo le testine»
-- Layout: la riga Manutenzione ha la barra di avanzamento al posto dei pulsanti
-- Componenti: barra di avanzamento nella riga
-- Stati: gli altri comandi spenti con il motivo
+- Testi: pillola «Pulisce le testine · al massimo 3 minuti»; riga «In corso: al massimo 3 minuti, poi esce un foglio di controllo»; «Ci mette al massimo 3 minuti. Le stampe aspettano che finisca.»; gli altri comandi «Dopo la pulizia in corso»; fatto in T21 (prima «Sta pulendo le testine» sotto l'elenco e la pillola «dura qualche minuto»). «Sta pulendo le testine: ci vuole al massimo …» resta nella regione di stato, solo per gli screen reader
+- Layout: la riga Manutenzione ha la barra di avanzamento al posto del pulsante (110 × 6 px, a scatti del 5%: appena partita è vuota, la tavola la disegna al 40%); il titolo a sinistra dice il comando in corso con il pallino mirtillo; fatto in T21
+- Componenti: barra di avanzamento nella riga (guida `ctl.rowTrack`), barra della pillola
+- Stati: gli altri comandi spenti con il motivo, il pulsante sbiadito (opacità .45)
 - Test: stampante: pulizia in corso
 
 ### Con un problema
@@ -122,7 +122,7 @@ La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Ene
 - Passi: confermare la pulizia nello scenario
 - Task: T21
 - Dati: il messaggio `la stampante ha rifiutato il comando (400)`
-- Testi: riga «La stampante ha rifiutato il comando» con «Riprova»
+- Testi: riga «La stampante ha rifiutato il comando» con «Riprova»; fatto in T21 con «Chiudi» al posto di «Riprova» (chiusa, il comando si richiede dal suo pulsante), sotto la riga del comando
 - Layout: come «Pulizia in corso»
 - Componenti: riga d'errore nella riga Manutenzione
 - Stati: i comandi tornano usabili

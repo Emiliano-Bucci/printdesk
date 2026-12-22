@@ -19,7 +19,8 @@ import type { SavedPrinter } from "../lib/storage";
 import type { PrinterDetailsState } from "../lib/usePrinterDetails";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { webPanelUrl } from "../lib/webPanel";
-import type { PillTone, StatusView } from "../lib/statusView";
+import { minutesLeft } from "../lib/maintenanceTime";
+import { MAINTENANCE_WORD, type PillTone, type StatusView } from "../lib/statusView";
 import { Pill, Spinner } from "../ui";
 import { button, ghost, ghostRaw, PrinterList, row, rowHint, rowIcon, rowRaw, rowText, rowTitle } from "./printer/list";
 import { Maintenance } from "./printer/Maintenance";
@@ -38,19 +39,33 @@ interface Props {
   onManual: (target: Endpoint, status: PrinterStatus) => void;
   locked?: string;
   details: PrinterDetailsState;
+  /** L'ora di Shell, che si rinfresca durante la manutenzione */
+  now: number;
 }
 
 /** La frase sotto «A riposo» (tavola cp/stampante-riposo.html) */
 const ASLEEP = "Si sveglia da sola alla prossima stampa: ci mette qualche secondo in più.";
 
-export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual, locked, details }: Props) {
+export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual, locked, details, now: clock }: Props) {
   const silent = isSilent(state);
   const last = state.status ?? state.lastGood;
   const d = details.details;
   const network = readValue(d?.network);
   const networkName = network ? networkText(network) : null;
   const webPanel = webPanelUrl(printer.target.host);
-  const word = view.powerSave ? "A riposo" : view.word;
+  // La manutenzione in corso è il titolo (tavola cp/stampante-puliziaincorso),
+  // se non c'è un problema da dire prima
+  const run = details.run;
+  const care = run && (run.phase === "running" || run.phase === "unsure") && !silent && !view.alert && !view.stopped ? run : null;
+  const now = Math.max(clock, care?.since ?? 0);
+  const word = care ? MAINTENANCE_WORD[care.command] : view.powerSave ? "A riposo" : view.word;
+  const detail = care
+    ? care.phase === "unsure"
+      ? `Forse in corso: aspetta al massimo ${minutesLeft(care.until, now)}.`
+      : `Ci mette al massimo ${minutesLeft(care.until, now)}. Le stampe aspettano che finisca.`
+    : view.powerSave
+      ? ASLEEP
+      : view.detail;
 
   return (
     <main className={page}>
@@ -61,7 +76,7 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
             {last?.model?.replace(/ series$/, "") ?? printer.label}
           </span>
           <div className={css({ display: "flex", alignItems: "center", gap: "10px", mt: "4px" })}>
-            <span aria-hidden="true" className={dot({ tone: titleTone(view) })} />
+            <span aria-hidden="true" className={dot({ tone: care ? "busy" : titleTone(view) })} />
             <h2 className={title}>
               {word}
               {view.busy && (
@@ -71,7 +86,7 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
               )}
             </h2>
           </div>
-          <p className={css({ m: 0, mt: "6px", color: "muted" })}>{view.powerSave ? ASLEEP : view.detail}</p>
+          <p className={css({ m: 0, mt: "6px", color: "muted" })}>{detail}</p>
           {view.stopped && (
             <Pill surface="card" tone="alert" className={css({ mt: "10px" })}>
               Ferma
@@ -104,7 +119,7 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
         ) : (
           <>
             {hasAlerts(state) && <AlertTrouble state={state} />}
-            <Maintenance details={details} locked={locked} />
+            <Maintenance details={details} locked={locked} now={now} />
             <PowerSettings details={d} failed={details.failed} webPanel={webPanel} />
             <Connection
               printer={printer}

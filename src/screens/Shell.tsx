@@ -14,6 +14,7 @@ import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusPill } from "../components/StatusPill";
 import { IMAGE_ACCEPT } from "../lib/imageSize";
 import { choicesFor } from "../lib/printOptions";
+import { useNow } from "../lib/maintenanceTime";
 import { isRunning } from "../lib/printRun";
 import type { SavedPrinter } from "../lib/storage";
 import { readEntry, useArchive } from "../lib/useArchive";
@@ -382,10 +383,13 @@ export function Shell(props: {
   }, [pick]);
 
   const runName = run.info?.fileName ?? "";
-  const maintenance = details.run && (details.run.phase === "running" || details.run.phase === "unsure") ? details.run.command : null;
+  const care = details.run && (details.run.phase === "running" || details.run.phase === "unsure") ? details.run : null;
+  // I minuti e la barra di pillola, titolo e riga: un solo orologio. Si rinfrescano ogni 5 secondi, solo durante la manutenzione
+  const now = useNow(care !== null, 5000);
   const view = statusView(state, { state: run.state, fileName: runName, copy: runName === COPY_NAME }, scanner.phase, {
     copyScan: copyBusy,
-    maintenance,
+    maintenance: care?.command ?? null,
+    maintenanceTime: care && { since: care.since, until: care.until, now: Math.max(now, care.since) },
   });
   // Il riquadro Scansiona, "Vai a Scansione" di Documenti e "Scansiona" della
   // scheda della stampante: l'editor in modalità scansione, con un documento
@@ -456,6 +460,7 @@ export function Shell(props: {
           onManual={props.onManual}
           locked={locked}
           details={details}
+          now={now}
         />
       );
       break;

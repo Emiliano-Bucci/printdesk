@@ -44,6 +44,23 @@ export async function openPrinterPage(page: Page, scenario: ScenarioName, opts: 
   await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
 }
 
+/**
+ * Una riga dell'elenco Manutenzione (T21, tavole cp/stampante-pulizia*.html):
+ * il `li` con il titolo del comando. Conferma, avanzamento ed esito si
+ * aprono dentro la riga, quindi si cercano qui dentro.
+ */
+export const maintenanceRow = (page: Page, title: "Pulisci le testine" | "Allinea le cartucce" | "Stampa una pagina di prova") =>
+  printerList(page, "Manutenzione").getByRole("listitem").filter({ hasText: title });
+
+/**
+ * Il pulsante a destra di una riga di Manutenzione ("Pulisci", "Allinea",
+ * "Stampa"): un pulsante con quel nome, o la riga intera come pulsante il cui
+ * nome finisce con quella parola. Non quelli della conferma ("Pulisci le
+ * testine", "Stampa la prova").
+ */
+export const maintenanceButton = (page: Page, short: "Pulisci" | "Allinea" | "Stampa") =>
+  printerList(page, "Manutenzione").getByRole("button", { name: new RegExp(`${short}$`) });
+
 /** L'opacità che arriva all'elemento: il prodotto delle opacità fino al `main` */
 export const shownOpacity = (locator: Locator) =>
   locator.evaluate((el) => {

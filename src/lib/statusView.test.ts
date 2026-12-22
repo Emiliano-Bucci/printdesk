@@ -253,3 +253,19 @@ describe("timeLeft", () => {
     expect(timeLeft(0)).toBe("circa 1 minuto");
   });
 });
+
+describe("la manutenzione nella pillola", () => {
+  const state = { status: ready, lastGood: ready, error: null };
+
+  it("con il tempo dice i minuti al massimo e dà l'avanzamento", () => {
+    const v = statusView(state, idle, null, { maintenance: "clean", maintenanceTime: { since: 0, until: 150_000, now: 75_000 } });
+    expect(v.pill).toEqual({ word: "Pulisce le testine", detail: "al massimo 2 minuti", tone: "busy" });
+    expect(v.progress).toBe(0.5);
+  });
+
+  it("senza il tempo resta generica, senza barra", () => {
+    const v = statusView(state, idle, null, { maintenance: "align" });
+    expect(v.pill.detail).toBe("dura qualche minuto");
+    expect(v.progress).toBeNull();
+  });
+});

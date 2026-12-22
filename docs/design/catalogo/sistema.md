@@ -187,7 +187,7 @@ Il pallino della pillola al buio (`.dot` delle pillole di «Lo stato vive in una
 - Testi: «Pronta», «Stampa <file> · foglio N di M», «Serve carta», «Carta inceppata», «Sportello aperto», «Pronta · colore al 12%», «A riposo», «Non risponde · ultimo contatto alle …», «Non stampa», «Non risponde · all'indirizzo vecchio»; oggi le stesse parole, con il punto finale, stanno nel blocco di stato
 - Layout: una pillola sola al centro della barra del titolo, alta 34 px a 9 px dall'alto, larga quanto le sue parole e almeno 300 px come nelle tavole (nell'app dentro un pulsante di 360 px fissi, che non cambia misura: oltre i 360 px un nome lungo si accorcia con i puntini)
 - Componenti: punto colorato (verde fatto, mirtillo lavoro in corso, ambra avviso, rosso blocco, grigio a riposo; token `pillDot.*`), parola in grassetto, dettaglio secondario, cartucce mini
-- Lavori in corso (T5): «Stampa <file> · foglio N di M» con la barra di avanzamento, «In scansione · pagina N», «Fotocopia · copia N di M», «Pulisce le testine» (e «Allinea le cartucce», «Stampa la prova») «· dura qualche minuto», «Gira i fogli · fronti stampati»
+- Lavori in corso (T5): «Stampa <file> · foglio N di M» con la barra di avanzamento, «In scansione · pagina N», «Fotocopia · copia N di M», «Pulisce le testine» (e «Allinea le cartucce», «Stampa la prova») «· al massimo 3 minuti» con la barra di avanzamento (T21, prima «· dura qualche minuto»), «Gira i fogli · fronti stampati»
 - Stati: un clic apre il riquadro; con un blocco la pillola resta, e la fascia in alto dice il rimedio
 
 ### Risparmio energetico nella barra

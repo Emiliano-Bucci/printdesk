@@ -258,6 +258,8 @@ export default defineConfig({
           rowHover: { value: { base: "#F5F8FF", _dark: "#1E253A" } },
           rowActive: { value: { base: "#E8EEFF", _dark: "#232A3F" } },
           rowOn: { value: { base: "#F2F5FF", _dark: "#121B8D" } },
+          // La guida della barra di avanzamento dentro una riga (tavola cp/stampante-puliziaincorso)
+          rowTrack: { value: { base: "#E7E8EC", _dark: "#273045" } },
           // Il campo
           field: { value: { base: "#FFFFFF", _dark: "#141B2F" } },
           fieldLine: { value: { base: "#D4D6DA", _dark: "#434C63" } },

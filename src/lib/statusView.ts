@@ -4,6 +4,7 @@
 // la fotocopia, la manutenzione e l'ultima lettura dello stato.
 import type { MaintenanceCommand } from "../api";
 import { blockingAlerts, describe, formatContact, shortContact, type Description, type Ink } from "./describe";
+import { maintenanceProgress, minutesLeft } from "./maintenanceTime";
 import { isRunning, type RunState } from "./printRun";
 import { progressText, type ScanPhase } from "./scan";
 import type { PrinterStatusState } from "./usePrinterStatus";
@@ -63,7 +64,7 @@ export interface StatusView {
   silent: "unreachable" | "stalled" | null;
   /** La pillola della barra del titolo */
   pill: PillView;
-  /** Avanzamento della stampa in corso, da 0 a 1; null senza stampa */
+  /** Avanzamento della stampa o della manutenzione in corso, da 0 a 1; null senza */
   progress: number | null;
   /** La stampa in corso, per il riquadro della pillola */
   job: PillJob | null;
@@ -83,10 +84,15 @@ export interface Activity {
   copyScan?: boolean;
   /** Il comando di manutenzione su cui la stampante sta lavorando */
   maintenance?: MaintenanceCommand | null;
+  /**
+   * Da quando a quando la tiene occupata (`now` è l'ora di adesso): la pillola
+   * dice «al massimo 3 minuti» con la barra. Assente: «dura qualche minuto»
+   */
+  maintenanceTime?: { since: number; until: number; now: number } | null;
 }
 
-/** Le parole della pillola mentre la stampante fa la manutenzione */
-const MAINTENANCE_WORD: Record<MaintenanceCommand, string> = {
+/** Le parole della pillola, e del titolo della pagina Stampante, mentre la stampante fa la manutenzione */
+export const MAINTENANCE_WORD: Record<MaintenanceCommand, string> = {
   clean: "Pulisce le testine",
   align: "Allinea le cartucce",
   "test-page": "Stampa la prova",
@@ -285,8 +291,10 @@ export function statusView(
   const reading = !status;
   const powerSave = !!shown.powerSave && shown.state === "idle";
   const maintenance = activity.maintenance && !reading ? activity.maintenance : null;
+  const time = maintenance ? activity.maintenanceTime : null;
   return {
     ...base,
+    progress: time ? maintenanceProgress(time.since, time.until, time.now) : null,
     word: reading ? "Un attimo" : bare(d.word),
     detail: reading ? "Leggo lo stato della stampante." : d.detail,
     // "Ferma" segue lo stato salvato, come gli avvisi della pagina: se comparisse
@@ -297,7 +305,11 @@ export function statusView(
     pill: reading
       ? waiting
       : maintenance
-        ? { word: MAINTENANCE_WORD[maintenance], detail: "dura qualche minuto", tone: "busy" }
+        ? {
+            word: MAINTENANCE_WORD[maintenance],
+            detail: time ? `al massimo ${minutesLeft(time.until, time.now)}` : "dura qualche minuto",
+            tone: "busy",
+          }
         : idlePill(d, powerSave),
   };
 }
