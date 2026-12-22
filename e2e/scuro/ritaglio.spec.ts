@@ -26,7 +26,8 @@ test.describe("al buio", () => {
 
   test("scuro-ritaglio: al buio il ritaglio non ha colori del modo chiaro", async ({ page }) => {
     await openCrop(page);
-    await expectDark(page);
+    // Il ritaglio sta nell'editor, a finestra intera: senza barra laterale (T6)
+    await expectDark(page, { sidebar: false });
   });
 });
 

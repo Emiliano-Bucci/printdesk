@@ -51,7 +51,8 @@ test("dal vetro: Scansiona, avanzamento, la pagina nella colonna, niente in Docu
 
   await holdJobs(page, true);
   await scanButton(page).click();
-  await expect(zoneWord(page)).toHaveText("Scansione in corso");
+  // La parola della pillola (T6: lo stato è nella pillola)
+  await expect(zoneWord(page)).toHaveText("In scansione");
   await expect(pageLabels(page)).toHaveText(["1 · in corso"]);
   // Durante la scansione le scelte restano visibili ma ferme
   await expect(option(page, "Da dove", "Vetro")).toBeDisabled();
@@ -143,13 +144,15 @@ test("lasciare l'editor durante una scansione la ferma, e la stampante torna lib
   await openScan(page);
   await holdJobs(page, true);
   await scanButton(page).click();
-  await expect(zoneWord(page)).toHaveText("Scansione in corso");
+  await expect(zoneWord(page)).toHaveText("In scansione");
 
   // In Documenti la modalità scansione finisce: la scansione si ferma
   await goTo(page, "Documenti");
   await expect.poll(() => callsOf(page, "cancel_scan")).toBe(1);
   await holdJobs(page, false);
   await expect(zoneWord(page)).toHaveText("Pronta", { timeout: 10_000 });
+  // «Cambia stampante» sta nella pagina Stampante
+  await goTo(page, "Stampante");
   const change = page.getByRole("button", { name: "Cambia stampante" });
   await expect(change).toBeEnabled({ timeout: 5_000 });
   await expect(change).not.toHaveAttribute("title");

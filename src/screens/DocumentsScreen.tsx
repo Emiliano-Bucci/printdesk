@@ -788,7 +788,8 @@ const listRaw = css.raw({
   gap: "14px",
   minW: 0,
   minH: 0,
-  pt: "50px",
+  // Sotto la barra del titolo (Shell), con lo spazio della `.body` della tavola cp/documenti
+  pt: "26px",
   pb: "18px",
 });
 const list = css(listRaw);
@@ -888,7 +889,8 @@ const panelRaw = css.raw({
   borderLeftWidth: "1px",
   borderLeftStyle: "solid",
   borderLeftColor: "divider",
-  p: "50px 22px 22px",
+  // Sotto la barra del titolo (Shell)
+  p: "22px",
   display: "flex",
   flexDirection: "column",
   gap: "12px",

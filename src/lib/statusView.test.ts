@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PrinterStatus } from "../api";
 import type { RunState } from "./printRun";
-import { statusView } from "./statusView";
+import { statusView, timeLeft } from "./statusView";
 
 const ready: PrinterStatus = {
   state: "idle",
@@ -199,5 +199,14 @@ describe("statusView", () => {
     const v = statusView({ status: null, lastGood: sleeping, error: null }, idle, null);
     expect(v.word).toBe("Un attimo");
     expect(v.powerSave).toBe(true);
+  });
+});
+
+describe("timeLeft", () => {
+  it("dice quanto manca in minuti interi, almeno uno", () => {
+    expect(timeLeft(1)).toBe("circa 1 minuto");
+    expect(timeLeft(2)).toBe("circa 1 minuto");
+    expect(timeLeft(9)).toBe("circa 3 minuti");
+    expect(timeLeft(0)).toBe("circa 1 minuto");
   });
 });

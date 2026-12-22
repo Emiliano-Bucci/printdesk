@@ -82,9 +82,10 @@ export default defineConfig({
       },
       sizes: {
         touch: { value: "44px" },
-        // La barra laterale: piena, e a icone quando un documento è aperto
-        sidebar: { value: "256px" },
-        rail: { value: "84px" },
+        // La barra laterale (nell'editor non c'è: finestra intera)
+        sidebar: { value: "220px" },
+        // La barra del titolo, in cima alla finestra (`.bar` delle tavole)
+        titleBar: { value: "52px" },
       },
     },
     semanticTokens: {
@@ -128,6 +129,10 @@ export default defineConfig({
           bar: { value: { base: "#B7791F", _dark: "#E0A84A" } },
           // La voce scelta e la guida delle barrette di livello
           track: { value: { base: "#D1DEFE", _dark: "#263873" } },
+          // Il testo della voce scelta
+          current: { value: { base: "#253CBC", _dark: "#FFFFFF" } },
+          // Il filo che separa la barra dal tavolo
+          edge: { value: { base: "#DCDEE2", _dark: "#192135" } },
           // Una voce della barra sotto il puntatore
           hover: { value: { base: "#E1E9FE", _dark: "#171E32" } },
           alert: { value: { base: "#C2410C", _dark: "#F08A5D" } },

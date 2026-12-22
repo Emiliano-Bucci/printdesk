@@ -11,7 +11,7 @@
 //
 // In T3 "Fai N copie" non fa ancora niente: la copia vera è di T4.
 import type { Page } from "@playwright/test";
-import { backend, copyTile, expect, openApp, sections, test, zoneWord, type ScenarioName } from "./fixtures";
+import { backend, copyTile, desk, expect, openApp, sections, test, zoneWord, type ScenarioName } from "./fixtures";
 
 /** Il foglio Fotocopia */
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Fotocopia" });
@@ -77,7 +77,7 @@ test("fotocopia-foglio-si-apre: il riquadro Fotocopia apre sopra la Scrivania il
   await expect(dialog.getByText(GLASS_HINT)).toBeVisible();
 
   // Sopra la Scrivania: la Scrivania resta sotto, con la sua voce accesa
-  await expect(page.getByText(/^Cosa facciamo oggi\?$/)).toBeVisible();
+  await expect(desk(page, { includeHidden: true })).toBeVisible();
   // (anche se il foglio nasconde il resto ai lettori di schermo, come vuole aria-modal)
   await expect(
     sections(page, { includeHidden: true }).getByRole("button", { name: /^Scrivania\b/, includeHidden: true }),

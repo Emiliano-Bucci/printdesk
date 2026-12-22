@@ -53,7 +53,8 @@ test("PDF di 3 pagine in 2 copie: 6 JPEG A4 a 300 dpi, uno alla volta, nell'ordi
   await printButton(page).click();
 
   await expect(page.getByRole("heading", { name: "Stampa in corso" })).toBeVisible();
-  await expect(zoneWord(page)).toHaveText("In stampa");
+  // La pillola nomina il file che stampa (T6: lo stato è nella pillola)
+  await expect(zoneWord(page)).toHaveText("Stampa relazione.pdf");
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Sono usciti tutti i 6 fogli.")).toBeVisible();
 

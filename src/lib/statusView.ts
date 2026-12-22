@@ -27,7 +27,7 @@ export interface PillView {
 /** La stampa in corso nel riquadro della pillola */
 export interface PillJob {
   name: string;
-  /** "Foglio 1 di 3", "Copia 1 di 2", "Preparo le pagine" */
+  /** "Foglio 1 di 3, circa 1 minuto", "Copia 1 di 2", "Preparo le pagine" */
   text: string;
   /** "Apri" riporta all'editor sui passi della stampa (non per la fotocopia) */
   open: boolean;
@@ -90,6 +90,18 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Nero" → "nero", "Tricromia" → "colore" */
 const inkName = (ink: Ink) => (ink.kind === "black" ? "nero" : ink.kind === "color" ? "colore" : ink.label);
+
+/**
+ * Quanto ci mette un foglio, a occhio: la OfficeJet fa 8 pagine al minuto in
+ * nero e meno a colori, più l'invio di ogni foglio. Una stima, mai precisa
+ */
+const SHEET_SECONDS = 20;
+
+/** "circa 1 minuto", "circa 3 minuti": i fogli che mancano, quello in corso compreso */
+export function timeLeft(sheets: number): string {
+  const minutes = Math.max(1, Math.round((Math.max(sheets, 1) * SHEET_SECONDS) / 60));
+  return `circa ${minutes} ${minutes === 1 ? "minuto" : "minuti"}`;
+}
 
 /** Il foglio in lavorazione, contato da 1 su tutti i fogli della stampa */
 function sheetNumber(rs: RunState): number {
@@ -195,6 +207,8 @@ export function statusView(
     const n = sheetNumber(rs);
     const where = run.copy ? `copia ${rs.current?.copy ?? 1} di ${rs.copies}` : `foglio ${n} di ${rs.total}`;
     const pillDetail = rs.phase === "preparing" ? "preparo le pagine" : rs.busy ? "aspetto la stampante" : where;
+    // Nel riquadro, mentre escono i fogli, anche quanto manca: "Foglio 2 di 3, circa 1 minuto"
+    const jobText = pillDetail === where && !run.copy ? `${capital(where)}, ${timeLeft(rs.total - n + 1)}` : capital(pillDetail);
     return {
       ...base,
       word: "In stampa",
@@ -202,7 +216,7 @@ export function statusView(
       busy: true,
       pill: { word: run.copy ? "Fotocopia" : `Stampa ${fileName}`, detail: pillDetail, tone: "busy" },
       progress: rs.phase === "preparing" ? 0 : n / Math.max(rs.total, 1),
-      job: { name: fileName, text: capital(pillDetail), open: !run.copy },
+      job: { name: fileName, text: jobText, open: !run.copy },
     };
   }
 

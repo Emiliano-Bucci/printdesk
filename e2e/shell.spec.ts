@@ -1,9 +1,11 @@
 // La finestra: barra laterale con Scrivania, Documenti e Stampante, ⌘O e il
-// trascinamento di un file da ogni pagina, la barra a icone.
+// trascinamento di un file da ogni pagina, l'editor a finestra intera (la
+// barra laterale da sola, la barra stretta e l'editor: barra.spec.ts).
 import type { Page } from "@playwright/test";
 import {
   copyTile,
   countChoosers,
+  desk,
   dropPdf,
   editorClose,
   editorTitle,
@@ -15,13 +17,13 @@ import {
   navItem,
   openApp,
   openPrint,
+  openPrinterFromPill,
   printButton,
   printTile,
   scanTile,
   sections,
   test,
   TILE_NAMES,
-  zone,
   zoneWord,
   type Place,
 } from "./fixtures";
@@ -35,7 +37,7 @@ test("la barra laterale: una voce alla volta, segnata con aria-current", async (
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
   expect(await current(page)).toEqual(["Scrivania"]);
-  await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
+  await expect(desk(page)).toBeVisible();
 
   for (const place of [...PLACES].reverse()) {
     await goTo(page, place);
@@ -46,10 +48,12 @@ test("la barra laterale: una voce alla volta, segnata con aria-current", async (
   }
   await expect(page.getByRole("heading", { name: "Documenti", level: 2 })).toHaveCount(0);
 
-  // Stampa e Scansione si aprono dalla Scrivania: la sua voce resta accesa, come sezione (non pagina)
+  // Stampa e Scansione si aprono dalla Scrivania nell'editor, a finestra
+  // intera: la barra laterale non c'è (T6), e Chiudi riporta alla Scrivania
   await goTo(page, "Scansione");
-  expect(await current(page)).toEqual([]);
-  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
+  await expect(sections(page)).toBeHidden();
+  await editorClose(page).click();
+  expect(await current(page)).toEqual(["Scrivania"]);
   await expectBackendHealthy(page);
 });
 
@@ -72,8 +76,8 @@ for (const from of ["Documenti", "Stampante"] as const) {
     await picker.setFiles(PDF3);
     await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
     await expect(page.getByRole("main").getByText("3 pagine · A4 · dal Mac")).toBeVisible();
-    // Con l'editor aperto la barra laterale è a icone
-    expect((await page.getByRole("complementary").first().boundingBox())!.width).toBe(84);
+    // Con l'editor aperto la barra laterale non c'è: l'editor è a finestra intera (T6)
+    await expect(sections(page)).toBeHidden();
     await expectBackendHealthy(page);
   });
 }
@@ -85,7 +89,7 @@ test("il riquadro Stampa un file apre la scelta del file; annullata, si resta su
   await printTile(page).click();
   const picker = await chooser;
   await picker.setFiles([]);
-  await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
+  await expect(desk(page)).toBeVisible();
   await expect(editorClose(page)).toHaveCount(0);
 });
 
@@ -93,7 +97,8 @@ test("durante una stampa ⌘O e il trascinamento non fanno niente; il riquadro r
   await openPrint(page);
   await holdJobs(page, true);
   await printButton(page).click();
-  await expect(zoneWord(page)).toHaveText("In stampa");
+  // La pillola nomina il file che stampa (T6: lo stato è nella pillola)
+  await expect(zoneWord(page)).toHaveText("Stampa relazione.pdf");
   await goTo(page, "Documenti");
 
   const choosers = countChoosers(page);
@@ -115,7 +120,7 @@ test("la pagina in stampa non ha risposta, lo stato sì: Cosa controllare porta 
   await openPrint(page);
   await holdJobs(page, true);
   await printButton(page).click();
-  await expect(zoneWord(page)).toHaveText("In stampa");
+  await expect(zoneWord(page)).toHaveText("Stampa relazione.pdf");
   await goTo(page, "Scrivania");
 
   // Senza risposta per un minuto (6 secondi in e2e) la stampa si arrende:
@@ -146,7 +151,8 @@ test("un pulsante che cambia pagina porta il focus sul titolo della nuova", asyn
   await expect(page.getByRole("heading", { name: "Documenti", level: 2 })).toBeFocused();
 
   await goTo(page, "Scrivania");
-  await zone(page).getByRole("button", { name: "Dettagli" }).click();
+  // Dal riquadro della pillola (T6: il blocco di stato e il suo «Dettagli» non ci sono più)
+  await openPrinterFromPill(page);
   await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeFocused();
 });
@@ -164,7 +170,7 @@ test("il riquadro Fotocopia apre il foglio Fotocopia sopra la Scrivania", async 
   await expect(page.getByRole("dialog", { name: "Fotocopia" })).toBeVisible();
   // Si resta sulla Scrivania: niente schermata Scansione, la voce resta quella della pagina
   await expect(page.getByRole("heading", { name: "Scansione", exact: true, level: 2 })).toHaveCount(0);
-  await expect(page.getByText(/^Cosa facciamo oggi\?$/)).toBeVisible();
+  await expect(desk(page, { includeHidden: true })).toBeVisible();
   await expect(
     sections(page, { includeHidden: true }).getByRole("button", { name: /^Scrivania\b/, includeHidden: true }),
   ).toHaveAttribute("aria-current", "page");
@@ -178,18 +184,4 @@ test("un PDF trascinato su un'altra pagina apre l'editor, pronto", async ({ page
   await expect(editorTitle(page, "bolletta.pdf")).toBeVisible();
   await expect(page.getByRole("main").getByText("2 pagine · A4 · dal Mac")).toBeVisible();
   await expectBackendHealthy(page);
-});
-
-test("la barra a icone: le stesse voci e lo stato in breve", async ({ page }) => {
-  await openApp(page, { scenario: "carta-finita", path: "/?barra-stretta" });
-  await expect(zoneWord(page)).toHaveText("Serve carta");
-  const bar = page.getByRole("complementary");
-  expect((await bar.boundingBox())!.width).toBe(84);
-  for (const place of PLACES) await expect(navItem(page, place)).toBeVisible();
-  // Il nome della stampante resta per chi usa un lettore di schermo; i livelli in breve
-  await expect(zone(page).getByRole("img", { name: /^Nero/ })).toBeVisible();
-  await expect(zone(page).getByRole("button", { name: "Cambia stampante" })).toHaveCount(0);
-
-  await goTo(page, "Documenti");
-  expect(await current(page)).toEqual([expect.stringMatching(/^Documenti/)]);
 });

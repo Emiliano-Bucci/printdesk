@@ -1,5 +1,6 @@
-// Blocco di stato e pagina Stampante, in ogni scenario (la Ricerca della
-// stampante sta in ricerca.spec.ts).
+// Lo stato della stampante (la pillola, da T6: `zone` e `zoneWord`) e la
+// pagina Stampante, in ogni scenario (la Ricerca della stampante sta in
+// ricerca.spec.ts).
 import {
   expect,
   expectBackendHealthy,
@@ -7,7 +8,9 @@ import {
   goTo,
   navItem,
   openApp,
+  openPrinterFromPill,
   pill,
+  pillPart,
   printTile,
   restartLayoutWatch,
   sections,
@@ -22,18 +25,20 @@ import {
 test("avvio con la stampante salvata: nessuno spostamento finché arrivano i dati", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await expect(zone(page)).toContainText("80%");
+  // I livelli dell'inchiostro arrivati: le due cartucce piccole della pillola
+  await expect(pillPart(page, "cartridge")).toHaveCount(2);
   // Due giri di aggiornamento
   await waitForCalls(page, "printer_status", 2);
   await expectNoLayoutShift(page);
   await expectBackendHealthy(page);
 });
 
-// Ogni problema si legge a parole, non solo dal colore
+// Ogni problema si legge a parole, non solo dal colore. La parola è quella
+// della pillola (catalogo, sistema.md, «Le parole della pillola»)
 const PROBLEMS = [
   { scenario: "carta-finita", word: "Serve carta", title: "Carta finita" },
-  { scenario: "coperchio-aperto", word: "In pausa", title: "Sportello aperto" },
-  { scenario: "carta-inceppata", word: "In pausa", title: "Carta inceppata" },
+  { scenario: "coperchio-aperto", word: "Sportello aperto", title: "Sportello aperto" },
+  { scenario: "carta-inceppata", word: "Carta inceppata", title: "Carta inceppata" },
 ] as const;
 
 for (const p of PROBLEMS) {
@@ -63,11 +68,11 @@ test("in stampa da un altro computer", async ({ page }) => {
 
 test("risparmio energetico: l'etichetta c'è già dallo stato salvato, niente si sposta", async ({ page }) => {
   // Il primo stato non sa ancora del risparmio (null): l'etichetta salvata resta
+  // Il risparmio energetico, nella pillola, è «A riposo»
   await openApp(page, { scenario: "risparmio-da-leggere", savedStatus: "risparmio-energetico" });
-  await expect(zoneWord(page)).toHaveText("Pronta");
-  await expect(zone(page).getByText("Risparmio energetico")).toBeVisible();
+  await expect(zoneWord(page)).toHaveText("A riposo");
   await waitForCalls(page, "printer_status", 2);
-  await expect(zone(page).getByText("Risparmio energetico")).toBeVisible();
+  await expect(zoneWord(page)).toHaveText("A riposo");
   await expectNoLayoutShift(page);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("printdesk.lastStatus")!).powerSave);
   expect(saved).toBe(true);
@@ -75,10 +80,10 @@ test("risparmio energetico: l'etichetta c'è già dallo stato salvato, niente si
 
 test("risparmio energetico: quando stampa, l'etichetta sparisce", async ({ page }) => {
   await openApp(page, { scenario: "risparmio-energetico" });
-  await expect(zone(page).getByText("Risparmio energetico")).toBeVisible();
+  await expect(zoneWord(page)).toHaveText("A riposo");
   await setScenario(page, "in-stampa");
   await expect(zoneWord(page)).toHaveText("In stampa", { timeout: 5_000 });
-  await expect(zone(page).getByText("Risparmio energetico")).toHaveCount(0);
+  await expect(zone(page).getByText("A riposo")).toHaveCount(0);
 });
 
 test("non risponde, poi torna", async ({ page }) => {
@@ -108,7 +113,7 @@ test("non risponde, poi torna", async ({ page }) => {
 
 test("la stampa si blocca: lo dice, non insiste, e il Riprova chiede subito", async ({ page }) => {
   await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non stampa");
+  await expect(zoneWord(page)).toHaveText("Non stampa");
   const short = page.getByRole("region", { name: "La stampante non stampa" });
   await expect(short).toContainText("lo scanner risponde");
   await short.getByRole("button", { name: "Cosa controllare" }).click();
@@ -141,7 +146,7 @@ test("la stampa si blocca: lo dice, non insiste, e il Riprova chiede subito", as
   }
 
   await setScenario(page, "pronta");
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Pronta", { timeout: 5_000 });
+  await expect(zoneWord(page)).toHaveText("Pronta", { timeout: 5_000 });
   await expectBackendHealthy(page);
 });
 
@@ -156,57 +161,59 @@ test("la carta finisce mentre guardo lo stato: cambia schermata, poi resta ferma
   await expectNoLayoutShift(page);
 });
 
-// Senza uno stato salvato la prima lettura non sa che parola avrà: il blocco
-// di stato ha comunque la sua misura fissa, e un avviso non la cambia.
-test("prima lettura senza stato salvato, con un avviso: il blocco non cambia misura", async ({ page }) => {
+// Senza uno stato salvato la prima lettura non sa che parola avrà: la pillola
+// (prima il blocco di stato) ha comunque la sua misura fissa, e un avviso non la cambia.
+test("prima lettura senza stato salvato, con un avviso: la pillola non cambia misura", async ({ page }) => {
   await openApp(page, { scenario: "carta-finita", savedStatus: false });
   await expect(zoneWord(page)).toHaveText("Serve carta");
   const sizes = await page.evaluate(() => window.__layout.zone);
   expect(sizes).toHaveLength(1);
 });
 
-// Il blocco di stato, grande sulla Scrivania e piccolo nelle altre pagine:
-// stessa parola, stessa misura in ogni stato, e lo stato sempre scritto (il
-// colore della parola aiuta, ma da solo non dice niente)
-/** stopped: la stampante si è fermata (stato IPP "stopped"), quindi "Ferma" accanto alla parola */
-const BLOCKS: { scenario: ScenarioName; word: string; saved?: ScenarioName; powerSave?: boolean; stopped?: boolean }[] = [
-  { scenario: "pronta", word: "Pronta" },
-  { scenario: "carta-finita", word: "Serve carta", stopped: true },
-  { scenario: "coperchio-aperto", word: "In pausa", stopped: true },
-  { scenario: "carta-inceppata", word: "In pausa", stopped: true },
-  { scenario: "inchiostro-basso", word: "Pronta" },
-  { scenario: "in-stampa", word: "In stampa" },
-  { scenario: "non-risponde", word: "Non risponde", saved: "pronta" },
-  { scenario: "stampa-bloccata", word: "Non stampa", saved: "pronta" },
-  { scenario: "risparmio-energetico", word: "Pronta", powerSave: true },
+// Lo stato della stampante, da T6 la pillola al posto del blocco di stato
+// (grande sulla Scrivania, piccolo altrove): stessa parola e stessa misura
+// sulla Scrivania e nelle altre pagine, in ogni stato, e lo stato sempre
+// scritto (il colore del pallino aiuta, ma da solo non dice niente). Il
+// risparmio energetico è la parola «A riposo»; «Cambia stampante» sta nella
+// pagina Stampante (catalogo, sistema.md, «Cosa sparisce»)
+/** inks: le cartucce piccole nella pillola (senza risposta i livelli non sono di adesso) */
+const BLOCKS: { scenario: ScenarioName; word: string; saved?: ScenarioName; inks: number }[] = [
+  { scenario: "pronta", word: "Pronta", inks: 2 },
+  { scenario: "carta-finita", word: "Serve carta", inks: 2 },
+  { scenario: "coperchio-aperto", word: "Sportello aperto", inks: 2 },
+  { scenario: "carta-inceppata", word: "Carta inceppata", inks: 2 },
+  { scenario: "inchiostro-basso", word: "Pronta", inks: 2 },
+  { scenario: "in-stampa", word: "In stampa", inks: 2 },
+  { scenario: "non-risponde", word: "Non risponde", saved: "pronta", inks: 0 },
+  { scenario: "stampa-bloccata", word: "Non stampa", saved: "pronta", inks: 0 },
+  { scenario: "risparmio-energetico", word: "A riposo", inks: 2 },
 ];
 
 for (const b of BLOCKS) {
-  test(`blocco di stato grande e piccolo: ${b.scenario}`, async ({ page }) => {
+  test(`stato nella pillola, sulla Scrivania e nelle altre pagine: ${b.scenario}`, async ({ page }) => {
     await openApp(page, { scenario: b.scenario, savedStatus: b.saved ?? true });
-    const check = async (height: number) => {
-      await expect(zoneWord(page)).toHaveText(b.word);
-      await expect(zone(page).getByText("Risparmio energetico")).toHaveCount(b.powerSave ? 1 : 0);
-      await expect(zone(page).getByRole("button", { name: "Cambia stampante" })).toBeEnabled();
-      expect((await zone(page).boundingBox())!.height).toBe(height);
-    };
-    await check(410);
-    await expect(zone(page).getByRole("button", { name: "Dettagli" })).toBeVisible();
-    const stopped = b.stopped ? 1 : 0;
-    await expect(zone(page).getByText("Ferma", { exact: true })).toHaveCount(stopped);
-    const inks = await zone(page).getByText(/^\d+%$/).allTextContents();
+    await expect(zoneWord(page)).toHaveText(b.word);
+    await expect(pillPart(page, "cartridge")).toHaveCount(b.inks);
+    const size = await zone(page).boundingBox();
+    expect(size).not.toBeNull();
+    const name = await zone(page).getAttribute("aria-label");
 
-    await goTo(page, "Documenti");
-    await check(300);
-    await expect(zone(page).getByRole("button", { name: "Dettagli" })).toHaveCount(0);
-    await expect(zone(page).getByText("Ferma", { exact: true })).toHaveCount(stopped);
-    expect(await zone(page).getByText(/^\d+%$/).allTextContents()).toEqual(inks);
+    for (const place of ["Documenti", "Stampante"] as const) {
+      await goTo(page, place);
+      await expect(zoneWord(page)).toHaveText(b.word);
+      await expect(zone(page)).toHaveAttribute("aria-label", name!);
+      await expect(pillPart(page, "cartridge")).toHaveCount(b.inks);
+      const there = (await zone(page).boundingBox())!;
+      expect({ width: there.width, height: there.height }).toEqual({ width: size!.width, height: size!.height });
+      // Nessun blocco di stato nella barra laterale
+      await expect(page.getByRole("region", { name: "Stato della stampante" })).toHaveCount(0);
+    }
   });
 }
 
 test("Scrivania con il coperchio aperto: la fascia dell'avviso sopra i riquadri, senza pulsante (basta chiudere)", async ({ page }) => {
   await openApp(page, { scenario: "coperchio-aperto" });
-  await expect(zoneWord(page)).toHaveText("In pausa");
+  await expect(zoneWord(page)).toHaveText("Sportello aperto");
   const card = page.getByRole("main").getByRole("alert");
   await expect(card).toHaveCount(1);
   await expect(card.getByRole("button")).toHaveCount(0);
@@ -219,7 +226,7 @@ test("Scrivania con il coperchio aperto: la fascia dell'avviso sopra i riquadri,
 
 test("Scrivania con la carta inceppata: Fatto, controlla chiede subito lo stato", async ({ page }) => {
   await openApp(page, { scenario: "carta-inceppata" });
-  await expect(zoneWord(page)).toHaveText("In pausa");
+  await expect(zoneWord(page)).toHaveText("Carta inceppata");
   const card = page.getByRole("main").getByRole("alert");
   await expect(card).toHaveCount(1);
   await expect(card.getByRole("button", { name: "Fatto, controlla" })).toBeEnabled();
@@ -244,15 +251,15 @@ test("Pannello web apre l'indirizzo della stampante nel browser", async ({ page 
 test("pagina Stampante: stato, cartucce, collegamento; dettagli tecnici chiusi", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await zone(page).getByRole("button", { name: "Dettagli e manutenzione" }).click();
+  await openPrinterFromPill(page);
   await expect(sections(page).getByRole("button", { name: "Stampante" })).toHaveAttribute("aria-current", "page");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 2 })).toHaveText("Pronta");
   await expect(main.getByText("Nero · cartuccia 302")).toBeVisible();
   await expect(main.getByRole("img", { name: "Nero al 80 per cento" })).toBeVisible();
-  // "Cambia stampante" una volta sola: nella scheda, non anche nel blocco
+  // "Cambia stampante" una volta sola: nella scheda (il blocco di stato non c'è più)
   await expect(page.getByRole("button", { name: "Cambia stampante" })).toHaveCount(1);
-  await expect(zone(page).getByRole("button", { name: "Cambia stampante" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Cambia stampante" })).toHaveCount(1);
   const link = main.getByRole("region", { name: "Collegamento" });
   await expect(link).toContainText("192.168.1.20");
   await expect(link).toContainText("adesso");

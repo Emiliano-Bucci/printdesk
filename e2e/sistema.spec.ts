@@ -10,10 +10,11 @@
 // - in modo chiaro: `body` su #F0F1F4 con testo #212328, la barra laterale
 //   piena #EFF3FF (senza la sfumatura di prima) e le voci non scelte in #33353B;
 // - in modo scuro: `body` su #0F1629 con testo #E8ECF7, la barra laterale
-//   #080E21, la barra del titolo (la striscia `data-tauri-drag-region` in
-//   cima alla finestra) #141B2F, e i fogli delle miniature dei Recenti bianchi.
+//   #080E21, la barra del titolo (`data-titlebar`, in cima alla finestra
+//   accanto alla barra laterale, T6) #141B2F, e i fogli delle miniature dei
+//   Recenti bianchi.
 import type { Locator, Page } from "@playwright/test";
-import { expect, openApp, SCAN_NOW, sections, sidebar, test, zoneWord } from "./fixtures";
+import { expect, openApp, SCAN_NOW, sections, sidebar, test, titleBar, zoneWord } from "./fixtures";
 
 const FONT = "Bricolage Grotesque";
 const FONT_URL = "/fonts/bricolage-grotesque.woff2";
@@ -45,8 +46,6 @@ async function colorsOf(el: Locator) {
 const bar = (page: Page) => sidebar(page).filter({ has: sections(page) });
 /** Le voci della barra laterale che non sono la pagina scelta */
 const otherNavButtons = (page: Page) => sections(page).locator("button:not([aria-current])");
-/** La barra del titolo: la striscia in cima alla finestra da cui si trascina */
-const titleBar = (page: Page) => page.locator("[data-tauri-drag-region]").first();
 const recentThumbs = (page: Page) => page.getByRole("region", { name: "Recenti" }).locator("img");
 
 /** La Scrivania con i dati fissi dell'archivio, miniature caricate (come in e2e/dark.spec.ts) */

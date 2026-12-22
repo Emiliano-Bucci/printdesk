@@ -1,5 +1,5 @@
 // Screenshot di confronto della Scrivania.
-import { expect, openApp, SCAN_NOW, test, zoneWord } from "../fixtures";
+import { expect, openApp, SCAN_NOW, sidebar, test, zoneWord } from "../fixtures";
 import { snap } from "./aiuti";
 
 test.describe("schermate", () => {
@@ -35,9 +35,13 @@ test.describe("schermate", () => {
     await snap(page, "scrivania-stampa-bloccata");
   });
 
+  // Da T6 la barra stretta non c'è più: con `/?barra-stretta` la Scrivania è
+  // quella normale, con la barra laterale intera e «Serve carta» nella
+  // pillola (catalogo, sistema.md, «Barra stretta con carta finita»)
   test("barra stretta: serve carta", async ({ page }) => {
     await openApp(page, { scenario: "carta-finita", path: "/?barra-stretta" });
     await expect(zoneWord(page)).toHaveText("Serve carta");
+    expect((await sidebar(page).boundingBox())!.width).toBe(220);
     await snap(page, "barra-stretta-serve-carta");
   });
 });

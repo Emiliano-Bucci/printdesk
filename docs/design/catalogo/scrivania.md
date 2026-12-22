@@ -2,7 +2,7 @@
 
 La Scrivania: le tre azioni, i recenti e le fasce in alto quando qualcosa blocca, avvisa o chiede. Le righe `Testi:`, `Layout:`, `Componenti:` e `Stati:` dicono cosa cambia fra l'app di oggi e la tavola chiara. La regione lascia fuori le miniature dei recenti, che l'app rende dai file: con una fascia in alto i recenti scendono, e la regione si allunga.
 
-Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra laterale (lo stato va nella pillola, voci in `sistema.md`). Le funzioni restano tutte: Stampa un file (anche con ⌘O e trascinando), Fotocopia, Scansiona, Ristampa così e Modifica sui recenti, «Tutti i documenti» per Documenti.
+Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra laterale (lo stato va nella pillola, voci in `sistema.md`; il blocco l'ha tolto T6). Il `main` della Scrivania ha l'etichetta accessibile `Scrivania`: gli spec la riconoscono da lì, non dal titolo. Le funzioni restano tutte: Stampa un file (anche con ⌘O e trascinando), Fotocopia, Scansiona, Ristampa così e Modifica sui recenti, «Tutti i documenti» per Documenti.
 
 ### Con i recenti
 - Tavola: `cp/scrivania.html`

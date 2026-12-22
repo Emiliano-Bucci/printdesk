@@ -26,6 +26,7 @@ import type { ArchiveEntry, CommandError } from "../src/api";
 import type { SavedPages } from "../src/e2e/mockBackend";
 import {
   backend,
+  desk,
   docCards,
   editorTitle,
   expect,
@@ -308,7 +309,7 @@ test("scansione-ferma-a-meta: Ferma la scansione sulla terza pagina chiama cance
 
 // ——— T6: via la schermata Scansione, Scansiona apre l'editor da ogni parte ———
 
-test("scansione-dal-riquadro: il riquadro Scansiona della Scrivania apre l'editor in modalità scansione, con la Scrivania ancora accesa", async ({
+test("scansione-dal-riquadro: il riquadro Scansiona della Scrivania apre l'editor in modalità scansione, a finestra intera", async ({
   page,
 }) => {
   await openApp(page);
@@ -318,9 +319,8 @@ test("scansione-dal-riquadro: il riquadro Scansiona della Scrivania apre l'edito
   await scanTile(page).click();
   await expectScanMode(page);
   await expect(detail(page, "Dal vetro")).toBeVisible();
-  // L'editor è una sottopagina della Scrivania: la sua voce resta accesa, come sezione
-  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
-  await expect(sections(page).locator('[aria-current="page"]')).toHaveCount(0);
+  // L'editor è a finestra intera (T6): la barra laterale non c'è
+  await expect(sections(page)).toBeHidden();
   // Non è il pannello Stampa, e nessuna scansione parte da sola
   await expect(printButton(page)).toHaveCount(0);
   expect(await callsOf(page, "start_scan")).toBe(0);
@@ -335,8 +335,8 @@ test("scansione-da-documenti-vuoti: in Documenti vuoti, Vai a Scansione apre l'e
 
   await main.getByRole("button", { name: "Vai a Scansione" }).click();
   await expectScanMode(page);
-  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
-  await expect(navItem(page, "Documenti")).not.toHaveAttribute("aria-current");
+  // L'editor è a finestra intera (T6): la barra laterale non c'è
+  await expect(sections(page)).toBeHidden();
   expect(await callsOf(page, "start_scan")).toBe(0);
 });
 
@@ -344,15 +344,15 @@ test("scansione-dalla-pagina-stampante: con la stampa bloccata, Scansiona nella 
   page,
 }) => {
   await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
-  await expect(zone(page).getByRole("heading", { level: 1 })).toHaveText("Non stampa");
+  await expect(zoneWord(page)).toHaveText("Non stampa");
   await goTo(page, "Stampante");
   const card = page.getByRole("main").getByRole("alert", { name: "La stampante non stampa" });
   await expect(card).toBeVisible();
 
   await card.getByRole("button", { name: "Scansiona", exact: true }).click();
   await expectScanMode(page);
-  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
-  await expect(navItem(page, "Stampante")).not.toHaveAttribute("aria-current");
+  // L'editor è a finestra intera (T6): la barra laterale non c'è
+  await expect(sections(page)).toBeHidden();
 });
 
 test("scansione-durante-una-stampa: con una stampa in corso il riquadro Scansiona apre l'editor con la stampa, senza la modalità scansione", async ({
@@ -372,7 +372,7 @@ test("scansione-durante-una-stampa: con una stampa in corso il riquadro Scansion
   // L'editor con la stampa in corso: lo stesso documento, lo stesso avanzamento
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible({ timeout: 10_000 });
   await expect(progress).toBeVisible();
-  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "true");
+  await expect(sections(page)).toBeHidden();
   // Niente modalità scansione, niente schermata Scansione
   await expect(editorTitle(page, "Nuova scansione")).toHaveCount(0);
   await expect(panelTitle(page)).toHaveCount(0);
@@ -390,7 +390,7 @@ test("scansione-parametro-di-prova-tolto: con ?modalita-scansione l'app si apre 
   await expect(zoneWord(page)).toHaveText("Pronta");
   await page.goto("/?modalita-scansione");
 
-  await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible({ timeout: 10_000 });
+  await expect(desk(page)).toBeVisible({ timeout: 10_000 });
   await expect(zoneWord(page)).toHaveText("Pronta");
   await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
   await expect(scanTile(page)).toBeVisible();
@@ -568,20 +568,20 @@ test("scansione-al-massimo-40-pagine: con 40 pagine nella colonna Un'altra pagin
   expect(await callsOf(page, "save_pages")).toBe(0);
 });
 
-// T7/AC5
-test("scansione-stato-nella-barra: durante una scansione nell'editor la barra stretta dice Scansione in corso, non In scansione.", async ({
-  page,
-}) => {
+// T7/AC5 del lotto di allora. Da T6 (contro-proposta) la barra stretta non
+// c'è più: lo stato durante la scansione lo dice la pillola, con le parole
+// del catalogo («In scansione · pagina N»)
+test("scansione-stato-nella-pillola: durante una scansione nell'editor la pillola dice In scansione", async ({ page }) => {
   await openScanMode(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
 
   await holdJobs(page, true);
   await scanButton(page).click();
   await expect(inProgressRow(page)).toHaveText("1 · in corso");
-  await expect(zoneWord(page)).toHaveText("Scansione in corso");
-  await expect(zone(page).getByText("In scansione")).toHaveCount(0);
+  await expect(zoneWord(page)).toHaveText("In scansione");
+  await expect(zone(page).getByText("Scansione in corso")).toHaveCount(0);
 
-  // Arrivata la pagina, la barra torna come prima
+  // Arrivata la pagina, la pillola torna come prima
   await holdJobs(page, false);
   await expect(pageLabels(page)).toHaveText(["1"], { timeout: 10_000 });
   await expect(zoneWord(page)).toHaveText("Pronta", { timeout: 10_000 });
@@ -591,7 +591,7 @@ test("scansione-stato-nella-barra: durante una scansione nell'editor la barra st
   await holdJobs(page, true);
   await anotherButton(page).click();
   await expect(pageLabels(page)).toHaveText(["1", "2 · in corso"]);
-  await expect(zoneWord(page)).toHaveText("Scansione in corso");
+  await expect(zoneWord(page)).toHaveText("In scansione");
   await holdJobs(page, false);
   await expect(pageLabels(page)).toHaveText(["1", "2"], { timeout: 10_000 });
 });

@@ -44,11 +44,15 @@ export default function App() {
 
   return (
     <>
-      {/* Striscia in alto per trascinare la finestra (la barra del titolo è nascosta) */}
-      <div
-        data-tauri-drag-region
-        className={css({ position: "fixed", top: 0, left: 0, right: 0, h: "38px", zIndex: 10, bg: "titleBar" })}
-      />
+      {/* Striscia in alto per trascinare la finestra (la barra del titolo è
+          nascosta) sopra la ricerca; la finestra della stampante ha la sua
+          barra del titolo, nella Shell e nell'editor */}
+      {(!printer || searching) && (
+        <div
+          data-tauri-drag-region
+          className={css({ position: "fixed", top: 0, left: 0, right: 0, h: "38px", zIndex: 10, bg: "titleBar" })}
+        />
+      )}
       {printer ? (
         // Un'altra stampante riparte da zero (stato, stampa, scanner, sezione);
         // la stessa con un indirizzo nuovo no

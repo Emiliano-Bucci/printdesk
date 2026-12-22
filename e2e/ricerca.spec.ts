@@ -4,14 +4,16 @@
 import {
   countChoosers,
   dropPdf,
+  desk,
   editorClose,
   expect,
   expectBackendHealthy,
   expectNoLayoutShift,
+  goTo,
   openApp,
+  pillPart,
   sections,
   test,
-  zone,
   zoneWord,
 } from "./fixtures";
 
@@ -25,8 +27,9 @@ test("primo avvio: ricerca, scelta della stampante, stato", async ({ page }) => 
 
   await page.getByRole("button", { name: "Usa questa" }).click();
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
-  await expect(zone(page)).toContainText("80%");
+  await expect(desk(page)).toBeVisible();
+  // I livelli dell'inchiostro arrivati: le due cartucce piccole della pillola
+  await expect(pillPart(page, "cartridge")).toHaveCount(2);
   await expectBackendHealthy(page);
 });
 
@@ -56,7 +59,9 @@ test("nessuna stampante in rete: lo dice a parole e propone l'indirizzo", async 
 test("con la ricerca aperta ⌘O e il trascinamento non fanno niente", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await zone(page).getByRole("button", { name: "Cambia stampante" }).click();
+  // «Cambia stampante» sta nella pagina Stampante (T6: il blocco di stato non c'è più)
+  await goTo(page, "Stampante");
+  await page.getByRole("main").getByRole("button", { name: "Cambia stampante" }).click();
   await expect(sections(page)).toHaveCount(0);
 
   const choosers = countChoosers(page);

@@ -2,7 +2,8 @@
 // all'altra. I testi dei riquadri si cercano solo da qui (e dagli spec della
 // Scrivania): gli altri spec passano da questi aiuti.
 import { expect, type Page } from "@playwright/test";
-import { navItem, type Place } from "../fixtures";
+import { navItem, sections, type Place } from "../fixtures";
+import { editorClose } from "./editor";
 
 /** I nomi interi dei riquadri, come li legge un lettore di schermo */
 export const TILE_NAMES = {
@@ -18,12 +19,21 @@ export const copyTile = (page: Page) => page.getByRole("main").getByRole("button
 export const scanTile = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Scansiona In PDF/ });
 
 /**
+ * La Scrivania: il suo `main`, con l'etichetta accessibile `Scrivania` (T6).
+ * Gli spec delle altre aree la riconoscono da qui, non dal titolo.
+ */
+export const desk = (page: Page, opts: { includeHidden?: boolean } = {}) =>
+  page.getByRole("main", { name: "Scrivania", exact: true, ...opts });
+
+/**
  * Va a una pagina: Scrivania, Documenti e Stampante con la barra laterale,
  * Stampa e Scansione con i riquadri della Scrivania (come l'utente). Stampa
  * solo durante una stampa, che il riquadro riporta all'editor: altrimenti apre
  * la scelta del file (openPrint, o il campo file). Scansione apre l'editor in
- * modalità scansione, o durante una stampa l'editor con la stampa (T6): chi
- * chiama controlla quale dei due.
+ * modalità scansione, o durante una stampa l'editor con la stampa: chi chiama
+ * controlla quale dei due. Dall'editor, a finestra intera senza barra
+ * laterale (T6), prima `Chiudi`, che riporta alla Scrivania: la stampa in
+ * corso continua, e una stampa fallita che si può riprendere resta.
  */
 export async function goTo(page: Page, where: Place | "Stampa" | "Scansione") {
   if (where === "Stampa" || where === "Scansione") {
@@ -32,6 +42,11 @@ export async function goTo(page: Page, where: Place | "Stampa" | "Scansione") {
     await tile.click();
     await expect(tile).toHaveCount(0);
     return;
+  }
+  const close = editorClose(page);
+  if (!(await sections(page).isVisible()) && (await close.isVisible())) {
+    await close.click();
+    await expect(sections(page)).toBeVisible();
   }
   await navItem(page, where).click();
   await expect(navItem(page, where)).toHaveAttribute("aria-current", "page");

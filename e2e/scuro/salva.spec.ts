@@ -24,7 +24,8 @@ test.describe("al buio", () => {
 
   test("scuro-editor-salva: al buio l'editor sulla scheda Salva è scuro, il pannello su card scuro e il foglio bianco", async ({ page }) => {
     await openSaveTab(page);
-    await expectDark(page);
+    // L'editor è a finestra intera: senza barra laterale (T6)
+    await expectDark(page, { sidebar: false });
     expect(await bgOf(panel(page)), "il pannello dell'editor").toBe(DARK.card);
     await expect(previewSheet(page)).toBeVisible();
     expect(await bgOf(previewSheet(page)), "il foglio dell'anteprima resta bianco").toBe("#FFFFFF");

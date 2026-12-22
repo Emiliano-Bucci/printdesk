@@ -6,6 +6,7 @@ Le tavole di riferimento (Sistema, Stati, Palette), la pillola di stato con il s
 
 - Il blocco di stato in fondo alla barra laterale (parola di stato, inchiostro, risparmio energetico, «Cambia stampante»): lo stato passa alla pillola al centro della barra del titolo; inchiostro e stampa in corso nel riquadro che la pillola apre; «Cambia stampante» nella pagina Stampante, riga Collegamento (tavola `cp/stampante.html`).
 - La barra stretta a icone (`/?barra-stretta`): sparisce; la finestra stretta tiene la barra laterale intera e la pillola.
+- Nell'editor la barra laterale non c'è (finestra intera, T6): a sinistra della barra del titolo ci sono `Chiudi`, il nome del file e il dettaglio, che l'intestazione dell'editor non ripete; la pillola resta al centro della finestra.
 - Il titolo «Cosa facciamo oggi?» della Scrivania: sparisce; la Scrivania parte da «Stampa un file» (voci in `scrivania.md`).
 - Il filtro «Questa settimana» di Documenti: sparisce; restano Tutti, Scansioni e Stampe, e i gruppi Oggi e Ieri (voci in `documenti.md`).
 - Il doppio clic sul cestino in Documenti: sostituito da «Sposta nel Cestino» con conferma e Annulla (voci in `documenti.md`).
@@ -78,7 +79,7 @@ Le tavole di riferimento (Sistema, Stati, Palette), la pillola di stato con il s
 - Task: T6
 - Task scuro: T36
 - Dati: `relazione.pdf` di `makePdf(3)`
-- Testi: la pillola dice «Stampa relazione.pdf · foglio 2 di 3»; il riquadro ha la riga del lavoro «relazione.pdf · Foglio 2 di 3, circa 1 minuto» con «Apri»; oggi l'avanzamento sta nel blocco di stato e nell'editor
+- Testi: la pillola dice «Stampa relazione.pdf · foglio 2 di 3»; il riquadro ha la riga del lavoro «relazione.pdf · Foglio 2 di 3, circa 1 minuto» con «Apri» (la stima conta 20 secondi per foglio, quello in corso compreso, arrotondata ai minuti); prima di T6 l'avanzamento stava nel blocco di stato e nell'editor
 - Layout: come il riquadro dello stato, con la riga del lavoro in cima; la pillola ha una barra di avanzamento di 3 px sul bordo basso
 - Componenti: riga del lavoro con miniatura, testo e pulsante «Apri»
 - Stati: la barra di avanzamento cresce a ogni foglio; a stampa finita la pillola torna «Pronta»
@@ -91,7 +92,7 @@ Le tavole di riferimento (Sistema, Stati, Palette), la pillola di stato con il s
 - Task: T5
 - Dati: nessuno
 - Testi: «Pronta», «Stampa <file> · foglio N di M», «Serve carta», «Carta inceppata», «Sportello aperto», «Pronta · colore al 12%», «A riposo», «Non risponde · ultimo contatto alle …», «Non stampa», «Non risponde · all'indirizzo vecchio»; oggi le stesse parole, con il punto finale, stanno nel blocco di stato
-- Layout: una pillola sola al centro della barra del titolo, larga almeno 300 px (nell'app 360 px fissi: le parole che cambiano non spostano cartucce e freccia; un nome lungo si accorcia con i puntini)
+- Layout: una pillola sola al centro della barra del titolo, alta 34 px a 9 px dall'alto, larga quanto le sue parole e almeno 300 px come nelle tavole (nell'app dentro un pulsante di 360 px fissi, che non cambia misura: oltre i 360 px un nome lungo si accorcia con i puntini)
 - Componenti: punto colorato (verde fatto, mirtillo lavoro in corso, ambra avviso, rosso blocco, grigio a riposo; token `pillDot.*`), parola in grassetto, dettaglio secondario, cartucce mini
 - Lavori in corso (T5): «Stampa <file> · foglio N di M» con la barra di avanzamento, «In scansione · pagina N», «Fotocopia · copia N di M», «Pulisce le testine» (e «Allinea le cartucce», «Stampa la prova») «· dura qualche minuto», «Gira i fogli · fronti stampati»
 - Stati: un clic apre il riquadro; con un blocco la pillola resta, e la fascia in alto dice il rimedio
@@ -105,8 +106,8 @@ Le tavole di riferimento (Sistema, Stati, Palette), la pillola di stato con il s
 - Dati: `powerSave: true`
 - Testi: «Risparmio energetico» sparisce dalla barra laterale; la pillola dice «A riposo · si sveglia da sola»
 - Layout: la barra laterale ha solo le tre voci (Scrivania, Documenti, Stampante), senza blocco in fondo
-- Componenti: via il blocco di stato (`src/components/StatusBlock.tsx`)
-- Stati: lo screenshot della barra diventa quello della barra senza blocco
+- Componenti: via il blocco di stato (`src/components/StatusBlock.tsx`, non più usato da T6)
+- Stati: lo screenshot della barra diventa quello della barra senza blocco (T6: il test resta perché `src/lib/aree.test.ts` lo elenca fra gli screenshot della Stampante)
 - Test: barra: risparmio energetico
 
 ### Barra stretta con carta finita
@@ -119,5 +120,5 @@ Le tavole di riferimento (Sistema, Stati, Palette), la pillola di stato con il s
 - Testi: niente icona di stato nella barra stretta; «Serve carta» nella pillola
 - Layout: la finestra stretta tiene la barra laterale intera, larga 220 px
 - Componenti: via la variante stretta della barra laterale
-- Stati: lo screenshot finisce o mostra la barra intera: lo decide T6
+- Stati: lo screenshot resta e mostra la Scrivania normale con la barra intera (T6: il test resta perché `src/lib/aree.test.ts` lo elenca fra gli screenshot della Scrivania)
 - Test: barra stretta: serve carta

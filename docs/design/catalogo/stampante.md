@@ -2,7 +2,7 @@
 
 La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Energia, Collegamento, Dettagli tecnici, i problemi e il riposo. Le righe `Testi:`, `Layout:`, `Componenti:` e `Stati:` dicono cosa cambia fra l'app di oggi e la tavola chiara. Non ci sono anteprime di file: la regione è tutta la finestra.
 
-«Cambia stampante», che oggi sta anche nel blocco di stato della barra laterale, resta qui nella riga Collegamento.
+«Cambia stampante», che prima stava anche nel blocco di stato della barra laterale (tolto da T6), resta qui nella riga Collegamento.
 
 ### Pronta
 - Tavola: `cp/stampante.html`

@@ -88,7 +88,7 @@ export function DeskScreen({
   const reprintBlocked = !!reprintOff || !!busy;
 
   return (
-    <main className={sectionMain}>
+    <main aria-label="Scrivania" className={sectionMain}>
       {/* Non risponde o non stampa: la fascia con Riprova ora e Cosa controllare, il resto è
           nella pagina Stampante. I riquadri restano cliccabili: il motivo lo dice la pagina dove si arriva */}
       {moved ? (

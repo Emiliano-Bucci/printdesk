@@ -1,7 +1,7 @@
 // Screenshot di confronto della scansione, all'ora fissa delle prove
 // (openSection): nomi e date delle scansioni non cambiano da un giro all'altro.
 import type { Page } from "@playwright/test";
-import { editorTitle, expect, holdJobs, openSection, scanButton, scanPanel, statusLine, test, type ScenarioName } from "../fixtures";
+import { editorTitle, expect, holdJobs, zone, openSection, scanButton, scanPanel, statusLine, test, type ScenarioName } from "../fixtures";
 import { snap } from "./aiuti";
 
 test.describe("schermate di scansione e documenti", () => {
@@ -32,6 +32,8 @@ test.describe("schermate di scansione e documenti", () => {
     await holdJobs(page, true);
     await scanButton(page).click();
     await expect(pageLabels(page)).toHaveText(["1 · in corso"]);
+    // La pillola passa da «preparo lo scanner» a «pagina 1»: si aspetta la seconda
+    await expect(zone(page)).toContainText("pagina 1");
     await page.mouse.move(0, 0);
     await snap(page, "scansione-in-corso");
 

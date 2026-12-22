@@ -26,8 +26,11 @@ export const mainRaw = css.raw({
 });
 export const mainStyle = css(mainRaw);
 
-/** Le pagine accanto alla barra laterale: Scrivania, Documenti, Stampante, Stampa, Scansione */
-export const sectionMainRaw = css.raw(mainRaw, { gap: "18px", pt: "54px", px: "40px" });
+/**
+ * Le pagine accanto alla barra laterale: Scrivania e Stampante. Cominciano
+ * sotto la barra del titolo (Shell), con lo spazio della `.body` delle tavole
+ */
+export const sectionMainRaw = css.raw(mainRaw, { gap: "18px", pt: "32px", px: "40px" });
 export const sectionMain = css(sectionMainRaw);
 
 /** Un po' meno spazio in fondo: la colonna delle impostazioni di Scansione sta nella finestra */

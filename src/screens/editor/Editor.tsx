@@ -31,7 +31,7 @@ import { documentName, type PrintRun } from "../../lib/usePrintRun";
 import { usePrintSettings } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
 import { CropStage } from "./CropStage";
-import { DocHead, firstIsPdf } from "./DocHead";
+import { DocHead } from "./DocHead";
 import { DuplexCheck } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
 import { panel as panelStyle, PanelTabs, PrintPanel, type EditorTab } from "./panels/PrintPanel";
@@ -318,13 +318,7 @@ export function Editor({
         overflow: "hidden",
       })}
     >
-      <DocHead
-        name={name}
-        pdf={firstIsPdf(draft.files)}
-        detail={detail}
-        printing={running}
-        onClose={onClose}
-      />
+      <DocHead name={name} detail={detail} printing={running} onClose={onClose} />
       {cropPage !== null && (
         <CropStage
           doc={draft.doc}

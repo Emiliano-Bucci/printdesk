@@ -7,6 +7,7 @@ import {
   A4_300DPI,
   chooseFiles,
   choosePages,
+  desk,
   editorTitle,
   expect,
   expectBackendHealthy,
@@ -26,7 +27,6 @@ import {
   setScenario,
   sheetsBox,
   test,
-  zone,
   zoneWord,
 } from "./fixtures";
 
@@ -263,9 +263,9 @@ test.describe("la stampa in corso resta nell'editor", () => {
     await expect(page.getByText("La stampa continua anche se torni alla Scrivania")).toBeVisible();
 
     await page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
-    await expect(zoneWord(page)).toHaveText("In stampa");
-    await expect(zone(page).getByText(/^relazione\.pdf/)).toBeVisible();
+    await expect(desk(page)).toBeVisible();
+    // La pillola nomina il file che stampa (T6: lo stato è nella pillola)
+    await expect(zoneWord(page)).toHaveText("Stampa relazione.pdf");
     expect(await page.evaluate(() => window.__e2e.canceled)).toEqual([]);
 
     // Il riquadro riporta all'editor con la stampa, che finisce
@@ -303,7 +303,9 @@ test.describe("la stampa in corso resta nell'editor", () => {
     await printButton(page).click();
     await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 15_000 });
 
-    // Via barra laterale, non con Chiudi: il risultato è ancora lì quando arriva il file nuovo
+    // Alla Scrivania (da T6 con Chiudi, l'editor non ha la barra laterale): la
+    // stampa fallita si può riprendere, quindi il risultato è ancora lì quando
+    // arriva il file nuovo
     await goTo(page, "Scrivania");
     await chooseFiles(page, { name: "lettera.pdf", mimeType: "application/pdf", buffer: makePdf(2) });
     await expect(editorTitle(page, "lettera.pdf")).toBeVisible();
@@ -331,7 +333,7 @@ test.describe("la stampa in corso resta nell'editor", () => {
   test("scenario pronta: Chiudi senza stampare torna alla Scrivania e dimentica il file", async ({ page }) => {
     await openPrint(page);
     await page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Cosa facciamo oggi?" })).toBeVisible();
+    await expect(desk(page)).toBeVisible();
     await chooseFiles(page, pdf(2));
     await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
     await expectRows(page, ["1", "2"]);

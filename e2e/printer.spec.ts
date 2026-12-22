@@ -17,7 +17,7 @@ import {
   sentPages,
   statusLine,
   test,
-  zone,
+  openPrinterFromPill,
   zoneWord,
   type ScenarioName,
 } from "./fixtures";
@@ -30,8 +30,10 @@ const result = (page: Page) => maintenance(page).getByRole("status");
 
 async function openPrinter(page: Page, scenario: ScenarioName = "stampante-dettagli") {
   await openApp(page, { scenario });
-  await expect(zoneWord(page)).toHaveText("Pronta");
-  await zone(page).getByRole("button", { name: "Dettagli e manutenzione" }).click();
+  // La prima lettura è arrivata: negli scenari in risparmio energetico la pillola dice «A riposo»
+  await expect(zoneWord(page)).not.toHaveText("Un attimo");
+  // Dal riquadro della pillola (T6: il blocco di stato non c'è più)
+  await openPrinterFromPill(page);
   await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText("Pronta");
 }
 
@@ -223,7 +225,8 @@ test("una scansione lasciata a metà nell'editor si ferma: tornati sulla pagina 
   await expect(scanButton(page)).toBeEnabled({ timeout: 10_000 });
   await holdJobs(page, true);
   await scanButton(page).click();
-  await expect(zoneWord(page)).toHaveText("Scansione in corso");
+  // La parola della pillola (T6: lo stato è nella pillola)
+  await expect(zoneWord(page)).toHaveText("In scansione");
   await goTo(page, "Stampante");
   await expect.poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "cancel_scan").length)).toBe(1);
   await holdJobs(page, false);

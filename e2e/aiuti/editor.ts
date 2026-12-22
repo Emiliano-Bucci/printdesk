@@ -1,15 +1,19 @@
 // Aiuti dei test dell'editor: il titolo del documento e il pannello Stampa
 // (pulsante, scontrino, «Altre opzioni»).
 import { expect, type Page } from "@playwright/test";
+import { titleBar } from "../fixtures";
 
 /** Il pulsante che stampa, in fondo al pannello dell'editor: "Stampa 3 pagine", "Stampa 3 pagine × 2", "Stampa i fronti (1° giro)" */
 export const printButton = (page: Page) =>
   page.getByRole("main").getByRole("button", { name: /^Stampa( 1 pagina| \d+ pagine)?( × \d+)?$|^Stampa i fronti \(1° giro\)$/ });
 /** Il riquadro sopra il pulsante: i fogli che escono, o perché non si stampa */
 export const sheetsBox = (page: Page) => page.getByRole("complementary", { name: "Pannello" }).locator("[aria-live]").last();
-/** Il titolo dell'editor: il nome del documento */
-export const editorTitle = (page: Page, name: string | RegExp) => page.getByRole("main").getByRole("heading", { level: 2, name });
-/** L'editor è aperto: il suo pulsante Chiudi, in alto */
+/**
+ * Il titolo dell'editor: il nome del documento, nella barra del titolo (T6;
+ * prima nell'intestazione dell'editor, che non lo ripete più)
+ */
+export const editorTitle = (page: Page, name: string | RegExp) => titleBar(page).getByRole("heading", { name });
+/** L'editor è aperto: il suo pulsante Chiudi, a sinistra nella barra del titolo */
 export const editorClose = (page: Page) => page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true });
 
 /** Apre «Altre opzioni» nel pannello Stampa, se è chiuso */

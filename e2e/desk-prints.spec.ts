@@ -13,7 +13,7 @@ import type { Page } from "@playwright/test";
 import { ARCHIVE_24, PRINTS, PRINTS_NOW, SCENARIOS } from "../src/e2e/scenarios";
 import type { PrintRecord } from "../src/lib/printRecord";
 import type { PrintSettings } from "../src/lib/printOptions";
-import { backend, editorTitle, expect, holdJobs, makePdf, navItem, openApp, openPrint, printButton, sentPages, test, zoneWord } from "./fixtures";
+import { backend, editorTitle, expect, goTo, holdJobs, makePdf, navItem, openApp, openPrint, printButton, sentPages, test, zoneWord } from "./fixtures";
 
 /** relazione.pdf: oggi alle 10.40, 3 pagine, 2 copie delle pagine 1-2 */
 const RELAZIONE = PRINTS[0].entry;
@@ -186,8 +186,8 @@ test("scrivania-ristampa-spenta-durante-una-stampa: Ristampa così e Modifica de
   await printButton(page).click();
   await expect(page.getByText(/^0 di 3 fogli stampati · pagina 1/)).toBeVisible({ timeout: 10_000 });
 
-  await navItem(page, "Scrivania").click();
-  await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
+  // Dall'editor a finestra intera (T6): Chiudi, e la stampa continua
+  await goTo(page, "Scrivania");
   for (const button of [reprintButton(page, "relazione.pdf"), editButton(page, "relazione.pdf")]) {
     await expect(button).toBeDisabled();
     await expect(button).toHaveAttribute("title", PRINTING);

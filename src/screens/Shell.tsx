@@ -1,7 +1,8 @@
 // La finestra della stampante scelta: la barra laterale (Scrivania,
-// Documenti, Stampante e lo stato) e la pagina a destra. L'editor (un file
-// aperto, o in modalità scansione) si apre dai riquadri della Scrivania, il
-// foglio Fotocopia sopra di lei. Stato, stampa e scansione restano vivi
+// Documenti, Stampante), la barra del titolo con la pillola dello stato e la
+// pagina a destra. L'editor (un file aperto, o in modalità scansione) si apre
+// dai riquadri della Scrivania, a finestra intera, il foglio Fotocopia sopra
+// di lei. Stato, stampa e scansione restano vivi
 // cambiando pagina. I file che arrivano dal Mac ("Apri con", «Stampa con
 // PrintDesk») si aprono nell'editor come quelli scelti, oppure aspettano la
 // fine della stampa, della copia o del ritaglio non salvato.
@@ -10,7 +11,6 @@ import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
 import { Sidebar, type Place } from "../components/Sidebar";
-import { StatusBlock } from "../components/StatusBlock";
 import { StatusPill } from "../components/StatusPill";
 import { IMAGE_ACCEPT } from "../lib/imageSize";
 import { choicesFor } from "../lib/printOptions";
@@ -44,11 +44,25 @@ const FILE_ACCEPT = `application/pdf,.pdf,${IMAGE_ACCEPT}`;
 const sourceOf = (entry: ArchiveEntry | undefined, file: File | undefined): (DocSource & { file: File }) | null =>
   entry && file ? { id: entry.id, kind: entry.kind ?? "scan", format: entry.format, file } : null;
 
+/** La colonna accanto alla barra laterale: la barra del titolo e sotto la pagina */
+const column = css({
+  display: "grid",
+  gridTemplateRows: "token(sizes.titleBar) minmax(0, 1fr)",
+  minW: 0,
+  minH: 0,
+});
+
 /**
- * La barra a icone arriva con il documento aperto; da e2e (?barra-stretta) si
- * prova anche sulle altre pagine.
+ * La barra del titolo delle pagine con la barra laterale, alta 52 px accanto a
+ * lei (`.bar` delle tavole), con la pillola al centro. Quella dell'editor è
+ * nell'editor.
  */
-const NARROW = import.meta.env.DEV && import.meta.env.MODE === "e2e" && new URLSearchParams(window.location.search).has("barra-stretta");
+const titleBar = css({
+  position: "relative",
+  zIndex: 10,
+  bg: "titleBar",
+  borderBottom: "1px solid {colors.divider}",
+});
 
 /**
  * Resta montata anche mentre si cerca un'altra stampante (`search`): con
@@ -380,12 +394,10 @@ export function Shell(props: {
     setScanMode(true);
     goInside("editor");
   };
-  // L'editor è una sottopagina della Scrivania: la voce resta accesa (aria-current="true")
-  const sub = page === "editor";
-  const place: Place = sub ? "scrivania" : page;
-  // Con il documento aperto la barra lascia il posto all'editor
-  const narrow = NARROW || page === "editor";
-  const side = token.var(narrow ? "sizes.rail" : "sizes.sidebar");
+  // L'editor è a finestra intera: niente barra laterale, e la barra del
+  // titolo (con Chiudi, nome e dettaglio) è la sua
+  const fullWindow = page === "editor";
+  const side = fullWindow ? "0px" : token.var("sizes.sidebar");
 
   if (props.search) return props.search;
 
@@ -469,7 +481,7 @@ export function Shell(props: {
   return (
     <div
       className={css({ display: "grid", h: "100vh", overflow: "hidden" })}
-      style={{ gridTemplateColumns: `${side} minmax(0, 1fr)` }}
+      style={{ gridTemplateColumns: fullWindow ? "minmax(0, 1fr)" : `${side} minmax(0, 1fr)` }}
     >
       <input
         ref={input}
@@ -500,27 +512,25 @@ export function Shell(props: {
           e.target.value = "";
         }}
       />
-      <Sidebar current={place} sub={sub} go={setPage} documents={archive.entries?.length ?? 0} narrow={narrow}>
-        <StatusBlock
-          size={narrow ? "rail" : page === "scrivania" ? "big" : "small"}
-          caption={props.printer.label}
-          view={view}
-          // Sulla pagina Stampante "Cambia stampante" c'è già, nella scheda
-          onChangePrinter={page === "stampante" ? undefined : onSearch}
-          locked={page === "stampante" ? undefined : locked}
-          onDetails={page === "scrivania" ? () => goInside("stampante") : undefined}
-        />
-      </Sidebar>
-      {/* Al centro dello spazio accanto alla barra laterale, nella barra del titolo */}
+      {page !== "editor" && <Sidebar current={page} go={setPage} documents={archive.entries?.length ?? 0} />}
+      {/* Al centro della barra del titolo, nello spazio accanto alla barra laterale */}
       <StatusPill
         view={view}
         onPrinter={() => goInside("stampante")}
         onOpenJob={() => goInside("editor")}
-        // Metà finestra più metà barra: lo spostamento con la barra a icone
-        // dell'editor è una trasformazione, che arriva con il cambio di pagina
+        // Metà finestra più metà barra: lo spostamento quando l'editor prende
+        // la finestra intera è una trasformazione, che arriva con il cambio di pagina
         style={{ left: "50%", transform: `translateX(calc(-50% + ${side} / 2))` }}
       />
-      {content}
+      {fullWindow ? (
+        content
+      ) : (
+        <div className={column}>
+          {/* La barra del titolo accanto alla barra laterale: da qui si trascina la finestra */}
+          <div data-titlebar data-tauri-drag-region className={titleBar} />
+          {content}
+        </div>
+      )}
       {copyOpen && page === "scrivania" && (
         <CopySheet scanner={scanner} copy={copy} run={run} state={state} onClose={closeCopy} onAnother={anotherCopy} />
       )}

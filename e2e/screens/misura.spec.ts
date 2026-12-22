@@ -43,12 +43,15 @@ test.describe("la misura degli spostamenti", () => {
     expect(await layoutError(page)).toMatch(/Stampa un file.*\(rimontato\)/);
   });
 
+  // Il nome è di quando c'era il blocco di stato: da T6 lo stato è la pillola,
+  // e la misura controlla la sua
   test("vede il blocco di stato che cambia misura", async ({ page }) => {
     await page.evaluate(() => {
-      const zone = document.querySelector<HTMLElement>('section[aria-label="Stato della stampante"]');
-      if (zone) zone.style.height = `${zone.offsetHeight - 20}px`;
+      const zone = document.querySelector<HTMLElement>('button[aria-label^="Stato della stampante"]');
+      if (!zone) throw new Error("manca la pillola");
+      zone.style.height = `${zone.offsetHeight - 20}px`;
     });
-    expect(await layoutError(page)).toMatch(/il blocco di stato ha cambiato misura/);
+    expect(await layoutError(page)).toMatch(/la pillola di stato ha cambiato misura/);
   });
 
   test("non vede niente se niente si muove", async ({ page }) => {

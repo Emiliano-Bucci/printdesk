@@ -146,6 +146,22 @@ test("documenti-molti: filtri, pannello e una nuova visita riusano le miniature 
   // Di nuovo in Documenti da un'altra pagina: l'editor in modalità scansione (lotto 4, T6)
   await goTo(page, "Scansione");
   await expect(scanPanelTitle(page)).toBeVisible();
+  // Dall'editor, a finestra intera (T6), si torna prima alla Scrivania, che
+  // chiede le miniature dei suoi recenti: da lì si contano solo quelle di Documenti
+  await clearCalls();
+  await goTo(page, "Scrivania");
+  const recentImgs = page.getByRole("region", { name: "Recenti" }).locator("img");
+  // Le richieste partono tutte insieme all'apertura: si aspetta che il conto resti fermo e le immagini siano arrivate
+  let last = -1;
+  await expect
+    .poll(async () => {
+      const n = await asked();
+      const loaded = await recentImgs.evaluateAll((imgs) => imgs.length > 0 && imgs.every((i) => (i as HTMLImageElement).complete));
+      const still = n === last;
+      last = n;
+      return n > 0 && still && loaded;
+    })
+    .toBe(true);
   await clearCalls();
   await goTo(page, "Documenti");
   await expectThumbnails(page, 24);

@@ -116,18 +116,26 @@ export async function lightLeftovers(page: Page): Promise<string[]> {
 const bar = (page: Page) => sidebar(page).filter({ has: sections(page) });
 const navButtons = (page: Page) => sections(page).getByRole("button");
 
-/** Le condizioni comuni di AC1: body, barra laterale e voci, niente colori chiari rimasti */
-export async function expectDark(page: Page) {
+/**
+ * Le condizioni comuni di AC1: body, barra laterale e voci, niente colori
+ * chiari rimasti. Nell'editor, a finestra intera (T6), la barra laterale non
+ * c'è: `{ sidebar: false }` controlla che manchi, e il resto
+ */
+export async function expectDark(page: Page, opts: { sidebar?: boolean } = {}) {
   await expect.poll(async () => colorsOf(page.locator("body")), { message: "body al buio" }).toMatchObject({ bg: DARK.zone, color: DARK.text });
 
-  const side = await colorsOf(bar(page));
-  expect(side.bg, "la barra laterale ha lo sfondo prussian scuro").toBe(DARK.prussian);
-  expect(side.image, "la barra laterale al buio è piena, senza la sfumatura del modo chiaro sopra").toBe("none");
+  if (opts.sidebar === false) {
+    await expect(sections(page)).toBeHidden();
+  } else {
+    const side = await colorsOf(bar(page));
+    expect(side.bg, "la barra laterale ha lo sfondo prussian scuro").toBe(DARK.prussian);
+    expect(side.image, "la barra laterale al buio è piena, senza la sfumatura del modo chiaro sopra").toBe("none");
 
-  await expect(navButtons(page)).toHaveCount(3);
-  for (const item of await navButtons(page).all()) {
-    const { color } = await colorsOf(item);
-    expect(NAV_TEXT, `voce "${await item.textContent()}" con testo ${color}`).toContain(color);
+    await expect(navButtons(page)).toHaveCount(3);
+    for (const item of await navButtons(page).all()) {
+      const { color } = await colorsOf(item);
+      expect(NAV_TEXT, `voce "${await item.textContent()}" con testo ${color}`).toContain(color);
+    }
   }
 
   await expect.poll(() => lightLeftovers(page), { message: "nessuno sfondo o testo del modo chiaro rimasto" }).toEqual([]);

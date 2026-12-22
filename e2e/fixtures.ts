@@ -17,7 +17,7 @@ export { expect, SCAN_NOW };
 
 // Gli aiuti che cercano gli elementi di un'area stanno in aiuti/<area>.ts:
 // qui si riesportano con lo stesso nome, così gli spec importano tutto da qui
-export { copyTile, goTo, printTile, scanTile, TILE_NAMES } from "./aiuti/scrivania";
+export { copyTile, desk, goTo, printTile, scanTile, TILE_NAMES } from "./aiuti/scrivania";
 export { scanButton, scanPanel, scanPanelTitle, statusLine } from "./aiuti/scansione";
 export { choosePages, editorClose, editorTitle, openMoreOptions, optionSwitch, printButton, sheetsBox } from "./aiuti/editor";
 export { cancelRun, resumeRun, runPanel, runSteps } from "./aiuti/stampa";
@@ -48,7 +48,8 @@ interface OpenOptions {
    */
   savedStatus?: boolean | ScenarioName;
   /**
-   * L'indirizzo da aprire: "/?barra-stretta" per la barra a icone.
+   * L'indirizzo da aprire. "/?barra-stretta" era la barra a icone: da T6
+   * non c'è più, e l'app mostra la Scrivania normale.
    * "/?modalita-scansione" (il parametro di prova di T5, tolto da T6) porta
    * all'editor in modalità scansione: se l'app non lo conosce più, mostra la
    * Scrivania e da lì si preme il riquadro Scansiona, come l'utente
@@ -93,12 +94,29 @@ async function openScanModeShim(page: Page) {
   await expect(scanPanelTitle(page)).toBeVisible();
 }
 
-/** La barra laterale: le voci e il blocco di stato */
+/**
+ * La barra laterale: solo le voci (T6, il blocco di stato non c'è più). La
+ * prima `complementary` della pagina: nell'editor è nascosta, e la
+ * `complementary` che resta è il pannello dell'editor
+ */
 export const sidebar = (page: Page) => page.getByRole("complementary");
-/** Il blocco di stato, in fondo alla barra laterale */
-export const zone = (page: Page) => page.getByRole("region", { name: "Stato della stampante" });
-/** La parola grande del blocco di stato ("Pronta", "In scansione") */
-export const zoneWord = (page: Page) => zone(page).getByRole("heading", { level: 1 });
+/**
+ * Lo stato della stampante: la pillola al centro della barra del titolo (T6,
+ * prima era il blocco di stato in fondo alla barra laterale). Lo stesso
+ * elemento di `pill`, con il nome di prima per gli spec che lo usano
+ */
+export const zone = (page: Page) => pill(page);
+/** La parola della pillola ("Pronta", "In scansione", "Stampa relazione.pdf"): `pillWord` */
+export const zoneWord = (page: Page) => pillWord(page);
+
+/**
+ * La barra del titolo, alta 52 px in cima alla finestra (`data-titlebar`, T6):
+ * nell'editor, a finestra intera, ha a sinistra `Chiudi`, il nome del file e
+ * il dettaglio ("3 pagine · A4 · dal Mac"), come la `.bar` delle tavole. Sta
+ * dentro il `main` dell'editor (nelle tavole `.main > .bar`): gli spec
+ * cercano il dettaglio e `Chiudi` anche da lì.
+ */
+export const titleBar = (page: Page) => page.locator("[data-titlebar]");
 
 /**
  * La pillola di stato al centro della barra del titolo (T5): un pulsante con
@@ -118,6 +136,17 @@ export type PillPart = "dot" | "word" | "detail" | "cartridge" | "arrow" | "prog
 export const pillPart = (page: Page, part: PillPart) => pill(page).locator(`[data-part="${part}"]`);
 /** Il riquadro che la pillola apre: inchiostro, stampa in corso, collegamenti */
 export const pillPanel = (page: Page) => page.getByRole("dialog", { name: "Stato della stampante" });
+
+/**
+ * La pagina Stampante dal riquadro della pillola: il collegamento «Stampante
+ * e manutenzione» (T6, prima «Dettagli e manutenzione» del blocco di stato)
+ */
+export async function openPrinterFromPill(page: Page) {
+  await pill(page).click();
+  const name = "Stampante e manutenzione";
+  const panel = pillPanel(page);
+  await panel.getByRole("button", { name, exact: true }).or(panel.getByRole("link", { name, exact: true })).click();
+}
 
 /** I colori del pallino della pillola, dalla tavola Sistema (tema chiaro) */
 export const PILL_DOT = {
@@ -172,9 +201,9 @@ export const BORDERLESS_NO = "Solo su carta fotografica. Con buste e Legal non s
  * Apre l'app all'ora fissa SCAN_NOW, o a quella dello scenario (nomi e date
  * delle scansioni sempre uguali, anche negli screenshot) e va a Documenti, o
  * con "Scansione" all'editor in modalità scansione (il riquadro Scansiona).
- * Dalla Scrivania il blocco di stato cambia misura (voluto, dopo un clic): la
- * misura degli spostamenti riparte da lì, così vale per tutto quello che la
- * pagina fa da sola.
+ * Il cambio di pagina (voluto, dopo un clic) sposta quello che c'è: la misura
+ * degli spostamenti riparte da lì, così vale per tutto quello che la pagina fa
+ * da sola.
  */
 export async function openSection(page: Page, section: "Scansione" | "Documenti", opts: OpenOptions = {}) {
   const scenario: Scenario | undefined = opts.scenario && SCENARIOS[opts.scenario];
@@ -221,7 +250,7 @@ export async function openPrint(page: Page, opts: OpenOptions & { file?: FilePay
   await expect(editorTitle(page, file.name)).toBeVisible();
   // Il file contato (o il motivo per cui non si apre): da qui il documento non cambia
   await expect(page.getByRole("main").getByText(/^(\d+ pagin[ae] · |Non si può stampare$)/)).toBeVisible({ timeout: 10_000 });
-  // Dalla Scrivania all'editor la barra diventa a icone (voluto, dopo un clic): da qui in poi niente si muove
+  // Dalla Scrivania all'editor la barra laterale se ne va (voluto, dopo un clic): da qui in poi niente si muove
   await restartLayoutWatch(page);
 }
 
@@ -325,7 +354,8 @@ declare global {
  *   pulsanti, campi e sezioni con un nome si riconoscono anche dal testo, così
  *   un salto si vede pure lì. Le posizioni sono in pixel interi
  *   (offsetTop/offsetLeft): sotto il mezzo pixel la misura non vede.
- * Registra anche le misure del blocco di stato, che non devono cambiare da sole.
+ * Registra anche le misure della pillola di stato (`zone`, prima il blocco di
+ * stato), che non devono cambiare da sole.
  */
 function watchLayout() {
   const shifts: Shift[] = [];
@@ -404,7 +434,8 @@ function watchLayout() {
           if (!previous.has(el)) fresh.push([el, key, b]);
         }
       }
-      const zoneEl = root.querySelector<HTMLElement>('section[aria-label="Stato della stampante"]');
+      // Lo stato della stampante: la pillola (T6), un pulsante "Stato della stampante: …"
+      const zoneEl = root.querySelector<HTMLElement>('button[aria-label^="Stato della stampante"]');
       if (zoneEl) {
         const size = `${zoneEl.offsetWidth}×${zoneEl.offsetHeight}`;
         if (zone[zone.length - 1] !== size) zone.push(size);
@@ -448,7 +479,7 @@ function watchLayout() {
   };
 }
 
-/** Nessuno spostamento dall'avvio a qui, e il blocco di stato sempre della stessa misura. */
+/** Nessuno spostamento dall'avvio a qui, e la pillola di stato sempre della stessa misura. */
 export async function expectNoLayoutShift(page: Page) {
   // Le ultime modifiche: animazioni finite, due fotogrammi, i layout-shift ancora in coda
   await settle(page);
@@ -458,7 +489,7 @@ export async function expectNoLayoutShift(page: Page) {
     cls: window.__layout.cls,
     zone: window.__layout.zone,
   }));
-  expect(zone.length, `il blocco di stato ha cambiato misura: ${zone.join(" → ")}`).toBeLessThanOrEqual(1);
+  expect(zone.length, `la pillola di stato ha cambiato misura: ${zone.join(" → ")}`).toBeLessThanOrEqual(1);
   expect(shifts, "elementi che si sono spostati").toEqual([]);
   expect(cls, `Cumulative Layout Shift (solo Chromium): ${sources.join("; ")}`).toBe(0);
 }
