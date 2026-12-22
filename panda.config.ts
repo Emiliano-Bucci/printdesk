@@ -330,6 +330,17 @@ export default defineConfig({
           sky: { value: "#B3D6C9" },
           bar: { value: "#E0A84A" },
         },
+        // Il ritaglio (tavole cp/ritaglio.html e cp/ritaglio-scuro.html): il palco,
+        // scuro nei due modi, la riga dei bordi trovati, il contorno del
+        // rettangolo e le scorciatoie in fondo
+        crop: {
+          stage: { value: { base: "#272B24", _dark: "#2A3532" } },
+          found: { value: { base: "rgba(47,133,90,.18)", _dark: "rgba(47,133,90,.18)" } },
+          foundText: { value: { base: "#BFE7CF", _dark: "#BFE7CF" } },
+          frame: { value: { base: "#A9D0C1", _dark: "#B3D6C9" } },
+          help: { value: { base: "#C0B7A8", _dark: "#BEC2BA" } },
+          key: { value: { base: "#FFFFFF", _dark: "#FFFFFF" } },
+        },
         // Il pannello Stampa dell'editor (tavole cp/editor.html, cp/editor-foto.html,
         // cp/editor-pagine.html e le loro scure): il filo dei preset, il
         // fondo dello scontrino e l'inchiostro nelle barre, con la parte che si

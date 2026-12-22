@@ -94,9 +94,10 @@ export interface EditorDraft extends PrintDraft {
    * Sostituisce la pagina con quella ritagliata (un JPEG con la sua densità):
    * finisce quando `doc` la mostra. I quarti di giro della pagina sono già nel
    * ritaglio e ripartono da zero. Rifiuta se il JPEG non si apre o se nel
-   * frattempo si è aperto un altro documento.
+   * frattempo si è aperto un altro documento. Se `needed` dice che il ritaglio
+   * non serve più (annullato mentre il JPEG si apriva) non cambia niente e dà false.
    */
-  setCrop: (page: number, jpeg: File) => Promise<void>;
+  setCrop: (page: number, jpeg: File, needed: () => boolean) => Promise<boolean>;
   /**
    * Tutte le pagine del documento, nell'ordine del documento, come JPEG alla
    * loro misura vera (pageImage, a CROP_DPI): quelle ritagliate con il loro
@@ -348,9 +349,13 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
   const rename = useCallback((named: string) => setName(named), []);
   const openArchived = useCallback((chosen: readonly File[], named: string) => choose(chosen, named), [choose]);
 
-  const setCrop = useCallback(async (page: number, jpeg: File) => {
+  const setCrop = useCallback(async (page: number, jpeg: File, needed: () => boolean) => {
     const mine = generation.current;
     const opened = await openDocument(jpeg);
+    if (!needed()) {
+      opened.release();
+      return false;
+    }
     if (generation.current !== mine || page < 1 || page > open.current.reduce((n, d) => n + d.pages, 0)) {
       opened.release();
       throw new Error("Il documento è cambiato: il ritaglio non vale più");
@@ -366,6 +371,7 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
       delete rest[page];
       return rest;
     });
+    return true;
   }, []);
 
   const pageJpegs = useCallback(async () => {

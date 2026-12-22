@@ -12,12 +12,15 @@ export function DocHead({
   detail,
   printing,
   onClose,
+  closeLabel = "Chiudi",
 }: {
   name: string;
   /** "3 pagine, A4, dal Mac", "3 pagine, PDF, da Documenti", o lo stato della stampa */
   detail: string;
   printing: boolean;
   onClose: () => void;
+  /** «Annulla» durante il ritaglio (tavola cp/ritaglio.html): torna all'editor, non alla Scrivania */
+  closeLabel?: string;
 }) {
   return (
     <header
@@ -29,7 +32,7 @@ export function DocHead({
       <div className={left}>
         <button type="button" className={closeButton} onClick={onClose}>
           <X size={16} strokeWidth={2} aria-hidden="true" />
-          Chiudi
+          {closeLabel}
         </button>
         <span aria-hidden="true" className={css({ flexShrink: 0, w: "1px", h: "20px", bg: "divider" })} />
         {/* Come la tavola: il dettaglio piccolo sta in una riga del testo di base (15 px, 1,4) */}

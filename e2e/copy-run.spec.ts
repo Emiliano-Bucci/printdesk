@@ -22,7 +22,6 @@ import type { Page } from "@playwright/test";
 import {
   backend,
   copyTile,
-  editorTitle,
   expect,
   holdJobs,
   openApp,
@@ -32,10 +31,12 @@ import {
   sentPages,
   setScenario,
   test,
+  titleBar,
   zoneWord,
   type ScenarioName,
 } from "./fixtures";
 import { cancelCopy, COPY_TEXT, copiesOut, holdWhenScanned, sheetClose } from "./aiuti/fotocopia";
+import { cropHeading, cropPanel, EDGES } from "./aiuti/ritaglio";
 
 /** Il foglio Fotocopia */
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Fotocopia" });
@@ -54,11 +55,6 @@ const makeButton = (page: Page) => sheet(page).getByRole("button", { name: /^Fai
  * copie», contate in copie e non più in fogli
  */
 const finishedLine = (page: Page, copies: number) => sheet(page).getByText(copiesOut(copies));
-
-/** La riga dei bordi del ritaglio, trovati o no */
-const EDGES = /^(Bordi del foglio trovati|Bordi non trovati)/;
-const cropHeading = (page: Page) => page.getByRole("heading", { name: "Ritaglia e raddrizza" });
-const cropPanel = (page: Page) => page.getByRole("complementary").filter({ has: cropHeading(page) });
 
 /** I comandi arrivati al finto backend, nell'ordine, con gli argomenti che servono qui */
 interface SeenCall {
@@ -193,10 +189,10 @@ test("fotocopia-vedere-prima: con Fammela vedere prima il foglio si chiude e l'e
   await makeButton(page).click();
   // Il foglio si chiude e l'editor si apre con la scansione temporanea, chiamata "Fotocopia"
   await expect(sheet(page)).toHaveCount(0, { timeout: 10_000 });
-  await expect(editorTitle(page, /^Fotocopia(\.(jpg|jpeg|pdf))?$/)).toBeVisible({ timeout: 10_000 });
 
-  // Il ritaglio aperto sulla prima pagina, con la riga dei bordi
-  await expect(cropHeading(page)).toBeVisible();
+  // Il ritaglio aperto sulla prima pagina, con il nome del documento sotto il titolo e la riga dei bordi
+  await expect(cropHeading(page)).toBeVisible({ timeout: 10_000 });
+  await expect(titleBar(page).getByText(/^Fotocopia(\.(jpg|jpeg|pdf))?$/)).toBeVisible();
   await expect(cropPanel(page)).toBeVisible();
   const edges = page.getByRole("main").getByText(EDGES);
   await expect(edges).toBeVisible({ timeout: 10_000 });

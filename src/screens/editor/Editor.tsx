@@ -332,15 +332,19 @@ export function Editor({
         overflow: "hidden",
       })}
     >
-      <DocHead name={name} detail={detail} printing={running} onClose={onClose} />
+      {cropPage === null ? (
+        <DocHead name={name} detail={detail} printing={running} onClose={onClose} />
+      ) : (
+        <DocHead name={`Ritaglia la pagina ${cropPage}`} detail={name} printing={false} onClose={() => setCropping(null)} closeLabel="Annulla" />
+      )}
       {cropPage !== null && (
         <CropStage
           doc={draft.doc}
           page={cropPage}
           position={order.includes(cropPage) ? `Pagina ${order.indexOf(cropPage) + 1} di ${order.length}` : `Pagina ${cropPage}`}
           turns={draft.turns[cropPage] ?? 0}
-          onApply={async (jpeg) => {
-            await draft.setCrop(cropPage, jpeg);
+          onApply={async (jpeg, needed) => {
+            if (!(await draft.setCrop(cropPage, jpeg, needed))) return;
             setSelected(cropPage);
             setCropping(null);
           }}

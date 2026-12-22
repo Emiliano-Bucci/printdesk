@@ -48,6 +48,7 @@ import {
   test,
   zoneWord,
 } from "./fixtures";
+import { cropButton, cropHeading, cropPanel, cropSize, EDGES, openCrop } from "./aiuti/ritaglio";
 
 const [bolletta, , contratto] = ARCHIVE;
 /** relazione.pdf, la stampa archiviata dello scenario "documenti-stampe" */
@@ -143,31 +144,6 @@ const docHead = (page: Page) =>
 
 // ——— Il ritaglio ———
 
-const toolbar = (page: Page) => page.getByRole("toolbar", { name: "Pagina sul foglio" });
-const cropButton = (page: Page) => toolbar(page).getByRole("button", { name: "Ritaglia" });
-const cropHeading = (page: Page) => page.getByRole("heading", { name: "Ritaglia e raddrizza" });
-const cropPanel = (page: Page) => page.getByRole("complementary").filter({ has: cropHeading(page) });
-/** La riga che dice com'è andata la ricerca dei bordi */
-const EDGES = /^(Bordi del foglio trovati|Bordi non trovati)/;
-
-/** Il numero di un campo delle misure del ritaglio, in mm */
-async function mm(page: Page, label: RegExp): Promise<number> {
-  const field = cropPanel(page).getByLabel(label);
-  const raw = await field.evaluate((el) => ("value" in el && typeof el.value === "string" ? el.value : (el.textContent ?? "")));
-  const n = Number.parseInt(raw.replace(/[^\d]/g, ""), 10);
-  expect(Number.isFinite(n), `misura non leggibile: "${raw}"`).toBe(true);
-  return n;
-}
-const measures = async (page: Page) => ({ width: await mm(page, /larg/i), height: await mm(page, /alt/i) });
-
-/** Apre il ritaglio sulla pagina mostrata e aspetta la ricerca dei bordi */
-async function openCrop(page: Page) {
-  await expect(cropButton(page)).toBeEnabled();
-  await cropButton(page).click();
-  await expect(cropHeading(page)).toBeVisible();
-  await expect(page.getByText(EDGES)).toBeVisible({ timeout: 10_000 });
-}
-
 /**
  * Ritaglia in un quadrato (proporzione 1:1) la pagina già nel ritaglio, o
  * quella mostrata, e applica. Restituisce le misure applicate, in mm.
@@ -178,11 +154,11 @@ async function cropSquare(page: Page) {
   await cropPanel(page).getByRole("button", { name: "1:1", exact: true }).click();
   await expect
     .poll(async () => {
-      const s = await measures(page);
+      const s = await cropSize(page);
       return Math.abs(s.width - s.height);
     })
     .toBeLessThanOrEqual(1);
-  const size = await measures(page);
+  const size = await cropSize(page);
   await cropPanel(page).getByRole("button", { name: "Applica" }).click();
   await expect(cropHeading(page)).toHaveCount(0);
   await expect(cropButton(page)).toBeVisible();

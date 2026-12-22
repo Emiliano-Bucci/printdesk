@@ -1,4 +1,4 @@
-// Il ritaglio di una pagina nell'editor (design/proposte-ux/b3-editor-ritaglio.html):
+// Il ritaglio di una pagina nell'editor (design/proposte-ux/cp/ritaglio.html):
 // l'immagine della pagina alla sua misura vera, la ricerca dei bordi del foglio
 // in un worker, e il rettangolo da tenere con le proporzioni, i quarti di giro e
 // il raddrizzamento. La geometria è quella di crop.ts, in pixel della pagina.
@@ -8,7 +8,7 @@ import type { Edges, EdgesRequest, EdgesResponse, Point } from "./edges";
 import { cropImage, pageImage, type PageDocument } from "./pages";
 
 const MM_PER_INCH = 25.4;
-/** Il passo dei pulsanti di Raddrizza, in gradi */
+/** Il passo delle frecce sul cursore di Raddrizza, in gradi */
 export const STRAIGHTEN_STEP = 0.1;
 
 /** Come si ritaglia: quarti di giro, raddrizzamento e il rettangolo scelto (prima di farlo stare nella pagina) */
@@ -125,8 +125,18 @@ function resized(page: Size, rect: Rect, width: number, height: number): Rect {
   return { x: clamp(cx - w / 2, 0, page.width - w), y: clamp(cy - h / 2, 0, page.height - h), width: Math.min(w, page.width), height: Math.min(h, page.height) };
 }
 
-/** Com'è andata l'ultima ricerca dei bordi: null dopo Ripristina */
-export type CropNotice = { kind: "searching" } | { kind: "found"; angle: number } | { kind: "not-found" } | null;
+/**
+ * Com'è andata la ricerca dei bordi, e se la pagina è raddrizzata su di loro
+ * (found) o no (available: li si è trovati, ma si è scelto altro). null prima
+ * della ricerca
+ */
+export type CropNotice = { kind: "searching" } | { kind: "found"; angle: number } | { kind: "available" } | { kind: "not-found" } | null;
+
+/** I bordi trovati, in pixel dell'immagine non girata, e di quanto raddrizzano la pagina */
+interface Sheet {
+  edges: Edges;
+  angle: number;
+}
 
 export interface CropSource {
   /** L'immagine della pagina, non girata */
@@ -148,9 +158,7 @@ export interface CropView {
   rect: Rect | null;
   mm: { width: number; height: number; nearA4: boolean } | null;
   notice: CropNotice;
-  /** La ricerca dei bordi è in corso */
-  searching: boolean;
-  /** L'ultima ricerca ha trovato i bordi */
+  /** I bordi del foglio sono stati trovati: ci si può tornare */
   found: boolean;
   setRatio: (ratio: Ratio) => void;
   turn: (turn: Turn) => void;
@@ -159,7 +167,9 @@ export interface CropView {
   setRect: (rect: Rect) => void;
   /** Larghezza o altezza scritte in millimetri */
   setSize: (side: "width" | "height", mm: number) => void;
-  detect: () => void;
+  /** Rimette il rettangolo sui bordi trovati, raddrizzato */
+  backToEdges: () => void;
+  /** La pagina intera, dritta e girata come nell'anteprima */
   reset: () => void;
   /** Il JPEG della pagina ritagliata */
   crop: (name: string) => Promise<File>;
@@ -215,18 +225,17 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<CropSource | null>(null);
   const [geometry, setGeometry] = useState<Geometry | null>(null);
-  const [notice, setNoticeState] = useState<CropNotice>(null);
-  const noticeRef = useRef<CropNotice>(null);
-  const setNotice = (n: CropNotice) => {
-    noticeRef.current = n;
-    setNoticeState(n);
-  };
+  const [searched, setSearched] = useState<"no" | "searching" | "done">("no");
   const bitmap = useRef<ImageBitmap | null>(null);
   const sourceRef = useRef<CropSource | null>(null);
   const geometryRef = useRef<Geometry | null>(null);
   geometryRef.current = geometry;
   const startTurns = useRef(turns);
   startTurns.current = turns;
+  // I bordi trovati: ci si torna senza cercarli di nuovo
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  // Si è già scelto qualcosa: la ricerca che finisce non lo cambia
+  const touched = useRef(false);
   // Solo l'ultima ricerca conta
   const search = useRef(0);
 
@@ -235,13 +244,17 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
     const src = sourceRef.current;
     if (!image || !src) return;
     const mine = ++search.current;
-    setNotice({ kind: "searching" });
+    touched.current = false;
+    setSearched("searching");
     // Una ricerca che non riesce (la pagina chiusa nel frattempo) non trova niente
     void findSheet(image).catch((): Edges => ({ found: false })).then((edges) => {
       if (search.current !== mine || bitmap.current !== image) return;
       const g = fromEdges(edges, src, geometryRef.current?.turns ?? 0, src.dpi);
+      setSheet(edges.found ? { edges, angle: g.angle } : null);
+      setSearched("done");
+      if (touched.current) return;
+      geometryRef.current = g;
       setGeometry(g);
-      setNotice(edges.found ? { kind: "found", angle: g.angle } : { kind: "not-found" });
     });
   }, []);
 
@@ -254,7 +267,8 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
     setError(null);
     setSource(null);
     setGeometry(null);
-    setNotice(null);
+    setSheet(null);
+    setSearched("no");
     void (async () => {
       const drawn = await pageImage(doc, page, ctrl.signal);
       const decoded = await createImageBitmap(drawn.jpeg);
@@ -293,15 +307,12 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
   const size = source ? turnedSize(source, geometry?.turns ?? 0) : null;
   const rect = size && geometry ? fitted(size, geometry) : null;
 
-  /** Cambia la geometria; un cambio a mano ferma una ricerca in corso */
+  /** Cambia la geometria a mano: una ricerca in corso continua, ma non la tocca più */
   const change = useCallback((next: (g: Geometry, page: Size) => Geometry) => {
     const src = sourceRef.current;
     const g = geometryRef.current;
     if (!src || !g) return;
-    if (noticeRef.current?.kind === "searching") {
-      search.current++;
-      setNotice(null);
-    }
+    touched.current = true;
     const updated = next(g, turnedSize(src, g.turns));
     geometryRef.current = updated;
     setGeometry(updated);
@@ -354,14 +365,21 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
     [change],
   );
 
+  const backToEdges = useCallback(() => {
+    const src = sourceRef.current;
+    if (!src || !sheet) return;
+    const g = fromEdges(sheet.edges, src, geometryRef.current?.turns ?? 0, src.dpi);
+    geometryRef.current = g;
+    setGeometry(g);
+  }, [sheet]);
+
   const reset = useCallback(() => {
     const src = sourceRef.current;
     if (!src) return;
-    search.current++;
+    touched.current = true;
     const g = wholePage(src, ((startTurns.current % 4) + 4) % 4);
     geometryRef.current = g;
     setGeometry(g);
-    setNotice(null);
   }, []);
 
   const crop = useCallback(async (name: string) => {
@@ -373,6 +391,11 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
     return new File([jpeg], name, { type: "image/jpeg" });
   }, []);
 
+  let notice: CropNotice = null;
+  if (searched === "searching") notice = { kind: "searching" };
+  else if (searched === "done" && !sheet) notice = { kind: "not-found" };
+  else if (sheet) notice = geometry?.angle === sheet.angle ? { kind: "found", angle: sheet.angle } : { kind: "available" };
+
   return {
     phase,
     error,
@@ -382,14 +405,13 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
     rect,
     mm: rect && source ? measureMm(rect, source.dpi) : null,
     notice,
-    searching: notice?.kind === "searching",
-    found: notice?.kind === "found",
+    found: !!sheet,
     setRatio,
     turn,
     setAngle,
     setRect,
     setSize,
-    detect,
+    backToEdges,
     reset,
     crop,
   };
