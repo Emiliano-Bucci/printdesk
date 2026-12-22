@@ -11,13 +11,23 @@
 // `__e2e.tempScans` (mai in `__e2e.archive`) e segna in ogni `__e2e.calls`
 // quando il comando ha finito (`doneAt`), per l'ordine start_scan,
 // read_document, print_page.
+//
+// T11 (tavole cp/fotocopia-incorso e cp/fotocopia-finita, catalogo
+// docs/design/catalogo/fotocopia.md): durante la copia le scelte lasciano il
+// posto ai passi «Scansione» e «Stampa» con il loro avanzamento, «Puoi
+// chiudere: la copia continua.» e «Annulla la copia»; Chiudi ed Esc chiudono
+// il foglio e la copia continua nella pillola. Alla fine «Sono uscite N
+// copie», «Un'altra copia» e «Fatto».
 import type { Page } from "@playwright/test";
 import {
   backend,
   copyTile,
   editorTitle,
   expect,
+  holdJobs,
   openApp,
+  pillDetail,
+  pillWord,
   printButton,
   sentPages,
   setScenario,
@@ -25,6 +35,7 @@ import {
   zoneWord,
   type ScenarioName,
 } from "./fixtures";
+import { cancelCopy, COPY_TEXT, copiesOut, holdWhenScanned, sheetClose } from "./aiuti/fotocopia";
 
 /** Il foglio Fotocopia */
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Fotocopia" });
@@ -33,15 +44,16 @@ const source = (page: Page, name: "Dal vetro" | "Dall'alimentatore") =>
 const color = (page: Page, name: "A colori" | "Bianco e nero") =>
   sheet(page).getByRole("group", { name: "Colore" }).getByRole("button", { name, exact: true });
 const more = (page: Page) => sheet(page).getByRole("button", { name: "Una copia in più" });
-const previewSwitch = (page: Page) => sheet(page).getByRole("switch", { name: "Fammela vedere prima" });
+// T11: l'interruttore si chiama «Prima fammela vedere» (tavola cp/fotocopia)
+const previewSwitch = (page: Page) => sheet(page).getByRole("switch", { name: "Prima fammela vedere" });
 /** Il pulsante in fondo: "Fai 1 copia", "Fai 2 copie" */
 const makeButton = (page: Page) => sheet(page).getByRole("button", { name: /^Fai \d+ copi[ae]$/ });
 
-/** La riga di fine copia (note di T4): "Copia finita: N fogli stampati." o "1 foglio stampato." */
-const finishedLine = (page: Page, sheets: number) =>
-  sheet(page).getByText(sheets === 1 ? "Copia finita: 1 foglio stampato." : `Copia finita: ${sheets} fogli stampati.`, {
-    exact: true,
-  });
+/**
+ * La riga di fine copia. T11 (tavola cp/fotocopia-finita): «Sono uscite N
+ * copie», contate in copie e non più in fogli
+ */
+const finishedLine = (page: Page, copies: number) => sheet(page).getByText(copiesOut(copies));
 
 /** La riga dei bordi del ritaglio, trovati o no */
 const EDGES = /^(Bordi del foglio trovati|Bordi non trovati)/;
@@ -155,7 +167,8 @@ test("fotocopia-alimentatore-tre-fogli: 3 fogli dall'alimentatore e 1 copia mand
 
   await makeButton(page).click();
   await expect.poll(() => sentPages(page).then((p) => p.length), { timeout: 20_000 }).toBe(3);
-  await expect(finishedLine(page, 3)).toBeVisible({ timeout: 20_000 });
+  // Una copia sola, da 3 fogli
+  await expect(finishedLine(page, 1)).toBeVisible({ timeout: 20_000 });
 
   const scans = (await seenCalls(page)).filter((c) => c.cmd === "start_scan");
   expect(scans).toHaveLength(1);
@@ -211,19 +224,17 @@ test("fotocopia-vedere-prima: con Fammela vedere prima il foglio si chiude e l'e
   await expectDocumentsUnchanged(page, before);
 });
 
-test("fotocopia-alimentatore-vuoto: con l'alimentatore vuoto Fai 1 copia mostra nel foglio l'errore e non stampa", async ({ page }) => {
+test("fotocopia-alimentatore-vuoto: con l'alimentatore vuoto Fai 1 copia è spento, la copia non parte e non stampa", async ({ page }) => {
   await openSheet(page, "alimentatore-vuoto");
   const before = await documents(page);
   await chooseFeeder(page, "L'alimentatore è vuoto: metti i fogli a faccia in su.");
   await expect(makeButton(page)).toHaveText("Fai 1 copia");
 
-  await makeButton(page).click();
-  await expect(sheet(page).getByText("Non ci sono fogli nell'alimentatore. Mettili a faccia in su e riprova.", { exact: true })).toBeVisible({
-    timeout: 10_000,
-  });
-  // Le scelte restano, e si può riprovare
+  // T11 (tavola cp/fotocopia-alimentatore): spento finché l'alimentatore è vuoto
+  await expect(makeButton(page)).toBeDisabled();
+  // Le scelte restano
   await expect(source(page, "Dall'alimentatore")).toHaveAttribute("aria-pressed", "true");
-  await expect(makeButton(page)).toBeEnabled();
+  expect(await countOf(page, "start_scan")).toBe(0);
   expect(await countOf(page, "print_page")).toBe(0);
   expect(await sentPages(page)).toHaveLength(0);
   await expectDocumentsUnchanged(page, before);
@@ -299,4 +310,134 @@ test("fotocopia-doppio-clic: premere due volte di fila Fai 2 copie fa partire st
   expect(await countOf(page, "start_scan"), "start_scan una volta sola").toBe(1);
   // Una copia sola da 2 fogli, non due copie
   expect(await sentPages(page)).toHaveLength(2);
+});
+
+/** Il foglio con 2 copie dal vetro, la copia partita e ferma alla stampa della copia 1 */
+async function startHeldCopy(page: Page) {
+  await openSheet(page);
+  await more(page).click();
+  await expect(makeButton(page)).toHaveText("Fai 2 copie");
+  await holdWhenScanned(page);
+  await makeButton(page).click();
+}
+
+// T11/AC3
+test("fotocopia: in corso — i passi Scansione e Stampa con il loro avanzamento, Puoi chiudere: la copia continua. e Annulla la copia", async ({
+  page,
+}) => {
+  await startHeldCopy(page);
+  const dialog = sheet(page);
+
+  // I due passi, ognuno con il suo avanzamento: la scansione fatta, la stampa alla copia 1 di 2
+  const scanStep = dialog.getByText("Scansione", { exact: true });
+  const scanProgress = dialog.getByText("Pagina 1 di 1", { exact: true });
+  const printStep = dialog.getByText("Stampa", { exact: true });
+  const printProgress = dialog.getByText("Copia 1 di 2", { exact: true });
+  await expect(printProgress).toBeVisible({ timeout: 15_000 });
+  await expect(scanStep).toBeVisible();
+  await expect(scanProgress).toBeVisible();
+  await expect(printStep).toBeVisible();
+  // Prima la scansione, poi la stampa; l'avanzamento sotto il suo passo
+  const [scanBox, scanProgressBox, printBox, printProgressBox] = await Promise.all(
+    [scanStep, scanProgress, printStep, printProgress].map((l) => l.boundingBox()),
+  );
+  expect(scanBox && scanProgressBox && printBox && printProgressBox, "i passi hanno un riquadro").toBeTruthy();
+  expect(scanBox!.y).toBeLessThan(scanProgressBox!.y);
+  expect(scanProgressBox!.y).toBeLessThan(printBox!.y);
+  expect(printBox!.y).toBeLessThan(printProgressBox!.y);
+
+  // In fondo la riga che dice che si può chiudere, e l'unico modo di fermarla
+  await expect(dialog.getByText(COPY_TEXT.canClose, { exact: true })).toBeVisible();
+  await expect(cancelCopy(page)).toBeEnabled();
+  // Chiudi si può usare: la copia continua
+  await expect(sheetClose(page)).toBeEnabled();
+
+  // Le scelte hanno lasciato il posto ai passi; via i testi di oggi
+  await expect(dialog.getByRole("group", { name: "Da dove" })).toHaveCount(0);
+  await expect(makeButton(page)).toHaveCount(0);
+  await expect(dialog.getByText("Preparo la copia…")).toHaveCount(0);
+
+  await holdJobs(page, false);
+  await expect(finishedLine(page, 2)).toBeVisible({ timeout: 20_000 });
+  expect(await sentPages(page)).toHaveLength(2);
+});
+
+// T11/AC4
+test("fotocopia: finita — Sono uscite 2 copie con Un'altra copia e Fatto; Un'altra copia torna alle scelte con gli stessi valori, Fatto chiude", async ({
+  page,
+}) => {
+  await openSheet(page);
+  await more(page).click();
+  await color(page, "A colori").click();
+  await expect(makeButton(page)).toHaveText("Fai 2 copie");
+  await makeButton(page).click();
+
+  const dialog = sheet(page);
+  await expect(dialog.getByText("Sono uscite 2 copie", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(dialog.getByText(COPY_TEXT.originalOnGlass, { exact: true })).toBeVisible();
+  const another = dialog.getByRole("button", { name: "Un'altra copia", exact: true });
+  const done = dialog.getByRole("button", { name: "Fatto", exact: true });
+  await expect(another).toBeEnabled();
+  await expect(done).toBeEnabled();
+  expect(await sentPages(page)).toHaveLength(2);
+  // Il messaggio al posto delle scelte; via la riga di oggi
+  await expect(dialog.getByRole("group", { name: "Da dove" })).toHaveCount(0);
+  await expect(dialog.getByText(/^Copia finita:/)).toHaveCount(0);
+
+  // «Un'altra copia» torna alle scelte con gli stessi valori
+  await another.click();
+  await expect(dialog.getByText("Sono uscite 2 copie", { exact: true })).toHaveCount(0);
+  await expect(makeButton(page)).toHaveText("Fai 2 copie");
+  await expect(makeButton(page)).toBeEnabled();
+  await expect(source(page, "Dal vetro")).toHaveAttribute("aria-pressed", "true");
+  await expect(color(page, "A colori")).toHaveAttribute("aria-pressed", "true");
+
+  // Un'altra copia uguale, poi «Fatto» chiude il foglio e riporta il focus sul riquadro
+  await makeButton(page).click();
+  await expect(done).toBeVisible({ timeout: 20_000 });
+  expect(await sentPages(page)).toHaveLength(4);
+  await done.click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(copyTile(page)).toBeFocused();
+});
+
+// T11/AC5
+test("fotocopia: chiusa mentre copia — chiuso il foglio, la copia continua e resta nella pillola fino alla fine", async ({ page }) => {
+  await startHeldCopy(page);
+  await expect(pillWord(page)).toHaveText("Fotocopia", { timeout: 15_000 });
+  await expect(pillDetail(page)).toHaveText(/^copia [12] di 2$/);
+
+  // Chiudi si può usare durante la copia, e chiude il foglio
+  await expect(sheetClose(page)).toBeEnabled();
+  await sheetClose(page).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(copyTile(page)).toBeFocused();
+
+  // La copia non si è fermata: è nella pillola
+  await expect(pillWord(page)).toHaveText("Fotocopia");
+  await expect(pillDetail(page)).toHaveText(/^copia [12] di 2$/);
+
+  // Liberati i lavori, la copia arriva in fondo: tutte e due le copie, senza riaprire il foglio
+  await holdJobs(page, false);
+  await expect.poll(() => sentPages(page).then((p) => p.length), { timeout: 20_000 }).toBe(2);
+  await expect(pillWord(page)).toHaveText("Pronta", { timeout: 20_000 });
+  expect(await countOf(page, "print_page")).toBe(2);
+  expect(await countOf(page, "start_scan")).toBe(1);
+  await expect(sheet(page)).toHaveCount(0);
+});
+
+// T11/AC5, con Esc: come Chiudi, il foglio si chiude e la copia continua
+test("fotocopia-esc-mentre-copia: Esc durante la copia chiude il foglio e la copia arriva in fondo", async ({ page }) => {
+  await startHeldCopy(page);
+  await expect(pillWord(page)).toHaveText("Fotocopia", { timeout: 15_000 });
+  // La pillola dice «Fotocopia» già mentre legge l'originale: si preme Esc quando
+  // la stampa è partita e i lavori sono trattenuti, se no holdJobs(false) arriva prima
+  await expect(pillDetail(page)).toHaveText(/^copia [12] di 2$/, { timeout: 15_000 });
+  await page.keyboard.press("Escape");
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(pillWord(page)).toHaveText("Fotocopia");
+
+  await holdJobs(page, false);
+  await expect.poll(() => sentPages(page).then((p) => p.length), { timeout: 20_000 }).toBe(2);
+  await expect(pillWord(page)).toHaveText("Pronta", { timeout: 20_000 });
 });

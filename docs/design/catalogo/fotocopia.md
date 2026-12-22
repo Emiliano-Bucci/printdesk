@@ -11,8 +11,8 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Task: T11
 - Task scuro: T29
 - Dati: carta `defaultMedia: "A4"`
-- Testi: «Foglio sul vetro a faccia in giù, nell'angolo con la freccia. Più fogli? Usa l'alimentatore.»; «Da dove: Dal vetro · Dall'alimentatore», «Copie», «Colore: A colori · Bianco e nero», «Prima fammela vedere · Si apre nell'editor: ritagli, poi stampi», «Annulla» e «Fai 1 copia»; oggi «Fammela vedere prima» e «Foglio sul vetro»
-- Layout: foglio di 680 × 470 con il disegno del vetro a sinistra e le righe delle opzioni a destra, pulsanti in fondo a destra; oggi un foglio a colonna sola
+- Testi: «Foglio sul vetro a faccia in giù, nell'angolo con la freccia. Più fogli? Usa l'alimentatore.»; «Da dove: Dal vetro · Dall'alimentatore», «Copie», «Colore: A colori · Bianco e nero», «Prima fammela vedere · Si apre nell'editor: ritagli, poi stampi», «Annulla» e «Fai 1 copia»; prima di T11 «Fammela vedere prima» e «Foglio sul vetro»
+- Layout: foglio di 680 × 470 con il disegno del vetro a sinistra e le righe delle opzioni a destra, pulsanti in fondo a destra (nell'app a metà della Scrivania, a destra della barra laterale, e a 110 px dall'alto in una finestra alta 720); prima di T11 un foglio a colonna sola
 - Componenti: segmenti per Da dove e Colore, contatore delle copie, interruttore, pulsante secondario e primario
 - Stati: l'interruttore spento; il pulsante dice il numero di copie
 - Test: fotocopia
@@ -26,7 +26,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Task: T11
 - Task scuro: T29
 - Dati: l'alimentatore `adf: "empty"`
-- Testi: «Fogli a faccia in su nell'alimentatore, fino a 35.» e la riga dello stato dell'alimentatore vuoto sopra i pulsanti; oggi «L'alimentatore è vuoto: metti i fogli a faccia in su.»
+- Testi: «Fogli a faccia in su nell'alimentatore, fino a 35.» e la riga dello stato dell'alimentatore vuoto sopra i pulsanti, «L'alimentatore è vuoto: metti i fogli a faccia in su.»; prima di T11 quella riga stava sotto il disegno
 - Layout: il disegno a sinistra mostra l'alimentatore al posto del vetro
 - Componenti: riga d'avviso ambra sopra i pulsanti
 - Stati: «Fai 1 copia» spento finché l'alimentatore è vuoto
@@ -40,7 +40,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Task: T11
 - Task scuro: T29
 - Dati: carta `defaultMedia: "A4"`
-- Testi: pillola «copia 1 di 2»; passi «Scansione · Pagina 1 di 1» e «Stampa · Copia 1 di 2»; «Puoi chiudere: la copia continua.» e «Annulla la copia»; oggi «Preparo la copia…» e «Non durante la copia: fermala con Annulla»
+- Testi: pillola «copia 1 di 2»; passi «Scansione · Pagina 1 di 1» e «Stampa · Copia 1 di 2»; «Puoi chiudere: la copia continua.» e «Annulla la copia»; durante la scansione il passo Scansione dice come va (come la scansione) e Stampa «2 copie, dopo la scansione»; con più pagine Stampa aggiunge «· pagina N di M»; prima di T11 «Preparo la copia…» e «Non durante la copia: fermala con Annulla»
 - Layout: le opzioni lasciano il posto ai due passi con l'avanzamento
 - Componenti: righe di avanzamento, pulsante «Annulla la copia»
 - Stati: il foglio si chiude e la copia continua (la pillola la segue); un secondo lavoro dalla Scrivania resta impedito finché la copia gira
@@ -54,7 +54,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Task: T11
 - Task scuro: T29
 - Dati: carta `defaultMedia: "A4"`
-- Testi: «Sono uscite 2 copie», «Il foglio originale è ancora sul vetro.», «Un'altra copia» e «Fatto»
+- Testi: «Sono uscite 2 copie», «Il foglio originale è ancora sul vetro.», «Un'altra copia» e «Fatto»; con una copia «È uscita 1 copia», dall'alimentatore «Gli originali sono usciti dall'alimentatore.»
 - Layout: messaggio al posto delle opzioni, pulsanti in fondo a destra
 - Componenti: segno di fatto verde, pulsante secondario e primario
 - Stati: «Un'altra copia» torna alle opzioni con gli stessi valori
@@ -131,7 +131,7 @@ Il foglio Fotocopia sopra la Scrivania: dal vetro, dall'alimentatore, in corso, 
 - Scenario: nuovo: senza-alimentatore
 - Passi: aprire Fotocopia con le capacità dello scanner senza `adf`
 - Task: T11
-- Testi: via «Questa stampante non ha l'alimentatore»
+- Testi: via «Questa stampante non ha l'alimentatore» (T11: la riga Da dove non si mostra quando le capacità dello scanner dicono che non c'è l'alimentatore)
 - Layout: la riga Da dove sparisce, il resto sale
 - Componenti: niente segmento Da dove
 - Stati: si copia solo dal vetro
