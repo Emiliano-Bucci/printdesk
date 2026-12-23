@@ -76,7 +76,7 @@ test("Apri e Mostra nel Finder passano l'id giusto", async ({ page }) => {
   expect(await backend(page, "opened")).toEqual([]);
 });
 
-test("Scrivania: Modifica apre un documento recente nell'editor con il suo id, Tutti i documenti porta all'elenco", async ({ page }) => {
+test("Scrivania: Apri apre un documento recente nell'editor con il suo id, Tutti i documenti porta all'elenco", async ({ page }) => {
   await openApp(page, { scenario: "archivio" });
   const recent = page.getByRole("region", { name: "Recenti" });
   await expect(recent.locator("img")).toHaveCount(3);
@@ -84,7 +84,7 @@ test("Scrivania: Modifica apre un documento recente nell'editor con il suo id, T
   await expect(page.getByRole("heading", { name: "Documenti", level: 2 })).toBeVisible();
 
   await goTo(page, "Scrivania");
-  await recent.getByRole("button", { name: /^Modifica Bolletta luce/ }).click();
+  await recent.getByRole("button", { name: /^Apri Bolletta luce/ }).click();
   await expect.poll(() => readIds(page)).toEqual([bolletta.id]);
   await expect(editorTitle(page, /^Bolletta luce(\.pdf)?$/)).toBeVisible();
   expect(await backend(page, "opened")).toEqual([]);

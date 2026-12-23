@@ -2,8 +2,9 @@
 // l'editor: a sinistra i fogli, al centro quello che si guarda con i suoi elementi, a destra il pannello.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { css } from "../../../styled-system/css";
+import { ArrivedNotice } from "../../components/ArrivedNotice";
 import { DropCover } from "../../components/DropCover";
-import { Dialog } from "../../components/Reveal";
+import { Dialog, Unfold } from "../../components/Reveal";
 import { openSheets } from "../../lib/composeSheet";
 import { MAX_SHEETS, setPaper, sheetSize, usedSources, type AreaOf } from "../../lib/composition";
 import { documentTitle } from "../../lib/documents";
@@ -17,6 +18,7 @@ import type { CompositionState } from "../../lib/useComposition";
 import { useDuplexSetup } from "../../lib/useDuplexSetup";
 import { useFileDrop } from "../../lib/useFileDrop";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
+import type { DocumentPages } from "../../lib/usePrintDraft";
 import type { PrintRun } from "../../lib/usePrintRun";
 import type { ScannerState } from "../../lib/useScanner";
 import { usePrintSettings } from "../../lib/usePrintSettings";
@@ -56,6 +58,10 @@ export function Compose({
   borderless,
   state,
   blocked,
+  bringing,
+  onBrought,
+  arrived,
+  replaces,
   onClose,
 }: {
   /** La composizione aperta: la tiene Shell, perché durante la stampa si può uscire e tornare */
@@ -75,6 +81,13 @@ export function Compose({
   state: PrinterStatusState;
   /** Perché ora non si stampa: un'altra stampa o una scansione in corso */
   blocked?: string;
+  /** Le pagine portate dall'editor, da mettere sul foglio appena si apre; prese, si chiama `onBrought` */
+  bringing: Promise<DocumentPages> | null;
+  onBrought: () => void;
+  /** I file arrivati dal Mac mentre si compone: aspettano la chiusura, o si mettono qui */
+  arrived: { files: readonly File[]; onTaken: () => void } | null;
+  /** Il documento con una stampa da riprendere, che stampando da qui si perde */
+  replaces?: string;
   onClose: () => void;
 }) {
   const { ensure } = caps;
@@ -173,6 +186,12 @@ export function Compose({
   const guess = { x: MARGIN_MM, y: MARGIN_MM, width: size.width - 2 * MARGIN_MM, height: size.height - 2 * MARGIN_MM };
   const room: AreaOf = areaOf ?? (() => guess);
   const add = (files: readonly File[]) => work.addFiles(files, room);
+  const { addPages } = work;
+  useEffect(() => {
+    if (!bringing) return;
+    addPages(bringing, room);
+    onBrought();
+  }, [bringing]);
   const [picking, setPicking] = useState(false);
   const [scanning, setScanning] = useState(false);
   const sheetsLeft = MAX_SHEETS - count + (work.sheet.elements.length === 0 ? 1 : 0);
@@ -243,6 +262,23 @@ export function Compose({
           onLock={setLocked}
           onPrint={startPrint}
           onTestSheet={startTest}
+          replaces={replaces}
+          top={
+            <Unfold open={!!arrived}>
+              {arrived && (
+                <ArrivedNotice
+                  text="È arrivato un documento dal Mac. Si apre quando chiudi il foglio."
+                  action="Mettilo su questo foglio"
+                  disabled={!free}
+                  onAction={() => {
+                    // Se non si apre, o si annulla la scelta delle pagine, resta ad aspettare
+                    work.addFiles(arrived.files, room, arrived.onTaken);
+                    leaveTo(surface);
+                  }}
+                />
+              )}
+            </Unfold>
+          }
         />
       )}
       <input

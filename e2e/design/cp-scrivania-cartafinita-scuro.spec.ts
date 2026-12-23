@@ -4,7 +4,7 @@
 import { PRINTS_NOW } from "../../src/e2e/scenarios";
 import { desk, expect, goTo, openApp, pillWord, setScenario, settle, test } from "../fixtures";
 import { printHeldAtSheet } from "../aiuti/scrivania";
-import { boardParts, drawWindowButtons, expectPartMatches, WINDOW } from "../aiuti/design";
+import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDOW } from "../aiuti/design";
 
 const BOARD = "cp/scrivania-cartafinita-scuro";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
@@ -13,7 +13,7 @@ const REGION = { x: 0, y: 0, width: 1120, height: 470 };
 test.use({ colorScheme: "dark" });
 
 test("cp/scrivania-cartafinita-scuro: al buio, carta finita durante una stampa", async ({ page, browser }) => {
-  const board = await boardParts(browser, BOARD, {});
+  const board = await boardParts(browser, BOARD, DESK_ACTIONS);
 
   await page.clock.setFixedTime(PRINTS_NOW);
   await openApp(page, { scenario: "documenti-stampe-24" });
@@ -28,5 +28,5 @@ test("cp/scrivania-cartafinita-scuro: al buio, carta finita durante una stampa",
   await drawWindowButtons(page, board.lights);
   await settle(page);
 
-  await expectPartMatches(page, browser, board.png, REGION, "cp-scrivania-cartafinita-scuro-regione");
+  await expectAroundActions(page, browser, board, REGION, "cp-scrivania-cartafinita-scuro-regione");
 });

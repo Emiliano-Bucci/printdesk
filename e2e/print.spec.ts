@@ -29,6 +29,8 @@ import {
   test,
   waitForCalls,
   zoneWord,
+  editorClose,
+  printTile,
 } from "./fixtures";
 import { printHeldAtSheet } from "./aiuti/scrivania";
 import {
@@ -724,6 +726,9 @@ test("Stampa un altro file apre la scelta del file: annullata si resta sul risul
   await expect(runTitle(page, "Stampa non riuscita")).toHaveCount(0);
   // Il fuoco come aprendo il file dalla Scrivania: sul nome del documento
   await expect.poll(focused).toBe("altro.pdf");
+  // E chiudendo torna al riquadro da cui si era partiti
+  await editorClose(page).click();
+  await expect(printTile(page)).toBeFocused();
 });
 
 test("stampa: finita — quanti fogli sono usciti, se è in Documenti, Fatto, Stampa un altro file e Torna alle opzioni", async ({ page }) => {

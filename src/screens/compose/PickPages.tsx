@@ -19,6 +19,7 @@ const THUMB_PIXELS = 256;
 export function PickPages({
   name,
   pages,
+  chosen: first,
   sheetsLeft,
   onCancel,
   onPlace,
@@ -26,6 +27,8 @@ export function PickPages({
   /** Da dove vengono: "ricette.pdf", o "2 file" */
   name: string;
   pages: readonly AskedPage[];
+  /** I posti in `pages` di quelle già scelte aprendo la finestra */
+  chosen: readonly number[];
   /** Quante pagine ci stanno ancora mettendone una per foglio */
   sheetsLeft: number;
   onCancel: () => void;
@@ -36,10 +39,9 @@ export function PickPages({
   useDialogKeys(box, onCancel);
   const titleId = useId();
   const [how, setHow] = useState<PlaceHow>("together");
-  // I file di una pagina sola entrano già scelti: di quelli non c'è niente da decidere
-  const [chosen, setChosen] = useState<ReadonlySet<number>>(() => new Set(pages.flatMap((p, i) => (p.doc.pages === 1 ? [i] : []))));
+  const [chosen, setChosen] = useState<ReadonlySet<number>>(() => new Set(first));
   const last = useRef(0);
-  const severalFiles = pages.some((p) => p.doc !== pages[0].doc);
+  const severalFiles = pages.some((p) => p.number === undefined && p.doc !== pages[0].doc);
 
   // Con Maiuscole si sceglie, o si toglie, tutto quello che sta in mezzo
   const toggle = (at: number, range: boolean) => {
@@ -80,8 +82,8 @@ export function PickPages({
             key={i}
             page={p}
             // Da più file (anche le foto di un documento) si contano di seguito: ognuno ricomincerebbe da 1
-            number={i + 1}
-            name={severalFiles ? `Pagina ${i + 1}, ${p.name}` : `Pagina ${i + 1}`}
+            number={p.number ?? i + 1}
+            name={`Pagina ${p.number ?? i + 1}${severalFiles ? `, ${p.name}` : ""}`}
             chosen={chosen.has(i)}
             onToggle={(range) => toggle(i, range)}
           />
@@ -125,7 +127,9 @@ function Thumb({ page: p, number, name, chosen, onToggle }: { page: AskedPage; n
   const button = useRef<HTMLButtonElement>(null);
   const visible = useVisible(button);
   const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
-  const by = Math.min(BOX.width / p.size.width, BOX.height / p.size.height);
+  const angle = p.angle ?? 0;
+  const onSide = angle % 180 !== 0;
+  const by = Math.min(BOX.width / (onSide ? p.size.height : p.size.width), BOX.height / (onSide ? p.size.width : p.size.height));
   const width = p.size.width * by;
   const height = p.size.height * by;
   const image = useElementImage(visible ? p.doc : undefined, p.page, Math.min(THUMB_PIXELS, Math.max(width, height) * dpr), width / height);
@@ -143,7 +147,7 @@ function Thumb({ page: p, number, name, chosen, onToggle }: { page: AskedPage; n
       onClick={(e) => onToggle(e.shiftKey)}
     >
       <span data-paper className={sheet} style={BOX}>
-        <canvas ref={image} width={0} height={0} aria-hidden="true" style={{ width, height }} />
+        <canvas ref={image} width={0} height={0} aria-hidden="true" style={{ width, height, flex: "none", transform: angle ? `rotate(${angle}deg)` : undefined }} />
         <span data-check className={check}>
           {chosen && <Check size={12} strokeWidth={2} aria-hidden="true" />}
         </span>
@@ -172,6 +176,9 @@ const thumb = css({ display: "flex", flexDirection: "column", alignItems: "cente
 const sheet = css({
   position: "relative",
   display: "grid",
+  // Il posto resta quello del foglio anche con una pagina girata, più larga prima di girarla
+  gridTemplate: "100% / 100%",
+  overflow: "hidden",
   placeItems: "center",
   bg: "paper",
   borderRadius: "sheet",

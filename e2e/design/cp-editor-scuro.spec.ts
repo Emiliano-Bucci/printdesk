@@ -17,9 +17,10 @@ test("cp/editor-scuro: al buio, la cornice e il pannello Stampa con il preset Do
   const board = await boardParts(browser, BOARD, {
     bar: ".bar",
     strip: ".win > div:nth-child(3) > div:nth-child(1)",
-    preview: ".win > div:nth-child(3) > div:nth-child(2)",
     insp: ".insp",
   });
+  // La barra sopra l'anteprima è quella di componi/editor, con «Componi»
+  const compose = await boardParts(browser, "componi/editor-scuro", { preview: ".win > div:nth-child(3) > div:nth-child(2)" });
 
   await openApp(page);
   await expect(pillWord(page)).toHaveText("Pronta");
@@ -52,6 +53,6 @@ test("cp/editor-scuro: al buio, la cornice e il pannello Stampa con il preset Do
 
   await expectPartMatches(page, browser, board.png, intersect(REGION, board.boxes.bar), "cp-editor-scuro-barra-del-titolo");
   await expectPartMatches(page, browser, board.png, intersect(REGION, board.boxes.strip), "cp-editor-scuro-colonna-delle-pagine");
-  await expectPartMatches(page, browser, board.png, intersect(REGION, board.boxes.preview), "cp-editor-scuro-barra-dell-anteprima");
+  await expectPartMatches(page, browser, compose.png, intersect(REGION, compose.boxes.preview), "cp-editor-scuro-barra-dell-anteprima");
   await expectPartMatches(page, browser, board.png, intersect(PANEL_REGION, board.boxes.insp), "cp-editor-scuro-pannello-stampa");
 });

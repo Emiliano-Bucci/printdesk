@@ -2,12 +2,17 @@
 // in millimetri.
 import { expect, type Page } from "@playwright/test";
 import { deflateSync } from "node:zlib";
-import { openApp, pillWord } from "../fixtures";
+import { openApp, pillWord, restartLayoutWatch } from "../fixtures";
 
-/** Apre la schermata: finché non c'è la scheda sulla Scrivania, con il parametro delle prove (Shell) */
+export const composeTile = (page: Page) => page.getByRole("main", { name: "Scrivania" }).getByRole("button", { name: /^Componi un foglio/ });
+
+/** Apre un foglio nuovo dalla Scrivania */
 export async function openCompose(page: Page, { waiting = false, ...opts }: Parameters<typeof openApp>[1] & { waiting?: boolean } = {}) {
-  await openApp(page, { ...opts, path: "/?componi" });
+  await openApp(page, opts);
+  await composeTile(page).click();
   await expect(page.getByRole("main", { name: "Componi un foglio" })).toBeVisible();
+  // La barra laterale se ne va (voluto, dopo un clic): da qui in poi niente si muove
+  await restartLayoutWatch(page);
   await expect(pillWord(page)).toHaveText("Pronta");
   // Con le capacità trattenute (holdCapabilities) la carta non si può ancora scegliere
   if (waiting) return expect(paperButton(page)).toBeDisabled();

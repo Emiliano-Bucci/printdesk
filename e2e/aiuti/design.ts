@@ -172,3 +172,20 @@ export async function expectPartMatches(page: Page, browser: Browser, png: Buffe
   // Soft: ogni parte dice la sua differenza, anche se un'altra è già diversa
   expect.soft(actual).toMatchSnapshot(`${snapshot}.png`, { maxDiffPixelRatio: MAX_DIFF_PIXEL_RATIO, threshold: THRESHOLD });
 }
+
+/**
+ * La Scrivania contro una tavola di `cp/`, dove manca «Componi un foglio»: la regione senza la colonna delle azioni
+ * (`actions`, il riquadro di DESK_ACTIONS), e senza le ultime due righe, dove ora comincia il bordo delle schede dei
+ * Recenti. Le tre azioni si confrontano con componi/scrivania, le schede con recenti/b
+ */
+export async function expectAroundActions(page: Page, browser: Browser, board: BoardParts, whole: Box, snapshot: string) {
+  const region = { ...whole, height: whole.height - 2 };
+  const { actions } = board.boxes;
+  const right = { x: actions.x, width: region.x + region.width - actions.x };
+  const below = actions.y + actions.height;
+  await expectPartMatches(page, browser, board.png, { ...region, width: actions.x - region.x }, `${snapshot}-sinistra`);
+  await expectPartMatches(page, browser, board.png, { ...right, y: region.y, height: actions.y - region.y }, `${snapshot}-sopra-le-azioni`);
+  await expectPartMatches(page, browser, board.png, { ...right, y: below, height: region.y + region.height - below }, `${snapshot}-sotto-le-azioni`);
+}
+/** Il selettore, nelle tavole della Scrivania, della colonna con Fotocopia e Scansiona */
+export const DESK_ACTIONS = { actions: ".hero + div" };

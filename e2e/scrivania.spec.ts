@@ -1,8 +1,8 @@
 // T7: la Scrivania della contro-proposta (design/proposte-ux/cp/scrivania.html,
 // scrivania-primouso.html, scrivania-trascina.html; catalogo
 // docs/design/catalogo/scrivania.md). Le tre azioni in alto (la zona
-// «Stampa un file» con «Scegli un file ⌘O», accanto Fotocopia e Scansiona), i
-// Recenti fino a cinque, il riquadro del primo uso e la zona di rilascio che
+// «Stampa un file» con «Scegli un file ⌘O», accanto Fotocopia, Scansiona e Componi un foglio), i
+// Recenti fino a quattro, il riquadro del primo uso e la zona di rilascio che
 // copre la pagina mentre si trascina un file.
 //
 // Gli elementi si cercano per ruolo e testo accessibile dentro il `main`
@@ -127,41 +127,28 @@ test("scrivania: recenti", async ({ page }) => {
   await expect(section.getByRole("heading", { name: "Recenti", exact: true })).toBeVisible();
   await expect(allDocuments(page)).toBeVisible();
 
-  // Cinque documenti, scansioni e stampe insieme dalla più recente
+  // Quattro documenti, scansioni e stampe insieme dalla più recente
   const items = recentItems(page);
-  await expect(items).toHaveCount(5);
+  await expect(items).toHaveCount(4);
   await expect(items.nth(0)).toContainText("relazione.pdf");
   await expect(items.nth(1)).toContainText("Scansione");
   await expect(items.nth(2)).toContainText("Bolletta luce");
   await expect(items.nth(3)).toContainText("Modulo iscrizione");
-  await expect(items.nth(4)).toContainText("Ricetta nonna");
 
-  // Nome e due righe di dettaglio: la stampa dice pagine e copie, poi quando
+  // Nome e una riga di dettaglio: la stampa dice pagine e copie, poi quando
   const relazione = items.nth(0);
-  await expect(relazione.getByText("3 pagine, 2 copie", { exact: true })).toBeVisible();
-  await expect(relazione.getByText("oggi alle 10.40", { exact: true })).toBeVisible();
+  await expect(relazione.getByText("3 pagine, 2 copie · oggi alle 10.40", { exact: true })).toBeVisible();
   // La scansione dice pagine e formato, poi quando
-  await expect(items.nth(2).getByText("2 pagine, PDF", { exact: true })).toBeVisible();
-  await expect(items.nth(2).getByText(/^oggi alle 0?9\.12$/)).toBeVisible();
-  await expect(items.nth(4).getByText("ieri", { exact: true })).toBeVisible();
+  await expect(items.nth(2).getByText(/^2 pagine, PDF · oggi alle 0?9\.12$/)).toBeVisible();
   // Via la riga di oggi
   await expect(section.getByText(/^Stampa · /)).toHaveCount(0);
 
-  // La stampa scelta con un clic: Ristampa così e Modifica e stampa, accesi
+  // Ristampa così e Modifica e stampa si vedono senza il mouse sopra, accesi
   await page.mouse.move(0, 0);
-  await relazione.getByText("relazione.pdf", { exact: true }).click();
-  await expectShown(reprintIn(relazione));
-  await expectShown(editAndPrintIn(relazione));
-  await expect(reprintIn(relazione)).toBeEnabled();
-  await expect(editAndPrintIn(relazione)).toBeEnabled();
-
-  // Scelta col fuoco da tastiera: da Tutti i documenti, Tab entra nei recenti e la stampa mostra i due pulsanti
-  await page.mouse.move(0, 0);
-  await allDocuments(page).focus();
-  await page.keyboard.press("Tab");
-  await expect.poll(() => relazione.evaluate((li) => li.contains(document.activeElement))).toBe(true);
-  await expectShown(reprintIn(relazione));
-  await expectShown(editAndPrintIn(relazione));
+  for (const button of [reprintIn(relazione), editAndPrintIn(relazione)]) {
+    await expectShown(button);
+    await expect(button).toBeEnabled();
+  }
 
   // Tutti i documenti porta a Documenti
   await allDocuments(page).click();
@@ -170,7 +157,7 @@ test("scrivania: recenti", async ({ page }) => {
 
 test("scrivania: recenti, spenti durante una stampa con il motivo", async ({ page }) => {
   await openDesk(page);
-  await expect(recentItems(page)).toHaveCount(5);
+  await expect(recentItems(page)).toHaveCount(4);
   // Un altro file: la sua stampa non si confonde con relazione.pdf
   await chooseFiles(page, { name: "volantino.pdf", mimeType: "application/pdf", buffer: makePdf(3) });
   await expect(editorTitle(page, "volantino.pdf")).toBeVisible();
@@ -184,7 +171,6 @@ test("scrivania: recenti, spenti durante una stampa con il motivo", async ({ pag
   const relazione = recentItems(page).filter({ hasText: "relazione.pdf" });
   await expect(relazione).toHaveCount(1);
   await page.mouse.move(0, 0);
-  await relazione.getByText("relazione.pdf", { exact: true }).click();
   for (const button of [reprintIn(relazione), editAndPrintIn(relazione)]) {
     await expectShown(button);
     await expect(button).toBeDisabled();

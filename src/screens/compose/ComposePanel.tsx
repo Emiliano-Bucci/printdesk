@@ -1,6 +1,6 @@
 // Il pannello «Foglio e stampa» (componi/vuoto.html e stampa.html): la carta e il verso del foglio, le stesse righe
 // del pannello Stampa dell'editor, e in fondo quanti fogli escono.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Printer } from "lucide-react";
 import { css, cx } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
@@ -65,6 +65,8 @@ export function ComposePanel({
   onLock,
   onPrint,
   onTestSheet,
+  replaces,
+  top,
 }: {
   work: CompositionState;
   caps: CapabilitiesState;
@@ -80,6 +82,10 @@ export function ComposePanel({
   onLock: (locked: boolean) => void;
   onPrint: () => void;
   onTestSheet: () => void;
+  /** Il documento con una stampa da riprendere, che stampando da qui si perde */
+  replaces?: string;
+  /** Sopra tutto: un documento arrivato dal Mac */
+  top?: ReactNode;
 }) {
   const { status, error } = state;
   const { composition, chosen, edit } = work;
@@ -114,6 +120,7 @@ export function ComposePanel({
 
   return (
     <aside aria-label="Pannello" className={panel}>
+      {top}
       {chosen && (
         <PanelTabs<Tab> label="Elemento o foglio" tabs={TABS} current={tab} onChange={(t) => setPicked({ element: chosen.id, tab: t })} />
       )}
@@ -176,6 +183,9 @@ export function ComposePanel({
               </p>
             </Unfold>
           </div>
+          <Unfold open={!empty && !!replaces}>
+            <p className={hintRow} style={{ color: token.var("colors.muted") }}>{`Stampando il foglio non potrai più riprendere la stampa di ${replaces}.`}</p>
+          </Unfold>
           {!empty && settings && choices && media && (
             <Receipt
               sheets={sheetSummary(settings, choices, composition.sheets.map((_, i) => i + 1)).sheets}

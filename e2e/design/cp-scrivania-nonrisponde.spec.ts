@@ -18,7 +18,7 @@
 // finestra li disegna macOS, non il browser: si aggiungono dove li mette la
 // tavola.
 import { desk, expect, openApp, pillWord, settle, test } from "../fixtures";
-import { boardParts, drawWindowButtons, expectPartMatches, WINDOW } from "../aiuti/design";
+import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDOW } from "../aiuti/design";
 
 const BOARD = "cp/scrivania-nonrisponde";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
@@ -27,7 +27,7 @@ const REGION = { x: 0, y: 0, width: 1120, height: 470 };
 const NOW = Date.parse("2026-12-15T10:33:00+01:00");
 
 test("cp/scrivania-nonrisponde: la stampante non risponde", async ({ page, browser }) => {
-  const board = await boardParts(browser, BOARD, {});
+  const board = await boardParts(browser, BOARD, DESK_ACTIONS);
 
   await page.clock.setFixedTime(NOW);
   await openApp(page, { scenario: "non-risponde-documenti", savedStatus: "pronta" });
@@ -39,5 +39,5 @@ test("cp/scrivania-nonrisponde: la stampante non risponde", async ({ page, brows
   await drawWindowButtons(page, board.lights);
   await settle(page);
 
-  await expectPartMatches(page, browser, board.png, REGION, "cp-scrivania-nonrisponde-regione");
+  await expectAroundActions(page, browser, board, REGION, "cp-scrivania-nonrisponde-regione");
 });

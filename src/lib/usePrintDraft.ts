@@ -5,6 +5,7 @@ import { allPages, extendList, listFromRange, movePage, parseRange, rangeOf, tog
 import { joinDocuments, openDocument, openDocuments, pageImage, shownTurns, withCrops, type Fit, type Opened, type PageDocument, type PageSize } from "./pages";
 import type { PrintSettings } from "./printOptions";
 import { useFileDrop } from "./useFileDrop";
+import { documentName } from "./usePrintRun";
 import type { PrintRecord } from "./printRecord";
 
 /** Una stampa archiviata riaperta nell'editor (Ristampa così, Cambia e stampa) */
@@ -71,7 +72,7 @@ export interface PrintDraft {
 export interface EditorDraft extends PrintDraft {
   /** Riapre la copia di una stampa archiviata, con pagine, ordine, adattamento e rotazioni del suo record */
   open: (file: File, record: Partial<PrintRecord>) => void;
-  /** Apre i file di un documento dell'archivio (Apri in Documenti, Modifica sulla Scrivania) con il suo nome */
+  /** Apre i file di un documento dell'archivio (Apri in Documenti e sulla Scrivania) con il suo nome */
   openArchived: (files: readonly File[], name: string) => void;
   /**
    * Il nome del documento dell'archivio aperto con `openArchived`, al posto
@@ -108,6 +109,8 @@ export interface EditorDraft extends PrintDraft {
    * un altro documento.
    */
   pageJpegs: (options?: PageJpegsOptions) => Promise<Blob[]>;
+  /** Le pagine `only` di adesso, girate come le mostra l'anteprima sul foglio `sheet` (shownTurns), senza ridisegnarle */
+  pagesOf: (only: readonly number[], sheet: PageSize | null) => Promise<DocumentPages>;
 }
 
 export interface PageJpegsOptions {
@@ -117,6 +120,16 @@ export interface PageJpegsOptions {
   turns?: Readonly<Record<number, number>>;
   /** Il foglio dell'anteprima */
   sheet?: PageSize | null;
+}
+
+/** Pagine scelte di un documento, com'erano nell'editor: per metterle su un foglio da comporre */
+export interface DocumentPages {
+  /** Come si chiama il documento */
+  name: string;
+  /** I suoi file, con le pagine contate di seguito dall'uno all'altro */
+  files: readonly File[];
+  /** Nel loro ordine: la pagina da 1, il JPEG che la sostituisce se è ritagliata, i gradi di cui è girata */
+  pages: readonly { page: number; crop?: File; angle: number }[];
 }
 
 interface Cropped {
@@ -379,6 +392,11 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     return out;
   }, []);
 
+  const pagesOf = async (only: readonly number[], sheet: PageSize | null): Promise<DocumentPages> => {
+    const quarters = doc ? await shownTurns(doc, Object.fromEntries(only.map((n) => [n, turns[n] ?? 0])), sheet) : {};
+    return { name: name ?? documentName(files), files, pages: only.map((n) => ({ page: n, crop: crops[n], angle: (quarters[n] ?? 0) * 90 })) };
+  };
+
   const setRange = useCallback(
     (text: string) => {
       setRangeText(text);
@@ -447,5 +465,6 @@ export function usePrintDraft({ enabled, onChosen }: { enabled: boolean; onChose
     crops,
     setCrop,
     pageJpegs,
+    pagesOf,
   };
 }

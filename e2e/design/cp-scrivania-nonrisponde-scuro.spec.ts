@@ -2,7 +2,7 @@
 // cp/scrivania-nonrisponde-scuro (design/proposte-ux/cp/scrivania-nonrisponde-scuro.html, .win 1120 × 720).
 // Riferimento: cp-scrivania-nonrisponde-scuro.png qui accanto (e2e/aiuti/design.ts).
 import { desk, expect, openApp, pillWord, settle, test } from "../fixtures";
-import { boardParts, drawWindowButtons, expectPartMatches, WINDOW } from "../aiuti/design";
+import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDOW } from "../aiuti/design";
 
 const BOARD = "cp/scrivania-nonrisponde-scuro";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
@@ -13,7 +13,7 @@ const NOW = Date.parse("2026-12-15T10:33:00+01:00");
 test.use({ colorScheme: "dark" });
 
 test("cp/scrivania-nonrisponde-scuro: al buio, la stampante non risponde", async ({ page, browser }) => {
-  const board = await boardParts(browser, BOARD, {});
+  const board = await boardParts(browser, BOARD, DESK_ACTIONS);
 
   await page.clock.setFixedTime(NOW);
   await openApp(page, { scenario: "non-risponde-documenti", savedStatus: "pronta" });
@@ -25,5 +25,5 @@ test("cp/scrivania-nonrisponde-scuro: al buio, la stampante non risponde", async
   await drawWindowButtons(page, board.lights);
   await settle(page);
 
-  await expectPartMatches(page, browser, board.png, REGION, "cp-scrivania-nonrisponde-scuro-regione");
+  await expectAroundActions(page, browser, board, REGION, "cp-scrivania-nonrisponde-scuro-regione");
 });

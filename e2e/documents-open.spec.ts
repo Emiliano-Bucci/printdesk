@@ -1,5 +1,5 @@
 // Documenti e Scrivania aprono l'editor (lotto 3, T5): in Documenti "Apri"
-// di una scansione e sulla Scrivania "Modifica <nome>" di un recente chiamano
+// di una scansione e sulla Scrivania "Apri <nome>" di un recente chiamano
 // read_document con l'id del documento e aprono l'editor con le sue pagine e
 // il suo nome, al posto dell'app predefinita (open_scan, che l'interfaccia non
 // usa più). "Mostra nel Finder" resta com'è.
@@ -96,16 +96,14 @@ test("documenti-apri-e-stampa: Stampa nell'editor aperto da Documenti manda a pr
   expect(await readIds(page)).toEqual([bolletta.id]);
 });
 
-test("scrivania-modifica-nell-editor: Modifica <nome> di un recente chiama read_document con il suo id e apre l'editor con quel documento", async ({ page }) => {
+test("scrivania-modifica-nell-editor: Apri <nome> di un recente chiama read_document con il suo id e apre l'editor con quel documento", async ({ page }) => {
   await openApp(page, { scenario: "archivio" });
   await expect(zoneWord(page)).toHaveText("Pronta");
   const recent = page.getByRole("region", { name: "Recenti" });
   await expect(recent.locator("img")).toHaveCount(3);
-  // "Modifica" al posto di "Apri"
-  await expect(recent.getByRole("button", { name: /^Modifica / })).toHaveCount(3);
-  await expect(recent.getByRole("button", { name: /^Apri / })).toHaveCount(0);
+  await expect(recent.getByRole("button", { name: /^Apri / })).toHaveCount(3);
 
-  await recent.getByRole("button", { name: /^Modifica Bolletta luce/ }).click();
+  await recent.getByRole("button", { name: /^Apri Bolletta luce/ }).click();
   await expect.poll(() => readIds(page)).toEqual([bolletta.id]);
   await expect(titleOf(page, "Bolletta luce", "pdf")).toBeVisible();
   await expect(printButton(page)).toHaveText("Stampa 2 pagine", { timeout: 10_000 });

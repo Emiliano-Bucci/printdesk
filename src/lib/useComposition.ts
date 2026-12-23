@@ -20,6 +20,7 @@ import {
 import type { Size } from "./crop";
 import { adjustAll, canRedo, canUndo, change, closeGesture, redo, startHistory, undo, type History } from "./history";
 import { filesProblem, openFiles, type FileDocument } from "./pages";
+import type { DocumentPages } from "./usePrintDraft";
 
 /** Il foglio finché la stampante non dice le sue carte */
 const FIRST_PAPER: Composition["paper"] = { media: "iso_a4_210x297mm", width: 210, height: 297 };
@@ -41,8 +42,12 @@ export interface AskedPage {
   name: string;
   doc: FileDocument;
   page: number;
-  /** In millimetri */
+  /** In millimetri, prima della rotazione */
   size: Size;
+  /** I gradi di cui è già girata */
+  angle?: number;
+  /** Il suo numero nel documento da cui viene; senza, si contano di seguito */
+  number?: number;
 }
 
 /** Le pagine scelte tutte sul foglio che si guarda, o una per foglio */
@@ -76,17 +81,22 @@ export interface CompositionState {
   moveSheet: (sheetId: string, to: number) => void;
   /**
    * Mette i file dove arriva la stampante (`areaOf`), sul foglio che si guarda. Se uno ha più pagine
-   * prima chiede quali (`asking`).
+   * prima chiede quali (`asking`). `onPlaced` quando sono sul foglio: non se non si aprono, o se si annulla.
    */
-  addFiles: (files: readonly File[], areaOf: AreaOf) => void;
+  addFiles: (files: readonly File[], areaOf: AreaOf, onPlaced?: () => void) => void;
   /** Come addFiles, per un documento salvato: `load` ne legge i file, o dice perché non si può */
   addDocument: (name: string, load: () => Promise<readonly File[] | string>, areaOf: AreaOf) => void;
   /** Come addFiles, per una scansione: non si chiede niente, e una pagina sola resta alla sua misura vera */
   addScan: (files: readonly File[], how: PlaceHow, areaOf: AreaOf) => void;
+  /**
+   * Come addFiles, per le pagine scelte nell'editor, con i ritagli e le rotazioni: se sono più di una si chiede
+   * come metterle, e sono già scelte
+   */
+  addPages: (load: Promise<DocumentPages>, areaOf: AreaOf) => void;
   /** Perché questi file non entrerebbero: con quelli che ci sono sarebbero troppi, o troppo pesanti */
   refuses: (files: readonly File[]) => string | null;
   /** Le pagine fra cui scegliere, finché non si risponde con placeAsked o cancelAsked */
-  asking: { name: string; pages: readonly AskedPage[] } | null;
+  asking: { name: string; pages: readonly AskedPage[]; chosen: readonly number[] } | null;
   /** I posti in `asking.pages` delle pagine scelte */
   placeAsked: (chosen: readonly number[], how: PlaceHow, areaOf: AreaOf) => void;
   cancelAsked: () => void;
@@ -165,16 +175,16 @@ export function useComposition(): CompositionState {
   const busy = useRef(false);
   const [asking, setAsking] = useState<CompositionState["asking"]>(null);
   /** I file aperti di cui si stanno scegliendo le pagine, e il foglio a cui erano destinati */
-  const asked = useRef<{ docs: FileDocument[]; files: readonly File[]; pages: AskedPage[]; onSheet: string } | null>(null);
+  const asked = useRef<{ docs: FileDocument[]; files: readonly File[]; pages: AskedPage[]; onSheet: string; onPlaced?: () => void } | null>(null);
 
   /** Mette le pagine sul foglio e chiude i file di cui non se ne usa nessuna */
   const put = useCallback(
-    ({ docs, files, onSheet }: Omit<NonNullable<typeof asked.current>, "pages">, pages: readonly AskedPage[], how: PlaceHow, areaOf: AreaOf, trueSize = false) => {
+    ({ docs, files, onSheet, onPlaced }: Omit<NonNullable<typeof asked.current>, "pages">, pages: readonly AskedPage[], how: PlaceHow, areaOf: AreaOf, trueSize = false) => {
       const now = historyRef.current.present;
       // Il foglio può essere stato eliminato mentre i file si aprivano: vanno su quello che si guarda
       const target = now.sheets.some((x) => x.id === onSheet) ? onSheet : sheetRef.current;
       const ids = new Map(docs.map((d) => [d, newId()]));
-      const items: NewElement[] = pages.map((p) => ({ id: newId(), source: ids.get(p.doc)!, page: p.page, ...p.size }));
+      const items: NewElement[] = pages.map((p) => ({ id: newId(), source: ids.get(p.doc)!, page: p.page, ...p.size, angle: p.angle }));
       let to: (c: Composition) => Composition;
       if (how === "each") {
         // Gli id si decidono qui: React può rifare il cambio
@@ -199,6 +209,7 @@ export function useComposition(): CompositionState {
       });
       keepSources(next);
       edit(to);
+      onPlaced?.();
     },
     [edit, keepSources],
   );
@@ -212,10 +223,11 @@ export function useComposition(): CompositionState {
 
   /**
    * Apre i file; `name` è il documento da cui vengono: allora anche più file
-   * di una pagina si scelgono. Con `scanned` vanno così come dice, senza chiedere
+   * di una pagina si scelgono. Con `scanned` vanno così come dice, senza
+   * chiedere. Le pagine dell'editor (DocumentPages) sono già scelte
    */
   const open = useCallback(
-    async (load: () => Promise<readonly File[] | string>, areaOf: AreaOf, name?: string, scanned?: PlaceHow) => {
+    async (load: () => Promise<readonly File[] | DocumentPages | string>, areaOf: AreaOf, { name, scanned, onPlaced }: { name?: string; scanned?: PlaceHow; onPlaced?: () => void } = {}) => {
       if (busy.current) return;
       busy.current = true;
       const mine = token.current;
@@ -224,24 +236,38 @@ export function useComposition(): CompositionState {
       setOpening(true);
       let docs: FileDocument[] = [];
       try {
-        const files = await load();
-        if (typeof files === "string") throw new Error(files);
+        const loaded = await load();
+        if (typeof loaded === "string") throw new Error(loaded);
         if (token.current !== mine) return;
-        docs = await openFiles(files, inUse(), MAX_SOURCES);
+        const picked = "pages" in loaded ? loaded : null;
+        const crops = picked ? picked.pages.flatMap((p) => p.crop ?? []) : [];
+        const files = "pages" in loaded ? [...loaded.files, ...crops] : loaded;
+        // Un ritaglio prende il posto della sua pagina: non conta come una in più
+        docs = await openFiles(files, { ...inUse(), pages: -crops.length }, MAX_SOURCES);
+        const all = docs.flatMap((doc, i) => Array.from({ length: doc.pages }, (_, k) => ({ name: files[i].name, doc, page: k + 1 })));
+        // I ritagli stanno in fondo, nell'ordine delle loro pagine
+        let crop = all.length - crops.length;
+        const wanted: Omit<AskedPage, "size">[] = picked
+          ? picked.pages.map((p) => ({ ...all[p.crop ? crop++ : p.page - 1], name: all[p.page - 1].name, angle: p.angle, number: p.page }))
+          : all;
         const pages = await Promise.all(
-          docs.flatMap((doc, i) =>
-            Array.from({ length: doc.pages }, async (_, k): Promise<AskedPage> => {
-              const { widthHmm, heightHmm } = await doc.measure(k + 1);
-              return { name: files[i].name, doc, page: k + 1, size: { width: widthHmm / 100, height: heightHmm / 100 } };
-            }),
-          ),
+          wanted.map(async (p): Promise<AskedPage> => {
+            const { widthHmm, heightHmm } = await p.doc.measure(p.page);
+            return { ...p, size: { width: widthHmm / 100, height: heightHmm / 100 } };
+          }),
         );
         if (token.current !== mine) return docs.forEach((d) => d.release());
+        const several = name || picked ? pages.length > 1 : docs.some((d) => d.pages > 1);
         if (scanned) put({ docs, files, onSheet }, pages, scanned, areaOf, true);
-        else if (docs.some((d) => d.pages > 1) || (name && pages.length > 1)) {
-          asked.current = { docs, files, pages, onSheet };
-          setAsking({ name: name ?? (files.length > 1 ? `${files.length} file` : files[0].name), pages });
-        } else put({ docs, files, onSheet }, pages, "together", areaOf);
+        else if (several) {
+          asked.current = { docs, files, pages, onSheet, onPlaced };
+          setAsking({
+            name: name ?? picked?.name ?? (files.length > 1 ? `${files.length} file` : files[0].name),
+            pages,
+            // I file di una pagina sola entrano già scelti: di quelli non c'è niente da decidere
+            chosen: pages.flatMap((p, i) => (picked || p.doc.pages === 1 ? [i] : [])),
+          });
+        } else put({ docs, files, onSheet, onPlaced }, pages, "together", areaOf);
       } catch (e) {
         docs.forEach((d) => d.release());
         if (token.current === mine) setError(e instanceof Error ? e.message : String(e));
@@ -254,7 +280,10 @@ export function useComposition(): CompositionState {
     },
     [put, inUse],
   );
-  const addFiles = useCallback((files: readonly File[], areaOf: AreaOf) => void (files.length > 0 && open(async () => files, areaOf)), [open]);
+  const addFiles = useCallback(
+    (files: readonly File[], areaOf: AreaOf, onPlaced?: () => void) => void (files.length > 0 && open(async () => files, areaOf, { onPlaced })),
+    [open],
+  );
 
   /** Chiude la scelta delle pagine, e dà quello che si era aperto */
   const answered = useCallback(() => {
@@ -345,8 +374,9 @@ export function useComposition(): CompositionState {
       },
       moveSheet: (id, to) => edit((c) => moveSheet(c, id, to)),
       addFiles,
-      addDocument: (name, load, areaOf) => void open(load, areaOf, name),
-      addScan: (files, how, areaOf) => void open(async () => files, areaOf, undefined, how),
+      addDocument: (name, load, areaOf) => void open(load, areaOf, { name }),
+      addScan: (files, how, areaOf) => void open(async () => files, areaOf, { scanned: how }),
+      addPages: (pages, areaOf) => void open(() => pages, areaOf),
       refuses: (files) => filesProblem(files, inUse(), MAX_SOURCES),
       asking,
       placeAsked,

@@ -1,12 +1,9 @@
-// Le stampe nei Recenti della Scrivania (lotto 8, T1; tavola cp/scrivania da
-// T7): scansioni e stampe insieme, dalla più recente, fino a cinque. La scheda
-// di una scansione è il pulsante "Modifica <nome>" (read_document, come
-// prima); quella di una stampa non è un pulsante: sotto le due righe ha
-// "Ristampa così <nome>" e "Modifica e stampa <nome>", che rileggono la stampa
-// (document_file e print_settings) come Ristampa così e Cambia e stampa in
-// Documenti (e2e/reprint.spec.ts). I due pulsanti si vedono sul recente
-// scelto (il primo, o l'ultimo preso con un clic o col fuoco), al passaggio
-// del mouse e col fuoco su di loro.
+// Le stampe nei Recenti della Scrivania (lotto 8, T1; schede larghe della tavola
+// recenti/b): scansioni e stampe insieme, dalla più recente, fino a quattro. Una
+// scansione ha «Apri <nome>» (read_document); una stampa "Ristampa così <nome>" e
+// "Modifica e stampa <nome>", che rileggono la stampa (document_file e
+// print_settings) come Ristampa così e Cambia e stampa in Documenti
+// (e2e/reprint.spec.ts). I pulsanti si vedono sempre.
 //
 // Scenario "documenti-stampe" (src/e2e/scenarios/archive.ts): le 24 scansioni
 // di "documenti" più 4 stampe, alle 11.00 del 15 dicembre 2026. La copia del
@@ -51,12 +48,10 @@ const main = (page: Page) => page.getByRole("main");
 const recents = (page: Page) => page.getByRole("region", { name: "Recenti" });
 const recentItems = (page: Page) => recents(page).getByRole("listitem");
 const reprintButton = (page: Page, name: string) => recents(page).getByRole("button", { name: `Ristampa così ${name}`, exact: true });
-/** "Modifica <nome>": la scheda di una scansione */
-const editButton = (page: Page, name: string) => recents(page).getByRole("button", { name: `Modifica ${name}`, exact: true });
+/** "Apri <nome>": il pulsante di una scansione */
+const openButton = (page: Page, name: string) => recents(page).getByRole("button", { name: `Apri ${name}`, exact: true });
 /** "Modifica e stampa <nome>": il pulsante accanto a Ristampa così di una stampa */
 const editPrintButton = (page: Page, name: string) => recents(page).getByRole("button", { name: `Modifica e stampa ${name}`, exact: true });
-/** Sceglie una scansione col fuoco: le stampe non sono più scelte, i loro pulsanti si nascondono */
-const chooseScan = (page: Page, name: string) => editButton(page, name).focus();
 const allDocuments = (page: Page) => recents(page).getByRole("button", { name: "Tutti i documenti" });
 const finished = (page: Page) => expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
 const callsOf = async (page: Page, cmd: string) => (await backend(page, "calls")).filter((c) => c.cmd === cmd);
@@ -83,42 +78,24 @@ async function openDesk(page: Page, scenario: "documenti-stampe" | "scrivania-st
   await page.clock.setFixedTime(SCENARIOS[scenario].now);
   await openApp(page, { scenario });
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await expect(recentItems(page)).toHaveCount(5);
+  await expect(recentItems(page)).toHaveCount(4);
 }
 
-/**
- * L'opacità con cui si vedono i due pulsanti di una stampa: quella
- * dell'elemento più vicino che li contiene tutti e due, per quelle dei suoi
- * genitori fino alla scheda.
- */
-async function veilOpacity(page: Page, name: string) {
-  const edit = await editPrintButton(page, name).elementHandle();
-  return reprintButton(page, name).evaluate((reprint, edit) => {
-    let veil: HTMLElement | null = reprint.parentElement;
-    while (veil && edit && !veil.contains(edit)) veil = veil.parentElement;
-    let opacity = 1;
-    for (let el = veil; el && el.tagName !== "LI"; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
-    return opacity;
-  }, edit);
-}
-
-test("scrivania-recenti-con-stampe: i 5 documenti più recenti, scansioni e stampe insieme, con le due righe di ognuno", async ({ page }) => {
+test("scrivania-recenti-con-stampe: i 4 documenti più recenti, scansioni e stampe insieme, con il dettaglio di ognuno", async ({ page }) => {
   await openDesk(page);
   const items = recentItems(page);
-  const names = ["relazione.pdf", "Scansione 2026-12-15 09.40", "Bolletta luce", "Modulo iscrizione", "Ricetta nonna"];
+  const names = ["relazione.pdf", "Scansione 2026-12-15 09.40", "Bolletta luce", "Modulo iscrizione"];
   for (const [i, name] of names.entries()) await expect(items.nth(i)).toContainText(name);
-  // modulo-firmato.pdf (ieri, prima di Ricetta nonna) è più vecchio: non c'è
-  await expect(recents(page).getByText(/modulo-firmato/)).toHaveCount(0);
+  // Ricetta nonna è più vecchia: non c'è
+  await expect(recents(page).getByText(/Ricetta nonna/)).toHaveCount(0);
 
-  await expect(items.nth(0).getByText("3 pagine, 2 copie", { exact: true })).toBeVisible();
-  await expect(items.nth(0).getByText("oggi alle 10.40", { exact: true })).toBeVisible();
-  await expect(items.nth(2).getByText("2 pagine, PDF", { exact: true })).toBeVisible();
-  await expect(items.nth(2).getByText("oggi alle 09.12", { exact: true })).toBeVisible();
+  await expect(items.nth(0).getByText("3 pagine, 2 copie · oggi alle 10.40", { exact: true })).toBeVisible();
+  await expect(items.nth(2).getByText("2 pagine, PDF · oggi alle 09.12", { exact: true })).toBeVisible();
 
-  // La stampa ha i suoi due pulsanti; le scansioni restano un pulsante "Modifica <nome>"
+  // La stampa ha i suoi due pulsanti; le scansioni hanno "Apri <nome>"
   await expect(reprintButton(page, "relazione.pdf")).toHaveCount(1);
   await expect(editPrintButton(page, "relazione.pdf")).toHaveCount(1);
-  for (const name of ["Scansione 2026-12-15 09.40.pdf", "Bolletta luce.pdf", "Modulo iscrizione.pdf"]) await expect(editButton(page, name)).toHaveCount(1);
+  for (const name of ["Scansione 2026-12-15 09.40.pdf", "Bolletta luce.pdf", "Modulo iscrizione.pdf"]) await expect(openButton(page, name)).toHaveCount(1);
   await expect(recents(page).getByRole("button", { name: /^Ristampa così / })).toHaveCount(1);
 });
 
@@ -126,8 +103,7 @@ test("scrivania-riga-stampa-una-copia: una stampa di una copia dice le pagine, s
   await openDesk(page, "scrivania-stampa-una-copia");
   const first = recentItems(page).nth(0);
   await expect(first).toContainText("modulo-firmato.pdf");
-  await expect(first.getByText("1 pagina", { exact: true })).toBeVisible();
-  await expect(first.getByText("oggi alle 15.00", { exact: true })).toBeVisible();
+  await expect(first.getByText("1 pagina · oggi alle 15.00", { exact: true })).toBeVisible();
   await expect(first.getByText(/copi[ae]/)).toHaveCount(0);
   await expect(reprintButton(page, "modulo-firmato.pdf")).toHaveCount(1);
 });
@@ -229,7 +205,7 @@ for (const broken of ["brokenDocumentFiles", "brokenPrintSettings"] as const) {
     await expect(message).toContainText(REOPEN_ERROR, { timeout: 10_000 });
     await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
     await expect(editorTitle(page, "relazione.pdf")).toHaveCount(0);
-    await expect(recentItems(page)).toHaveCount(5);
+    await expect(recentItems(page)).toHaveCount(4);
     // Il pulsante torna acceso
     await expect(reprintButton(page, "relazione.pdf")).toBeEnabled();
     expect(await callsOf(page, "print_page")).toEqual([]);
@@ -264,31 +240,13 @@ test("scrivania-ristampa-un-clic-solo: due clic di fila su Ristampa così rilegg
   ]);
 });
 
-test("scrivania-azioni-stampa-da-tastiera: da Tutti i documenti, Tab porta a Ristampa così e poi a Modifica e stampa, e i pulsanti si vedono", async ({ page }) => {
+test("scrivania-azioni-stampa-da-tastiera: da Tutti i documenti, Tab porta a Ristampa così, a Modifica e stampa e poi ad Apri della scansione dopo", async ({ page }) => {
   await openDesk(page);
-  await expect(reprintButton(page, "relazione.pdf")).toHaveCount(1);
-  await expect(editPrintButton(page, "relazione.pdf")).toHaveCount(1);
-  // relazione.pdf, il primo, è scelto: i suoi pulsanti si vedono già
-  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(1);
-  await page.mouse.move(0, 0);
-  // Scelta una scansione, relazione.pdf non lo è più
-  await chooseScan(page, "Bolletta luce.pdf");
   await allDocuments(page).focus();
-  await expect(allDocuments(page)).toBeFocused();
-  // Né scelta né focus né mouse sulla scheda: i pulsanti non si vedono
-  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(0);
-
-  await page.keyboard.press("Tab");
-  await expect(reprintButton(page, "relazione.pdf")).toBeFocused();
-  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(1);
-
-  await page.keyboard.press("Tab");
-  await expect(editPrintButton(page, "relazione.pdf")).toBeFocused();
-  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(1);
-
-  // Il focus torna altrove: relazione.pdf resta scelta, i pulsanti restano
-  await allDocuments(page).focus();
-  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(1);
+  for (const button of [reprintButton(page, "relazione.pdf"), editPrintButton(page, "relazione.pdf"), openButton(page, "Scansione 2026-12-15 09.40.pdf")]) {
+    await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+  }
 });
 
 test("scrivania-modifica-stampa-focus-al-ritorno: chiuso l'editor aperto da Modifica e stampa, il focus torna lì", async ({ page }) => {
@@ -306,12 +264,12 @@ test("scrivania-modifica-stampa-focus-al-ritorno: chiuso l'editor aperto da Modi
   await expect(editPrintButton(page, "relazione.pdf")).toBeFocused();
 });
 
-test("scrivania-modifica-nell-editor: con le stampe nei Recenti, Modifica di una scansione chiama read_document con il suo id e apre l'editor", async ({
+test("scrivania-modifica-nell-editor: con le stampe nei Recenti, Apri di una scansione chiama read_document con il suo id e apre l'editor", async ({
   page,
 }) => {
   await openDesk(page);
   const bolletta = ARCHIVE_24[1];
-  await editButton(page, "Bolletta luce.pdf").click();
+  await openButton(page, "Bolletta luce.pdf").click();
   await expect
     .poll(async () => (await callsOf(page, "read_document")).map((c) => (c.args as { id?: unknown }).id))
     .toEqual([bolletta.id]);
@@ -321,52 +279,25 @@ test("scrivania-modifica-nell-editor: con le stampe nei Recenti, Modifica di una
   expect(await backend(page, "opened")).toEqual([]);
 });
 
-/**
- * Il pulsante che riceverebbe un clic al centro di "Ristampa così <nome>",
- * senza passare il mouse sopra (il primo clic su una finestra non attiva):
- * il nome accessibile, o null se lì non c'è un pulsante
- */
-async function buttonAtReprint(page: Page, name: string) {
-  const box = await reprintButton(page, name).boundingBox();
-  if (!box) throw new Error(`Ristampa così ${name} non ha una posizione`);
-  return page.evaluate(
-    ([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label") ?? null,
-    [box.x + box.width / 2, box.y + box.height / 2] as const,
-  );
-}
-
-test("scrivania-velo-nascosto-non-si-clicca: con i pulsanti invisibili un clic sotto una stampa non la ristampa", async ({ page }) => {
+test("scrivania-clic-sulla-scheda: su una stampa non fa niente, su una scansione la apre", async ({ page }) => {
   await openDesk(page);
   await storePrint(page, RELAZIONE.id, record({}), PDF);
-  await page.mouse.move(0, 0);
-  await chooseScan(page, "Bolletta luce.pdf");
-  await allDocuments(page).focus();
-  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(0);
+  await recentItems(page).nth(0).getByText("relazione.pdf", { exact: true }).click();
+  await page.waitForTimeout(300);
+  expect(await callsOf(page, "document_file")).toEqual([]);
+  await expect(recentItems(page)).toHaveCount(4);
 
-  // I pulsanti non si vedono: un clic lì (hit-test senza hover) non arriva a Ristampa così
-  expect(await buttonAtReprint(page, "relazione.pdf")).toBeNull();
-
-  // Da tastiera si vedono e si cliccano
-  await page.keyboard.press("Tab");
-  await expect(reprintButton(page, "relazione.pdf")).toBeFocused();
-  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(1);
-  expect(await buttonAtReprint(page, "relazione.pdf")).toBe("Ristampa così relazione.pdf");
-
-  // E col mouse sopra la scheda, scelta un'altra volta la scansione
-  await chooseScan(page, "Bolletta luce.pdf");
-  await allDocuments(page).focus();
-  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(0);
-  await recentItems(page).nth(0).hover();
-  await expect.poll(() => veilOpacity(page, "relazione.pdf")).toBe(1);
-  expect(await buttonAtReprint(page, "relazione.pdf")).toBe("Ristampa così relazione.pdf");
+  // Sulla miniatura: il pulsante Apri copre tutta la scheda
+  await recentItems(page).nth(2).click({ position: { x: 50, y: 60 } });
+  await expect(editorTitle(page, /^Bolletta luce(\.pdf)?$/)).toBeVisible();
 });
 
-test("scrivania-ristampa-non-cancella-altri-messaggi: mentre si rilegge una stampa resta il messaggio di Modifica di una scansione", async ({ page }) => {
+test("scrivania-ristampa-non-cancella-altri-messaggi: mentre si rilegge una stampa resta il messaggio di Apri di una scansione", async ({ page }) => {
   await openDesk(page);
   await storePrint(page, RELAZIONE.id, record({}), PDF);
-  // Bolletta luce cancellata dal Finder: Modifica dice che non c'è più
+  // Bolletta luce cancellata dal Finder: Apri dice che non c'è più
   await page.evaluate((id) => window.__e2e.missingFiles.push(id), ARCHIVE_24[1].id);
-  await editButton(page, "Bolletta luce.pdf").click();
+  await openButton(page, "Bolletta luce.pdf").click();
   const message = recents(page).getByRole("status");
   await expect(message).toHaveText(/non c'è più/, { timeout: 10_000 });
 
@@ -410,6 +341,6 @@ test("scrivania-ristampa-errore-se-ne-va-con-la-pagina: lasciata la Scrivania, a
   await navItem(page, "Stampante").click();
   await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
   await navItem(page, "Scrivania").click();
-  await expect(recentItems(page)).toHaveCount(5);
+  await expect(recentItems(page)).toHaveCount(4);
   await expect(main(page).getByText(REOPEN_ERROR)).toHaveCount(0);
 });

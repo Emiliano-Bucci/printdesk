@@ -1,12 +1,13 @@
 // Scrivania (design/proposte-ux/cp/scrivania.html, scrivania-primouso.html,
 // scrivania-trascina.html; catalogo docs/design/catalogo/scrivania.md): in
-// alto la zona «Stampa un file» con accanto Fotocopia e Scansiona, sotto i
-// Recenti (o, ad archivio vuoto, il riquadro del primo uso). Mentre si
+// alto la zona «Stampa un file» con accanto Fotocopia, Scansiona e Componi un
+// foglio (componi/scrivania.html), sotto i Recenti a schede larghe
+// (recenti/b.html; o, ad archivio vuoto, il riquadro del primo uso). Mentre si
 // trascina un file la zona di rilascio copre la pagina. Se la stampante ha un
 // problema, in cima c'è la fascia con il rimedio (un problema alla volta), e
 // sotto quella della stampa da riprendere (cp/scrivania-ripresa.html).
-import { useState, type ReactNode } from "react";
-import { ChevronRight, Copy, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { ChevronRight, Copy, PanelsTopLeft, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
 import type { ArchiveEntry } from "../api";
 import { AlertBand, LowInkBand } from "../components/Alerts";
@@ -27,8 +28,8 @@ import type { StatusView } from "../lib/statusView";
 import { buttonPrimaryRaw, buttonSecondaryRaw, sectionMainRaw, Spinner, textLink } from "../ui";
 import { shownStatus } from "./Trouble";
 
-/** Quanti documenti recenti: una fila */
-const RECENT = 5;
+/** Quanti documenti recenti: due file da due */
+const RECENT = 4;
 
 interface Props {
   state: PrinterStatusState;
@@ -41,8 +42,10 @@ interface Props {
   /** Apre il foglio Fotocopia sopra la Scrivania */
   onCopy: () => void;
   onScan: () => void;
+  /** Un foglio nuovo da comporre */
+  onCompose: () => void;
   onDocuments: () => void;
-  /** Modifica di un recente: lo apre nell'editor; se non si legge, il motivo va sotto i recenti */
+  /** Apri di una scansione o di un foglio composto: nell'editor o nella sua schermata; se non si legge, il motivo va sotto i recenti */
   onEdit: (id: string, openedBy: string) => Promise<void>;
   /** Ristampa così e Modifica e stampa di una stampa dei recenti: la stampa riaperta nell'editor (come in Documenti) */
   onReprint: OnReprint;
@@ -69,6 +72,8 @@ export const PRINT_TILE = "stampa-file";
 export const RESUME_BUTTON = "riprendi";
 /** Il data-opener della scheda Fotocopia: chiudendo il foglio, Shell ci rimette il focus */
 export const COPY_TILE = "fotocopia";
+/** Il data-opener della scheda Componi un foglio */
+export const COMPOSE_TILE = "componi-foglio";
 
 /** Lo spazio fra i blocchi della pagina */
 const DESK_GAP = 22;
@@ -88,6 +93,7 @@ export function DeskScreen({
   onPrint,
   onCopy,
   onScan,
+  onCompose,
   onDocuments,
   onEdit,
   onReprint,
@@ -147,9 +153,10 @@ export function DeskScreen({
       </Unfold>
       <div className={css({ display: "grid", gridTemplateColumns: "1.45fr 1fr", gap: "20px", flexShrink: 0 })}>
         <PrintZone onPrint={onPrint} />
-        <div className={css({ display: "flex", flexDirection: "column", gap: "12px" })}>
+        <div className={css({ display: "flex", flexDirection: "column", gap: "10px" })}>
           <ActionCard icon={Copy} title="Fotocopia" text="Dal vetro o dall'alimentatore" opener={COPY_TILE} onClick={onCopy} />
           <ActionCard icon={ScanLine} title="Scansiona" text="In PDF o JPG, anche più pagine" onClick={onScan} />
+          <ActionCard icon={PanelsTopLeft} title="Componi un foglio" text="Foto, PDF e scansioni insieme" opener={COMPOSE_TILE} onClick={onCompose} />
         </div>
       </div>
       <Recents archive={archive} onDocuments={onDocuments} onEdit={onEdit} onReprint={onReprint} reprintOff={reprintOff} />
@@ -237,7 +244,7 @@ function PrintZone({ onPrint }: { onPrint: () => void }) {
   );
 }
 
-/** Una scheda azione (Fotocopia, Scansiona): icona nel quadrato argilla, titolo, sottotitolo e freccia */
+/** Una scheda azione (Fotocopia, Scansiona, Componi un foglio): icona nel quadrato argilla, titolo, sottotitolo e freccia */
 function ActionCard({
   icon: Icon,
   title,
@@ -261,8 +268,8 @@ function ActionCard({
         flex: 1,
         display: "flex",
         alignItems: "center",
-        gap: "16px",
-        px: "20px",
+        gap: "14px",
+        px: "18px",
         borderRadius: "12px",
         bg: "card",
         border: "1px solid {colors.divider}",
@@ -277,12 +284,12 @@ function ActionCard({
     >
       <span
         aria-hidden="true"
-        className={css({ w: "46px", h: "46px", flex: "none", borderRadius: "10px", bg: "desk.icon", color: "text", display: "grid", placeItems: "center" })}
+        className={css({ w: "42px", h: "42px", flex: "none", borderRadius: "10px", bg: "desk.icon", color: "text", display: "grid", placeItems: "center" })}
       >
         <Icon size={22} strokeWidth={2} />
       </span>
       <span className={css({ flex: 1, minW: 0 })}>
-        <b className={css({ display: "block", fontSize: "17px", fontWeight: "bold" })}>{title}</b>
+        <b className={css({ display: "block", fontSize: "16px", fontWeight: "bold" })}>{title}</b>
         {/* Premuta, al buio il fondo si schiarisce: il sottotitolo prende il colore del testo */}
         <span className={css({ fontSize: "13px", color: "muted", "button:active &": { color: "text" } })}>{text}</span>
       </span>
@@ -301,10 +308,9 @@ const allDocumentsLink = css(textLink.raw(), {
 });
 
 /**
- * I Recenti: fino a cinque scansioni e stampe insieme, dalla più recente. Un
- * recente è scelto (il primo, finché non se ne sceglie un altro con un clic o
- * col fuoco da tastiera): una stampa scelta mostra Ristampa così e Modifica e
- * stampa. Ad archivio vuoto, al posto dei recenti il riquadro del primo uso.
+ * I Recenti: gli ultimi quattro documenti, dal più recente, due per riga. Una
+ * stampa ha Ristampa così e Modifica e stampa, il resto si apre. Ad archivio
+ * vuoto, al posto dei recenti il riquadro del primo uso.
  */
 function Recents({
   archive,
@@ -314,8 +320,6 @@ function Recents({
   reprintOff,
 }: Pick<Props, "archive" | "onDocuments" | "onEdit" | "onReprint" | "reprintOff">) {
   const recent = archive.entries?.slice(0, RECENT) ?? [];
-  const [chosen, setChosen] = useState<string | null>(null);
-  const selected = chosen && recent.some((e) => e.id === chosen) ? chosen : recent[0]?.id;
   // Ristampa così e Modifica e stampa: una alla volta per tutti i recenti; se
   // la stampa non si rilegge, il motivo va nella riga sotto i recenti
   const { busy, reprint } = useReprint(onReprint, archive.report);
@@ -337,15 +341,16 @@ function Recents({
         )}
       </div>
       {recent.length > 0 ? (
-        <ul className={css({ m: 0, mx: "-10px", p: 0, listStyle: "none", display: "flex", gap: "6px" })}>
-          {recent.map((e) => {
-            const props = { entry: e, now, selected: e.id === selected, onChoose: () => setChosen(e.id) };
-            return isPrint(e) ? (
-              <RecentPrint key={e.id} {...props} busy={busy?.id === e.id ? busy : null} off={reprintBlocked} reprintOff={reprintOff} onReprint={reprint} />
-            ) : (
-              <Recent key={e.id} {...props} onEdit={onEdit} />
-            );
-          })}
+        <ul className={css({ m: 0, p: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "12px" })}>
+          {recent.map((e) => (
+            <Recent key={e.id} entry={e} now={now}>
+              {isPrint(e) ? (
+                <PrintActions entry={e} busy={busy?.id === e.id ? busy : null} off={reprintBlocked} reprintOff={reprintOff} onReprint={reprint} />
+              ) : (
+                <OpenAction entry={e} onOpen={onEdit} />
+              )}
+            </Recent>
+          ))}
         </ul>
       ) : (
         <EmptyRecents />
@@ -423,104 +428,89 @@ const editPrintOpener = (id: string) => `recente-modifica-${id}`;
 /** Il nome di un recente: il file copiato per una stampa ("relazione.pdf"), il file della scansione, il nome di un foglio composto */
 const recentName = (entry: ArchiveEntry) => (isScan(entry) ? fileLabel(entry) : documentTitle(entry));
 
-/** Un recente: 156 px con 10 di margine; scelto ha il fondo della scheda e l'anello del primario */
-const recentItem = css({
-  flex: "none",
-  w: "156px",
-  p: "10px",
-  borderRadius: "10px",
+/** Un recente (`.rc` della tavola): la miniatura a sinistra, sul fondo argilla, e accanto nome, dettaglio e pulsanti */
+const recentCard = css({
+  position: "relative",
+  display: "flex",
+  h: "136px",
   boxSizing: "border-box",
-  "&[data-selected=true]": { bg: "card", boxShadow: "0 0 0 2px {colors.focusRing}" },
+  borderRadius: "12px",
+  overflow: "hidden",
+  bg: "card",
+  border: "1px solid {colors.divider}",
+  transition: "border-color {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
+  "&:hover, &:focus-within": { borderColor: "focusRing", boxShadow: "0 0 0 1px {colors.focusRing}" },
 });
+/** Il posto della miniatura: un foglio A4 ci sta alto 107 px, una foto orizzontale larga 92 */
+const recentPreview = css({ w: "116px", flex: "none", bg: "desk.preview", display: "grid", placeItems: "center" });
+const recentSheet = css({ display: "block", bg: "paper", boxShadow: "deskSheet", borderRadius: "sheet", maxW: "92px", maxH: "107px" });
 
-/** La scansione: tutta la scheda è il pulsante che la apre */
-const recentButton = css({
-  display: "block",
-  w: "100%",
-  p: 0,
-  border: 0,
-  bg: "transparent",
-  color: "text",
-  textAlign: "left",
-  font: "inherit",
-});
-
-/** Anteprima, nome e due righe di un recente: uguali per scansioni e stampe */
-function RecentBody({ entry, name, now }: { entry: ArchiveEntry; name: string; now: number }) {
+function Recent({ entry, now, children }: { entry: ArchiveEntry; now: number; children: ReactNode }) {
   const preview = usePreview(entry.id);
-  return (
-    <>
-      <span className={css({ h: "130px", display: "flex", alignItems: "flex-end", justifyContent: "center" })}>
-        {/* Lo spazio del foglio c'è subito: l'anteprima arriva dopo e non sposta niente */}
-        <span className={css({ h: "130px", aspectRatio: "210 / 297", bg: "paper", boxShadow: "deskSheet", borderRadius: "sheet", overflow: "hidden" })}>
-          {preview && <img src={preview} alt="" className={css({ w: "100%", h: "100%", objectFit: "cover", display: "block" })} />}
-        </span>
-      </span>
-      <span data-selectable className={css({ display: "block", mt: "12px", fontSize: "14px", fontWeight: "bold", truncate: true })} title={name}>
-        {name}
-      </span>
-      <span className={css({ display: "block", fontSize: "13px", color: "muted", fontVariantNumeric: "tabular-nums", truncate: true })}>{recentDetail(entry)}</span>
-      <span className={css({ display: "block", fontSize: "13px", color: "muted", truncate: true })}>{recentWhen(entry.createdAt, now)}</span>
-    </>
-  );
-}
-
-interface RecentProps {
-  entry: ArchiveEntry;
-  now: number;
-  selected: boolean;
-  /** Un clic o il fuoco da tastiera lo scelgono */
-  onChoose: () => void;
-}
-
-/** Una scansione recente: anteprima, nome, pagine e quando. Un clic la apre nell'editor. */
-function Recent({ entry, now, selected, onChoose, onEdit }: RecentProps & { onEdit: Props["onEdit"] }) {
-  const opener = recentOpener(entry.id);
   const name = recentName(entry);
   return (
-    <li className={recentItem} data-selected={selected} onFocus={onChoose}>
-      <button type="button" data-opener={opener} onClick={() => void onEdit(entry.id, opener)} aria-label={`Modifica ${name}`} className={recentButton}>
-        <RecentBody entry={entry} name={name} now={now} />
-      </button>
+    <li className={`group ${recentCard}`}>
+      <span className={recentPreview}>
+        {/* Finché l'anteprima non c'è si vede un foglio bianco */}
+        {preview ? <img src={preview} alt="" className={recentSheet} /> : <span className={recentSheet} style={{ height: 107, aspectRatio: "210 / 297" }} />}
+      </span>
+      <div className={css({ flex: 1, minW: 0, display: "flex", flexDirection: "column", pt: "14px", pr: "14px", pb: "12px", pl: "16px" })}>
+        <b data-selectable title={name} className={css({ fontSize: "15px", fontWeight: "demibold", lineHeight: 1.3, overflowWrap: "anywhere", lineClamp: 2, mb: "2px" })}>
+          {name}
+        </b>
+        <span className={css({ fontSize: "13px", color: "muted", fontVariantNumeric: "tabular-nums", truncate: true })}>
+          {recentDetail(entry)} · {recentWhen(entry.createdAt, now)}
+        </span>
+        <div className={css({ mt: "auto", display: "flex", gap: "6px" })}>{children}</div>
+      </div>
     </li>
   );
 }
 
-/**
- * Ristampa così e Modifica e stampa sotto una stampa: si vedono sulla stampa
- * scelta, al passaggio del mouse e col fuoco su uno dei due. Finché non si
- * vedono non prendono i clic: un clic senza il mouse sopra (il primo su una
- * finestra non attiva) farebbe partire Ristampa così da un pulsante
- * invisibile. Da tastiera restano raggiungibili (niente visibility: hidden).
- */
-const recentActions = css({
-  display: "flex",
+const smallButton = { minH: "32px", h: "32px", fontSize: "13px", lineHeight: 1.4, px: "12px" } as const;
+/** Il pulsante principale di un recente: pieno sulla scheda sotto il mouse o col fuoco */
+const recentMain = css(buttonSecondaryRaw, smallButton, {
   gap: "6px",
-  mt: "10px",
-  opacity: 0,
-  pointerEvents: "none",
-  transition: "opacity {durations.ctl} {easings.ctl}",
-  ".group:hover &, .group:focus-within &, .group[data-selected=true] &": { opacity: 1, pointerEvents: "auto" },
+  // Riempiendosi cambia anche il colore del testo
+  transition: "background {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}, color {durations.ctl} {easings.ctl}",
+  "&:enabled:is(.group:hover *, .group:focus-within *)": { bg: "primary", color: "onPrimary", boxShadow: "none" },
+  "&:hover:enabled:is(.group:hover *)": { bg: "primaryHover" },
+  "&:active:hover:enabled:is(.group:hover *)": { bg: "ctl.primaryActive" },
 });
-const smallButton = { minH: "30px", h: "30px", fontSize: "13px", lineHeight: 1.4 } as const;
-const reprintButton = css(buttonPrimaryRaw, smallButton, { flex: 1, px: "10px", gap: "6px" });
-const editPrintButton = css(buttonSecondaryRaw, smallButton, { w: "30px", px: 0, flex: "none" });
+const editPrintButton = css(buttonSecondaryRaw, smallButton, { w: "32px", px: 0, flex: "none" });
+
+/** Una scansione o un foglio composto: si apre anche con un clic sul resto della scheda */
+function OpenAction({ entry, onOpen }: { entry: ArchiveEntry; onOpen: Props["onEdit"] }) {
+  const opener = recentOpener(entry.id);
+  return (
+    <button
+      type="button"
+      tabIndex={0}
+      className={`${recentMain} ${css({ _before: { content: '""', position: "absolute", inset: 0 } })}`}
+      data-opener={opener}
+      aria-label={`Apri ${recentName(entry)}`}
+      // Copre anche il nome, che può essere tagliato
+      title={recentName(entry)}
+      onClick={() => void onOpen(entry.id, opener)}
+    >
+      Apri
+    </button>
+  );
+}
 
 /**
- * Una stampa recente: la scheda non è un pulsante (un clic la sceglie). Sotto,
- * Ristampa così (parte da sola) e Modifica e stampa (l'editor con le sue
- * impostazioni), spenti durante una stampa e mentre si rilegge una stampa dei recenti.
+ * Una stampa: Ristampa così (parte da sola) e Modifica e stampa (l'editor con
+ * le sue impostazioni), spenti durante una stampa e mentre si rilegge una
+ * stampa dei recenti. Un clic sul resto della scheda non fa niente: stamperebbe.
  */
-function RecentPrint({
+function PrintActions({
   entry,
-  now,
-  selected,
-  onChoose,
   busy,
   off,
   reprintOff,
   onReprint,
-}: RecentProps & {
+}: {
+  entry: ArchiveEntry;
   /** Questa stampa si sta rileggendo: con quale comando */
   busy: ReprintBusy | null;
   off: boolean;
@@ -529,37 +519,33 @@ function RecentPrint({
 }) {
   const name = recentName(entry);
   return (
-    <li className={`group ${recentItem}`} data-selected={selected} onClick={onChoose} onFocus={onChoose}>
-      <RecentBody entry={entry} name={name} now={now} />
-      {/* tabIndex esplicito: senza, WebKit su Mac salta i pulsanti con Tab e
-          i comandi (che si vedono con :focus-within) non si raggiungono da tastiera */}
-      <span className={recentActions}>
-        <button
-          type="button"
-          tabIndex={0}
-          className={reprintButton}
-          data-opener={reprintOpener(entry.id)}
-          aria-label={`Ristampa così ${name}`}
-          disabled={off}
-          title={reprintOff}
-          onClick={() => void onReprint(entry.id, true, reprintOpener(entry.id))}
-        >
-          {busy?.auto && <Spinner size={14} />}
-          Ristampa così
-        </button>
-        <button
-          type="button"
-          tabIndex={0}
-          className={editPrintButton}
-          data-opener={editPrintOpener(entry.id)}
-          aria-label={`Modifica e stampa ${name}`}
-          disabled={off}
-          title={reprintOff ?? "Modifica e stampa"}
-          onClick={() => void onReprint(entry.id, false, editPrintOpener(entry.id))}
-        >
-          {busy && !busy.auto ? <Spinner size={14} /> : <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />}
-        </button>
-      </span>
-    </li>
+    <>
+      {/* tabIndex esplicito: senza, WebKit su Mac salta i pulsanti con Tab */}
+      <button
+        type="button"
+        tabIndex={0}
+        className={recentMain}
+        data-opener={reprintOpener(entry.id)}
+        aria-label={`Ristampa così ${name}`}
+        disabled={off}
+        title={reprintOff}
+        onClick={() => void onReprint(entry.id, true, reprintOpener(entry.id))}
+      >
+        {busy?.auto && <Spinner size={14} />}
+        Ristampa così
+      </button>
+      <button
+        type="button"
+        tabIndex={0}
+        className={editPrintButton}
+        data-opener={editPrintOpener(entry.id)}
+        aria-label={`Modifica e stampa ${name}`}
+        disabled={off}
+        title={reprintOff ?? "Modifica e stampa"}
+        onClick={() => void onReprint(entry.id, false, editPrintOpener(entry.id))}
+      >
+        {busy && !busy.auto ? <Spinner size={14} /> : <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />}
+      </button>
+    </>
   );
 }

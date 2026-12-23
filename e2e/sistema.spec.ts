@@ -128,7 +128,7 @@ test.describe("in modo scuro", () => {
     expect((await colorsOf(titleBar(page))).bg, "la barra del titolo scura").toBe(DARK.titleBar);
 
     for (const img of await recentThumbs(page).all()) {
-      const sheet = await img.evaluate((i) => getComputedStyle(i.parentElement as HTMLElement).backgroundColor);
+      const sheet = await img.evaluate((i) => getComputedStyle(i).backgroundColor);
       expect(hexOf(sheet), "il foglio della miniatura resta bianco al buio").toBe("#FFFFFF");
     }
   });

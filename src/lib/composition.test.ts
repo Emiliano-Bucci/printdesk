@@ -357,6 +357,14 @@ describe("composizione: fogli e formato", () => {
     expect(isOutside(big, AREA)).toBe(false);
   });
 
+  it("un elemento nuovo già girato sta nell'area con il suo ingombro", () => {
+    const [side] = arrangeNew([{ id: "e", source: "s1", page: 1, width: 210, height: 297, angle: 270 }], AREA);
+    expect(side.angle).toBe(-90);
+    near(side.width / side.height, 210 / 297);
+    near(bounds(side).width, 204);
+    expect(isOutside(side, AREA)).toBe(false);
+  });
+
   it("riporta dentro tutti gli elementi che escono, e lascia gli altri fogli", () => {
     const c = addElements(addElements(three, "a", [photo({ cx: 190 }), photo({ id: "ok" })]), "b", [photo()]);
     const inside = bringAllInside(c, () => AREA);

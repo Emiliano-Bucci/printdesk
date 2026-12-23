@@ -147,6 +147,8 @@ export default defineConfig({
           dropText: { value: { base: "#50534A", _dark: "#B6BDB4" } },
           kbd: { value: { base: "rgba(255,255,255,.18)", _dark: "rgba(0,0,0,.12)" } },
           icon: { value: { base: "#EBE3D7", _dark: "#2F3B37" } },
+          // Dietro la miniatura di un recente
+          preview: { value: { base: "#EBE3D7", _dark: "#2B3633" } },
           chevron: { value: { base: "#908C80", _dark: "#ADB3AB" } },
           cover: { value: { base: "rgba(243,238,230,.95)", _dark: "rgba(22,28,26,.95)" } },
           sheetLine: { value: { base: "#E0D7CA", _dark: "#E5E4DC" } },

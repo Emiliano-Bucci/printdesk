@@ -392,12 +392,12 @@ test("salva-ritaglio-come-nuovo: una scansione aperta da Documenti con una pagin
 });
 
 // T4/AC5
-test("salva-ritaglio-come-nuovo: una scansione aperta dalla Scrivania (Modifica) con una pagina ritagliata ha Con il ritaglio e salva «<nome> ritagliato»", async ({
+test("salva-ritaglio-come-nuovo: una scansione aperta dalla Scrivania (Apri) con una pagina ritagliata ha Con il ritaglio e salva «<nome> ritagliato»", async ({
   page,
 }) => {
   await openApp(page, { scenario: "archivio" });
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await page.getByRole("region", { name: "Recenti" }).getByRole("button", { name: /^Modifica Bolletta luce/ }).click();
+  await page.getByRole("region", { name: "Recenti" }).getByRole("button", { name: /^Apri Bolletta luce/ }).click();
   await expect(editorTitle(page, /^Bolletta luce(\.pdf)?$/)).toBeVisible();
   await expect(printButton(page)).toHaveText("Stampa 2 pagine", { timeout: 10_000 });
   await cropSquare(page);

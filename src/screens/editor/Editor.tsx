@@ -13,11 +13,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ArchiveEntry } from "../../api";
 import { TriangleAlert } from "lucide-react";
 import { css } from "../../../styled-system/css";
+import { ArrivedNotice } from "../../components/ArrivedNotice";
 import { Band } from "../../components/Band";
 import { MovedCard } from "../../components/MovedCard";
 import { Unfold } from "../../components/Reveal";
 import { UndoNotice } from "../../components/UndoNotice";
-import { textLink } from "../../ui";
 import { describe, printNotice } from "../../lib/describe";
 import { chosenPages } from "../../lib/pageRange";
 import { effectiveFit, type PageDocument } from "../../lib/pages";
@@ -26,7 +26,7 @@ import type { SavedPrinter } from "../../lib/storage";
 import type { BorderlessState } from "../../lib/useBorderless";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
 import { useDuplexSetup } from "../../lib/useDuplexSetup";
-import type { EditorDraft } from "../../lib/usePrintDraft";
+import type { DocumentPages, EditorDraft } from "../../lib/usePrintDraft";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
 import type { ScannerState } from "../../lib/useScanner";
 import { documentName, type PrintRun } from "../../lib/usePrintRun";
@@ -76,6 +76,8 @@ interface Props {
    * l'avviso, e questa funzione lo apre subito, lasciando il ritaglio
    */
   onOpenArrived?: () => void;
+  /** «Componi»: porta le pagine che si stampano, come si vedono, su un foglio da comporre */
+  onCompose: (pages: Promise<DocumentPages>) => void;
   /** Una scansione dal vetro appena salvata: aperto il documento, il ritaglio parte sulla prima pagina */
   cropFirst?: boolean;
   /** Il ritaglio della scansione è aperto (o non serve più) */
@@ -113,6 +115,7 @@ export function Editor({
   source,
   onSaved,
   onOpenArrived,
+  onCompose,
   cropFirst,
   onCropFirst,
   scan,
@@ -284,6 +287,7 @@ export function Editor({
           runText={rs ? underPreviewText(rs, !!halt) : undefined}
           running={running}
           onCrop={(p) => setCropping({ doc: draft.docKey, page: p })}
+          onCompose={order.length > 0 ? () => onCompose(draft.pagesOf(order, print.media)) : undefined}
           scan={session ? { onDelete: deletePage, saving: session.saving } : undefined}
         />
       </div>
@@ -371,7 +375,13 @@ export function Editor({
           </aside>
         ) : (
           <aside aria-label="Pannello" className={panelStyle}>
-            <Unfold open={!!onOpenArrived}>{onOpenArrived && <ArrivedNotice onOpen={onOpenArrived} />}</Unfold>
+            <Unfold open={!!onOpenArrived}>{onOpenArrived && (
+                <ArrivedNotice
+                  text="È arrivato un documento dal Mac. Salva il ritaglio o chiudi questo documento per aprirlo."
+                  action="Apri il documento arrivato"
+                  onAction={onOpenArrived}
+                />
+              )}</Unfold>
             <PanelTabs<EditorTab> label="Cosa fare col documento" tabs={TABS} current={tab} onChange={(t) => setTabPick({ doc: docKey, tab: t })} />
             {tab === "Salva" && <SavePanel save={save} />}
             {tab === "Condividi" && <SharePanel share={share} />}
@@ -438,25 +448,6 @@ export function Editor({
 
 // L'anteprima, con sopra la fascia della scansione salvata o del file che non si apre
 const previewColumn = css({ display: "flex", flexDirection: "column", minW: 0, minH: 0, bg: "zone", "& > section": { flex: 1 } });
-
-const ARRIVED = "È arrivato un documento dal Mac. Salva il ritaglio o chiudi questo documento per aprirlo.";
-
-/**
- * L'avviso del documento arrivato, sopra le schede. role status e non
- * aria-live: l'ultimo [aria-live] del pannello è il riepilogo dei fogli
- */
-function ArrivedNotice({ onOpen }: { onOpen: () => void }) {
-  return (
-    <div className={css({ display: "flex", flexDirection: "column", gap: "10px", m: "16px", mb: 0, p: "12px 14px", bg: "zone", borderRadius: "12px" })}>
-      <p role="status" className={css({ m: 0, fontSize: "13px", lineHeight: 1.4, color: "text" })}>
-        {ARRIVED}
-      </p>
-      <button type="button" className={css(textLink.raw(), { alignSelf: "flex-start" })} onClick={onOpen}>
-        Apri il documento arrivato
-      </button>
-    </div>
-  );
-}
 
 const staleNote = css({
   m: 0,

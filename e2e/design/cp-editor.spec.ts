@@ -30,8 +30,9 @@ test("cp/editor: cornice con la colonna delle pagine, la barra e l'anteprima", a
   const board = await boardParts(browser, BOARD, {
     bar: ".bar",
     strip: ".win > div:nth-child(3) > div:nth-child(1)",
-    preview: ".win > div:nth-child(3) > div:nth-child(2)",
   });
+  // La barra sopra l'anteprima è quella di componi/editor, con «Componi»
+  const compose = await boardParts(browser, "componi/editor", { preview: ".win > div:nth-child(3) > div:nth-child(2)" });
 
   await openApp(page);
   await expect(pillWord(page)).toHaveText("Pronta");
@@ -63,5 +64,5 @@ test("cp/editor: cornice con la colonna delle pagine, la barra e l'anteprima", a
 
   await expectPartMatches(page, browser, board.png, intersect(REGION, board.boxes.bar), "cp-editor-barra-del-titolo");
   await expectPartMatches(page, browser, board.png, intersect(REGION, board.boxes.strip), "cp-editor-colonna-delle-pagine");
-  await expectPartMatches(page, browser, board.png, intersect(REGION, board.boxes.preview), "cp-editor-barra-dell-anteprima");
+  await expectPartMatches(page, browser, compose.png, intersect(REGION, compose.boxes.preview), "cp-editor-barra-dell-anteprima");
 });

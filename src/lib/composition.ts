@@ -205,14 +205,14 @@ export const centerOn = (e: Placed, sheet: Size): Placed => withGeometry(e, { cx
 export const fillArea = (e: Placed, area: Rect): Placed =>
   withGeometry(e, { ...scaledBy(e, scaleToFit(e, area)), cx: area.x + area.width / 2, cy: area.y + area.height / 2 });
 
-/** Un elemento nuovo in mezzo all'area, alla sua misura vera se ci sta, se no il più grande che ci sta */
-export function placeNew(source: Pick<Placed, "id" | "source" | "page">, size: Size, area: Rect): Placed {
-  const e: Placed = { kind: "page", ...source, cx: area.x + area.width / 2, cy: area.y + area.height / 2, ...size, angle: 0 };
+/** Un elemento nuovo in mezzo all'area, girato di `angle`, alla sua misura vera se ci sta, se no il più grande che ci sta */
+export function placeNew(source: Pick<Placed, "id" | "source" | "page">, size: Size, area: Rect, angle = 0): Placed {
+  const e: Placed = { kind: "page", ...source, cx: area.x + area.width / 2, cy: area.y + area.height / 2, ...size, angle: normalizeAngle(angle) };
   return withGeometry(e, scaledBy(e, Math.min(1, scaleToFit(e, area))));
 }
 
-/** Una pagina da mettere sul foglio, con la sua misura vera */
-export type NewElement = Pick<Placed, "id" | "source" | "page"> & Size;
+/** Una pagina da mettere sul foglio, con la sua misura vera prima della rotazione */
+export type NewElement = Pick<Placed, "id" | "source" | "page"> & Size & { angle?: number };
 
 /** Lo spazio fra due elementi messi insieme */
 const GAP_MM = 5;
@@ -229,9 +229,9 @@ function inGrid(items: readonly NewElement[], area: Rect): Placed[] {
     const width = (area.width - GAP_MM * (cols - 1)) / cols;
     const height = (area.height - GAP_MM * (rows - 1)) / rows;
     if (width <= 0 || height <= 0) continue;
-    const placed = items.map(({ id, source, page, ...size }, i) => {
+    const placed = items.map(({ id, source, page, angle, ...size }, i) => {
       const cell = { x: area.x + (i % cols) * (width + GAP_MM), y: area.y + Math.floor(i / cols) * (height + GAP_MM), width, height };
-      return placeNew({ id, source, page }, size, cell);
+      return placeNew({ id, source, page }, size, cell, angle);
     });
     if (covered(placed) > covered(best) + 1e-6) best = placed;
   }

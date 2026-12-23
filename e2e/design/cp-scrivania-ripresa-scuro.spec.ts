@@ -4,7 +4,7 @@
 import { PRINTS_NOW } from "../../src/e2e/scenarios";
 import { desk, expect, openApp, pillWord, settle, test } from "../fixtures";
 import { printRejectedAtSheet } from "../aiuti/scrivania";
-import { boardParts, drawWindowButtons, expectPartMatches, WINDOW } from "../aiuti/design";
+import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDOW } from "../aiuti/design";
 
 const BOARD = "cp/scrivania-ripresa-scuro";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
@@ -13,7 +13,7 @@ const REGION = { x: 0, y: 0, width: 1120, height: 470 };
 test.use({ colorScheme: "dark" });
 
 test("cp/scrivania-ripresa-scuro: al buio, stampa da riprendere", async ({ page, browser }) => {
-  const board = await boardParts(browser, BOARD, {});
+  const board = await boardParts(browser, BOARD, DESK_ACTIONS);
 
   await page.clock.setFixedTime(PRINTS_NOW);
   await openApp(page, { scenario: "documenti-stampe-24" });
@@ -26,5 +26,5 @@ test("cp/scrivania-ripresa-scuro: al buio, stampa da riprendere", async ({ page,
   await drawWindowButtons(page, board.lights);
   await settle(page);
 
-  await expectPartMatches(page, browser, board.png, REGION, "cp-scrivania-ripresa-scuro-regione");
+  await expectAroundActions(page, browser, board, REGION, "cp-scrivania-ripresa-scuro-regione");
 });

@@ -4,6 +4,8 @@ La Scrivania: le tre azioni, i recenti e le fasce in alto quando qualcosa blocca
 
 Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra laterale (lo stato va nella pillola, voci in `sistema.md`; il blocco l'ha tolto T6). Il `main` della Scrivania ha l'etichetta accessibile `Scrivania`: gli spec la riconoscono da lì, non dal titolo. Le funzioni restano tutte: Stampa un file (anche con ⌘O e trascinando), Fotocopia, Scansiona, Ristampa così e Modifica sui recenti, «Tutti i documenti» per Documenti.
 
+Dopo queste tavole la Scrivania ha preso una terza azione, «Componi un foglio» (`componi/scrivania.html`), e i Recenti sono diventati quattro schede larghe (`recenti/b.html`), con «Apri» al posto del clic sulla miniatura: per quei due riquadri valgono quelle tavole, e gli spec di `cp/` li lasciano fuori.
+
 ### Con i recenti
 - Tavola: `cp/scrivania.html`
 - Tavola scura: `cp/scrivania-scura.html`

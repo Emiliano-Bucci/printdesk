@@ -1,11 +1,11 @@
 // L'anteprima dell'editor (tavola cp/editor.html): la pagina sul foglio
 // scelto, disegnata come uscirà, con il margine che la stampante non
-// raggiunge. Sopra, al centro: Ritaglia, le due rotazioni e come sta la pagina
+// raggiunge. Sopra, al centro: Ritaglia, Componi, le due rotazioni e come sta la pagina
 // sul foglio (Adatta · Reale · Riempi); sotto: quale foglio si vede, con le
 // pagine escluse, e lo zoom; durante la stampa, dov'è arrivata. Le
 // pagine si sfogliano dalla colonna a sinistra.
 import { useEffect, useRef, useState } from "react";
-import { Crop, RotateCcw, RotateCw, Trash } from "lucide-react";
+import { Crop, PanelsTopLeft, RotateCcw, RotateCw, Trash } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { Segmented } from "../../components/Segmented";
 import { noRepeat, onceAGesture } from "../../lib/gesture";
@@ -20,6 +20,9 @@ const FIT_LABELS: Record<Fit, string> = { fit: "Adatta", actual: "Reale", fill: 
 
 /** Il margine che una stampante con i bordi non raggiunge, in millimetri (quello comune) */
 const MARGIN_MM = 3;
+
+/** Il data-opener di «Componi»: chiudendo il foglio da comporre, Shell ci rimette il focus */
+export const COMPOSE_BUTTON = "componi-pagine";
 
 interface Props {
   doc: PageDocument | null;
@@ -44,6 +47,8 @@ interface Props {
   running?: boolean;
   /** Apre il ritaglio della pagina */
   onCrop?: (page: number) => void;
+  /** Porta su un foglio da comporre le pagine che si stampano; manca se non ce ne sono */
+  onCompose?: () => void;
   /**
    * In modalità scansione (cp/scansione-piupagine.html): nella barra «Elimina
    * pagina» al posto di Adatta · Reale · Riempi, sotto «Pagina 3 di 3»
@@ -57,7 +62,7 @@ function overflows(size: PageSize, media: MediaChoice, turns: number | undefined
   return rect.width > media.widthHmm + 50 || rect.height > media.heightHmm + 50;
 }
 
-export function Preview({ doc, order, page, excluded, media, borderless, fit, onFit, turns, onRotate, locked, runText, running = false, onCrop, scan }: Props) {
+export function Preview({ doc, order, page, excluded, media, borderless, fit, onFit, turns, onRotate, locked, runText, running = false, onCrop, onCompose, scan }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const sheetW = (media?.widthHmm ?? 21000) / 100;
   const sheetH = (media?.heightHmm ?? 29700) / 100;
@@ -112,6 +117,12 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
           <Crop size={16} strokeWidth={2} aria-hidden="true" />
           Ritaglia
         </button>
+        {!scan && (
+          <button type="button" className={toolButton} data-opener={COMPOSE_BUTTON} disabled={locked || !doc || !onCompose} onClick={onCompose}>
+            <PanelsTopLeft size={16} strokeWidth={2} aria-hidden="true" />
+            Componi
+          </button>
+        )}
         <button
           type="button"
           className={toolButton}

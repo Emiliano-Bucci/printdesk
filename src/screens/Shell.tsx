@@ -1,8 +1,8 @@
 // La finestra della stampante scelta: la barra laterale (Scrivania,
 // Documenti, Stampante), la barra del titolo con la pillola dello stato e la
 // pagina a destra. L'editor (un file aperto, o in modalità scansione) si apre
-// dai riquadri della Scrivania, a finestra intera, il foglio Fotocopia sopra
-// di lei. Stato, stampa e scansione restano vivi
+// dai riquadri della Scrivania, a finestra intera, e così il foglio da comporre,
+// anche dall'editor; il foglio Fotocopia sta sopra di lei. Stato, stampa e scansione restano vivi
 // cambiando pagina. I file che arrivano dal Mac ("Apri con", «Stampa con
 // PrintDesk») si aprono nell'editor come quelli scelti, oppure aspettano la
 // fine della stampa, della copia o del ritaglio non salvato.
@@ -24,14 +24,14 @@ import { useCapabilities } from "../lib/useCapabilities";
 import { useComposition } from "../lib/useComposition";
 import { COPY_NAME, useCopy } from "../lib/useCopy";
 import { useIncoming } from "../lib/useIncoming";
-import { usePrintDraft, type EditorDraft } from "../lib/usePrintDraft";
+import { usePrintDraft, type DocumentPages, type EditorDraft } from "../lib/usePrintDraft";
 import { usePrinterDetails } from "../lib/usePrinterDetails";
 import { usePrinterStatus } from "../lib/usePrinterStatus";
 import { usePrintRun, type PrintRequest } from "../lib/usePrintRun";
 import { openSaved, releaseSheets, useSavedSheets } from "../lib/useSavedSheets";
 import { useScanner } from "../lib/useScanner";
 import { CopySheet } from "./CopySheet";
-import { COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
+import { COMPOSE_TILE, COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
 import { isComposed } from "../lib/documents";
 import { DocumentsScreen, type OnOpenDocument } from "./DocumentsScreen";
 import type { OnReprint } from "../lib/useReprint";
@@ -39,16 +39,13 @@ import { PrinterScreen } from "./PrinterScreen";
 import { Compose } from "./compose/Compose";
 import { Editor } from "./editor/Editor";
 import type { DocSource } from "./editor/panels/SavePanel";
+import { COMPOSE_BUTTON } from "./editor/Preview";
 import { deskResume } from "./editor/RunResult";
 import { pagePill, statusView } from "../lib/statusView";
 
 type Page = Place | "editor" | "componi";
 /** L'editor e il foglio da comporre sono a finestra intera: si aprono da una pagina, e chiudendoli si torna lì */
 const isFullWindow = (p: Page) => p === "editor" || p === "componi";
-
-/** Solo nelle prove e2e, finché il foglio da comporre non ha la sua scheda sulla Scrivania: `/?componi` lo apre subito */
-const FIRST_PAGE: Page =
-  import.meta.env.DEV && import.meta.env.MODE === "e2e" && new URLSearchParams(location.search).has("componi") ? "componi" : "scrivania";
 
 /** Il documento di Documenti aperto nell'editor, legato al primo dei suoi file */
 const sourceOf = (entry: ArchiveEntry | undefined, file: File | undefined): (DocSource & { file: File }) | null =>
@@ -106,7 +103,7 @@ export function Shell(props: {
   const state = usePrinterStatus(props.printer, props.onMoved, !!locked);
   const caps = useCapabilities(props.printer);
   const borderless = useBorderless(props.printer.target);
-  const [page, setPage] = useState<Page>(FIRST_PAGE);
+  const [page, setPage] = useState<Page>("scrivania");
   // L'editor in modalità scansione: le sue pagine arrivano dallo scanner
   const [scanMode, setScanMode] = useState(false);
   // Il foglio Fotocopia, sopra la Scrivania: lasciandola si chiude
@@ -135,7 +132,7 @@ export function Shell(props: {
   // Chi ha aperto l'editor o il foglio da comporre, per tornarci alla chiusura: il data-opener del
   // pulsante (il riquadro, "Riprendi dal foglio N"), detto da chi apre. Non dal
   // focus: WebKit non lo dà al pulsante cliccato, e il pulsante si ridisegna
-  const opener = useRef<{ from: Page; id: string } | null>(null);
+  const openers = useRef<Partial<Record<Page, { from: Page; id: string }>>>({});
   const { close: closeSheets, load: loadSheets, flush: saveSheets } = sheetsDoc;
   const keepSheets = page === "componi" || composed;
   const keptSheets = useRef(keepSheets);
@@ -147,7 +144,9 @@ export function Shell(props: {
   const goInside = useCallback((p: Page, openedBy: string | null = null) => {
     if (p === pageRef.current) return setPage(p);
     focusTitle.current = true;
-    if (isFullWindow(p)) opener.current = openedBy ? { from: pageRef.current, id: openedBy } : null;
+    // Tornando all'editor dal foglio aperto da lì, l'editor resta di chi l'aveva aperto
+    const back = openers.current[pageRef.current]?.from === p;
+    if (isFullWindow(p) && !back) openers.current[p] = openedBy ? { from: pageRef.current, id: openedBy } : undefined;
     setPage(p);
   }, []);
   // Un file scelto dal risultato di una stampa, o al posto di uno che non si
@@ -155,13 +154,15 @@ export function Shell(props: {
   const [reopened, setReopened] = useState(0);
   const lastPage = useRef(page);
   useEffect(() => {
-    const leftFullWindow = isFullWindow(lastPage.current);
+    const left = lastPage.current;
     lastPage.current = page;
     if (!focusTitle.current) return;
     focusTitle.current = false;
-    if (leftFullWindow && opener.current?.from === page) {
-      const { id } = opener.current;
-      opener.current = null;
+    // Solo tornando da dove si era aperta: con un altro file nell'editor, o dall'editor al foglio, non si è chiusa
+    const opener = openers.current[left];
+    if (left !== page && opener?.from === page) {
+      const { id } = opener;
+      openers.current[left] = undefined;
       const back = document.querySelector<HTMLElement>(`main [data-opener="${CSS.escape(id)}"]`);
       if (back) return back.focus({ preventScroll: true });
     }
@@ -234,7 +235,7 @@ export function Shell(props: {
   useEffect(() => {
     if (page !== "editor") setAutoFile(null);
   }, [page]);
-  // Apri in Documenti, Modifica sulla Scrivania e "Fammela vedere prima"
+  // Apri in Documenti e sulla Scrivania, e "Fammela vedere prima"
   // della fotocopia: i file del documento (read_document) nell'editor, con il
   // suo nome. Se non si leggono, il motivo va a chi ha chiesto (`tell`) e la
   // pagina resta com'è. Una lettura alla volta
@@ -249,7 +250,7 @@ export function Shell(props: {
   // La scansione della fotocopia ("Fammela vedere prima"), finché resta aperta
   // nell'editor: il suo primo file. Stampata da lì, non va in Documenti
   const [copyFile, setCopyFile] = useState<File | null>(null);
-  // Il documento di Documenti aperto nell'editor (Apri, Modifica, una scansione
+  // Il documento di Documenti aperto nell'editor (Apri, una scansione
   // salvata con "Fatto"), finché i file dell'editor sono i suoi: il suo primo
   // file, con id, tipo e formato della voce. La scheda Salva può sostituirlo
   const [archived, setArchived] = useState<(DocSource & { file: File }) | null>(null);
@@ -278,6 +279,10 @@ export function Shell(props: {
     },
     [openArchived, goInside],
   );
+  /** Con un altro foglio la stampa di quello di prima se ne va; quella dell'editor da riprendere resta, finché non si stampa */
+  const dropSheetsRun = useCallback(() => {
+    if (runRef.current.info?.composed) runRef.current.dismiss();
+  }, []);
   /** Un foglio composto, nella sua schermata: come readInto */
   const readSheets = useCallback(
     async (id: string, openedBy: string) => {
@@ -288,11 +293,11 @@ export function Shell(props: {
       });
       if (typeof opened === "string") return report(opened);
       if (pageRef.current !== from || !canChooseRef.current) return releaseSheets(opened.sources);
-      runRef.current.dismiss();
+      dropSheetsRun();
       loadSheets(opened);
       goInside("componi", openedBy);
     },
-    [report, loadSheets, goInside],
+    [report, loadSheets, dropSheetsRun, goInside],
   );
   const openDocument = useCallback<OnOpenDocument>(
     async (id, openedBy) => {
@@ -383,6 +388,20 @@ export function Shell(props: {
     setArrived(null);
     goInside("editor");
   }, [arrived, choose, goInside]);
+  /** Il foglio da comporre è stato aperto con «Componi» dell'editor */
+  const fromEditor = useRef(false);
+  const { clear: clearDraft } = draft;
+  // Andati altrove, il documento da cui si era partiti si chiude, come lasciando l'editor. Prima dell'effetto
+  // qui sotto, che può aprire un documento arrivato
+  useEffect(() => {
+    if (page === "componi" || !fromEditor.current) return;
+    fromEditor.current = false;
+    if (page !== "editor") clearDraft();
+  }, [page, clearDraft]);
+  // La stampa del foglio ha preso il posto di quella da riprendere: il suo documento non serve più
+  useEffect(() => {
+    if (composed && !fromEditor.current) clearDraft();
+  }, [composed, clearDraft]);
   useEffect(() => {
     if (arrived && !arrivedWaits) openArrived();
   }, [arrived, arrivedWaits, openArrived]);
@@ -450,6 +469,22 @@ export function Shell(props: {
   useEffect(() => {
     if (savedMeanwhile && leavingRef.current) leaveSheets(leavingRef.current.to);
   });
+  /** Un foglio nuovo, dalla Scrivania; con la stampa di un foglio in corso o da riprendere porta lì, dove si vede come va */
+  const newSheets = (openedBy: string) => {
+    if (!composed || !(printing || resumable)) {
+      dropSheetsRun();
+      closeSheets();
+    }
+    goInside("componi", openedBy);
+  };
+  // «Componi» nell'editor: il documento resta com'è, e chiudendo il foglio ci si torna
+  const [bringing, setBringing] = useState<Promise<DocumentPages> | null>(null);
+  const brought = useCallback(() => setBringing(null), []);
+  const composePages = (pages: Promise<DocumentPages>) => {
+    setBringing(pages);
+    fromEditor.current = true;
+    newSheets(COMPOSE_BUTTON);
+  };
   // Salvate le pagine con "Fatto", la modalità scansione finisce e l'editor
   // resta aperto con il documento salvato
   const [savedScan, setSavedScan] = useState<{ name: string; file: File } | null>(null);
@@ -462,7 +497,6 @@ export function Shell(props: {
   // Lasciato l'editor, la modalità scansione finisce: la scansione in corso si
   // ferma e le pagine non salvate se ne vanno
   const { cancel: cancelScan } = scanner;
-  const { clear: clearDraft } = draft;
   useEffect(() => {
     if (page === "editor" || !scanMode) return;
     cancelScan();
@@ -532,6 +566,7 @@ export function Shell(props: {
           onSaved={setSavedCrops}
           // Solo il ritaglio non salvato fa aspettare il documento arrivato a
           // editor aperto: lo si può aprire subito, lasciando il ritaglio
+          onCompose={composePages}
           onOpenArrived={arrived && unsavedCrop && !busyElsewhere ? openArrived : undefined}
           cropFirst={cropFirst}
           onCropFirst={croppedFirst}
@@ -560,7 +595,12 @@ export function Shell(props: {
           state={state}
           // La sua stampa si vede qui: non è lei a fermarlo
           blocked={composed && printing ? undefined : locked}
-          onClose={() => void saveAndLeave("scrivania")}
+          bringing={bringing}
+          onBrought={brought}
+          arrived={arrived ? { files: arrived, onTaken: () => setArrived((now) => (now === arrived ? null : now)) } : null}
+          replaces={!composed && resumable ? run.info?.fileName : undefined}
+          // L'editor mostrerebbe la stampa del foglio al posto del suo documento
+          onClose={() => void saveAndLeave(fromEditor.current && !(composed && (printing || resumable)) ? "editor" : "scrivania")}
         />
       );
       break;
@@ -601,6 +641,7 @@ export function Shell(props: {
           onPrint={openPrint}
           onCopy={openCopySheet}
           onScan={toScan}
+          onCompose={() => newSheets(COMPOSE_TILE)}
           onDocuments={() => goInside("documenti")}
           onEdit={openDocument}
           onReprint={reprint}
