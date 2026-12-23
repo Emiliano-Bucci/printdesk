@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Crop, PanelsTopLeft, RotateCcw, RotateCw, Trash } from "lucide-react";
 import { css } from "../../../styled-system/css";
+import { token } from "../../../styled-system/tokens";
 import { Segmented } from "../../components/Segmented";
 import { noRepeat, onceAGesture } from "../../lib/gesture";
 import { Popover } from "../../components/Reveal";
@@ -198,7 +199,9 @@ export function Preview({ doc, order, page, excluded, media, borderless, fit, on
               aria-hidden="true"
               title="Fin qui arriva la stampante"
               className={css({ position: "absolute", border: "1px dashed", borderColor: "paper.tint", pointerEvents: "none" })}
-              style={{ inset: MARGIN_MM * scale }}
+              // Fuori dal tratteggio un velo bianco: lì la stampante non arriva. Un pixel in più,
+              // tagliato dal foglio, perché gli arrotondamenti non lascino scoperto il bordo
+              style={{ inset: MARGIN_MM * scale, boxShadow: `0 0 0 ${MARGIN_MM * scale + 1}px ${token.var("colors.paper.veil")}` }}
             />
           )}
         </div>

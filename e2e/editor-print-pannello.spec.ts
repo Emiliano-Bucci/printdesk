@@ -139,6 +139,25 @@ test.describe("pannello Stampa: preset, righe e scontrino", () => {
     expect(sent.options).toMatchObject({ widthHmm: 10000, heightHmm: 15000, mediaType: "photographic-glossy", borderless: true });
   });
 
+  test("stampa: la linea e il velo sui margini ci sono solo con i bordi", async ({ page }) => {
+    await openPrint(page, { scenario: "foto-senza-bordi", file: photo() });
+    await preset(page, "Documento").click();
+    const margin = page.getByTitle("Fin qui arriva la stampante");
+    await expect(margin).toBeVisible();
+    await expect(margin).toHaveCSS("border-top-style", "dashed");
+    await expect(margin).toHaveCSS("box-shadow", /^rgba\(255, 255, 255, 0\.75\)/);
+    // Il velo copre tutto il margine, dal tratteggio al bordo del foglio (che taglia il pixel in più)
+    const { inset, spread } = await margin.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { inset: parseFloat(style.left), spread: parseFloat(style.boxShadow.split(" ").at(-1)!) };
+    });
+    expect(inset).toBeGreaterThan(0);
+    expect(spread).toBeCloseTo(inset + 1, 1);
+
+    await segment(page, "Margini", "Senza bordi").click();
+    await expect(margin).toHaveCount(0);
+  });
+
   test("stampa: una foto sola", async ({ page }) => {
     await openPrint(page, { file: photo() });
     await expect(panel(page).getByText("Una foto sola: niente scelta di pagine né fronte e retro.", { exact: true })).toBeVisible();
