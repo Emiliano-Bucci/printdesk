@@ -177,8 +177,11 @@ export function RunResult({
   resumeSheet: Sheet | null;
   fileName: string;
   summaryText: string;
-  /** «Fatto»: chiude l'editor o il foglio; il pulsante serve a chi chiede conferma, per ridargli il fuoco */
-  onDone: (button: HTMLElement) => void;
+  /**
+   * «Fatto»: chiude l'editor; il pulsante serve a chi chiede conferma, per ridargli il fuoco. Senza (il foglio da
+   * comporre), al suo posto c'è «Torna al foglio»: si esce solo con Chiudi
+   */
+  onDone?: (button: HTMLElement) => void;
   /** «Stampa un altro file»: apre la scelta del file; annullata, si resta qui. Senza, il pulsante non c'è */
   onAnother?: () => void;
   onBack: () => void;
@@ -190,6 +193,8 @@ export function RunResult({
   const failed = run.phase === "failed";
   const resume = failed ? resumeLabel(run, resumeSheet) : null;
   const back = failed ? backResume(run, resumeSheet) : null;
+  // Il pulsante pieno è uno: tornare indietro lo è quando non c'è altro da fare
+  const backMain = !resume && !onAnother && (failed || !onDone);
   const failure = failed ? failureText(run, resumeSheet) : null;
   const title = failed ? TITLES.failed : run.phase === "canceled" ? TITLES.canceled : TITLES.done;
 
@@ -205,7 +210,8 @@ export function RunResult({
               {resume}
             </button>
           ) : (
-            !failed && (
+            !failed &&
+            onDone && (
               <button type="button" className={footMain} onClick={(e) => onDone(e.currentTarget)}>
                 Fatto
               </button>
@@ -221,8 +227,8 @@ export function RunResult({
               Stampa un altro file
             </button>
           )}
-          <button type="button" className={failed && !resume && !onAnother ? footMain : footPlain} onClick={onBack}>
-            Torna alle opzioni
+          <button type="button" className={backMain ? footMain : footPlain} onClick={onBack}>
+            {onDone ? "Torna alle opzioni" : "Torna al foglio"}
           </button>
         </>
       }

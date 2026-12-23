@@ -161,7 +161,8 @@ test.describe("componi: stampa", () => {
     await finished(page);
     await expect(sheetStrip(page).getByRole("listitem")).toHaveText(["1 · stampata", "2 · stampata"]);
     // Tornati al foglio si ricomincia a comporre
-    await runPanel(page).getByRole("button", { name: "Torna alle opzioni" }).click();
+    await runPanel(page).getByRole("button", { name: "Torna al foglio", exact: true }).click();
+    await expect(theSheet(page)).toBeFocused();
     await expect(print(page)).toHaveText("Stampa 2 fogli");
     await expect(elementsOf(page)).toHaveCount(1);
     await theSheet(page).getByRole("button", { name: "Scegli mare.png" }).click();
@@ -193,7 +194,25 @@ test.describe("componi: stampa", () => {
     await expect(runTitle(page, "Stampa annullata")).toBeVisible({ timeout: 10_000 });
     expect(await sentPages(page)).toHaveLength(1);
     expect(await page.evaluate(() => window.__e2e.canceled)).toHaveLength(1);
-    await runPanel(page).getByRole("button", { name: "Fatto", exact: true }).click();
+    await runPanel(page).getByRole("button", { name: "Torna al foglio", exact: true }).click();
+    await expect(print(page)).toHaveText("Stampa 2 fogli");
+    await expect(sheetThumbs(page)).toHaveCount(2);
+  });
+
+  test("finita: si resta sul foglio, che si ristampa e si annulla com'era; si esce solo con Chiudi", async ({ page }) => {
+    await sheetsWithPhoto(page, 1);
+    const before = await elementsOf(page).first().boundingBox();
+    await print(page).click();
+    await finished(page);
+    await expect(runPanel(page).getByRole("button", { name: "Fatto", exact: true })).toHaveCount(0);
+    await runPanel(page).getByRole("button", { name: "Torna al foglio", exact: true }).click();
+    await expectDrawn(page, 1);
+    await expect.poll(() => elementsOf(page).first().boundingBox()).toEqual(before);
+    await expect(sheetStage(page).getByRole("button", { name: "Annulla", exact: true })).toBeEnabled();
+    await print(page).click();
+    await finished(page);
+    expect(await jobs(page)).toEqual([1, 1].map(() => NAME));
+    await close(page).click();
     await expect(desk(page)).toBeVisible();
   });
 

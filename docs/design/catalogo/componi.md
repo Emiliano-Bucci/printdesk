@@ -190,7 +190,7 @@ La regione è la finestra intera, ma ogni spec confronta solo le parti che nella
 - Testi: «Carta», «Verso», «Margini», «Colore», «Qualità», «Copie», «Fronte e retro»; «2 fogli A4», «Stampa 2 fogli»
 - Layout: il pannello con le righe della stampa e lo scontrino in fondo
 - Componenti: le righe del pannello Stampa dell'editor, più «Verso»
-- Stati: «Fronte e retro» si apre con la molla da due fogli in su
+- Stati: «Fronte e retro» si apre con la molla da due fogli in su; a stampa finita o annullata il pulsante pieno è «Torna al foglio», che lascia il foglio com'era: si esce solo con «Chiudi»
 - Spec: e2e/design/componi-stampa.spec.ts
 - Spec scuro: e2e/design/componi-stampa-scuro.spec.ts
 - Fatto: sì

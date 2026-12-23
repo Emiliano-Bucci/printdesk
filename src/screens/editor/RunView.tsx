@@ -112,6 +112,7 @@ export function RunSide({
   documentName,
   answers,
   onDone,
+  onBack,
   onAnother,
   blocked,
 }: {
@@ -120,7 +121,10 @@ export function RunSide({
   /** Il documento per cui si è fatta la prova */
   documentName: string;
   answers: Answers;
-  onDone: (button: HTMLElement) => void;
+  /** «Fatto»; senza, c'è «Torna al foglio» */
+  onDone?: (button: HTMLElement) => void;
+  /** Toglie il risultato e torna al documento */
+  onBack: () => void;
   /** «Stampa un altro file»; senza, il pulsante non c'è */
   onAnother?: () => void;
   blocked?: string;
@@ -138,7 +142,7 @@ export function RunSide({
         summaryText={summaryText}
         onDone={onDone}
         onAnother={onAnother}
-        onBack={run.dismiss}
+        onBack={onBack}
         onResume={run.resume}
         blocked={blocked}
       />

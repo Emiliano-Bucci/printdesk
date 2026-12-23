@@ -364,6 +364,7 @@ export function Editor({
       documentName={draft.name ?? documentName(draft.files)}
       answers={answers}
       onDone={(button) => (loses ? ask("done", button) : leave())}
+      onBack={run.dismiss}
       onAnother={onPick}
       blocked={blocked}
     />

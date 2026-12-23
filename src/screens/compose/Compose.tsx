@@ -1,6 +1,7 @@
 // Il foglio da comporre (tavole design/proposte-ux/componi/vuoto.html e stampa.html), a finestra intera come
 // l'editor: a sinistra i fogli, al centro quello che si guarda con i suoi elementi, a destra il pannello.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { css } from "../../../styled-system/css";
 import { ArrivedNotice } from "../../components/ArrivedNotice";
 import { Question } from "../../components/Question";
@@ -203,6 +204,12 @@ export function Compose({
   const addRef = useRef<HTMLButtonElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const leaveTo = (to: typeof addRef | typeof surface) => to.current?.focus({ preventScroll: true });
+  /** Finita la stampa si resta sul foglio, com'era: per uscire c'è Chiudi */
+  const backToSheet = () => {
+    // Finché c'è il risultato il foglio è inerte, e non prende il fuoco
+    flushSync(run.dismiss);
+    leaveTo(surface);
+  };
   // Chiusa la domanda sul ritaglio, il fuoco torna sul pulsante che l'ha aperta
   const closedBy = useRef<HTMLElement | null>(null);
   const close = (button: HTMLElement) => {
@@ -264,7 +271,7 @@ export function Compose({
       )}
       {view ? (
         <aside aria-label="Pannello" className={panel}>
-          <RunSide view={view} state={state} documentName={saved.name} answers={answers} onDone={close} blocked={blocked} />
+          <RunSide view={view} state={state} documentName={saved.name} answers={answers} onBack={backToSheet} blocked={blocked} />
         </aside>
       ) : (
         <ComposePanel
