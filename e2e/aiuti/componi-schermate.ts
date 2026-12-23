@@ -1,0 +1,57 @@
+// Le schermate del foglio da comporre, da un foglio nuovo già aperto: le stesse per la leggibilità e le transizioni.
+import type { Page } from "@playwright/test";
+import { expect, makePdf } from "../fixtures";
+import { addButton, addFrom, composeInput, composePanel, documentsDialog, expectDrawn, openScan, pagesDialog, PHOTO, placePhoto, putOnGlass, scanDialog, scanNow, sheetStrip, sheetThumbs, theSheet } from "./componi";
+
+export async function openAddMenu(page: Page) {
+  await addButton(page).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(3);
+}
+
+export const choosePhoto = (page: Page) => placePhoto(page, { left: "30", top: "60" });
+
+/** Una foto girata di 12°: c'è anche «Raddrizza» */
+export async function turnPhoto(page: Page) {
+  await choosePhoto(page);
+  const angle = composePanel(page).getByLabel(/^Rotazione,/);
+  await angle.fill("12");
+  await angle.press("Enter");
+  await expect(composePanel(page).getByRole("button", { name: "Raddrizza" })).toBeVisible();
+}
+
+/** Una foto che esce a destra, con la fascia */
+export async function photoOutside(page: Page) {
+  await placePhoto(page, { left: "69", top: "60" });
+  await expect(page.getByRole("alert")).toBeVisible();
+}
+
+/** Due fogli, il primo con tre foto; `chosen`: la prima è scelta */
+export async function twoSheets(page: Page, chosen = false) {
+  await composeInput(page).setInputFiles([PHOTO, PHOTO, PHOTO]);
+  await expectDrawn(page, 3);
+  await sheetStrip(page).getByRole("button", { name: "Foglio", exact: true }).click();
+  await composeInput(page).setInputFiles(PHOTO);
+  await expectDrawn(page, 1);
+  await sheetThumbs(page).first().click();
+  await expectDrawn(page, 3);
+  if (chosen) await theSheet(page).getByRole("button", { name: /^Scegli mare\.png, 1 di 3/ }).click();
+}
+
+export async function askPages(page: Page) {
+  await composeInput(page).setInputFiles({ name: "ricette.pdf", mimeType: "application/pdf", buffer: makePdf(6) });
+  for (const n of [2, 5]) await pagesDialog(page).getByRole("checkbox", { name: `Pagina ${n}` }).click();
+  await expect(pagesDialog(page)).toContainText("2 pagine scelte su 6");
+}
+
+export async function askDocument(page: Page) {
+  await addFrom(page, "Un documento");
+  await expect(documentsDialog(page).getByRole("button", { name: /pagine$/ })).toHaveCount(3);
+}
+
+/** Una scansione arrivata, con i bordi trovati */
+export async function scanSheet(page: Page) {
+  await openScan(page);
+  await putOnGlass(page, [{ width: 119, height: 166, cx: 65, cy: 90 }]);
+  await scanNow(page).click();
+  await expect(scanDialog(page).getByRole("status")).toContainText("Bordi trovati");
+}

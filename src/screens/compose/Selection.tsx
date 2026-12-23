@@ -43,7 +43,7 @@ export function Selection({ element: e, scale, sheet, gestures }: { element: Pla
   const { active, grab } = gestures;
   const b = bounds(e);
   return (
-    <div data-selection aria-hidden="true">
+    <div aria-hidden="true">
       {active?.guides.map((g) => (
         <GuideLine key={g.axis} guide={g} sheet={sheet} scale={scale} />
       ))}

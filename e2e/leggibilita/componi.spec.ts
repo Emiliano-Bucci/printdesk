@@ -1,0 +1,100 @@
+// La leggibilità del foglio da comporre, in chiaro e in scuro: un test per ogni voce del catalogo
+// (docs/design/catalogo/componi.md) con `Task scuro: T14`. Come si misura sta in e2e/aiuti/leggibilita.ts.
+import type { Page } from "@playwright/test";
+import { PRINTS_NOW } from "../../src/e2e/scenarios";
+import { composePanel, composeTile, documentsDialog, openCompose, openScan, pagesDialog, scanDialog, sheetStrip } from "../aiuti/componi";
+import { askDocument, askPages, choosePhoto, openAddMenu, photoOutside, scanSheet, turnPhoto, twoSheets } from "../aiuti/componi-schermate";
+import { provaLeggibilita, type Voce } from "../aiuti/leggibilita";
+import { desk, expect, openApp, openPrint, zoneWord } from "../fixtures";
+
+const sheet = (page: Page) => page.getByRole("main", { name: "Componi un foglio" });
+const menu = (page: Page) => page.getByRole("menu", { name: "Aggiungi" });
+const tools = (page: Page) => page.getByRole("toolbar", { name: "Pagina sul foglio" });
+
+const onSheet = (then?: (page: Page) => Promise<unknown>, root = sheet) => async (page: Page) => {
+  await openCompose(page);
+  await then?.(page);
+  return [root(page)];
+};
+async function withRecents(page: Page) {
+  await page.clock.setFixedTime(PRINTS_NOW);
+  await openApp(page, { scenario: "documenti-stampe" });
+  await expect(zoneWord(page)).toHaveText("Pronta");
+  await expect(composeTile(page)).toBeVisible();
+}
+
+const FOGLIO: Voce[] = [
+  { voce: "Foglio vuoto", apri: onSheet() },
+  { voce: "Un elemento scelto", apri: onSheet(choosePhoto) },
+  { voce: "Un elemento girato", apri: onSheet(turnPhoto) },
+  {
+    voce: "Più elementi su due fogli",
+    apri: async (page) => {
+      await onSheet((p) => twoSheets(p, true))(page);
+      // Non le foto: premendone un'altra la scheda dell'elemento, con i suoi campi, diventa la sua
+      return [page.getByRole("toolbar", { name: "Il foglio" }), sheetStrip(page)];
+    },
+  },
+  { voce: "Un elemento fuori dall'area di stampa", apri: onSheet(photoOutside) },
+  {
+    voce: "Due fogli da stampare",
+    apri: async (page) => {
+      await onSheet((p) => twoSheets(p))(page);
+      return [sheetStrip(page), composePanel(page)];
+    },
+  },
+];
+provaLeggibilita("componi", FOGLIO, sheet);
+
+provaLeggibilita("componi", [{ voce: "Menu Aggiungi", apri: onSheet(openAddMenu, menu) }], menu);
+provaLeggibilita("componi", [{ voce: "Quali pagine di un PDF", apri: onSheet(askPages, pagesDialog) }], pagesDialog);
+provaLeggibilita(
+  "componi",
+  [
+    {
+      voce: "Quale documento salvato",
+      apri: async (page) => {
+        await openCompose(page, { scenario: "archivio" });
+        await askDocument(page);
+        return [documentsDialog(page)];
+      },
+    },
+  ],
+  documentsDialog,
+);
+const SCANSIONE: Voce[] = [
+  { voce: "Una scansione da aggiungere", apri: onSheet(openScan, scanDialog) },
+  { voce: "La scansione arrivata", apri: onSheet(scanSheet, scanDialog) },
+];
+provaLeggibilita("componi", SCANSIONE, scanDialog);
+
+const SCRIVANIA: Voce[] = [
+  {
+    voce: "La terza azione sulla Scrivania",
+    apri: async (page) => {
+      await withRecents(page);
+      return [composeTile(page).locator("..")];
+    },
+  },
+  {
+    voce: "Recenti a schede larghe",
+    apri: async (page) => {
+      await withRecents(page);
+      return [desk(page).getByRole("region", { name: "Recenti" })];
+    },
+  },
+];
+provaLeggibilita("componi", SCRIVANIA, desk);
+provaLeggibilita(
+  "componi",
+  [
+    {
+      voce: "Componi nella barra dell'editor",
+      apri: async (page) => {
+        await openPrint(page);
+        return [tools(page)];
+      },
+    },
+  ],
+  tools,
+);

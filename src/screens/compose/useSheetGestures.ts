@@ -1,6 +1,7 @@
 // I gesti sul foglio: spostare un elemento, ridimensionarlo da un angolo, girarlo. Ogni passo si calcola da com'era
 // tutto all'inizio, così un gesto è un passo solo della storia e tornando al punto di partenza non resta niente.
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { angleTo, corners, gestureStep, moveElement, rotateTo, sheetSize, type Composition, type Corner, type Placed } from "../../lib/composition";
 import type { Rect } from "../../lib/crop";
 import type { Point } from "../../lib/edges";
@@ -119,8 +120,11 @@ export function useSheetGestures(
     const start = (d.start ??= begin(d));
     if (!start) return;
     const { element, guides } = at(d, start, e);
-    work.edit((c) => gestureStep(c, start.before, d.id, element), start.name);
-    setActive({ kind: d.grip.kind, guides });
+    // Subito: React rimanda i movimenti a dopo il disegno, e l'elemento resterebbe indietro di un fotogramma
+    flushSync(() => {
+      work.edit((c) => gestureStep(c, start.before, d.id, element), start.name);
+      setActive({ kind: d.grip.kind, guides });
+    });
   };
 
   const finish = () => {

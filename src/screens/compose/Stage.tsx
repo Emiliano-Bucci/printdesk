@@ -152,7 +152,11 @@ export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo,
               />
             ))}
             {area && <OutsideHatch elements={elements.filter((e) => isOutside(e, area))} area={area} scale={scale} />}
-            {chosen && <Selection element={chosen} scale={scale} sheet={size} gestures={gestures} />}
+            {/* Sfuma soltanto: il posto non passa dalla molla, così trascinando segue il mouse. Da un elemento all'altro
+                passa subito, e con un altro foglio se ne va */}
+            <Popover key={sheet.id} open={!!chosen} from="still" data-selection className={selectionLayer}>
+              {chosen && <Selection element={chosen} scale={scale} sheet={size} gestures={gestures} />}
+            </Popover>
             {elements.length === 0 && !still && <EmptySheet opening={work.opening} from={from} />}
           </div>
         </div>
@@ -376,6 +380,8 @@ const grabArea = css({ position: "absolute", p: 0, border: 0, bg: "transparent",
 const paper = css({ position: "relative", m: "auto", flexShrink: 0, bg: "paper", borderRadius: "sheet", boxShadow: "deskSheet", outline: "none" });
 const veil = css({ position: "absolute", inset: 0, borderStyle: "solid", borderColor: "compose.margin", pointerEvents: "none" });
 const reach = css({ position: "absolute", border: "1px dashed {colors.compose.dash}", pointerEvents: "none" });
+// Sopra il tratteggio, e senza coprire gli elementi: si prendono solo le maniglie
+const selectionLayer = css({ position: "absolute", inset: 0, zIndex: 2, pointerEvents: "none" });
 const noticeRaw = css.raw({ position: "absolute", left: 0, right: 0, zIndex: 3 });
 const notice = css(noticeRaw, { top: 0 });
 const noticeLow = css(noticeRaw, { bottom: 0 });

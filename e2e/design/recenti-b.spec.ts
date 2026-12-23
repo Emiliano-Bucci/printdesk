@@ -33,15 +33,15 @@ const readCards = (page: Page, card: string, buttons: string) =>
   );
 
 for (const colorScheme of ["light", "dark"] as const) {
-  const file = colorScheme === "dark" ? "b-scuro" : "b";
-  test.describe(file, () => {
+  const board = colorScheme === "dark" ? "recenti/b-scuro" : "recenti/b";
+  test.describe(colorScheme, () => {
     test.use({ colorScheme });
-    test(`recenti/${file}: posto, misure e colori delle schede`, async ({ page, browser }) => {
-      const board = await browser.newPage({ viewport: WINDOW, deviceScaleFactor: 1 });
-      await board.goto(pathToFileURL(new URL(`../../design/proposte-ux/recenti/${file}.html`, import.meta.url).pathname).href);
-      await board.evaluate(() => document.fonts.ready);
-      const drawn = await readCards(board, ".rc", ".btn");
-      await board.close();
+    test(`${board}: posto, misure e colori delle schede`, async ({ page, browser }) => {
+      const drawing = await browser.newPage({ viewport: WINDOW, deviceScaleFactor: 1 });
+      await drawing.goto(pathToFileURL(new URL(`../../design/proposte-ux/${board}.html`, import.meta.url).pathname).href);
+      await drawing.evaluate(() => document.fonts.ready);
+      const drawn = await readCards(drawing, ".rc", ".btn");
+      await drawing.close();
       expect(drawn).toHaveLength(4);
 
       await page.clock.setFixedTime(PRINTS_NOW);

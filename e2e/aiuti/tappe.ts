@@ -33,6 +33,8 @@ import {
   zoneWord,
   type ScenarioName,
 } from "../fixtures";
+import { composePanel, documentsDialog, openCompose, openScan, pagesDialog, scanDialog, sheetStrip } from "./componi";
+import { askDocument, askPages, openAddMenu, photoOutside, scanSheet, turnPhoto, twoSheets } from "./componi-schermate";
 import { copySheet, copySource, holdWhenScanned, makeCopies, moreCopies, openCopySheet } from "./fotocopia";
 import { addressField, connect, noAnswer, searchTitle, writeAddress } from "./ricerca";
 import { printHeldAtSheet, printRejectedAtSheet } from "./scrivania";
@@ -210,6 +212,29 @@ const riquadro = (schermata: string, prima: Destinazione["apri"], attesa: Destin
 /** Senza un lavoro da riaprire il riquadro ha solo testo */
 const riquadroSolo: Destinazione = { ...riquadro("riquadro della pillola", sullaScrivania), senzaControlli: true };
 
+/** Il foglio da comporre, poi i passi di `poi` */
+const componi = (schermata: string, poi: (page: Page) => Promise<unknown>, attesa: Destinazione["attesa"] = composePanel, radice?: Destinazione["radice"]): Destinazione => ({
+  schermata,
+  apri: async (page, scenario) => {
+    await ora(page, scenario);
+    await openCompose(page, opzioni(scenario));
+    await poi(page);
+  },
+  attesa,
+  radice,
+});
+const COMPONI = [
+  componi("foglio da comporre, vuoto", async () => {}),
+  componi("foglio da comporre, menu Aggiungi", openAddMenu, (p) => p.getByRole("menu"), (p) => p.getByRole("menu")),
+  componi("foglio da comporre, elemento girato", turnPhoto),
+  componi("foglio da comporre, elemento fuori area", photoOutside),
+  // Solo la colonna dei fogli: provando le foto la scheda del pannello cambia
+  componi("foglio da comporre, due fogli", (p) => twoSheets(p), sheetStrip, sheetStrip),
+  componi("foglio da comporre, scelta delle pagine", askPages, pagesDialog, pagesDialog),
+  componi("foglio da comporre, scansione", openScan, scanDialog, scanDialog),
+  componi("foglio da comporre, scansione arrivata", scanSheet, scanDialog, scanDialog),
+];
+
 const PRONTA: Destinazione[] = [
   arrivo,
   riquadroSolo,
@@ -287,6 +312,7 @@ const PRONTA: Destinazione[] = [
     attesa: (p) => copySheet(p).getByText("Sono uscite 2 copie", { exact: true }),
     radice: copySheet,
   },
+  ...COMPONI,
 ];
 
 const ALIMENTATORE = [arrivo, fotocopia("fotocopia dall'alimentatore", true)];
@@ -321,7 +347,7 @@ const DESTINAZIONI: Record<ScenarioName, Destinazione[]> = {
   "alimentatore-inceppato": [...ALIMENTATORE, scansione],
   "scansione-pagine-lente": [arrivo, scansione, scansioneInCorso],
   "alimentatore-40-fogli": [arrivo, scansione],
-  archivio: DOCUMENTI,
+  archivio: [...DOCUMENTI, componi("foglio da comporre, scelta del documento", askDocument, documentsDialog, documentsDialog)],
   documenti: [
     ...DOCUMENTI,
     {

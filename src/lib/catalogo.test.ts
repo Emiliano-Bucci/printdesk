@@ -17,8 +17,12 @@ const base = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const fromRoot = (path: string) => path.replace(/^(\.\.\/)+/, "");
 
 const CATALOG = import.meta.glob("../../docs/design/catalogo/*.md", { query: "?raw", import: "default", eager: true }) as Files;
-/** Solo i nomi delle tavole: non serve il loro contenuto */
-const BOARDS = new Set(Object.keys(import.meta.glob("../../design/proposte-ux/cp/*.html", { query: "?raw" })).map(base));
+/** Le tavole come "cp/editor.html": della contro-proposta, e del foglio da comporre. Non serve il loro contenuto */
+const BOARDS = new Set(
+  Object.keys(import.meta.glob(["../../design/proposte-ux/cp/*.html", "../../design/proposte-ux/componi/*.html", "../../design/proposte-ux/recenti/*.html"], { query: "?raw" })).map((p) =>
+    p.replace("../../design/proposte-ux/", ""),
+  ),
+);
 const SCENARIO_FILES = import.meta.glob("../e2e/scenarios/*.ts", { query: "?raw", import: "default", eager: true }) as Files;
 const FIXTURES = import.meta.glob("../../e2e/fixtures.ts", { query: "?raw", import: "default", eager: true }) as Files;
 /** Gli spec degli screenshot di regressione: quelli di oggi e quelli per area dopo T4 */
@@ -29,7 +33,7 @@ const SPECS = import.meta.glob(["../../e2e/screens.spec.ts", "../../e2e/screens/
 }) as Files;
 
 /** Gli spec di design, uno per tavola */
-const DESIGN_SPECS = import.meta.glob("../../e2e/design/cp-*.spec.ts", { query: "?raw", import: "default", eager: true }) as Files;
+const DESIGN_SPECS = import.meta.glob(["../../e2e/design/cp-*.spec.ts", "../../e2e/design/componi-*.spec.ts", "../../e2e/design/recenti-*.spec.ts"], { query: "?raw", import: "default", eager: true }) as Files;
 /** Gli spec di leggibilità che seguono le voci: non quelli di T22 e di T36 */
 const LEGIBILITY_SPECS = import.meta.glob(["../../e2e/leggibilita/*.spec.ts", "!../../e2e/leggibilita/tutte.spec.ts", "!../../e2e/leggibilita/tronco.spec.ts"], {
   query: "?raw",
@@ -47,6 +51,10 @@ const REFERENCE_BOARDS = new Set(["cp/sistema.html", "cp/sistema-scuro.html", "c
 const DARK_TASKS = new Set([26, 27, 28, 29, 30, 31, 32, 33, 34, 36, 37]);
 /** I task scuri delle corsie, con uno spec di leggibilità voce per voce (non T36, il tronco) */
 const LANE_DARK_TASKS = new Set([...DARK_TASKS].filter((t) => t !== 36).map((t) => `T${t}`));
+/** Il foglio da comporre ha un piano suo (docs/plans/composizione-foglio.md): i suoi task vanno da T7 a T13, quello scuro è T14 */
+const COMPOSE = "componi.md";
+/** La voce ha un controllo di leggibilità con il suo titolo */
+const inLane = (e: Entry) => (e.file === COMPOSE ? bare(e.fields.get("Task scuro") ?? "") === "T14" : LANE_DARK_TASKS.has(bare(e.fields.get("Task scuro") ?? "")));
 
 const WITH_BOARD = ["Tavola", "Tavola scura", "Scenario", "Passi", "Regione", "Task", "Task scuro", "Dati", "Testi", "Layout", "Componenti", "Stati"];
 const WITHOUT_BOARD = ["Tavola", "Perché", "Scenario", "Task", "Testi", "Layout", "Componenti", "Stati"];
@@ -195,7 +203,8 @@ describe("catalogo delle schermate", () => {
   });
 
   it("catalogo: ogni tavola ha la sua voce", () => {
-    const boards = [...BOARDS].sort().map((f) => `cp/${f}`);
+    const boards = [...BOARDS].sort();
+    for (const area of ["cp/", "componi/", "recenti/"]) expect(boards.some((b) => b.startsWith(area)), `ci sono le tavole di ${area}`).toBe(true);
     expect(boards.length).toBeGreaterThan(0);
     const named = new Set(entries.flatMap((e) => ["Tavola", "Tavola scura"].map((l) => bare(e.fields.get(l) ?? ""))));
     expect(
@@ -245,18 +254,19 @@ describe("catalogo delle schermate", () => {
       const task = e.fields.get("Task");
       if (task !== undefined) {
         const m = /^T(\d+)$/.exec(bare(task));
-        if (!m || Number(m[1]) < 3 || Number(m[1]) > 38) problems.push(`${where(e)}: Task "${task}" non è un task fra T3 e T38`);
+        const [from, to] = e.file === COMPOSE ? [7, 13] : [3, 38];
+        if (!m || Number(m[1]) < from || Number(m[1]) > to) problems.push(`${where(e)}: Task "${task}" non è un task fra T${from} e T${to}`);
       }
       const darkTask = e.fields.get("Task scuro");
       if (darkTask !== undefined) {
         const m = /^T(\d+)$/.exec(bare(darkTask));
-        if (!m || !DARK_TASKS.has(Number(m[1]))) problems.push(`${where(e)}: Task scuro "${darkTask}" non è un task scuro`);
+        if (!m || !(e.file === COMPOSE ? m[1] === "14" : DARK_TASKS.has(Number(m[1])))) problems.push(`${where(e)}: Task scuro "${darkTask}" non è un task scuro`);
       }
 
       if (!hasBoard(e)) continue;
       const board = bare(e.fields.get("Tavola") ?? "");
-      const slug = /^cp\/([a-z0-9-]+)\.html$/.exec(board)?.[1];
-      if (!slug || !BOARDS.has(`${slug}.html`)) {
+      const slug = /^((?:cp|componi|recenti)\/[a-z0-9-]+)\.html$/.exec(board)?.[1];
+      if (!slug || !BOARDS.has(board)) {
         problems.push(`${where(e)}: la tavola "${board}" non esiste`);
         continue;
       }
@@ -277,7 +287,7 @@ describe("catalogo delle schermate", () => {
       const darkFiles = [`${slug}-scuro.html`, `${slug}-scura.html`].filter((f) => BOARDS.has(f));
       if (dark === "nessuna") {
         if (darkFiles.length > 0) problems.push(`${where(e)}: Tavola scura: nessuna, ma c'è ${darkFiles.join(", ")}`);
-      } else if (!darkFiles.map((f) => `cp/${f}`).includes(dark)) {
+      } else if (!darkFiles.includes(dark)) {
         problems.push(`${where(e)}: Tavola scura "${dark}" non è la tavola scura di ${board}`);
       }
     }
@@ -319,9 +329,9 @@ describe("catalogo delle schermate", () => {
           continue;
         }
         const source = specs.get(bare(value));
-        if (source === undefined) problems.push(`${where(e)}: ${label}: "${bare(value)}" non è uno spec di e2e/design/cp-*.spec.ts che esiste`);
-        // Lo spec nomina la sua tavola tra virgolette (`const BOARD = "cp/…"`)
-        else if (!source.includes(`"${board}"`)) problems.push(`${where(e)}: ${label}: "${bare(value)}" non è lo spec di ${board}`);
+        if (source === undefined) problems.push(`${where(e)}: ${label}: "${bare(value)}" non è uno spec di e2e/design/ che esiste`);
+        // Lo spec nomina la sua tavola tra virgolette (`const BOARD = "cp/…"`), o la dà a expectComposeParts senza la cartella
+        else if (!source.includes(`"${board}"`) && !source.includes(`expectComposeParts(page, browser, "${board.replace(/^componi\//, "")}"`)) problems.push(`${where(e)}: ${label}: "${bare(value)}" non è lo spec di ${board}`);
       }
       const done = e.fields.get("Fatto");
       if (done === undefined) problems.push(`${where(e)}: manca la riga Fatto: sì`);
@@ -374,7 +384,7 @@ describe("catalogo delle schermate", () => {
   });
 
   it("catalogo: ogni voce scura ha il suo controllo di leggibilità", () => {
-    const dark = entries.filter((e) => LANE_DARK_TASKS.has(bare(e.fields.get("Task scuro") ?? "")));
+    const dark = entries.filter(inLane);
     expect(dark.length).toBeGreaterThan(0);
     const specs = Object.keys(LEGIBILITY_SPECS).sort();
     expect(specs, "c'è almeno uno spec di leggibilità").not.toEqual([]);
@@ -387,7 +397,7 @@ describe("catalogo delle schermate", () => {
 
     const titles = new Set(dark.map((e) => e.title));
     for (const t of tests) {
-      if (!titles.has(t.title)) problems.push(`${t.spec}: il test "${t.title}" non corrisponde a una voce con Task scuro: T26–T34 o T37`);
+      if (!titles.has(t.title)) problems.push(`${t.spec}: il test "${t.title}" non corrisponde a una voce con Task scuro: T26–T34 o T37 (T14 in ${COMPOSE})`);
     }
     expect(problems).toEqual([]);
   });

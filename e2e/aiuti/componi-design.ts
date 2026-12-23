@@ -8,7 +8,7 @@ const CENTER = `${COLUMNS} > div:nth-child(2)`;
 
 type Part = "bar" | "pill" | "strip" | "stripHead" | "stripFoot" | "stage" | "tools" | "footer" | "panel" | "tabs" | "fields" | "band" | "menu" | "dialogHead" | "dialogBody" | "dialogSide" | "dialogFoot";
 
-export async function expectComposeParts(page: Page, browser: Browser, board: string, parts: Part[]) {
+export async function expectComposeParts(page: Page, browser: Browser, board: string, parts: Part[], { focused = false } = {}) {
   const { png, boxes, lights } = await boardParts(browser, `componi/${board}`, {
     bar: ".bar",
     strip: `${COLUMNS} > div:nth-child(1)`,
@@ -50,8 +50,8 @@ export async function expectComposeParts(page: Page, browser: Browser, board: st
     dialogSide: { ...dialog, x: dialog.x + 266, y: dialog.y + 72, width: dialog.width - 282, height: dialog.height - 72 - 67 },
     dialogFoot: { ...(some.dialogEnd ?? boxes.panel), x: (some.dialogEnd ?? boxes.panel).x + 16, width: (some.dialogEnd ?? boxes.panel).width - 32 },
   };
-  // Il menu si guarda con la voce illuminata, che ha il fuoco
-  if (!parts.includes("menu")) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // Il menu si guarda con la voce illuminata, che ha il fuoco; con `focused` c'è un campo a fuoco anche nella tavola
+  if (!focused && !parts.includes("menu")) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   // Sul tavolo, lontano dai controlli
   await page.mouse.move(150, 500);
   await page.evaluate(() => document.fonts.ready);

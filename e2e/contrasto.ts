@@ -281,7 +281,7 @@ export async function statiDeiControlli(page: Page, radice: Locator): Promise<Pr
       await aRiposo(page);
       const riposo = await aspettoDi(el);
       contrasto(controllo, "riposo", riposo.testi);
-      const info = await el.evaluate((e) => ({ spento: e.matches(":disabled"), menu: e.tagName === "SELECT" }));
+      const info = await el.evaluate((e) => ({ spento: e.matches(":disabled"), menu: e.tagName === "SELECT", voce: e.getAttribute("role") === "menuitem" }));
 
       const confronta = async (stato: ProblemaDiStato["stato"]) => {
         const ora = await aspettoDi(el);
@@ -313,8 +313,8 @@ export async function statiDeiControlli(page: Page, radice: Locator): Promise<Pr
       if (!info.spento) {
         await aRiposo(page);
         await el.focus();
-        await page.keyboard.press("Shift+Tab");
-        await page.keyboard.press("Tab");
+        // In un menu ci si muove con le frecce: Tab lo chiude
+        for (const tasto of info.voce ? ["ArrowUp", "ArrowDown"] : ["Shift+Tab", "Tab"]) await page.keyboard.press(tasto);
         const aFuoco = await el.evaluate((e) => e === document.activeElement && e.matches(":focus-visible"));
         if (aFuoco) await confronta("fuoco");
       }
