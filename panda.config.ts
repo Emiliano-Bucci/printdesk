@@ -405,6 +405,9 @@ export default defineConfig({
           select: { value: "#2E5B44" },
           badge: { value: "#1D3F2E" },
           guide: { value: "#C2307C" },
+          // La parte che il ritaglio toglie, sulla carta bianca anche al buio
+          cut: { value: "rgba(255,255,255,.72)" },
+          thirds: { value: "rgba(255,255,255,.6)" },
           outside: { value: "rgba(183,121,31,.85)" },
           outsideGap: { value: "rgba(255,248,232,.85)" },
           // Lo scanner disegnato di «Aggiungi una scansione»

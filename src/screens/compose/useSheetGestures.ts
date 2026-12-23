@@ -5,10 +5,14 @@ import { flushSync } from "react-dom";
 import { angleTo, corners, gestureStep, moveElement, rotateTo, sheetSize, type Composition, type Corner, type Placed } from "../../lib/composition";
 import type { Rect } from "../../lib/crop";
 import type { Point } from "../../lib/edges";
+import { dragHandle, handleAt, ratioValue, slidePage, type Handle } from "../../lib/elementCrop";
 import { SNAP_PX, snapAngle, snapCorner, snapMove, snapTargets, type Guide, type Snapped, type Targets } from "../../lib/guides";
 import type { CompositionState } from "../../lib/useComposition";
 
-export type Grip = { kind: "move" } | { kind: "resize"; corner: Corner } | { kind: "rotate" };
+export type Grip = { kind: "move" } | { kind: "resize"; corner: Corner } | { kind: "rotate" } | { kind: "crop"; handle: Handle } | { kind: "slide" };
+
+/** Si sta ritagliando: il gesto cambia la bozza (work.cropping), non la composizione */
+const isCrop = ({ kind }: Grip) => kind === "crop" || kind === "slide";
 
 /** Meno di così è un clic, non un trascinamento: l'elemento non si muove */
 const START_PX = 3;
@@ -68,7 +72,7 @@ export function useSheetGestures(
     if (e.button !== 0 || e.ctrlKey || drag.current) return;
     // Il fuoco si sposta da qui, non dal browser (onMouseDown): WebKit non lo dà ai pulsanti. Un campo aperto vale prima del gesto
     e.stopPropagation();
-    if (grip.kind === "move") e.currentTarget.focus({ preventScroll: true });
+    if (grip.kind === "move" || isCrop(grip)) e.currentTarget.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
     work.choose(element.id);
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -77,7 +81,7 @@ export function useSheetGestures(
 
   /** Al primo movimento, non premendo: uscendo da un campo può essere appena cambiata una misura */
   const begin = (d: Drag): Start | null => {
-    const element = work.sheet.elements.find((e) => e.id === d.id);
+    const element = isCrop(d.grip) ? work.cropping?.element : work.sheet.elements.find((e) => e.id === d.id);
     if (!element) return null;
     const size = sheetSize(work.composition);
     const others = work.sheet.elements.filter((e) => e.id !== d.id);
@@ -108,7 +112,21 @@ export function useSheetGestures(
         const angle = element.angle + angleTo(element, now) - angleTo(element, fromMm);
         return { element: rotateTo(element, snapAngle(angle, { steps: e.shiftKey, free: e.metaKey })), guides: [] };
       }
+      case "crop": {
+        const from = handleAt(element, grip.handle);
+        const to = { x: from.x + now.x - fromMm.x, y: from.y + now.y - fromMm.y };
+        // Con Maiuscole restano le proporzioni che ha la cornice
+        const ratio = ratioValue(element, work.cropping?.ratio ?? "free") ?? (e.shiftKey ? element.width / element.height : null);
+        return { element: dragHandle(element, grip.handle, to, ratio), guides: [] };
+      }
+      case "slide":
+        return { element: slidePage(element, now.x - fromMm.x, now.y - fromMm.y), guides: [] };
     }
+  };
+
+  const put = (d: Drag, start: Start, element: Placed) => {
+    if (isCrop(d.grip)) work.editCrop(() => element);
+    else work.edit((c) => gestureStep(c, start.before, d.id, element), start.name);
   };
 
   const move = (e: ReactPointerEvent<HTMLElement>) => {
@@ -122,7 +140,7 @@ export function useSheetGestures(
     const { element, guides } = at(d, start, e);
     // Subito: React rimanda i movimenti a dopo il disegno, e l'elemento resterebbe indietro di un fotogramma
     flushSync(() => {
-      work.edit((c) => gestureStep(c, start.before, d.id, element), start.name);
+      put(d, start, element);
       setActive({ kind: d.grip.kind, guides });
     });
   };
@@ -139,7 +157,7 @@ export function useSheetGestures(
     const d = drag.current;
     if (!d) return;
     const { start } = d;
-    if (start) work.edit((c) => gestureStep(c, start.before, d.id, start.element), start.name);
+    if (start) put(d, start, start.element);
     finish();
   };
 

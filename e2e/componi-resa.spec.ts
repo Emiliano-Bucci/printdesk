@@ -2,7 +2,7 @@
 // print_page e si confrontano, in millimetri, con il modello. Il disegno si chiama direttamente (composeSheet.ts).
 import type { Page } from "@playwright/test";
 import type { PrintOptions } from "../src/api";
-import { corners, type Corner, type Placed } from "../src/lib/composition";
+import { corners, turned, type Corner, type Placed } from "../src/lib/composition";
 import type { Rect } from "../src/lib/crop";
 import { expect, expectBackendHealthy, makePdf, openApp, sentPages, test, zoneWord } from "./fixtures";
 
@@ -61,6 +61,13 @@ const LANDSCAPE: Placed[] = [
   element("foto", 60, 150, 60, 40, 12),
   element("pdf", 150, 150, 40, 60, 90),
 ];
+
+/**
+ * Ritagliate da tutti e quattro i lati, con la misura della parte che resta. Il confine fra rosso e blu, a metà della
+ * pagina, cade a un quarto della parte che si vede: lì si controlla anche il contenuto, non solo il bordo.
+ */
+const CROP: Rect = { x: 0.4, y: 0.35, width: 0.4, height: 0.6 };
+const CROPPED: Placed[] = PORTRAIT.map((e) => ({ ...e, crop: CROP }));
 
 /** 300 × 200 punti con l'origine spostata, da girare di 90°: si vede 200 × 300. Il rosso, a video, è in alto a sinistra */
 const PDF = makePdf(1, {
@@ -199,13 +206,16 @@ const options = (jobName: string): PrintOptions => ({
   borderless: false,
 });
 
+/** Nel ritaglio verso nw il punto cade proprio sul confine: lì il colore si legge con i `probes` */
+const CROPPED_COLORS = { ne: "blu", se: "blu", sw: "blu" } as const;
+
 /** Ogni angolo al suo posto, e la sorgente dal verso giusto */
-function expectCorners(sheet: Sheet, expected: Job["expected"], tolerance: number) {
+function expectCorners(sheet: Sheet, expected: Job["expected"], tolerance: number, colors: Partial<Record<Corner, Color>> = { nw: "rosso", ne: "blu", se: "blu", sw: "blu" }) {
   sheet.read.forEach((read, i) => {
     for (const c of CORNERS) {
       const off = Math.hypot(read[c].x - expected[i][c].x, read[c].y - expected[i][c].y);
       expect(off, `elemento ${i + 1}, angolo ${c}: ${off.toFixed(3)} mm`).toBeLessThanOrEqual(tolerance);
-      expect(read[c].color, `elemento ${i + 1}, colore verso ${c}`).toBe(c === "nw" ? "rosso" : "blu");
+      if (colors[c]) expect(read[c].color, `elemento ${i + 1}, colore verso ${c}`).toBe(colors[c]);
     }
   });
 }
@@ -250,6 +260,54 @@ test("componi resa: anteprima uguale alla stampa", async ({ page }) => {
   for (const dpi of [110, 200]) {
     const preview = await compose(page, { elements: PORTRAIT, view: { area: whole, dpi }, expected: onSheet, size: whole });
     expectCorners(preview, printed, 25.4 / dpi);
+  }
+});
+
+test("componi resa: ritaglio in millimetri", async ({ page }) => {
+  const toImage = (p: { x: number; y: number }) => ({ x: p.x - ON_PAPER.x, y: p.y - ON_PAPER.y });
+  const expected = CROPPED.map((e) => mapCorners(e, toImage));
+  // Ai lati dei due confini, entro la tolleranza più un pixel sfumato: rosso di qua, blu di là; e fuori dal ritaglio bianco
+  const gap = TOLERANCE_MM + 0.1;
+  const at = (e: Placed, u: number, v: number, dx: number, dy: number) => {
+    const p = turned((u - 0.5) * e.width + dx, (v - 0.5) * e.height + dy, e.angle);
+    return toImage({ x: e.cx + p.x, y: e.cy + p.y });
+  };
+  const points = CROPPED.flatMap((e) => [
+    { p: at(e, 0.25, 0.1, -gap, 0), color: "rosso" },
+    { p: at(e, 0.25, 0.1, gap, 0), color: "blu" },
+    { p: at(e, 0.1, 0.25, 0, -gap), color: "rosso" },
+    { p: at(e, 0.1, 0.25, 0, gap), color: "blu" },
+    ...[at(e, 0, 0.5, -1, 0), at(e, 1, 0.5, 1, 0), at(e, 0.5, 0, 0, -1), at(e, 0.5, 1, 0, 1)].map((p) => ({ p, color: "bianco" })),
+  ]);
+  const sheet = await compose(page, {
+    elements: CROPPED,
+    view: { area: ON_PAPER },
+    expected,
+    size: ON_PAPER,
+    probes: points.map(({ p }) => p),
+    print: options("Foglio ritagliato"),
+  });
+  expectCorners(sheet, expected, TOLERANCE_MM, CROPPED_COLORS);
+  sheet.probed.forEach(([r, g, b], i) => {
+    const seen = r > 245 && g > 245 && b > 245 ? "bianco" : r > 150 && b < 80 ? "rosso" : b > 150 && r < 80 ? "blu" : `${r} ${g} ${b}`;
+    expect(seen, `elemento ${Math.floor(i / 8) + 1}, punto ${(i % 8) + 1}`).toBe(points[i].color);
+  });
+  await expectSent(page, sheet, "Foglio ritagliato");
+  await expectBackendHealthy(page);
+});
+
+test("componi resa: ritaglio uguale alla stampa", async ({ page }) => {
+  const whole: Rect = { x: 0, y: 0, ...PAPER };
+  const inArea = CROPPED.map((e) => mapCorners(e, (p) => ({ x: p.x - ON_PAPER.x, y: p.y - ON_PAPER.y })));
+  const print = await compose(page, { elements: CROPPED, view: { area: ON_PAPER }, expected: inArea, size: ON_PAPER });
+  const printed = print.read.map((r) => {
+    const back = (c: Corner) => ({ x: r[c].x + ON_PAPER.x, y: r[c].y + ON_PAPER.y });
+    return { nw: back("nw"), ne: back("ne"), se: back("se"), sw: back("sw") };
+  });
+  for (const dpi of [110, 200]) {
+    const onSheet = CROPPED.map((e) => mapCorners(e, (p) => p));
+    const preview = await compose(page, { elements: CROPPED, view: { area: whole, dpi }, expected: onSheet, size: whole });
+    expectCorners(preview, printed, 25.4 / dpi, CROPPED_COLORS);
   }
 });
 
@@ -312,7 +370,7 @@ test("componi resa: retro capovolto", async ({ page }) => {
   expectCorners(landscape, across, TOLERANCE_MM);
 });
 
-test("componi resa: foto grandi", async ({ page }) => {
+test("componi resa: foto e ritagli grandi", async ({ page }) => {
   const result = await page.evaluate(async (area) => {
     const at = (path: string) => import(path);
     const { openDocument, MAX_SHEET_PIXELS, PRINTER_MAX_JPEG_BYTES } = (await at("/src/lib/pages.ts")) as typeof import("../src/lib/pages");
@@ -361,6 +419,9 @@ test("componi resa: foto grandi", async ({ page }) => {
       id: source, kind: "page" as const, source, page: 1, cx: i % 2 ? 155 : 55, cy: i < 2 ? 75 : 220, width: 130, height: 97.5, angle: 90,
     }));
     const sheet = await composeSheet({ id: "f1", elements }, sources, { area });
+    // Ritagliate molto: la pagina intera sarebbe larga più di due metri, ma se ne disegna solo la parte che si vede
+    const zoomed = elements.map((e) => ({ ...e, crop: { x: 0.45, y: 0.45, width: 0.05, height: 0.05 } }));
+    const cropped = await composeSheet({ id: "f1", elements: zoomed }, sources, { area });
     // Un peso massimo più basso si rispetta, abbassando la qualità
     const light = await composeSheet({ id: "f1", elements }, sources, { area, maxBytes: Math.round(sheet.size * 0.7) });
     // Un formato enorme si disegna a meno dpi, non con un canvas che il webview non regge
@@ -373,13 +434,15 @@ test("componi resa: foto grandi", async ({ page }) => {
       return n;
     };
     return {
-      drawn: decoded - opened, most, open, bytes: sheet.size, lightBytes: light.size, pixels: await pixels(sheet), hugePixels: await pixels(huge),
+      drawn: decoded - opened, most, open, bytes: sheet.size, lightBytes: light.size, croppedBytes: cropped.size, croppedPixels: await pixels(cropped), pixels: await pixels(sheet), hugePixels: await pixels(huge),
       maxBytes: PRINTER_MAX_JPEG_BYTES, maxPixels: MAX_SHEET_PIXELS,
     };
   }, ON_PAPER);
-  // Quattro foto per ognuno dei due fogli
-  expect(result).toMatchObject({ drawn: 8, most: 1, open: 0 });
+  // Quattro foto per ognuno dei tre fogli
+  expect(result).toMatchObject({ drawn: 12, most: 1, open: 0 });
   expect(result.bytes).toBeLessThanOrEqual(result.maxBytes);
+  expect(result.croppedBytes).toBeLessThanOrEqual(result.maxBytes);
+  expect(result.croppedPixels).toBeLessThanOrEqual(result.maxPixels);
   expect(result.lightBytes).toBeLessThanOrEqual(result.bytes * 0.7 + 1);
   expect(result.pixels).toBeLessThanOrEqual(result.maxPixels);
   expect(result.hugePixels).toBeLessThanOrEqual(result.maxPixels);

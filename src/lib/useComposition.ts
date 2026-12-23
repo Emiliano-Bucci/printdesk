@@ -9,6 +9,7 @@ import {
   MAX_SHEETS,
   moveSheet,
   removeSheet,
+  replaceElement,
   startComposition,
   usedSources,
   type AreaOf,
@@ -18,6 +19,7 @@ import {
   type Placed,
 } from "./composition";
 import type { Size } from "./crop";
+import { cropToRatio, sameCrop, type CropRatio } from "./elementCrop";
 import { adjustAll, canRedo, canUndo, change, closeGesture, redo, startHistory, undo, type History } from "./history";
 import { filesProblem, openFiles, type FileDocument } from "./pages";
 import type { DocumentPages } from "./usePrintDraft";
@@ -63,6 +65,16 @@ export interface CompositionState {
   /** L'elemento scelto, se sta sul foglio che si guarda */
   chosen: Placed | null;
   choose: (elementId: string | null) => void;
+  /**
+   * L'elemento che si sta ritagliando, com'è adesso, e le proporzioni scelte: una bozza, che entra nella
+   * composizione con `endCrop(true)`. Scegliendo altro, o passando a un altro foglio, entra da sola
+   */
+  cropping: { element: Placed; ratio: CropRatio } | null;
+  startCrop: (elementId: string) => void;
+  editCrop: (to: (e: Placed) => Placed) => void;
+  setCropRatio: (ratio: CropRatio) => void;
+  /** Chiude il ritaglio: lo applica, in un passo solo, o lascia l'elemento com'era */
+  endCrop: (apply: boolean) => void;
   /** Una copia, che diventa quella scelta */
   duplicate: (elementId: string) => void;
   /** Un cambio, che si può annullare; con `gesture` i cambi di fila sono un passo solo */
@@ -160,6 +172,30 @@ export function useComposition(): CompositionState {
   const adjust = useCallback((to: (c: Composition) => Composition) => {
     setHistory((h) => adjustAll(h, to));
   }, []);
+  const [cropping, setCropping] = useState<CompositionState["cropping"]>(null);
+  const croppingRef = useRef(cropping);
+  const keepCropping = useCallback((next: typeof cropping) => {
+    croppingRef.current = next;
+    setCropping(next);
+  }, []);
+  const endCrop = useCallback(
+    (apply: boolean) => {
+      const element = croppingRef.current?.element;
+      keepCropping(null);
+      if (apply && element) edit((c) => replaceElement(c, element.id, (now) => (sameCrop(now, element) ? now : element)));
+    },
+    [edit, keepCropping],
+  );
+  const changeCrop = useCallback(
+    (to: (c: NonNullable<typeof cropping>) => NonNullable<typeof cropping>) => {
+      if (croppingRef.current) keepCropping(to(croppingRef.current));
+    },
+    [keepCropping],
+  );
+  const left = cropping !== null && chosen?.id !== cropping.element.id;
+  useLayoutEffect(() => {
+    if (left) endCrop(true);
+  }, [left, endCrop]);
   const travel = (step: typeof undo) => () => {
     const before = historyRef.current.present.sheets;
     const next = step(historyRef.current);
@@ -331,11 +367,12 @@ export function useComposition(): CompositionState {
       setHistory(startHistory(next));
       setSelected(next.sheets[0].id);
       setChosenId(null);
+      keepCropping(null);
       setAsking(null);
       setOpening(false);
       setError(null);
     },
-    [letGo, keepSources],
+    [letGo, keepSources, keepCropping],
   );
   const clear = useCallback(() => load(blank(), new Map()), [load]);
 
@@ -351,6 +388,16 @@ export function useComposition(): CompositionState {
       },
       chosen,
       choose: setChosenId,
+      cropping,
+      startCrop: (id) => {
+        const element = sheet.elements.find((e) => e.id === id);
+        if (!element) return;
+        setChosenId(id);
+        keepCropping({ element, ratio: "free" });
+      },
+      editCrop: (to) => changeCrop((c) => ({ ...c, element: to(c.element) })),
+      setCropRatio: (ratio) => changeCrop((c) => ({ ratio, element: cropToRatio(c.element, ratio) })),
+      endCrop,
       duplicate: (id) => {
         const copy = newId();
         edit((c) => duplicateElement(c, id, copy));
@@ -387,6 +434,6 @@ export function useComposition(): CompositionState {
       clear,
       load,
     }),
-    [composition, sheet, sheets, index, chosen, sources, history, edit, endGesture, adjust, addFiles, open, inUse, asking, placeAsked, cancelAsked, opening, error, clear, load],
+    [composition, sheet, sheets, index, chosen, cropping, sources, history, edit, endGesture, adjust, addFiles, open, inUse, asking, placeAsked, cancelAsked, opening, error, clear, load, keepCropping, changeCrop, endCrop],
   );
 }

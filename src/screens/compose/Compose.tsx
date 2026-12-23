@@ -226,7 +226,7 @@ export function Compose({
   }, [asksCrop]);
   // Sotto una finestra il foglio non riceve altro
   const covered = picking || scanning || !!work.asking || !!unsaved;
-  const free = !view && !work.opening && !covered;
+  const free = !view && !work.opening && !covered && !work.cropping;
   const dragging = useFileDrop(free, add);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -263,8 +263,8 @@ export function Compose({
           addRef={addRef}
           surface={surface}
           locked={locked}
-          undo={view ? null : travel(work.undo)}
-          redo={view ? null : travel(work.redo)}
+          undo={view || work.cropping ? null : travel(work.undo)}
+          redo={view || work.cropping ? null : travel(work.redo)}
           unsaved={saved.error ? { text: saved.error, onRetry: () => void saved.flush() } : null}
           printing={view ? underPreviewText(view.rs, !!view.halt) : undefined}
         />

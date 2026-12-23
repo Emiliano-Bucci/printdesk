@@ -810,6 +810,6 @@ const sliderThumb = css({
 
 const backButton = css(textLink.raw(), { alignSelf: "flex-start", flexShrink: 0, minH: "38px", mt: "12px", gap: "8px", whiteSpace: "nowrap" });
 
-const footer = css({ display: "flex", flexShrink: 0, gap: "8px", pt: "14px", px: "18px", pb: "16px", borderTop: "1px solid {colors.divider}" });
-const cancelButton = css(buttonSecondaryRaw, { flex: 1, minH: "38px", px: "16px", fontSize: "14px" });
-const applyButton = css(buttonPrimaryRaw, { flex: 1.4, minH: "38px", px: "16px", fontSize: "14px" });
+export const footer = css({ display: "flex", flexShrink: 0, gap: "8px", pt: "14px", px: "18px", pb: "16px", borderTop: "1px solid {colors.divider}" });
+export const cancelButton = css(buttonSecondaryRaw, { flex: 1, minH: "38px", px: "16px", fontSize: "14px" });
+export const applyButton = css(buttonPrimaryRaw, { flex: 1.4, minH: "38px", px: "16px", fontSize: "14px" });

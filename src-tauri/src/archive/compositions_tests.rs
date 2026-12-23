@@ -495,6 +495,51 @@ fn composition_rejects_bad_input() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Un foglio con un elemento solo, ritagliato così.
+fn cropped(crop: Value) -> Value {
+    let mut c = composition(&["a"]);
+    c["sheets"][0]["elements"][0]["crop"] = crop;
+    c
+}
+
+#[test]
+fn composition_keeps_crop() {
+    let dir = temp_dir("comp-crop");
+    let archive = Archive::open(dir.clone());
+    let a: Part<'_> = ("a", Some(("A.png", PNG)));
+    let cut = cropped(json!({ "x": 0.1, "y": 0.0, "width": 0.7333333333333333, "height": 0.8 }));
+    let entry = archive.save_composition(&body(None, "X", &cut, &[a]), 1).unwrap();
+    let (header, files) = read(&Archive::open(dir), &entry.id);
+    assert_eq!(header["composition"], cut);
+    // Il file resta intero: il ritaglio si può riaprire
+    assert_eq!(files, [PNG]);
+}
+
+#[test]
+fn composition_rejects_bad_crop() {
+    let archive = Archive::open(temp_dir("comp-bad-crop"));
+    let a: Part<'_> = ("a", Some(("A.png", PNG)));
+    let save = |crop: Value| archive.save_composition(&body(None, "X", &cropped(crop), &[a]), 1);
+    let rect = |x: f64, y: f64, w: f64, h: f64| json!({ "x": x, "y": y, "width": w, "height": h });
+    for bad in [
+        Value::Null,
+        json!("tutto"),
+        json!({ "x": 0, "y": 0, "width": 1 }),
+        json!({ "x": "0", "y": 0, "width": 1, "height": 1 }),
+        rect(0.0, 0.0, 0.0, 0.5),
+        rect(0.0, 0.0, 0.5, -0.5),
+        rect(-0.1, 0.0, 0.5, 0.5),
+        rect(0.0, -0.1, 0.5, 0.5),
+        rect(0.6, 0.0, 0.5, 0.5),
+        rect(0.0, 0.6, 0.5, 0.5),
+    ] {
+        assert!(is_invalid(save(bad.clone())), "{bad}");
+    }
+    // L'arrotondamento dei conti non è uscire dalla pagina
+    assert!(save(rect(0.3, 0.0, 0.7000000000000001, 1.0)).is_ok());
+    assert!(save(rect(0.0, -1.4e-16, 1.0, 1.0000000000000002)).is_ok());
+}
+
 #[cfg(unix)]
 #[test]
 fn composition_does_not_follow_links() {

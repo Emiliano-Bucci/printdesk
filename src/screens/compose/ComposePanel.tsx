@@ -35,6 +35,7 @@ import {
   TWO_SIDED_HELP,
   TwoSidedHelp,
 } from "../editor/panels/PrintRows";
+import { CropPanel } from "./CropPanel";
 import { ElementPanel } from "./ElementPanel";
 
 /** Le schede, quando c'è un elemento scelto */
@@ -118,6 +119,14 @@ export function ComposePanel({
         .join(", ")
     : "";
 
+  if (work.cropping) {
+    return (
+      <aside aria-label="Pannello" className={panel}>
+        {top}
+        <CropPanel work={work} cropping={work.cropping} />
+      </aside>
+    );
+  }
   return (
     <aside aria-label="Pannello" className={panel}>
       {top}

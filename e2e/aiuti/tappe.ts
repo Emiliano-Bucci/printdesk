@@ -34,7 +34,7 @@ import {
   type ScenarioName,
 } from "../fixtures";
 import { composePanel, documentsDialog, openCompose, openScan, pagesDialog, scanDialog, sheetStrip } from "./componi";
-import { askDocument, askPages, openAddMenu, photoOutside, scanSheet, turnPhoto, twoSheets } from "./componi-schermate";
+import { askDocument, askPages, cropPhoto, openAddMenu, photoOutside, scanSheet, turnPhoto, twoSheets } from "./componi-schermate";
 import { copySheet, copySource, holdWhenScanned, makeCopies, moreCopies, openCopySheet } from "./fotocopia";
 import { addressField, connect, noAnswer, searchTitle, writeAddress } from "./ricerca";
 import { printHeldAtSheet, printRejectedAtSheet } from "./scrivania";
@@ -227,6 +227,8 @@ const COMPONI = [
   componi("foglio da comporre, vuoto", async () => {}),
   componi("foglio da comporre, menu Aggiungi", openAddMenu, (p) => p.getByRole("menu"), (p) => p.getByRole("menu")),
   componi("foglio da comporre, elemento girato", turnPhoto),
+  componi("foglio da comporre, ritaglio", (p) => cropPhoto(p)),
+  componi("foglio da comporre, elemento ritagliato", (p) => cropPhoto(p, true)),
   componi("foglio da comporre, elemento fuori area", photoOutside),
   // Solo la colonna dei fogli: provando le foto la scheda del pannello cambia
   componi("foglio da comporre, due fogli", (p) => twoSheets(p), sheetStrip, sheetStrip),

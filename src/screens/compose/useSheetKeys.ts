@@ -4,7 +4,7 @@ import { moveElement, replaceElement, type Placed } from "../../lib/composition"
 import type { CompositionState } from "../../lib/useComposition";
 import type { SheetGestures } from "./useSheetGestures";
 
-const ARROWS: Record<string, readonly [x: number, y: number]> = {
+export const ARROWS: Record<string, readonly [x: number, y: number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
   ArrowUp: [0, -1],
@@ -15,6 +15,21 @@ const NUDGE = "frecce";
 /** Dove si scrive o si sceglie i tasti sono del campo; in una finestra aperta sopra, della finestra */
 const ownsKeys = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"]');
+
+/** Mentre si ritaglia il resto del foglio aspetta. Le frecce sono delle maniglie (CropLayer) */
+function cropKey(e: KeyboardEvent, { endCrop }: CompositionState): boolean {
+  if (e.key === "Escape") {
+    endCrop(false);
+    return true;
+  }
+  if (e.key === "Enter") {
+    // Un pulsante del pannello fa la sua cosa
+    if (e.target instanceof Element && e.target.closest("button") && !e.target.closest("[data-crop]")) return false;
+    if (!e.repeat) endCrop(true);
+    return true;
+  }
+  return e.key === "Delete" || (e.metaKey && ["z", "d"].includes(e.key.toLowerCase()));
+}
 
 interface Props {
   work: CompositionState;
@@ -38,6 +53,7 @@ export function useSheetKeys(props: Props) {
         return true;
       }
       if (e.ctrlKey || e.altKey) return false;
+      if (work.cropping) return cropKey(e, work);
       if (e.metaKey) {
         const key = e.key.toLowerCase();
         if (key === "z") {

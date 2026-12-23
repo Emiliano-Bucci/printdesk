@@ -18,6 +18,12 @@ export interface Placed {
   width: number;
   height: number;
   angle: number;
+  /**
+   * La parte della pagina che si vede, in frazioni dei suoi lati (da 0 a 1) e
+   * prima della rotazione; senza, si vede intera. Centro e misura sono quelli
+   * di questa parte. Si cambia con elementCrop.ts
+   */
+  crop?: Rect;
 }
 
 export interface CompositionSheet {
@@ -54,7 +60,7 @@ export type Corner = "nw" | "ne" | "se" | "sw";
 const SIDES: Record<Corner, readonly [x: number, y: number]> = { nw: [-1, -1], ne: [1, -1], se: [1, 1], sw: [-1, 1] };
 
 /** Il vettore (x, y) girato di `angle` gradi in senso orario */
-function turned(x: number, y: number, angle: number): Point {
+export function turned(x: number, y: number, angle: number): Point {
   const t = (angle * Math.PI) / 180;
   return { x: x * Math.cos(t) - y * Math.sin(t), y: x * Math.sin(t) + y * Math.cos(t) };
 }

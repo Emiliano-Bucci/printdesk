@@ -7,6 +7,7 @@
 // PrintDesk») si aprono nell'editor come quelli scelti, oppure aspettano la
 // fine della stampa, della copia o del ritaglio non salvato.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
@@ -477,6 +478,8 @@ export function Shell(props: {
     // Riprovando la domanda resta aperta
     const mine = { to, failed: leavingRef.current?.failed ?? false };
     setLeaving(mine);
+    // Un ritaglio ancora aperto entra nel foglio, e si salva con lui
+    flushSync(() => sheets.endCrop(true));
     const saved = await saveSheets();
     // Nel frattempo si è scelto di restare, o c'è stato un altro clic
     if (leavingRef.current !== mine || pageRef.current !== "componi") return;

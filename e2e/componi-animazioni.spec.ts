@@ -1,6 +1,7 @@
 // T14: menu, finestre e selezione del foglio si muovono con react-spring; trascinando l'elemento segue il mouse.
 import type { Page } from "@playwright/test";
 import { addButton, addFrom, composeInput, documentsDialog, expectDrawn, openCompose, PHOTO, theSheet } from "./aiuti/componi";
+import { cropHandle, cropTool } from "./aiuti/componi-schermate";
 import { expectMoves, expectStill, type Piece } from "./aiuti/movimento";
 import { expect, test } from "./fixtures";
 
@@ -18,6 +19,8 @@ const PIECES: Piece[] = [
   },
   { name: "selezione", selector: "[data-selection]", open: (p) => photo(p).click(), close: (p) => p.keyboard.press("Escape") },
 ];
+/** La cornice del ritaglio: si apre dall'elemento scelto */
+const CROP: Piece = { name: "ritaglio", selector: "[data-crop-layer]", open: (p) => cropTool(p).click(), close: (p) => p.keyboard.press("Escape") };
 
 async function sheetWithPhoto(page: Page) {
   await openCompose(page, { motion: true });
@@ -31,12 +34,16 @@ test.describe("componi: animazioni", () => {
   test("menu, finestra e selezione entrano ed escono", async ({ page }) => {
     await sheetWithPhoto(page);
     for (const piece of PIECES) await test.step(piece.name, () => expectMoves(page, piece));
+    await photo(page).click();
+    await test.step(CROP.name, () => expectMoves(page, CROP));
   });
 
   test("con meno movimento appaiono e spariscono subito", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await sheetWithPhoto(page);
     for (const piece of PIECES) await test.step(piece.name, () => expectStill(page, piece));
+    await photo(page).click();
+    await test.step(CROP.name, () => expectStill(page, CROP));
   });
 
   test("trascinando, l'elemento e il suo bordo sono sotto il mouse già al fotogramma dopo", async ({ page }) => {
@@ -75,6 +82,33 @@ test.describe("componi: animazioni", () => {
     await page.keyboard.up("Meta");
     const late = await page.evaluate(() => (window as unknown as { __late: number[] }).__late);
     expect(late.length).toBeGreaterThanOrEqual(40);
+    expect(Math.max(...late), "pixel di ritardo").toBeLessThan(1);
+  });
+
+  test("ritagliando, il lato è sotto il mouse già al fotogramma dopo", async ({ page }) => {
+    await sheetWithPhoto(page);
+    await photo(page).click();
+    await cropTool(page).click();
+    const side = cropHandle(page, "1,0");
+    const box = (await side.boundingBox())!;
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.evaluate((x) => {
+      const late: number[] = [];
+      Object.assign(window, { __late: late });
+      const el = document.querySelector('[data-crop-handle="1,0"]')!;
+      const middle = () => el.getBoundingClientRect().x + el.getBoundingClientRect().width / 2;
+      const start = middle();
+      document.addEventListener("pointermove", (e) => requestAnimationFrame(() => late.push(Math.abs(middle() - (start + e.clientX - x)))));
+    }, at.x);
+    for (let i = 1; i <= 20; i++) {
+      await page.mouse.move(at.x - i * 3, at.y);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    }
+    await page.mouse.up();
+    const late = await page.evaluate(() => (window as unknown as { __late: number[] }).__late);
+    expect(late.length).toBeGreaterThanOrEqual(20);
     expect(Math.max(...late), "pixel di ritardo").toBeLessThan(1);
   });
 });

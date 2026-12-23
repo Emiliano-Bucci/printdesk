@@ -25,16 +25,18 @@ interface Props<T extends string | number> {
    * barra dell'anteprima e le righe del pannello Stampa dell'editor, cp/editor.html)
    */
   inline?: boolean;
+  /** Con `inline`: larga quanto lo spazio, con le opzioni tutte uguali (componi/ritaglia.html) */
+  fill?: boolean;
   /** L'id della spiegazione del gruppo (aria-describedby), scritta fuori da qui: la riga Margini dell'editor */
   describedBy?: string;
 }
 
-export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel, inline, describedBy }: Props<T>) {
+export function Segmented<T extends string | number>({ label, options, value, onChange, disabled, hideLabel, inline, fill, describedBy }: Props<T>) {
   const optionClass = (on: boolean) => (inline ? (on ? optionOnInline : optionInline) : on ? optionOn : option);
   return (
     <div className={css({ display: "flex", flexDirection: "column", gap: "6px" })}>
       {!hideLabel && <span className={labelStyle}>{label}</span>}
-      <div role="group" aria-label={label} aria-describedby={describedBy} className={inline ? groupInline : group}>
+      <div role="group" aria-label={label} aria-describedby={describedBy} className={inline ? (fill ? groupFill : groupInline) : group}>
         {options.map((o) => {
           const on = o.value === value;
           return (
@@ -97,7 +99,9 @@ const optionOnRaw = css.raw(optionRaw, segOnRaw, {
 });
 const optionOn = css(optionOnRaw);
 // `.seg` delle tavole cp: guida di 2 px, opzioni alte 28 px larghe quanto il testo
-const groupInline = css({ display: "inline-flex", alignSelf: "flex-start", bg: "soft", borderRadius: "8px", p: "2px" });
+const groupRaw = css.raw({ display: "inline-flex", alignSelf: "flex-start", bg: "soft", borderRadius: "8px", p: "2px" });
+const groupInline = css(groupRaw);
+const groupFill = css(groupRaw, { display: "flex", alignSelf: "stretch", "& > button": { flex: 1, px: "4px" } });
 const inlineRaw = css.raw({ flex: "none", minH: "28px", h: "28px", px: "11px", borderRadius: "6px", fontSize: "13px" });
 const optionInline = css(optionRaw, inlineRaw);
 const optionOnInline = css(optionOnRaw, inlineRaw);
