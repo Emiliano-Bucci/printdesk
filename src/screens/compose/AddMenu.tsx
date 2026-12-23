@@ -15,7 +15,7 @@ export interface AddFrom {
 /** Il menu sporge un poco a sinistra del pulsante */
 const MENU_LEFT = -6;
 
-export function AddMenu({ from, opening, button }: { from: AddFrom; opening: boolean; button: RefObject<HTMLButtonElement | null> }) {
+export function AddMenu({ from, opening, disabled, button }: { from: AddFrom; opening: boolean; disabled: boolean; button: RefObject<HTMLButtonElement | null> }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -74,7 +74,7 @@ export function AddMenu({ from, opening, button }: { from: AddFrom; opening: boo
         ref={button}
         type="button"
         className={addButton}
-        disabled={opening}
+        disabled={opening || disabled}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : show())}

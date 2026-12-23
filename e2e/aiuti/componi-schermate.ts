@@ -19,6 +19,29 @@ export async function turnPhoto(page: Page) {
   await expect(composePanel(page).getByRole("button", { name: "Raddrizza" })).toBeVisible();
 }
 
+export const cropTool = (page: Page) => page.getByRole("toolbar", { name: "Il foglio" }).getByRole("button", { name: "Ritaglia", exact: true });
+/** Una maniglia della cornice: da che parte sta sulla pagina non girata, per esempio "1,0" il lato a destra */
+export const cropHandle = (page: Page, at: string) => page.locator(`[data-crop-handle="${at}"]`);
+
+/** Le tavole ritaglia e ritagliata: della foto restano 110 × 80 mm, 15 mm più a destra; `applied`: il ritaglio è applicato */
+export async function cropPhoto(page: Page, applied = false) {
+  await choosePhoto(page);
+  await cropTool(page).click();
+  for (const [label, value] of [["Larghezza", "135"], ["Altezza", "80"]]) {
+    const field = composePanel(page).getByLabel(new RegExp(`^${label},`));
+    await field.fill(value);
+    await field.press("Enter");
+  }
+  // Il lato sinistro si porta dentro di 25 mm, e resta 110
+  await cropHandle(page, "-1,0").focus();
+  for (const key of ["Shift+ArrowRight", "Shift+ArrowRight", ...Array<string>(5).fill("ArrowRight")]) await page.keyboard.press(key);
+  await expect(composePanel(page).getByLabel(/^Larghezza,/)).toHaveValue("110");
+  if (applied) {
+    await composePanel(page).getByRole("button", { name: "Applica" }).click();
+    await expect(composePanel(page).getByRole("button", { name: "Modifica il ritaglio" })).toBeVisible();
+  }
+}
+
 /** Una foto che esce a destra, con la fascia */
 export async function photoOutside(page: Page) {
   await placePhoto(page, { left: "69", top: "60" });

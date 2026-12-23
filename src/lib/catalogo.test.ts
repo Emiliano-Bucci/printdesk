@@ -51,10 +51,11 @@ const REFERENCE_BOARDS = new Set(["cp/sistema.html", "cp/sistema-scuro.html", "c
 const DARK_TASKS = new Set([26, 27, 28, 29, 30, 31, 32, 33, 34, 36, 37]);
 /** I task scuri delle corsie, con uno spec di leggibilità voce per voce (non T36, il tronco) */
 const LANE_DARK_TASKS = new Set([...DARK_TASKS].filter((t) => t !== 36).map((t) => `T${t}`));
-/** Il foglio da comporre ha un piano suo (docs/plans/composizione-foglio.md): i suoi task vanno da T7 a T13, quello scuro è T14 */
+/** Il foglio da comporre ha un piano suo (docs/plans/composizione-foglio.md): i suoi task vanno da T7 a T13, quello scuro è T14. Il ritaglio (ritaglio-foglio.md) è T18, e scuro T19 */
 const COMPOSE = "componi.md";
 /** La voce ha un controllo di leggibilità con il suo titolo */
-const inLane = (e: Entry) => (e.file === COMPOSE ? bare(e.fields.get("Task scuro") ?? "") === "T14" : LANE_DARK_TASKS.has(bare(e.fields.get("Task scuro") ?? "")));
+const COMPOSE_DARK = new Set(["T14", "T19"]);
+const inLane = (e: Entry) => (e.file === COMPOSE ? COMPOSE_DARK.has(bare(e.fields.get("Task scuro") ?? "")) : LANE_DARK_TASKS.has(bare(e.fields.get("Task scuro") ?? "")));
 
 const WITH_BOARD = ["Tavola", "Tavola scura", "Scenario", "Passi", "Regione", "Task", "Task scuro", "Dati", "Testi", "Layout", "Componenti", "Stati"];
 const WITHOUT_BOARD = ["Tavola", "Perché", "Scenario", "Task", "Testi", "Layout", "Componenti", "Stati"];
@@ -255,12 +256,13 @@ describe("catalogo delle schermate", () => {
       if (task !== undefined) {
         const m = /^T(\d+)$/.exec(bare(task));
         const [from, to] = e.file === COMPOSE ? [7, 13] : [3, 38];
-        if (!m || Number(m[1]) < from || Number(m[1]) > to) problems.push(`${where(e)}: Task "${task}" non è un task fra T${from} e T${to}`);
+        const cropTask = e.file === COMPOSE && task === "T18";
+        if (!m || (!cropTask && (Number(m[1]) < from || Number(m[1]) > to))) problems.push(`${where(e)}: Task "${task}" non è un task fra T${from} e T${to}`);
       }
       const darkTask = e.fields.get("Task scuro");
       if (darkTask !== undefined) {
         const m = /^T(\d+)$/.exec(bare(darkTask));
-        if (!m || !(e.file === COMPOSE ? m[1] === "14" : DARK_TASKS.has(Number(m[1])))) problems.push(`${where(e)}: Task scuro "${darkTask}" non è un task scuro`);
+        if (!m || !(e.file === COMPOSE ? COMPOSE_DARK.has(`T${m[1]}`) : DARK_TASKS.has(Number(m[1])))) problems.push(`${where(e)}: Task scuro "${darkTask}" non è un task scuro`);
       }
 
       if (!hasBoard(e)) continue;
@@ -397,7 +399,7 @@ describe("catalogo delle schermate", () => {
 
     const titles = new Set(dark.map((e) => e.title));
     for (const t of tests) {
-      if (!titles.has(t.title)) problems.push(`${t.spec}: il test "${t.title}" non corrisponde a una voce con Task scuro: T26–T34 o T37 (T14 in ${COMPOSE})`);
+      if (!titles.has(t.title)) problems.push(`${t.spec}: il test "${t.title}" non corrisponde a una voce con Task scuro: T26–T34 o T37 (T14 o T19 in ${COMPOSE})`);
     }
     expect(problems).toEqual([]);
   });

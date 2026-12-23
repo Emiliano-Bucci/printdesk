@@ -1,6 +1,8 @@
 // T14: componi/ruota-scuro (design/proposte-ux/componi/ruota-scuro.html, .win 1120 × 720), con la tolleranza dello 0,5%.
 // Riferimento: componi-ruota-scuro.png qui accanto (e2e/aiuti/design.ts). Restano fuori il foglio, che nella tavola ha un
 // altro ingrandimento, e il suggerimento in fondo, che c'è solo mentre si gira (e2e/componi-gesti.spec.ts).
+// La barra degli strumenti non si confronta qui: ha in più «Ritaglia» (T18 di docs/plans/ritaglio-foglio.md), che questa
+// tavola non ha. La confronta componi-ritagliata-scuro.spec.ts.
 import { composePanel, openCompose, placePhoto } from "../aiuti/componi";
 import { expectComposeParts } from "../aiuti/componi-design";
 import { test } from "../fixtures";
@@ -16,5 +18,5 @@ test("componi/ruota-scuro: un elemento girato di 12°", async ({ page, browser }
     await input.fill(value);
     await input.press("Enter");
   }
-  await expectComposeParts(page, browser, "ruota-scuro", ["pill", "stripHead", "stripFoot", "tools", "tabs", "fields"], { focused: true });
+  await expectComposeParts(page, browser, "ruota-scuro", ["pill", "stripHead", "stripFoot", "tabs", "fields"], { focused: true });
 });

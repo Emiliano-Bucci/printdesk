@@ -414,6 +414,15 @@ fn check_composition(composition: &Value, ids: &HashSet<&str>) -> Result<u32, Ar
     let number = |v: &Value, key: &str| v.get(key).is_some_and(Value::is_number);
     let side = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).is_some_and(|n| n > 0.0);
     let sized = |v: &Value| side(v, "width") && side(v, "height");
+    // Il ritaglio è in frazioni della pagina: non vuoto e tutto dentro, a meno dell'arrotondamento
+    let within = |crop: &Value, at: &str, size: &str| {
+        let read = |key: &str| crop.get(key).and_then(Value::as_f64);
+        matches!((read(at), read(size)), (Some(a), Some(n)) if a >= -1e-6 && n > 0.0 && a + n <= 1.0 + 1e-6)
+    };
+    let cropped = |e: &Value| {
+        e.get("crop")
+            .is_none_or(|c| within(c, "x", "width") && within(c, "y", "height"))
+    };
 
     let paper = composition.get("paper").ok_or_else(malformed)?;
     if !text(paper, "media") || !sized(paper) || !composition.get("landscape").is_some_and(Value::is_boolean) {
@@ -434,7 +443,8 @@ fn check_composition(composition: &Value, ids: &HashSet<&str>) -> Result<u32, Ar
         for e in elements {
             let page = e.get("page").and_then(Value::as_u64).is_some_and(|n| n > 0);
             let known = e.get("kind").and_then(Value::as_str) == Some("page");
-            if !text(e, "id") || !known || !page || !sized(e) || !["cx", "cy", "angle"].iter().all(|k| number(e, k)) {
+            let placed = sized(e) && ["cx", "cy", "angle"].iter().all(|k| number(e, k));
+            if !text(e, "id") || !known || !page || !placed || !cropped(e) {
                 return Err(malformed());
             }
             let source = e.get("source").and_then(Value::as_str).ok_or_else(malformed)?;

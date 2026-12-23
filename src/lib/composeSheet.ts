@@ -1,7 +1,8 @@
 // Un foglio composto disegnato come JPEG. Lo stesso codice per l'anteprima e per la stampa: cambiano solo la parte
 // di foglio, la risoluzione e il verso, così quello che si vede è quello che esce.
-import { sheetSize, usedSources, type Composition, type CompositionSheet } from "./composition";
-import type { Rect } from "./crop";
+import { sheetSize, usedSources, type Composition, type CompositionSheet, type Placed } from "./composition";
+import type { Rect, Size } from "./crop";
+import { WHOLE } from "./elementCrop";
 import { drawSheet, openDocument, throwIfAborted, type FileDocument, type PageDocument, type SheetOptions } from "./pages";
 
 export interface SheetView extends Pick<SheetOptions, "dpi" | "quality" | "maxBytes"> {
@@ -9,6 +10,33 @@ export interface SheetView extends Pick<SheetOptions, "dpi" | "quality" | "maxBy
   area: Rect;
   /** Quarti di giro in senso orario del foglio sulla pagina: uno per stampare un foglio in orizzontale */
   turns?: number;
+}
+
+/**
+ * La parte `crop` della pagina, larga e alta `size` pixel intorno all'origine
+ * del contesto: si disegna la pagina intera, e quello che sta fuori non si vede.
+ */
+export async function drawElement(
+  ctx: Parameters<FileDocument["draw"]>[1],
+  doc: FileDocument,
+  { page, crop }: Pick<Placed, "page" | "crop">,
+  { width, height, dpi }: Size & { dpi: number },
+  signal?: AbortSignal,
+): Promise<void> {
+  const part = crop ?? WHOLE;
+  const whole = { width: width / part.width, height: height / part.height, dpi };
+  ctx.save();
+  try {
+    if (crop) {
+      ctx.beginPath();
+      ctx.rect(-width / 2, -height / 2, width, height);
+      ctx.clip();
+      ctx.translate((0.5 - part.x - part.width / 2) * whole.width, (0.5 - part.y - part.height / 2) * whole.height);
+    }
+    await doc.draw(page, ctx, whole, signal);
+  } finally {
+    ctx.restore();
+  }
 }
 
 /**
@@ -36,7 +64,7 @@ export async function composeSheet(
         ctx.rotate((turns * Math.PI) / 2);
         ctx.translate((e.cx - area.x - area.width / 2) * perMm, (e.cy - area.y - area.height / 2) * perMm);
         ctx.rotate((e.angle * Math.PI) / 180);
-        await source.draw(e.page, ctx, { width: e.width * perMm, height: e.height * perMm, dpi }, signal);
+        await drawElement(ctx, source, e, { width: e.width * perMm, height: e.height * perMm, dpi }, signal);
       } finally {
         ctx.restore();
       }

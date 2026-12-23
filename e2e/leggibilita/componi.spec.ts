@@ -1,9 +1,9 @@
 // La leggibilità del foglio da comporre, in chiaro e in scuro: un test per ogni voce del catalogo
-// (docs/design/catalogo/componi.md) con `Task scuro: T14`. Come si misura sta in e2e/aiuti/leggibilita.ts.
+// (docs/design/catalogo/componi.md) con `Task scuro: T14` o T19. Come si misura sta in e2e/aiuti/leggibilita.ts.
 import type { Page } from "@playwright/test";
 import { PRINTS_NOW } from "../../src/e2e/scenarios";
-import { composePanel, composeTile, documentsDialog, openCompose, openScan, pagesDialog, scanDialog, sheetStrip } from "../aiuti/componi";
-import { askDocument, askPages, choosePhoto, openAddMenu, photoOutside, scanSheet, turnPhoto, twoSheets } from "../aiuti/componi-schermate";
+import { composePanel, composeTile, documentsDialog, openCompose, openScan, pagesDialog, scanDialog, sheetStrip, theSheet } from "../aiuti/componi";
+import { askDocument, askPages, choosePhoto, cropPhoto, openAddMenu, photoOutside, scanSheet, turnPhoto, twoSheets } from "../aiuti/componi-schermate";
 import { provaLeggibilita, type Voce } from "../aiuti/leggibilita";
 import { desk, expect, openApp, openPrint, zoneWord } from "../fixtures";
 
@@ -26,6 +26,8 @@ async function withRecents(page: Page) {
 const FOGLIO: Voce[] = [
   { voce: "Foglio vuoto", apri: onSheet() },
   { voce: "Un elemento scelto", apri: onSheet(choosePhoto) },
+  { voce: "Ritagliare un elemento", apri: onSheet((p) => cropPhoto(p)) },
+  { voce: "Un elemento ritagliato", apri: onSheet((p) => cropPhoto(p, true)) },
   { voce: "Un elemento girato", apri: onSheet(turnPhoto) },
   {
     voce: "Più elementi su due fogli",
@@ -40,6 +42,8 @@ const FOGLIO: Voce[] = [
     voce: "Due fogli da stampare",
     apri: async (page) => {
       await onSheet((p) => twoSheets(p))(page);
+      // Senza la navigazione completa da tastiera del Mac, Tab in WebKit salta i pulsanti e arriva alle foto: ne sceglierebbe una, e il pannello diventerebbe il suo
+      await theSheet(page).evaluate((el: HTMLElement) => void (el.inert = true));
       return [sheetStrip(page), composePanel(page)];
     },
   },

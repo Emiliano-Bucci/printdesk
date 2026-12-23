@@ -53,6 +53,18 @@ function clip(page: Size, rect: Rect): Rect {
   return { x, y, width: right - x, height: bottom - y };
 }
 
+/** La proporzione (larghezza / altezza) nel verso del rettangolo: in orizzontale se è più largo che alto */
+export const ratioIn = (box: Size, ratio: Exclude<Ratio, "free">): number =>
+  box.width > box.height ? 1 / PORTRAIT[ratio] : PORTRAIT[ratio];
+
+/** Il più grande con la proporzione `target` (larghezza / altezza) che sta nel rettangolo, in mezzo */
+export function fitRatio(box: Rect, target: number): Rect {
+  const fitsWidth = box.width / box.height <= target;
+  const width = fitsWidth ? box.width : box.height * target;
+  const height = fitsWidth ? box.width / target : box.height;
+  return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
+}
+
 /**
  * Il rettangolo più grande con la proporzione scelta che sta nel rettangolo di prima (tagliato alla pagina),
  * centrato su di lui, in orizzontale se lui è più largo che alto, altrimenti in verticale. "free" lo lascia com'è.
@@ -61,11 +73,7 @@ export function applyRatio(page: Size, rect: Rect, ratio: Ratio): Rect {
   if (ratio === "free") return rect;
   const box = clip(page, rect);
   if (box.width <= 0 || box.height <= 0) return box;
-  const target = box.width > box.height ? 1 / PORTRAIT[ratio] : PORTRAIT[ratio];
-  const fitsWidth = box.width / box.height <= target;
-  const width = fitsWidth ? box.width : box.height * target;
-  const height = fitsWidth ? box.width / target : box.height;
-  return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
+  return fitRatio(box, ratioIn(box, ratio));
 }
 
 /**

@@ -5,7 +5,7 @@ import { bounds, frame, type Corner, type Placed } from "../../lib/composition";
 import type { Rect, Size } from "../../lib/crop";
 import type { Guide } from "../../lib/guides";
 import { formatTenths } from "../../lib/mm";
-import type { SheetGestures } from "./useSheetGestures";
+import type { Grip, SheetGestures } from "./useSheetGestures";
 
 const CORNERS: Record<Corner, readonly [left: string, top: string, degrees: number]> = {
   nw: ["0%", "0%", 45],
@@ -14,8 +14,8 @@ const CORNERS: Record<Corner, readonly [left: string, top: string, degrees: numb
   sw: ["0%", "100%", 135],
 };
 
-/** Il puntatore lungo la diagonale dell'angolo, anche con l'elemento girato */
-function cornerCursor(degrees: number, angle: number): string {
+/** Il puntatore nella direzione in cui la maniglia si trascina, anche con l'elemento girato */
+export function handleCursor(degrees: number, angle: number): string {
   const along = Math.round((((degrees + angle) % 180) + 180) / 45) % 4;
   return ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"][along];
 }
@@ -30,7 +30,7 @@ export const placedStyle = (e: Placed, scale: number) => ({
 });
 
 /** Quello che si legge sotto l'elemento: dove va, quanto è girato o quanto è grande */
-function badgeText(e: Placed, kind: "move" | "resize" | "rotate" | undefined): string {
+export function badgeText(e: Placed, kind: Grip["kind"] | undefined): string {
   if (kind === "rotate") return `${formatTenths(e.angle)}°`;
   if (kind === "move") {
     const { x, y } = frame(e);
@@ -57,7 +57,7 @@ export function Selection({ element: e, scale, sheet, gestures }: { element: Pla
                 key={corner}
                 data-handle={corner}
                 className={cornerHandle}
-                style={{ left, top, cursor: cornerCursor(degrees, e.angle) }}
+                style={{ left, top, cursor: handleCursor(degrees, e.angle) }}
                 {...grab(e, { kind: "resize", corner })}
               />
             );
@@ -118,8 +118,8 @@ export function OutsideHatch({ elements, area, scale }: { elements: readonly Pla
   );
 }
 
-const box = css({ position: "absolute", zIndex: 2, pointerEvents: "none", boxShadow: "0 0 0 2px {colors.compose.select}" });
-const cornerHandle = css({
+export const box = css({ position: "absolute", zIndex: 2, pointerEvents: "none", boxShadow: "0 0 0 2px {colors.compose.select}" });
+export const cornerHandle = css({
   position: "absolute",
   w: "14px",
   h: "14px",
@@ -150,7 +150,7 @@ const rotateHandle = css({
   cursor: "grab",
   _active: { cursor: "grabbing" },
 });
-const badge = css({
+export const badge = css({
   position: "absolute",
   transform: "translateX(-50%)",
   px: "9px",

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>PrintDesk, Componi, Foto ritagliata, modalità scura</title>
+<!-- Tavola Componi-Ritagliata-Scuro del canvas Design, pagina «Componi un foglio». -->
+<style>
+@font-face{font-family:"Bricolage Grotesque";src:url("../../../public/fonts/bricolage-grotesque.woff2") format("woff2");font-weight:200 800;font-stretch:75% 100%;font-display:block}
+
+body{margin:0}
+.w,.w button,.w input{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-optical-sizing:auto}
+.w{--prussia:#2b3d37;--ink:#a9d0c1;--carta:#ffffff;--tavolo:#f0efe9;--grafite:#66716b;--testo:#232c2a;--linea:#e2e2da;--segnale:#c2410c;--ambra:#b7791f;--verde:#2f855a;
+ color:var(--testo);-webkit-font-smoothing:antialiased;position:relative;overflow:hidden;background:var(--tavolo);display:flex;font-size:15px;line-height:1.4}
+.w *{box-sizing:border-box}
+.ico{flex:none}.num{font-variant-numeric:tabular-nums}
+.side{width:220px;flex:none;background:var(--prussia);color:#e1e1d9;padding:58px 12px 16px;display:flex;flex-direction:column;gap:2px;position:relative}
+.side a{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:8px;color:#cccec6;text-decoration:none;font-size:15px;font-weight:500}
+.side a.on{background:rgba(255,255,255,.12);color:#ffffff;font-weight:600}
+.side a em{margin-left:auto;font-style:normal;font-size:12.5px;color:#a4aba3}.side a.on em{color:#cccec6}
+.lights{position:absolute;top:19px;left:18px;display:flex;gap:8px;z-index:3}.lights i{width:12px;height:12px;border-radius:50%;display:block}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.bar{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--linea);background:#f8f8f5;position:relative}
+.bar .mid{position:absolute;left:50%;top:9px;transform:translateX(-50%)}
+.pill{display:flex;align-items:center;gap:10px;height:34px;min-width:300px;padding:0 14px;border-radius:9px;background:#ffffff;border:1px solid var(--linea);font-size:13.5px;white-space:nowrap;position:relative;overflow:hidden}
+.pill b{font-weight:650}.pill .s{color:var(--grafite)}
+.pill .pr{position:absolute;left:0;bottom:0;height:3px;background:var(--ink)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.body{flex:1;min-height:0;padding:32px 40px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+h1.t{margin:0;font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.1;font-variation-settings:"opsz" 72}
+h2.t{margin:0;font-size:18px;font-weight:650;letter-spacing:-.005em}
+.mut{color:var(--grafite)}.sm{font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 16px;border-radius:8px;font:inherit;font-size:14px;font-weight:600;border:0;cursor:pointer;white-space:nowrap}
+.btn.p{background:var(--ink);color:#ffffff}.btn.s{background:#ffffff;color:var(--testo);box-shadow:inset 0 0 0 1px #d1d2ca}.btn.g{background:transparent;color:var(--ink);padding:0 8px}
+.btn.d{background:#ffffff;color:var(--segnale);box-shadow:inset 0 0 0 1px #efc7b5}.btn.lg{height:46px;font-size:15px;padding:0 20px}
+.kbd{font-size:11.5px;font-weight:600;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.18)}
+.seg{display:inline-flex;padding:2px;border-radius:8px;background:#e8e7df}
+.seg span{display:flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:6px;font-size:13px;font-weight:500;color:var(--grafite);white-space:nowrap}
+.seg span.on{background:#ffffff;color:var(--testo);font-weight:600;box-shadow:0 1px 2px rgba(10,14,12,.16)}
+.tog{width:36px;height:22px;border-radius:11px;background:#cccfc7;position:relative;flex:none}.tog:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#ffffff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.tog.on{background:var(--ink)}.tog.on:after{left:17px}
+.insp{width:320px;flex:none;background:#ffffff;border-left:1px solid var(--linea);display:flex;flex-direction:column}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;border-bottom:1px solid #efeee8}
+.row>span:first-child{font-size:14px;font-weight:550}
+.sel{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:7px;box-shadow:inset 0 0 0 1px #d1d2ca;font-size:13.5px;background:#ffffff}
+.step{display:inline-flex;align-items:center;gap:10px}.step i{width:28px;height:28px;border-radius:7px;box-shadow:inset 0 0 0 1px #d1d2ca;display:grid;place-items:center;color:var(--testo);font-style:normal}
+.sheet{background:#ffffff;box-shadow:0 1px 0 #dcddd5,0 14px 30px -14px rgba(43,61,55,.4);border-radius:2px;position:relative;flex:none}
+.ln{display:block;height:4px;background:#e5e4dc;border-radius:1px}
+.band{display:flex;align-items:flex-start;gap:14px;padding:14px 16px;border-radius:10px;border:1px solid}
+.band.err{background:#fff4ee;border-color:#f1c5ae}.band.warn{background:#fff8e8;border-color:#ecd49c}.band.info{background:#f2f1ed;border-color:#d2d4cc}
+.list{background:#ffffff;border:1px solid var(--linea);border-radius:10px}
+.li{display:flex;align-items:center;gap:14px;padding:0 16px;height:58px;border-bottom:1px solid #efeee8}.li:last-child{border-bottom:0}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:550;color:var(--grafite)}
+.pop{position:absolute;z-index:5;background:#ffffff;border-radius:14px;box-shadow:0 0 0 1px rgba(10,14,12,.08),0 24px 50px -20px rgba(10,14,12,.45);padding:18px}
+.cart{position:relative;border-radius:6px;box-shadow:inset 0 0 0 1.5px #bcc1b9;overflow:hidden;flex:none;background:#f6f6f2}
+.cart i{position:absolute;left:0;right:0;bottom:0;display:block}
+.cart b{position:absolute;left:0;right:0;bottom:20%;border-top:1.5px dashed #868e87}
+.tri{background:linear-gradient(90deg,#1ea7d6 0 33.4%,#d94a92 33.4% 66.7%,#f0c330 66.7%)}
+.scrim{position:absolute;inset:0;background:rgba(10,14,12,.28);z-index:4}
+.dlg{position:absolute;z-index:5;background:#ffffff;border-radius:14px;box-shadow:0 30px 70px -20px rgba(10,14,12,.55)}
+a{color:var(--ink)}
+.btn:focus-visible,.is-focus{outline:2px solid var(--ink);outline-offset:2px}
+.btn.p:hover,.btn.p.is-hover{background:#2b3d37}.btn.p:active,.btn.p.is-active{background:#2b3d37}
+.btn.s:hover,.btn.s.is-hover{background:#f6f6f2;box-shadow:inset 0 0 0 1px #bcc1b9}.btn.s:active,.btn.s.is-active{background:#ebeae3;box-shadow:inset 0 0 0 1px #bcc1b9}
+.btn.g:hover,.btn.g.is-hover{color:#1d3f2e}.btn.g:active,.btn.g.is-active{color:#0f2419}
+.btn.d:hover,.btn.d.is-hover{background:#fff4ee}.btn.d:active,.btn.d.is-active{background:#feece3;box-shadow:inset 0 0 0 1px #e9b49b}
+.btn:disabled,.btn.is-off{background:#e8e7df;color:#626c67;box-shadow:none;cursor:default}.btn.g.is-off{background:transparent}
+.seg span:hover,.seg span.is-hover{color:var(--testo);background:rgba(255,255,255,.55)}.seg span.is-active{color:var(--testo);background:rgba(255,255,255,.85)}
+.seg span.is-off{color:#626c67;background:transparent}
+.sel:hover,.sel.is-hover{background:#f9f9f7;box-shadow:inset 0 0 0 1px #bcc1b9}.sel.is-active{background:#f0efe9;box-shadow:inset 0 0 0 1px #bcc1b9}
+.sel.on{box-shadow:inset 0 0 0 2px var(--ink);background:#f4f4f0}.sel.is-off{background:#f6f6f2;box-shadow:inset 0 0 0 1px #e2e2da;color:#626c67}
+.tog:hover,.tog.is-hover{background:#bcc1b9}.tog.on:hover,.tog.on.is-hover{background:#2b3d37}.tog.is-off{background:#e2e2da}.tog.is-off:after{background:#f6f6f2;box-shadow:none}
+.side a:hover,.side a.is-hover{background:rgba(255,255,255,.07);color:#ffffff}.side a.is-active{background:rgba(255,255,255,.16);color:#ffffff}
+.side a:focus-visible,.side a.is-focus{outline:2px solid #b3d6c9;outline-offset:-2px}.side a.is-off{color:#a4aba3}.side a:hover em,.side a.is-hover em,.side a.is-active em{color:#cccec6}
+.li:hover,.li.is-hover{background:#f7f7f4}.li.is-active{background:#ecece5}.li.on{background:#f4f4f0;box-shadow:inset 3px 0 0 var(--ink)}.li.is-off{color:#626c67}
+.fld{display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;background:#ffffff;box-shadow:inset 0 0 0 1px #d1d2ca;font-size:13.5px;color:var(--testo)}
+.fld:hover,.fld.is-hover{box-shadow:inset 0 0 0 1px #a7ada5}.fld.is-focus{outline:0;box-shadow:inset 0 0 0 2px var(--ink),0 0 0 3px rgba(169,208,193,.18)}
+.fld.err{box-shadow:inset 0 0 0 1.5px var(--segnale)}.fld.is-off{background:#f6f6f2;box-shadow:inset 0 0 0 1px #e2e2da;color:#626c67}
+.chk{width:18px;height:18px;border-radius:5px;background:#ffffff;box-shadow:inset 0 0 0 1.5px #868e87;display:grid;place-items:center;color:#ffffff;flex:none}
+.chk:hover,.chk.is-hover{box-shadow:inset 0 0 0 1.5px #66716b}.chk.on{background:var(--ink);box-shadow:none}.chk.on.is-hover{background:#2b3d37}
+.chk.is-off{background:#f0efe9;box-shadow:inset 0 0 0 1.5px #d1d2ca}
+.w.dark .side{background:#121716!important;color:#cfd1c9!important;box-shadow:inset -1px 0 0 #222a28}.w.dark .side a{color:#cfd1c9!important}.w.dark .side a em{color:#9aa29a!important}.w.dark .side a.on{background:#2b3d37!important;color:#ffffff!important}.w.dark .side a.on em{color:#ffffff!important}.w.dark .side a:hover,.w.dark .side a.is-hover{background:#1f2725!important}.w.dark .side a.is-active{background:#2c3834!important}.w.dark .kbd{background:rgba(0,0,0,.2)!important;color:#fff}.w.dark .side a.is-focus{outline-color:#b3d6c9!important}.w.dark .side a.is-off{color:#9aa29a!important}
+/* I documenti di esempio dentro i fogli */
+.dc{position:absolute;left:0;top:0;width:490px;transform-origin:0 0;color:#1b1b1a;font-size:13px;line-height:1.5;overflow:hidden;background:#fff;text-align:left;font-weight:400}
+.dc h6{margin:0;font-size:38px;line-height:1.05;letter-spacing:-.03em;font-weight:700}
+.dc p{margin:0}
+.dc .in{padding:44px 46px}
+.dc .two{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.dc .r{display:flex;justify-content:space-between;border-bottom:1px solid #d9d9d6;padding:7px 0}
+.dc u{text-decoration:none;font-size:12px;color:#5d5d5a}
+.ph1{background:#456 url("../img/lago.jpg") center/cover}
+.ph2{background:#89a url("../img/mare.jpg") center/cover}
+</style>
+<style>
+.w.dark{--prussia:#131917;--ink:#b3d6c9;--tavolo:#161c1a;--grafite:#a3aaa2;--testo:#e9e8e0;--linea:#33403c;--segnale:#f08a5d;--ambra:#e0a84a;--verde:#5fc08e;color-scheme:dark}
+.w.dark .side{background:#131917}.w.dark .bar{background:#1b2321}
+.w.dark .pill{background:#242e2b;border-color:#3b4743}.w.dark .pill .pr{background:#b3d6c9}
+.w.dark .btn.p{background:#a9d0c1;color:#ffffff}.w.dark .btn.s{background:#242e2b;color:var(--testo);box-shadow:inset 0 0 0 1px #4c5753}
+.w.dark .btn.d{background:#242e2b;color:#f08a5d;box-shadow:inset 0 0 0 1px #7a3a22}.w.dark .btn.g{color:#b3d6c9}
+.w.dark .kbd{background:rgba(0,0,0,.26);color:#ffffff}
+.w.dark .seg{background:#283230}.w.dark .seg span{color:#adb3ab}.w.dark .seg span.on{background:#46564f;color:#ffffff;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.w.dark .tog{background:#434f4a}.w.dark .tog.on{background:#a9d0c1}
+.w.dark .insp,.w.dark .list{background:#1f2725;border-color:#33403c}.w.dark .row,.w.dark .li{border-color:#2d3835}
+.w.dark .sel,.w.dark .step i{background:#242e2b;box-shadow:inset 0 0 0 1px #4c5753;color:var(--testo)}
+.w.dark .sheet{background:#ffffff;color:#232c2a;box-shadow:0 0 0 1px rgba(255,255,255,.06),0 16px 32px -14px rgba(0,0,0,.85)}
+.w.dark .ln{background:#e5e4dc}.w.dark .sheet .mut{color:#66716b}
+.w.dark .band.err{background:#2a1a14;border-color:#7a3a22}.w.dark .band.warn{background:#2a2212;border-color:#7a5d20}.w.dark .band.info{background:#263430;border-color:#4c6d61}
+.w.dark .tag{color:#adb3ab}
+.w.dark .pop,.w.dark .dlg{background:#283230;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 24px 50px -20px rgba(0,0,0,.8)}
+.w.dark .cart{background:#161c1a;box-shadow:inset 0 0 0 1.5px #636e68}.w.dark .cart b{border-top-color:#a3aaa2}
+.w.dark .scrim{background:rgba(6,10,8,.6)}
+.w.dark a{color:#b3d6c9}
+.w.dark .btn.p:hover,.w.dark .btn.p.is-hover{background:#bcdccf}.w.dark .btn.p:active,.w.dark .btn.p.is-active{background:#8fbbaa}
+.w.dark .btn.s:hover,.w.dark .btn.s.is-hover{background:#2f3b37;box-shadow:inset 0 0 0 1px #5b6661}.w.dark .btn.s:active,.w.dark .btn.s.is-active{background:#354841;box-shadow:inset 0 0 0 1px #5b6661}
+.w.dark .btn.g:hover,.w.dark .btn.g.is-hover{color:#ffffff}.w.dark .btn.g:active,.w.dark .btn.g.is-active{color:#8fbbaa}
+.w.dark .btn.d:hover,.w.dark .btn.d.is-hover{background:#2a1a14}.w.dark .btn.d:active,.w.dark .btn.d.is-active{background:#341f17}
+.w.dark .btn:disabled,.w.dark .btn.is-off{background:#2d3835;color:#a9b0a8;box-shadow:none}.w.dark .btn.g.is-off{background:transparent}
+.w.dark .seg span:hover,.w.dark .seg span.is-hover{color:#e9e8e0;background:rgba(255,255,255,.06)}.w.dark .seg span.is-active{color:#ffffff;background:rgba(255,255,255,.12)}
+.w.dark .seg span.is-off{color:#a9b0a8;background:transparent}
+.w.dark .sel:hover,.w.dark .sel.is-hover{background:#2c3734;box-shadow:inset 0 0 0 1px #5b6661}.w.dark .sel.is-active{background:#323f3b;box-shadow:inset 0 0 0 1px #5b6661}
+.w.dark .sel.on{background:#2b3d37;box-shadow:inset 0 0 0 2px #b3d6c9}.w.dark .sel.is-off{background:#1f2725;box-shadow:inset 0 0 0 1px #33403c;color:#a9b0a8}
+.w.dark .tog:hover,.w.dark .tog.is-hover{background:#4e5a55}.w.dark .tog.on:hover,.w.dark .tog.on.is-hover{background:#bcdccf}.w.dark .tog.is-off{background:#33403c}.w.dark .tog.is-off:after{background:#4a5651}
+.w.dark .side a:hover,.w.dark .side a.is-hover{background:rgba(255,255,255,.06)}.w.dark .side a.is-active{background:rgba(255,255,255,.12)}.w.dark .side a.is-focus{outline-color:#b3d6c9}
+.w.dark .li:hover,.w.dark .li.is-hover{background:#26302d}.w.dark .li.is-active{background:#2c3734}.w.dark .li.on{background:#2b3d37;box-shadow:inset 3px 0 0 #b3d6c9}.w.dark .li.is-off{color:#a9b0a8}
+.w.dark .fld{background:#1b2321;box-shadow:inset 0 0 0 1px #4c5753;color:#e9e8e0}.w.dark .fld:hover,.w.dark .fld.is-hover{box-shadow:inset 0 0 0 1px #636e68}
+.w.dark .fld.is-focus{box-shadow:inset 0 0 0 2px #b3d6c9,0 0 0 3px rgba(169,208,193,.2)}.w.dark .fld.err{box-shadow:inset 0 0 0 1.5px #f08a5d}.w.dark .fld.is-off{background:#1f2725;box-shadow:inset 0 0 0 1px #33403c;color:#a9b0a8}
+.w.dark .chk{background:#1b2321;box-shadow:inset 0 0 0 1.5px #868e87}.w.dark .chk:hover,.w.dark .chk.is-hover{box-shadow:inset 0 0 0 1.5px #adb3ab}.w.dark .chk.on{background:#a9d0c1;box-shadow:none}
+.w.dark .chk.on.is-hover{background:#bcdccf}.w.dark .chk.is-off{background:#242e2b;box-shadow:inset 0 0 0 1.5px #3b4743}
+/* Argilla e pino: i ruoli che cambiano solo in questa palette */
+.win.w{--ink:#b3d6c9;background:#161c1a}
+.win.w .bar{background:#1a211f!important}
+.win.w .side{background:#111615!important}
+.win.w .side a:not(.on):not(.is-off){color:#cccfc7!important}
+.win.w .side a.on{background:#e3e2da!important}
+.win.w .side a.on,.win.w .side a.on em{color:#161c1a!important}
+.win.w .btn.p:not(.is-off):not(:disabled){color:#10201a!important}
+.win.w .btn.p .kbd{background:rgba(0,0,0,.12)!important;color:inherit!important}
+.win.w .hero{background:#26302d;color:#f0efe7;outline:1.5px dashed #f0efe755;outline-offset:-9px}
+.win.w .hero .mut{color:#b6bdb4!important}
+.win.w .seg{background:#131817!important}
+.win.w .seg span.on{background:#46564f!important;color:#ffffff!important}
+.win.w .seg span.on *{color:#e9e8e0!important}
+.win.w .tog.on:after{background:#10201a}
+.win.w .chk.on{color:#10201a}
+</style><style>
+button.btn,button.i{font-family:inherit}
+.el{position:absolute;overflow:hidden}
+.selbox{position:absolute;box-shadow:0 0 0 2px #2e5b44}
+.h{position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 2.5px #2e5b44,0 1px 3px rgba(34,38,31,.3);transform:translate(-50%,-50%)}
+.badge{position:absolute;transform:translate(-50%,0);padding:3px 9px;border-radius:7px;background:#1d3f2e;color:#fff;font-size:12px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;z-index:3}
+.guide{position:absolute;background:#c2307c;z-index:2}
+.gl{position:absolute;color:#fff;background:#c2307c;font-size:11px;font-weight:600;padding:1px 6px;border-radius:5px;transform:translate(-50%,-50%);white-space:nowrap;z-index:3}
+.tb{display:flex;align-items:center;gap:4px;height:38px}
+.tb .btn{height:34px}.w .tb .btn.g{color:var(--testo)}.w .tb .btn.g:disabled{opacity:.4}
+.sep{width:1px;height:20px;background:var(--linea);margin:0 6px;flex:none}
+.num2{display:grid;grid-template-columns:1fr 24px 1fr;gap:8px;align-items:end}
+.lab{display:block;font-size:12.5px;color:var(--grafite);margin-bottom:4px}
+.fld .u{margin-left:auto;color:var(--grafite);font-size:12.5px}
+.mi{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:9px;text-align:left}
+.mi.is-hover{background:var(--mihover)}
+.mi b{display:block;font-size:14px;font-weight:600}
+.pg{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px}
+</style>
+<style>
+.cr{position:absolute;box-shadow:0 0 0 2px #2e5b44;z-index:3}
+.cr i{position:absolute;background:rgba(255,255,255,.6)}
+.velo{position:absolute;background:rgba(255,255,255,.72);z-index:2}
+.eh{position:absolute;border-radius:4px;background:#fff;box-shadow:inset 0 0 0 2px #2e5b44,0 1px 3px rgba(34,38,31,.3);transform:translate(-50%,-50%)}
+.w .tb .btn.g.is-on{background:var(--ink);color:var(--su)}
+.w{--su:#14211c}
+</style>
+</head>
+<body>
+<div class="win w dark" style="width:1120px;height:720px;flex-direction:column"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><div class="bar" style="background:#1a211f"><div style="padding-left:66px;display:flex;align-items:center;gap:10px"><button class="btn g" style="height:30px;color:var(--testo)"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>Chiudi</button><span style="width:1px;height:20px;background:var(--linea)"></span><span><b style="font-size:14px;display:block;line-height:1.2">Foto per la nonna</b><span class="mut num" style="font-size:12px">1 foglio, A4, salvato</span></span></div><div class="mid"><div class="pill"><span class="dot" style="background:#2f9e6b"></span><b>Pronta</b><span class="s">A4 nel vassoio</span><span style="margin-left:auto;display:flex;gap:4px;align-items:center"><div class="cart" style="width:10px;height:16px;border-radius:2px"><i style="height:80%;background:#66716b"></i><b></b></div><div class="cart" style="width:10px;height:16px;border-radius:2px"><i class="tri" style="height:70%"></i><b></b></div><span style="color:#adb3ab;margin-left:4px;display:flex"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span></div></div></div><div style="flex:1;min-height:0;display:flex"><div style="width:124px;flex:none;background:#1f2725;border-right:1px solid var(--linea);padding:16px 12px;display:flex;flex-direction:column;align-items:center;gap:14px"><span class="sm" style="align-self:flex-start;font-weight:600">Fogli</span><div class="pg"><div class="sheet" style="width:76px;height:107px;box-shadow:0 0 0 2px var(--ink)"><div style="position:absolute;inset:0;overflow:hidden"><div class="el" style="left:16.3px;top:21.7px;width:39.8px;height:29.0px"><div style="position:relative;width:39.8px;height:29.0px;overflow:hidden"><div class="ph1" style="position:absolute;left:-5.4px;top:0.0px;width:54.3px;height:36.2px"></div></div></div></div></div><span class="num " style="font-weight:600">1</span></div><button class="btn s" style="margin-top:auto;height:34px;font-size:13px;width:100%;padding:0"><svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Foglio</button></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;padding:12px 20px 12px;gap:10px;position:relative"><div class="tb"><button class="btn s"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Aggiungi<svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><span class="sep"></span><button class="btn g" aria-label="Annulla" title="Annulla"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button class="btn g is-off" aria-label="Ripeti" title="Ripeti" disabled><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.500a5.500 5.500 0 0 0 0 11H13"/></svg></button><span class="sep"></span><button class="btn g" aria-label="Ritaglia" title="Ritaglia"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg></button><button class="btn g" aria-label="Gira a sinistra di 90°" title="Gira a sinistra di 90°"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.750 9.750 0 0 0-6.740 2.740L3 8"/><path d="M3 3v5h5"/></svg></button><button class="btn g" aria-label="Gira a destra di 90°" title="Gira a destra di 90°"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.520 0 4.930 1 6.740 2.740L21 8"/><path d="M21 3v5h-5"/></svg></button><button class="btn g" aria-label="Porta avanti" title="Porta avanti"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="8" height="8" rx="2" fill="currentColor"/><path d="M4 10a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2"/><path d="M14 20a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2"/></svg></button><button class="btn g" aria-label="Porta dietro" title="Porta dietro"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="14" width="8" height="8" rx="2"/><rect x="2" y="2" width="8" height="8" rx="2"/><path d="M7 14v1a2 2 0 0 0 2 2h1"/><path d="M14 7h1a2 2 0 0 1 2 2v1"/></svg></button><button class="btn g" aria-label="Duplica" title="Duplica"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.100 0-2-.9-2-2V4c0-1.100.9-2 2-2h10c1.100 0 2 .9 2 2"/></svg></button><button class="btn g" aria-label="Elimina" title="Elimina"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div><div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;width:100%"><div class="sheet" style="width:319px;height:451px"><div style="position:absolute;inset:0;overflow:hidden"><div class="el" style="left:68.4px;top:91.2px;width:167.2px;height:121.6px"><div style="position:relative;width:167.2px;height:121.6px;overflow:hidden"><div class="ph1" style="position:absolute;left:-22.8px;top:0.0px;width:228.0px;height:152.0px"></div></div></div></div><span style="position:absolute;inset:0;border:4.6px solid rgba(94,96,87,.13);pointer-events:none;z-index:1"></span><span style="position:absolute;inset:4.6px;border:1px dashed #aba496;pointer-events:none;z-index:1"></span><div class="selbox" style="left:68.4px;top:91.2px;width:167.2px;height:121.6px;transform:rotate(0deg);z-index:2"><span class="h" style="left:0%;top:0%"></span><span class="h" style="left:0%;top:100%"></span><span class="h" style="left:100%;top:0%"></span><span class="h" style="left:100%;top:100%"></span><span style="position:absolute;left:50%;top:-22px;width:2px;height:22px;background:#2e5b44;margin-left:-1px"></span><span style="position:absolute;left:50%;top:-34px;width:24px;height:24px;border-radius:50%;background:#2e5b44;color:#fff;display:grid;place-items:center;transform:translate(-50%,-50%)"><svg class="ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.520 0 4.930 1 6.740 2.740L21 8"/><path d="M21 3v5h-5"/></svg></span></div><span class="badge" style="left:152.0px;top:226.8px">110 × 80 mm</span></div></div><div class="mut sm num" style="width:100%;display:flex;justify-content:space-between;align-items:center"><span>Doppio clic per ritagliare, Canc per eliminare</span><span style="display:flex;align-items:center;gap:8px"><button class="btn s" aria-label="Rimpicciolisci la vista" style="height:28px;width:28px;padding:0"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="num">89%</span><button class="btn s" aria-label="Ingrandisci la vista" style="height:28px;width:28px;padding:0"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button></span></div></div><div class="insp"><div style="padding:14px 18px 0"><span class="seg" style="width:100%;display:flex"><span class="on" style="flex:1;justify-content:center">Elemento</span><span class="" style="flex:1;justify-content:center">Foglio e stampa</span></span></div><div style="flex:1;min-height:0;padding:16px 18px 0;display:flex;flex-direction:column;gap:16px;overflow:hidden"><div style="display:flex;align-items:center;gap:12px"><div style="width:52px;height:52px;border-radius:8px;overflow:hidden;flex:none;background:#323f3b;display:grid;place-items:center"><div style="position:relative;width:44.0px;height:32.0px;overflow:hidden"><div class="ph1" style="position:absolute;left:-6.0px;top:0.0px;width:60.0px;height:40.0px"></div></div></div><span style="min-width:0"><b style="display:block;font-size:14px">foto-lago.jpg</b><span class="mut num" style="font-size:12.5px">Foto ritagliata, si stampa nitida</span></span></div><div class="num2"><label><span class="lab">Larghezza</span><span class="fld num">110<span class="u">mm</span></span></label><span style="height:36px;display:grid;place-items:center;color:var(--ink)" title="Proporzioni bloccate"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/></svg></span><label><span class="lab">Altezza</span><span class="fld num">80<span class="u">mm</span></span></label></div><div class="num2"><label><span class="lab">Da sinistra</span><span class="fld num">45<span class="u">mm</span></span></label><span></span><label><span class="lab">Dall&#39;alto</span><span class="fld num">60<span class="u">mm</span></span></label></div><div class="num2" style="grid-template-columns:1fr 24px 1fr"><label><span class="lab">Rotazione</span><span class="fld num">0<span class="u">gradi</span></span></label><span></span></div><div style="display:flex;gap:8px"><button class="btn s" style="flex:1;height:34px;font-size:13px;padding:0">Centra</button><button class="btn s" style="flex:1;height:34px;font-size:13px;padding:0">Riempi il foglio</button></div><div style="border-top:1px solid var(--linea);padding-top:14px;display:flex;align-items:center;justify-content:space-between"><button class="btn g" style="padding:0"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>Modifica il ritaglio</button><button class="btn g" style="padding:0">Togli</button></div></div><div style="padding:14px 18px 16px;border-top:1px solid var(--linea);background:#1a211f;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:baseline;justify-content:space-between"><b class="num" style="font-size:18px">1 foglio A4</b><span class="mut sm">a colori, solo fronte</span></div><div style="display:flex;align-items:center;gap:10px;font-size:12.5px"><span class="mut" style="width:44px">Nero</span><span style="flex:1;height:8px;border-radius:4px;background:#323f3b;position:relative;overflow:hidden"><span style="position:absolute;left:0;top:0;bottom:0;width:79%;background:#66716b"></span><span style="position:absolute;left:79%;top:0;bottom:0;width:1%;background:repeating-linear-gradient(45deg,#909890 0 2px,#323f3b 2px 4px)"></span></span><span class="num" style="width:70px;text-align:right;font-weight:600">80 → 79%</span></div><div style="display:flex;align-items:center;gap:10px;font-size:12.5px"><span class="mut" style="width:44px">Colore</span><span style="flex:1;height:8px;border-radius:4px;background:#323f3b;position:relative;overflow:hidden"><span class="tri" style="position:absolute;left:0;top:0;bottom:0;width:64%"></span><span style="position:absolute;left:64%;top:0;bottom:0;width:6%;background:repeating-linear-gradient(45deg,#909890 0 2px,#323f3b 2px 4px)"></span></span><span class="num" style="width:70px;text-align:right;font-weight:600">70 → 64%</span></div><button class="btn p lg"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Stampa il foglio</button></div></div></div></div>
+</body>
+</html>

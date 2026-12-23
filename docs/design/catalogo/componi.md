@@ -125,6 +125,42 @@ La regione è la finestra intera, ma ogni spec confronta solo le parti che nella
 - Spec scuro: e2e/design/componi-elemento-scuro.spec.ts
 - Fatto: sì
 
+### Ritagliare un elemento
+- Tavola: `componi/ritaglia.html`
+- Tavola scura: `componi/ritaglia-scuro.html`
+- Scenario: pronta
+- Passi: scegliere una foto e premere «Ritaglia», o fare doppio clic; tenere 110 × 80 mm
+- Regione: 0,0,1120,720
+- Task: T18
+- Task scuro: T19
+- Dati: nessuno
+- Testi: «Ritaglia», «Proporzioni» con «Libere», «Originali», «10×15» e «1:1», «Cosa resta» con «Larghezza» e «Altezza», «Torna alla foto intera» (per un PDF «Torna alla pagina intera»), «Annulla» e «Applica»; sotto il foglio «Trascina i bordi per tagliare, la foto per spostarla. ↩ applica, esc annulla»
+- Layout: la cornice con otto maniglie e i terzi, la parte tagliata velata, la misura di quello che resta sotto la foto intera; il pannello prende il posto delle schede
+- Componenti: maniglie, scelta a segmenti larga quanto il pannello, campi con l'unità
+- Stati: gli altri comandi della barra sono spenti e «Ritaglia» è premuto; senza ritaglio «Torna alla foto intera» è spento; la cornice sfuma con react-spring e segue il mouse senza ritardo
+- Note: restano fuori dal confronto la foto e il foglio, che nella tavola ha un altro ingrandimento
+- Spec: e2e/design/componi-ritaglia.spec.ts
+- Spec scuro: e2e/design/componi-ritaglia-scuro.spec.ts
+- Fatto: sì
+
+### Un elemento ritagliato
+- Tavola: `componi/ritagliata.html`
+- Tavola scura: `componi/ritagliata-scuro.html`
+- Scenario: pronta
+- Passi: come sopra, poi «Applica»
+- Regione: 0,0,1120,720
+- Task: T18
+- Task scuro: T19
+- Dati: nessuno
+- Testi: «Foto ritagliata, si stampa nitida», «Modifica il ritaglio», «Togli»; sotto il foglio «Doppio clic per ritagliare, Canc per eliminare»
+- Layout: come «Un elemento scelto», con una riga in fondo ai campi per il ritaglio
+- Componenti: campi con l'unità, pulsanti di testo
+- Stati: la riga c'è solo se l'elemento è ritagliato
+- Note: la foto e il suo nome restano fuori dal confronto, e il foglio, che nella tavola ha un altro ingrandimento
+- Spec: e2e/design/componi-ritagliata.spec.ts
+- Spec scuro: e2e/design/componi-ritagliata-scuro.spec.ts
+- Fatto: sì
+
 ### Un elemento girato
 - Tavola: `componi/ruota.html`
 - Tavola scura: `componi/ruota-scuro.html`
