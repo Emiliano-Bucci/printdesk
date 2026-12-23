@@ -311,6 +311,7 @@ const DESTINAZIONI: Record<ScenarioName, Destinazione[]> = {
   "nuovo-indirizzo": [arrivo],
   "nessuna-stampante": [ricerca],
   "stampa-rifiutata": [arrivo, editor("stampa non riuscita", (p) => runTitle(p, "Stampa non riuscita"), (p) => printButton(p).click())],
+  "margini-diversi": [arrivo],
   "foto-senza-bordi": [arrivo, editorFoto],
   "senza-bordi-busta": [arrivo, editorFoto],
   "senza-bordi-nessuna-carta": [arrivo, editorFoto],

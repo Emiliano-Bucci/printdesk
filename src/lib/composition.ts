@@ -313,14 +313,16 @@ export const setLandscape = (c: Composition, landscape: boolean): Composition =>
 /** I file che la composizione usa */
 export const usedSources = (c: Composition): Set<string> => new Set(c.sheets.flatMap((s) => s.elements.map((e) => e.source)));
 
-/** Riporta dentro l'area tutti gli elementi che ne escono, su ogni foglio */
-export function bringAllInside(c: Composition, area: Rect): Composition {
-  if (!c.sheets.some((s) => s.elements.some((e) => isOutside(e, area)))) return c;
+/** Dove arriva la stampante sul foglio al posto `index` (da 0): un retro capovolto ha i margini scambiati */
+export type AreaOf = (index: number) => Rect;
+
+/** Riporta dentro l'area del suo foglio ogni elemento che ne esce */
+export function bringAllInside(c: Composition, areaOf: AreaOf): Composition {
+  const out = c.sheets.map((s, i) => s.elements.some((e) => isOutside(e, areaOf(i))));
+  if (!out.includes(true)) return c;
   return {
     ...c,
-    sheets: c.sheets.map((s) =>
-      s.elements.some((e) => isOutside(e, area)) ? { ...s, elements: s.elements.map((e) => bringInside(e, area)) } : s,
-    ),
+    sheets: c.sheets.map((s, i) => (out[i] ? { ...s, elements: s.elements.map((e) => bringInside(e, areaOf(i))) } : s)),
   };
 }
 
@@ -339,13 +341,14 @@ export function addElements(c: Composition, sheetId: string, added: readonly Pla
  * quello se è vuoto. `newId` dà gli id ai fogli nuovi. Null se i fogli
  * diventerebbero troppi.
  */
-export function addOnePerSheet(c: Composition, sheetId: string, items: readonly NewElement[], area: Rect, newId: () => string): Composition | null {
+export function addOnePerSheet(c: Composition, sheetId: string, items: readonly NewElement[], areaOf: AreaOf, newId: () => string): Composition | null {
   const n = c.sheets.findIndex((s) => s.id === sheetId);
   if (n < 0 || items.length === 0) return c;
   const reuse = c.sheets[n].elements.length === 0;
   if (c.sheets.length + items.length - (reuse ? 1 : 0) > MAX_SHEETS) return null;
-  const added = items.map((item, i) => ({ id: reuse && i === 0 ? sheetId : newId(), elements: arrangeNew([item], area) }));
-  return { ...c, sheets: [...c.sheets.slice(0, reuse ? n : n + 1), ...added, ...c.sheets.slice(n + 1)] };
+  const from = reuse ? n : n + 1;
+  const added = items.map((item, i) => ({ id: reuse && i === 0 ? sheetId : newId(), elements: arrangeNew([item], areaOf(from + i)) }));
+  return { ...c, sheets: [...c.sheets.slice(0, from), ...added, ...c.sheets.slice(n + 1)] };
 }
 
 const replaceAt = <T>(items: readonly T[], index: number, item: T): T[] => items.map((x, i) => (i === index ? item : x));

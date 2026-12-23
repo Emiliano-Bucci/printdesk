@@ -179,8 +179,8 @@ export function RunResult({
   summaryText: string;
   /** «Fatto»: chiude l'editor */
   onDone: () => void;
-  /** «Stampa un altro file»: apre la scelta del file; annullata, si resta qui */
-  onAnother: () => void;
+  /** «Stampa un altro file»: apre la scelta del file; annullata, si resta qui. Senza, il pulsante non c'è */
+  onAnother?: () => void;
   onBack: () => void;
   /** `skip`: si riparte dal foglio dopo (un retro il cui foglio è uscito) */
   onResume: (skip?: boolean) => void;
@@ -216,10 +216,12 @@ export function RunResult({
               Riprendi dal retro successivo
             </button>
           )}
-          <button type="button" className={failed && !resume ? footMain : footSecondary} onClick={onAnother}>
-            Stampa un altro file
-          </button>
-          <button type="button" className={footPlain} onClick={onBack}>
+          {onAnother && (
+            <button type="button" className={failed && !resume ? footMain : footSecondary} onClick={onAnother}>
+              Stampa un altro file
+            </button>
+          )}
+          <button type="button" className={failed && !resume && !onAnother ? footMain : footPlain} onClick={onBack}>
             Torna alle opzioni
           </button>
         </>

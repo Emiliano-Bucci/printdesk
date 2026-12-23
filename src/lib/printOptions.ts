@@ -224,18 +224,18 @@ export const borderlessFor = (s: PrintSettings, c: PrintChoices) => s.borderless
  * L'area che la stampante raggiunge, in millimetri sul foglio nel verso scelto;
  * senza bordi è tutto il foglio. Un foglio in orizzontale si stampa girato di
  * 90° in senso orario sulla carta, che entra sempre in verticale: il suo alto
- * finisce sul lato destro della carta. null: formato che la stampante non ha.
+ * finisce sul lato destro della carta. `upsideDown`: il foglio esce capovolto
+ * (un retro), e i margini opposti si scambiano. null: formato che la stampante non ha.
  */
-export function printableArea(s: PrintSettings, c: PrintChoices, landscape: boolean): Rect | null {
+export function printableArea(s: PrintSettings, c: PrintChoices, landscape: boolean, upsideDown = false): Rect | null {
   const m = findMedia(c, s.media);
   if (!m) return null;
   const none: Margins = { topHmm: 0, bottomHmm: 0, leftHmm: 0, rightHmm: 0 };
   const { topHmm, bottomHmm, leftHmm, rightHmm } = borderlessFor(s, c) ? none : c.margins;
   const paper = { width: m.widthHmm / 100, height: m.heightHmm / 100 };
   const [width, height] = landscape ? [paper.height, paper.width] : [paper.width, paper.height];
-  const [top, right, bottom, left] = (
-    landscape ? [rightHmm, bottomHmm, leftHmm, topHmm] : [topHmm, rightHmm, bottomHmm, leftHmm]
-  ).map((hmm) => hmm / 100);
+  const sides = (landscape ? [rightHmm, bottomHmm, leftHmm, topHmm] : [topHmm, rightHmm, bottomHmm, leftHmm]).map((hmm) => hmm / 100);
+  const [top, right, bottom, left] = upsideDown ? [sides[2], sides[3], sides[0], sides[1]] : sides;
   return { x: left, y: top, width: width - left - right, height: height - top - bottom };
 }
 

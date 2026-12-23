@@ -118,6 +118,26 @@ function startFile(run: PrintRun, order: number[], copies = 1, duplex: typeof st
 }
 
 describe("usePrintRun", () => {
+  it("i fogli composti escono nell'ordine del fronte/retro, capovolti se serve, e non vanno in archivio", async () => {
+    const onDone = vi.fn();
+    const { result } = renderHook(() => usePrintRun(printer, onDone));
+    const release = vi.fn();
+    const open = vi.fn(async () => ({ ...(await pages.openDocuments([])), release }));
+    const settings = { ...defaultSettings(choices), copies: 2, duplex: true };
+    act(() => result.current.startSheets({ name: "Foglio", sheets: 3, open, settings, choices, duplex: { reverse: true, upsideDown: true } }));
+    expect(result.current.info).toMatchObject({ composed: true, fileName: "Foglio", order: [1, 2, 3], testSheet: null });
+    expect(result.current.info?.summary).toMatch(/^3 pagine · 2 copie · fronte\/retro/);
+    await until(result, phase("turn"));
+    expect(pagesSent()).toEqual(["p1", "p3", "p1", "p3"]);
+    act(() => result.current.turned());
+    await until(result, phase("done"));
+    expect(pagesSent().slice(4)).toEqual(["bianca", "p2^", "bianca", "p2^"]);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(result.current.state?.archive).toBeUndefined();
+  });
+
   it("stampa le pagine scelte nell'ordine scelto, girate e adattate come nell'anteprima", async () => {
     const { result } = renderHook(() => usePrintRun(printer));
     act(() => startFile(result.current, [3, 1], 1, null, { fit: "actual", turns: { 3: 1 } }));

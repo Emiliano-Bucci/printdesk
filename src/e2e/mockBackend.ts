@@ -164,6 +164,9 @@ export interface E2EControl {
   ageActivity: (ms: number) => void;
   calls: Call[];
   pages: SentPage[];
+  /** Con true i JPEG arrivati a print_page restano in `jpegs`, nell'ordine di `pages`: per guardarne il contenuto */
+  keepJpegs: boolean;
+  jpegs: Uint8Array[];
   canceled: number[];
   /**
    * Pagine inviate mentre il lavoro della precedente non era ancora finito:
@@ -861,6 +864,8 @@ export function installMockBackend() {
     abortPages: [],
     jobStatusDown: false,
     slowGiveUp: false,
+    keepJpegs: false,
+    jpegs: [],
     calls: [],
     pages: [],
     canceled: [],
@@ -1155,6 +1160,7 @@ export function installMockBackend() {
           const id = nextJobId++;
           jobs.set(id, { id, name: options.jobName, polls: 0, state: "pending" });
           control.pages.push({ jobId: id, jobName: options.jobName, options, bytes: jpeg.length, ...size });
+          if (control.keepJpegs) control.jpegs.push(jpeg.slice());
           if (fault) throw fault.error;
           pending.set(jobKey(id), Date.now());
           return id;

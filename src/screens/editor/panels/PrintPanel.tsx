@@ -5,7 +5,7 @@
 // Sopra, nel pannello dell'editor, la riga delle schede (PanelTabs): Stampa,
 // Salva (SavePanel) e Condividi (SharePanel).
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronDown, Image as ImageIcon, Printer, TriangleAlert } from "lucide-react";
+import { ChevronDown, Image as ImageIcon, Printer } from "lucide-react";
 import { css } from "../../../../styled-system/css";
 import { token } from "../../../../styled-system/tokens";
 import { formatRange, chosenPages } from "../../../lib/pageRange";
@@ -30,8 +30,8 @@ import type { PrintSettingsState } from "../../../lib/usePrintSettings";
 import { plural } from "../../../lib/words";
 import { Unfold } from "../../../components/Reveal";
 import { buttonPrimaryRaw, Spinner } from "../../../ui";
-import { InlineAction, PagesField, panelBody, panelContent, panelFooter, Row, RowSwitch, summaryRow, summaryRowChanged, summaryValue, rowLabel } from "./MoreOptions";
-import { ColorRow, CopiesRow, isChanged, MarginsNews, marginsOf, MarginsRow, PaperRow, printerProblem, QualityRow, Receipt } from "./PrintRows";
+import { PagesField, panelBody, panelContent, panelFooter, Row, RowSwitch, summaryRow, summaryRowChanged, summaryValue, rowLabel } from "./MoreOptions";
+import { ColorRow, CopiesRow, isChanged, MarginsNews, marginsOf, MarginsRow, PaperRow, PRINTER_BUSY, printerProblem, PrinterWarning, QualityRow, Receipt, testSheetOff, TWO_SIDED_HELP, TwoSidedHelp } from "./PrintRows";
 
 /** "Stampa 2 pagine", "Stampa 3 pagine × 2" con le copie, "Stampa la foto", o il primo giro del fronte e retro */
 export function printLabel(pages: number | null, twoSided: boolean, copies = 1, photo = false): string {
@@ -191,7 +191,7 @@ export function PrintPanel({
     hint = draft.rangeError;
     hintError = true;
   } else {
-    hint = printerBusy ? "La stampante sta finendo un altro lavoro: la tua stampa partirà dopo." : null;
+    hint = printerBusy ? PRINTER_BUSY : null;
     ready = true;
   }
   // Una riga sola sopra il pulsante: il motivo per non stampare, poi quello che
@@ -241,18 +241,9 @@ export function PrintPanel({
   const fronteHelp: ReactNode = single ? (
     "C'è una pagina sola: non c'è un retro."
   ) : twoSided && settings && choices ? (
-    <>
-      In due giri. {duplex.checked ? "I retro escono storti?" : "Prima volta?"}{" "}
-      <InlineAction
-        disabled={!!testSheetOff(blocked, printerDown, problem)}
-        title={testSheetOff(blocked, printerDown, problem) ?? undefined}
-        onClick={() => onTestSheet(choices, settings.color)}
-      >
-        {duplex.checked ? "Rifai il foglio di prova" : "Stampa il foglio di prova"}
-      </InlineAction>
-    </>
+    <TwoSidedHelp checked={duplex.checked} off={testSheetOff(blocked, printerDown, problem)} onTest={() => onTestSheet(choices, settings.color)} />
   ) : (
-    "In due giri: ti diciamo quando girare i fogli"
+    TWO_SIDED_HELP
   );
 
   // Lo scontrino: i fogli, come escono, l'inchiostro prima e dopo
@@ -386,12 +377,7 @@ export function PrintPanel({
         {sheets && media && (
           <Receipt sheets={sheets.sheets} media={media} how={how} ink={ink} />
         )}
-        <Unfold open={!!shownWarning}>
-          <p role="status" className={warningRow} style={{ color: token.var(shownWarning?.stops ? "colors.error" : "colors.warningText") }}>
-            <TriangleAlert size={15} strokeWidth={2} aria-hidden="true" className={css({ flex: "none" })} />
-            {shownWarning?.text}
-          </p>
-        </Unfold>
+        <PrinterWarning warning={shownWarning} />
         <button
           type="button"
           className={printButton}
@@ -406,10 +392,6 @@ export function PrintPanel({
     </div>
   );
 }
-
-/** Perché ora il foglio di prova non si stampa; null: si può */
-const testSheetOff = (blocked: string | undefined, printerDown: boolean, problem: string | null) =>
-  blocked ?? (printerDown ? "La stampante non risponde" : problem);
 
 /** Un preset in cima al pannello: un'icona, il nome e la carta */
 function PresetButton({
@@ -532,4 +514,3 @@ const presetTitle = css({ display: "block", fontSize: "14px", fontWeight: "bold"
 const onePhoto = css({ m: 0, mt: "12px", fontSize: "13px", color: "muted" });
 
 export const hintRow = css({ m: 0, mb: "10px", display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", fontSize: "13px" });
-export const warningRow = css({ m: 0, mb: "10px", display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "medium" });

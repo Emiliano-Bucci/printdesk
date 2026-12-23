@@ -34,6 +34,8 @@ export interface PrintJobInfo {
    *  fine si chiede com'è venuto, e si può ristampare uguale. null per una
    *  stampa qualsiasi. */
   testSheet: TestSheet | null;
+  /** Parte dal foglio da comporre, non dall'editor: la si segue lì */
+  composed: boolean;
   /** "3 pagine · a colori · A4 · carta comune" */
   summary: string;
   /** I fogli in ordine di stampa: i primi `printed` sono usciti */
@@ -46,6 +48,20 @@ export interface PrintJobInfo {
 export interface TestSheet {
   choices: PrintChoices;
   color: boolean;
+  duplex: Duplex;
+  /** Chiesto dal foglio da comporre */
+  composed?: boolean;
+}
+
+/** I fogli composti da stampare, dal primo all'ultimo */
+export interface SheetsRequest {
+  name: string;
+  /** Quanti sono: ognuno è una pagina del documento che apre `open` */
+  sheets: number;
+  open: () => Promise<PageDocument>;
+  settings: PrintSettings;
+  choices: PrintChoices;
+  /** Fronte/retro guidato: come rimettere i fogli */
   duplex: Duplex;
 }
 
@@ -79,6 +95,8 @@ export interface PrintRun {
   /** Annullamento chiesto e non ancora concluso */
   canceling: boolean;
   start: (request: PrintRequest) => void;
+  /** I fogli composti: già disegnati per la carta, e in Documenti non vanno come stampa */
+  startSheets: (request: SheetsRequest) => void;
   /** Il foglio di prova del fronte/retro: con le impostazioni da provare, e a colori o no */
   startTestSheet: (sheet: TestSheet) => void;
   /** Fronte/retro: l'utente ha rimesso i fogli girati nel vassoio */
@@ -143,6 +161,9 @@ interface Job {
    */
   archive: JobArchive | "not-archivable" | null;
 }
+
+/** Pagine già pronte per il foglio: niente da adattare, girare o ritagliare */
+const AS_IS = { fit: "fit", turns: {}, crops: {} } as const satisfies Partial<Job>;
 
 /** I caratteri che girano il verso del testo: in un nome di file rovescerebbero « e altri N » */
 const BIDI_CONTROLS = /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/g;
@@ -313,6 +334,17 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
     })();
   }, [archiveDone]);
 
+  /** Una stampa nuova: da qui in poi è quella che si vede, si annulla e si riprende */
+  const launch = useCallback(
+    (what: Omit<Job, "printer" | "tag">, shown: Pick<PrintJobInfo, "testSheet" | "composed" | "summary" | "order">) => {
+      const j: Job = { ...what, printer: printerRef.current, tag: newTag() };
+      job.current = j;
+      setInfo({ fileName: j.name, sheets: j.plan.sheets, ...shown });
+      go(j);
+    },
+    [go],
+  );
+
   const start = useCallback(
     ({ files, name: named, pages, order, fit, turns, crops, settings, choices, duplex, archive: keep }: PrintRequest) => {
       if (controller.current || order.length === 0 || files.length === 0) return;
@@ -330,28 +362,30 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
       // file di partenza: le pagine ritagliate si salvano a parte (Salva in Documenti)
       const archive =
         keep === false || !onDoneRef.current || cropped ? null : isArchivable(files) ? { request, thumbnail: null, archived: false } : "not-archivable";
-      const j: Job = {
-        name,
-        open,
-        pages,
-        ...look,
-        crops: cropped ?? {},
-        copies: settings.copies,
-        plan,
-        options,
-        printer: printerRef.current,
-        tag: newTag(),
-        archive,
-      };
-      job.current = j;
-      setInfo({ fileName: name, testSheet: null, summary: summary(settings, choices, order.length), sheets: plan.sheets, order });
-      go(j);
+      launch(
+        { name, open, pages, ...look, crops: cropped ?? {}, copies: settings.copies, plan, options, archive },
+        { testSheet: null, composed: false, summary: summary(settings, choices, order.length), order },
+      );
     },
-    [go],
+    [launch],
+  );
+
+  const startSheets = useCallback(
+    ({ name, sheets, open, settings, choices, duplex }: SheetsRequest) => {
+      if (controller.current || sheets === 0) return;
+      const options = toPrintOptions(settings, choices, name);
+      const order = Array.from({ length: sheets }, (_, i) => i + 1);
+      const plan = planSheets(order, settings.copies, settings.duplex ? duplex : null);
+      launch(
+        { name, open, pages: sheets, ...AS_IS, copies: settings.copies, plan, options, archive: null },
+        { testSheet: null, composed: true, summary: summary(settings, choices, sheets), order },
+      );
+    },
+    [launch],
   );
 
   const startTestSheet = useCallback(
-    ({ choices, color, duplex }: TestSheet) => {
+    ({ choices, color, duplex, composed }: TestSheet) => {
       if (controller.current) return;
       const name = "Foglio di prova fronte-retro";
       // La carta della stampante (comune, del formato di partenza), una copia,
@@ -362,25 +396,12 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
       const plan = planSheets(order, 1, duplex);
       const open = async () => testSheetDocument();
       // Il foglio di prova non va in archivio
-      const j: Job = {
-        name,
-        open,
-        pages: TEST_SHEET_PAGES,
-        fit: "fit",
-        turns: {},
-        crops: {},
-        copies: 1,
-        plan,
-        options,
-        printer: printerRef.current,
-        tag: newTag(),
-        archive: null,
-      };
-      job.current = j;
-      setInfo({ fileName: name, testSheet: { choices, color, duplex }, summary: summary(test, choices, TEST_SHEET_PAGES), sheets: plan.sheets, order });
-      go(j);
+      launch(
+        { name, open, pages: TEST_SHEET_PAGES, ...AS_IS, copies: 1, plan, options, archive: null },
+        { testSheet: { choices, color, duplex, composed }, composed: !!composed, summary: summary(test, choices, TEST_SHEET_PAGES), order },
+      );
     },
-    [go],
+    [launch],
   );
 
   const resumeFrom = state?.phase === "failed" ? state.resumeFrom : null;
@@ -420,5 +441,5 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
     setInfo(null);
   }, []);
 
-  return { state, info, canceling, start, startTestSheet, turned, resumeSheet, resume, cancel, dismiss };
+  return { state, info, canceling, start, startSheets, startTestSheet, turned, resumeSheet, resume, cancel, dismiss };
 }

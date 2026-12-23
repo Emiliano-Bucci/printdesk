@@ -4,11 +4,14 @@ import { useState } from "react";
 import { Printer } from "lucide-react";
 import { css, cx } from "../../../styled-system/css";
 import { token } from "../../../styled-system/tokens";
+import { MovedCard } from "../../components/MovedCard";
 import { Unfold } from "../../components/Reveal";
 import { Segmented } from "../../components/Segmented";
 import { setLandscape } from "../../lib/composition";
 import type { Rect } from "../../lib/crop";
+import { describe, printNotice } from "../../lib/describe";
 import { inkEstimate, sheetSummary } from "../../lib/printOptions";
+import type { DuplexSetup } from "../../lib/storage";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
 import type { CompositionState } from "../../lib/useComposition";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
@@ -16,7 +19,22 @@ import type { PrintSettingsState } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
 import { panelBody, panelContent, panelFooter, Row, RowSwitch } from "../editor/panels/MoreOptions";
 import { hintRow, panel, PanelTabs, printButton, tabId, tabPanelId } from "../editor/panels/PrintPanel";
-import { ColorRow, CopiesRow, MarginsNews, marginsOf, MarginsRow, PaperRow, printerProblem, QualityRow, Receipt } from "../editor/panels/PrintRows";
+import {
+  ColorRow,
+  CopiesRow,
+  MarginsNews,
+  marginsOf,
+  MarginsRow,
+  PaperRow,
+  PRINTER_BUSY,
+  printerProblem,
+  PrinterWarning,
+  QualityRow,
+  Receipt,
+  testSheetOff,
+  TWO_SIDED_HELP,
+  TwoSidedHelp,
+} from "../editor/panels/PrintRows";
 import { ElementPanel } from "./ElementPanel";
 
 /** Le schede, quando c'è un elemento scelto */
@@ -25,6 +43,7 @@ type Tab = (typeof TABS)[number];
 
 const BORDERLESS_FILLS = "Si stampa fino al bordo del foglio";
 const EMPTY = "Metti qualcosa sul foglio per stamparlo.";
+const OPENING = "Apro quello che hai aggiunto…";
 
 /** "Stampa il foglio", "Stampa 2 fogli × 3" con le copie, o il primo giro del fronte e retro */
 function buttonLabel(sheets: number, empty: boolean, twoSided: boolean, copies: number): string {
@@ -38,24 +57,31 @@ export function ComposePanel({
   caps,
   borderlessLoading,
   print,
-  state: { status, error },
+  state,
+  duplex,
   blocked,
   area,
   locked,
   onLock,
+  onPrint,
+  onTestSheet,
 }: {
   work: CompositionState;
   caps: CapabilitiesState;
   borderlessLoading: boolean;
   print: PrintSettingsState;
   state: PrinterStatusState;
+  duplex: DuplexSetup;
   blocked?: string;
   /** Dove la stampante arriva; null finché non si sa */
   area: Rect | null;
   /** Le proporzioni degli elementi sono bloccate */
   locked: boolean;
   onLock: (locked: boolean) => void;
+  onPrint: () => void;
+  onTestSheet: () => void;
 }) {
+  const { status, error } = state;
   const { composition, chosen, edit } = work;
   // Scelto un altro elemento si torna alla sua scheda
   const [picked, setPicked] = useState<{ element: string; tab: Tab } | null>(null);
@@ -68,7 +94,16 @@ export function ComposePanel({
   const several = count > 1;
   const empty = composition.sheets.every((s) => s.elements.length === 0);
   const twoSided = several && !!settings?.duplex;
-  const problem = empty ? { hint: EMPTY, error: false } : printerProblem({ blocked, caps, print, borderlessLoading, printerDown: !status && !!error });
+  const printerDown = !status && !!error;
+  const problem =
+    (work.opening && { hint: OPENING, error: false }) ||
+    (empty && { hint: EMPTY, error: false }) ||
+    printerProblem({ blocked, caps, print, borderlessLoading, printerDown });
+  // Si può stampare: resta quello che la stampante dice, prima quello che la ferma
+  const notice = !problem && status ? printNotice(describe(status)) : null;
+  const wait = !problem && !notice?.stops && status?.state === "processing" ? PRINTER_BUSY : null;
+  const hint = problem?.hint ?? wait;
+  const testOff = testSheetOff(work.opening ? OPENING : blocked, printerDown, print.problem);
 
   const level = (kind: "black" | "color") => status?.markers.find((m) => m.kind === kind)?.level ?? null;
   const how = settings
@@ -95,6 +130,11 @@ export function ComposePanel({
           className={sheetContent}
         >
           {!chosen && <h2 className={title}>Foglio e stampa</h2>}
+          <Unfold open={!!state.moved}>
+            <div className={css({ pb: "12px" })}>
+              <MovedCard state={state} />
+            </div>
+          </Unfold>
           <PaperRow print={print} open={paperOpen} onOpen={setPaperOpen} />
           <Row label="Verso">
             <Segmented<"portrait" | "landscape">
@@ -115,7 +155,14 @@ export function ComposePanel({
           <QualityRow print={print} />
           <CopiesRow print={print} last={!several} />
           <Unfold open={several}>
-            <Row roomy last label="Fronte e retro" labelId="duplex-label" help="In due giri: ti diciamo quando girare i fogli" helpId="duplex-help">
+            <Row
+              roomy
+              last
+              label="Fronte e retro"
+              labelId="duplex-label"
+              help={twoSided ? <TwoSidedHelp checked={duplex.checked} off={testOff} onTest={onTestSheet} /> : TWO_SIDED_HELP}
+              helpId="duplex-help"
+            >
               <RowSwitch labelId="duplex-label" helpId="duplex-help" on={twoSided} disabled={!settings} onChange={(on) => change({ duplex: on })} />
             </Row>
           </Unfold>
@@ -123,9 +170,9 @@ export function ComposePanel({
 
         <div className={panelFooter}>
           <div aria-live="polite">
-            <Unfold open={!!problem}>
+            <Unfold open={!!hint}>
               <p className={hintRow} style={{ color: token.var(problem?.error ? "colors.error" : "colors.muted") }}>
-                {problem?.hint}
+                {hint}
               </p>
             </Unfold>
           </div>
@@ -137,7 +184,8 @@ export function ComposePanel({
               ink={inkEstimate(settings, choices, count, { black: level("black"), color: level("color") })}
             />
           )}
-          <button type="button" className={printButton} disabled={!!problem} title={blocked}>
+          <PrinterWarning warning={wait ? null : notice} />
+          <button type="button" className={printButton} disabled={!!problem} title={blocked} onClick={onPrint}>
             <Printer size={16} strokeWidth={2} aria-hidden="true" />
             {buttonLabel(count, empty, twoSided, settings?.copies ?? 1)}
           </button>

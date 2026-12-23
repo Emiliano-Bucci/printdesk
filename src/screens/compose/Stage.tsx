@@ -28,6 +28,7 @@ import {
   stepBackward,
   stepForward,
   turnQuarter,
+  type AreaOf,
   type Composition,
   type Placed,
 } from "../../lib/composition";
@@ -53,8 +54,8 @@ const ROTATE_REACH = 46;
 
 interface Props {
   work: CompositionState;
-  /** Dove la stampante arriva; null finché non si sa */
-  area: Rect | null;
+  /** Dove la stampante arriva, foglio per foglio; null finché non si sa */
+  areaOf: AreaOf | null;
   /** Da dove si prende quello che va sul foglio */
   from: AddFrom;
   /** «Aggiungi» e il foglio: dove torna il fuoco chiudendo una finestra */
@@ -64,10 +65,14 @@ interface Props {
   locked: boolean;
   undo: (() => void) | null;
   redo: (() => void) | null;
+  /** Durante e dopo la stampa il foglio si guarda e basta: a che punto è, al posto di quanti elementi ha */
+  printing?: string;
 }
 
-export function Stage({ work, area, from, addRef, surface, locked, undo, redo }: Props) {
+export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo, printing }: Props) {
   const { composition, sheet, index, sources, chosen, busy } = work;
+  const still = printing !== undefined;
+  const area = areaOf?.(index) ?? null;
   const stage = useRef<HTMLDivElement>(null);
   const size = sheetSize(composition);
   const view = useZoom(stage, size, { room: ROOM });
@@ -86,9 +91,9 @@ export function Stage({ work, area, from, addRef, surface, locked, undo, redo }:
   useSheetKeys({ work, gestures, undo, redo, onRemove: remove });
   // Durante un gesto la fascia non va e viene: si guarda com'era prima, e si aggiorna alla fine
   const calm = useSettled({ composition, chosen }, busy);
-  const out = area ? outsideNews(calm.composition, calm.chosen, area, (e) => sources.get(e.source)?.file.name ?? "") : null;
+  const out = areaOf && !still ? outsideNews(calm.composition, calm.chosen, area, areaOf, (e) => sources.get(e.source)?.file.name ?? "") : null;
   const bringBack = () => {
-    if (area && out) work.edit((c) => out.bring(c, area));
+    if (out) work.edit(out.bring);
     focusSheet();
   };
   // La fascia non copre le maniglie dell'elemento che esce in alto: passa in fondo
@@ -98,7 +103,7 @@ export function Stage({ work, area, from, addRef, surface, locked, undo, redo }:
 
   return (
     <section aria-label="Foglio" className={center}>
-      <div role="toolbar" aria-label="Il foglio" className={tools}>
+      <div role="toolbar" aria-label="Il foglio" inert={still} className={tools} style={{ visibility: still ? "hidden" : undefined }}>
         <AddMenu from={from} opening={work.opening} button={addRef} />
         <span aria-hidden="true" className={separator} />
         <button type="button" className={stepButton} aria-label="Annulla" title="Annulla" disabled={!undo} onClick={() => undo?.()}>
@@ -126,14 +131,14 @@ export function Stage({ work, area, from, addRef, surface, locked, undo, redo }:
             work.choose(null);
           }}
         >
-          <div ref={surface} data-sheet role="group" aria-label={`Foglio ${index + 1}`} tabIndex={-1} className={paper} style={{ width: size.width * scale, height: size.height * scale }}>
+          <div ref={surface} data-sheet role="group" aria-label={`Foglio ${index + 1}`} inert={still} tabIndex={-1} className={paper} style={{ width: size.width * scale, height: size.height * scale }}>
             <div className={css({ position: "absolute", inset: 0, overflow: "hidden" })}>
               {elements.map((e) => (
                 <Element key={e.id} element={e} source={sources.get(e.source)} scale={scale} busy={busy} />
               ))}
             </div>
             {area && <Margins area={area} width={size.width} height={size.height} scale={scale} />}
-            {elements.map((e) => (
+            {!still && elements.map((e) => (
               <ElementButton
                 key={e.id}
                 element={e}
@@ -146,7 +151,7 @@ export function Stage({ work, area, from, addRef, surface, locked, undo, redo }:
             ))}
             {area && <OutsideHatch elements={elements.filter((e) => isOutside(e, area))} area={area} scale={scale} />}
             {chosen && <Selection element={chosen} scale={scale} sheet={size} gestures={gestures} />}
-            {elements.length === 0 && <EmptySheet opening={work.opening} from={from} />}
+            {elements.length === 0 && !still && <EmptySheet opening={work.opening} from={from} />}
           </div>
         </div>
         {/* Sopra il foglio, nello spazio libero: comparendo non lo sposta e non lo rimpicciolisce */}
@@ -160,8 +165,7 @@ export function Stage({ work, area, from, addRef, surface, locked, undo, redo }:
               secondary={[{ label: "Ho capito", onClick: work.dismissError }]}
             />
           ) : (
-            out &&
-            area && (
+            out && (
               <Band
                 compact
                 announce
@@ -178,7 +182,7 @@ export function Stage({ work, area, from, addRef, surface, locked, undo, redo }:
 
       <div className={footer}>
         <span>
-          {hint ?? `Foglio ${index + 1} di ${composition.sheets.length}${elements.length > 0 ? `, ${plural(elements.length, "elemento", "elementi")}` : ""}`}
+          {printing ?? hint ?? `Foglio ${index + 1} di ${composition.sheets.length}${elements.length > 0 ? `, ${plural(elements.length, "elemento", "elementi")}` : ""}`}
         </span>
         <ZoomButtons view={view} />
       </div>
@@ -195,7 +199,7 @@ const ROTATE_HINT = "Tieni premuto Maiuscole per girare di 15° alla volta";
 interface OutsideNews {
   title: string;
   text: string;
-  bring: (c: Composition, area: Rect) => Composition;
+  bring: (c: Composition) => Composition;
 }
 
 /** "a", "a e b", "a, b e c" */
@@ -203,8 +207,15 @@ const listed = (words: readonly (string | number)[]) =>
   words.length > 1 ? `${words.slice(0, -1).join(", ")} e ${words[words.length - 1]}` : `${words[0]}`;
 
 /** Che cosa non si stampa: dell'elemento scelto si dice il nome e di quanto esce, se no quanti sono e dove; null se niente esce */
-function outsideNews(c: Composition, chosen: Placed | null, area: Rect, nameOf: (e: Placed) => string): OutsideNews | null {
-  if (chosen && isOutside(chosen, area)) {
+function outsideNews(
+  c: Composition,
+  chosen: Placed | null,
+  /** L'area del foglio che si guarda, dove sta l'elemento scelto */
+  area: Rect | null,
+  areaOf: AreaOf,
+  nameOf: (e: Placed) => string,
+): OutsideNews | null {
+  if (chosen && area && isOutside(chosen, area)) {
     const o = outside(chosen, area);
     const sides = ([[o.left, "a sinistra"], [o.top, "in alto"], [o.right, "a destra"], [o.bottom, "in basso"]] as const)
       .filter(([mm]) => mm > 0)
@@ -216,7 +227,7 @@ function outsideNews(c: Composition, chosen: Placed | null, area: Rect, nameOf: 
       bring: (now) => replaceElement(now, chosen.id, (e) => bringInside(e, area)),
     };
   }
-  const counts = c.sheets.map((s) => s.elements.filter((e) => isOutside(e, area)).length);
+  const counts = c.sheets.map((s, i) => s.elements.filter((e) => isOutside(e, areaOf(i))).length);
   const total = counts.reduce((a, b) => a + b, 0);
   if (!total) return null;
   const on = counts.flatMap((n, i) => (n ? [i + 1] : []));
@@ -224,7 +235,7 @@ function outsideNews(c: Composition, chosen: Placed | null, area: Rect, nameOf: 
   return {
     title: total === 1 ? "Una parte di un elemento non si stampa" : `Una parte di ${total} elementi non si stampa`,
     text: `Esce dove la stampante non arriva${where}.`,
-    bring: bringAllInside,
+    bring: (now) => bringAllInside(now, areaOf),
   };
 }
 

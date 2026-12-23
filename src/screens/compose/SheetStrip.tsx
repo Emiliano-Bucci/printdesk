@@ -8,14 +8,26 @@ import { composeSheet } from "../../lib/composeSheet";
 import { MAX_SHEETS, sheetSize, type CompositionSheet } from "../../lib/composition";
 import type { Size } from "../../lib/crop";
 import { noRepeat, onceAGesture } from "../../lib/gesture";
+import type { PageMark } from "../../lib/printRun";
 import type { CompositionState, OpenSource } from "../../lib/useComposition";
 import { useDrawnImage } from "../../lib/usePageImage";
 import { useReorder } from "../../lib/useReorder";
 import { useSettled } from "../../lib/useSettled";
 import { useVisible } from "../../lib/useVisible";
-import { addButton, column, handleRaw, heading, pageList, pageNumber, row, thumb, thumbRing, THUMB_DPI } from "../editor/PageStrip";
+import { addButton, column, handleRaw, heading, pageList, isUnderway, MarkWord, pageNumber, PrintedBadge, row, thumb, thumbRing, THUMB_DPI, UnderwayBar } from "../editor/PageStrip";
 
-export function SheetStrip({ work }: { work: CompositionState }) {
+export function SheetStrip({
+  work,
+  marks,
+  ended,
+}: {
+  work: CompositionState;
+  /** Durante e dopo la stampa i fogli non si cambiano: com'è andato ognuno, dal numero (da 1). null: si cambiano */
+  marks: readonly [sheet: number, mark: PageMark][] | null;
+  /** La stampa non va più avanti: niente barretta sul foglio a cui è arrivata */
+  ended?: boolean;
+}) {
+  const markOf = new Map(marks ?? []);
   const { sheet: current, sources } = work;
   // Durante un gesto le miniature restano com'erano: si ridisegnano una volta, alla fine
   const composition = useSettled(work.composition, work.busy);
@@ -46,7 +58,8 @@ export function SheetStrip({ work }: { work: CompositionState }) {
       <ol className={pageList}>
         {sheets.map((sheet, i) => {
           const chosen = sheet.id === current.id;
-          const several = sheets.length > 1;
+          const several = sheets.length > 1 && !marks;
+          const mark = markOf.get(i + 1);
           return (
             <li key={sheet.id} {...rowProps(sheet.id)} draggable={several} className={row} style={{ opacity: dragged === sheet.id ? 0.45 : 1 }}>
               <div className={frame}>
@@ -56,6 +69,7 @@ export function SheetStrip({ work }: { work: CompositionState }) {
                   sources={sources}
                   number={i + 1}
                   selected={chosen}
+                  underway={!ended && isUnderway(mark)}
                   dropHere={over === sheet.id && dragged !== sheet.id}
                   onSelect={() => work.select(sheet.id)}
                 />
@@ -82,9 +96,11 @@ export function SheetStrip({ work }: { work: CompositionState }) {
                     </button>
                   </>
                 )}
+                {mark === "printed" && <PrintedBadge />}
               </div>
               <span className={pageNumber} style={{ color: token.var(chosen ? "colors.text" : "colors.muted"), fontWeight: chosen ? 600 : 400 }}>
                 {i + 1}
+                {mark && <MarkWord mark={mark} />}
               </span>
             </li>
           );
@@ -96,19 +112,21 @@ export function SheetStrip({ work }: { work: CompositionState }) {
       <p aria-live="polite" className={css({ srOnly: true })}>
         {said}
       </p>
-      <button
-        type="button"
-        className={addButton}
-        title={sheets.length >= MAX_SHEETS ? `Al massimo ${MAX_SHEETS} fogli` : "Aggiungi un foglio dopo questo"}
-        disabled={sheets.length >= MAX_SHEETS}
-        onClick={() => {
-          work.addSheet();
-          tell(`Foglio ${work.index + 2} aggiunto.`);
-        }}
-      >
-        <Plus size={15} strokeWidth={2} aria-hidden="true" />
-        Foglio
-      </button>
+      {!marks && (
+        <button
+          type="button"
+          className={addButton}
+          title={sheets.length >= MAX_SHEETS ? `Al massimo ${MAX_SHEETS} fogli` : "Aggiungi un foglio dopo questo"}
+          disabled={sheets.length >= MAX_SHEETS}
+          onClick={() => {
+            work.addSheet();
+            tell(`Foglio ${work.index + 2} aggiunto.`);
+          }}
+        >
+          <Plus size={15} strokeWidth={2} aria-hidden="true" />
+          Foglio
+        </button>
+      )}
     </section>
   );
 }
@@ -119,6 +137,7 @@ function Thumb({
   sources,
   number,
   selected,
+  underway,
   dropHere,
   onSelect,
 }: {
@@ -127,6 +146,7 @@ function Thumb({
   sources: ReadonlyMap<string, OpenSource>;
   number: number;
   selected: boolean;
+  underway: boolean;
   dropHere: boolean;
   onSelect: () => void;
 }) {
@@ -155,6 +175,7 @@ function Thumb({
       style={{ aspectRatio: String(width / height), boxShadow: thumbRing(selected, dropHere) }}
     >
       {url && <img src={url} alt="" draggable={false} className={css({ w: "100%", h: "100%", display: "block" })} />}
+      {underway && <UnderwayBar />}
     </button>
   );
 }

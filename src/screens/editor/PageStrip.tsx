@@ -22,6 +22,17 @@ import { Sweep } from "./panels/ScanPanel";
 
 const MARK_WORDS: Record<PageMark, string> = { printed: "stampata", printing: "in stampa", waiting: "in attesa", todo: "da stampare" };
 
+/** Com'è andata una pagina, per chi non vede il segno */
+export const MarkWord = ({ mark }: { mark: PageMark }) => <span className={css({ srOnly: true })}>{` · ${MARK_WORDS[mark]}`}</span>;
+export const PrintedBadge = () => (
+  <span className={printedBadge} aria-hidden="true">
+    <Check size={12} strokeWidth={2} />
+  </span>
+);
+/** La stampa è arrivata a questa pagina: la barretta in fondo alla miniatura */
+export const isUnderway = (mark: PageMark | undefined) => mark === "printing" || mark === "waiting";
+export const UnderwayBar = () => <span aria-hidden="true" className={underwayBar} />;
+
 /** Risoluzione delle miniature: un foglio A4 largo 100 px circa */
 export const THUMB_DPI = 14;
 /** Il tipo del trascinamento interno: un file trascinato porta "Files", e lo prende la finestra */
@@ -106,7 +117,7 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
                   fit={fit}
                   turns={turns[page]}
                   selected={chosen}
-                  underway={!ended && (mark === "printing" || mark === "waiting")}
+                  underway={!ended && isUnderway(mark)}
                   dropHere={over === page && dragged !== page}
                   onSelect={() => onSelect(page)}
                 />
@@ -135,11 +146,7 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
                     </button>
                   </>
                 )}
-                {mark === "printed" && (
-                  <span className={printedBadge} aria-hidden="true">
-                    <Check size={12} strokeWidth={2} />
-                  </span>
-                )}
+                {mark === "printed" && <PrintedBadge />}
               </div>
               <span
                 className={pageNumber}
@@ -150,7 +157,7 @@ export function PageStrip({ doc, list, sheet, fit, turns, current, onSelect, onT
               >
                 {numberOf(page)}
                 {mark ? (
-                  <span className={css({ srOnly: true })}>{` · ${MARK_WORDS[mark]}`}</span>
+                  <MarkWord mark={mark} />
                 ) : on ? (
                   ""
                 ) : (
@@ -251,7 +258,7 @@ function Thumb({
       }}
     >
       {url && <img src={url} alt="" draggable={false} className={css({ w: "100%", h: "100%", display: "block", objectFit: "contain" })} />}
-      {underway && <span aria-hidden="true" className={underwayBar} />}
+      {underway && <UnderwayBar />}
     </button>
   );
 }

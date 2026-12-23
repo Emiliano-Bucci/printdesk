@@ -11,12 +11,13 @@ import {
   removeSheet,
   startComposition,
   usedSources,
+  type AreaOf,
   type Composition,
   type CompositionSheet,
   type NewElement,
   type Placed,
 } from "./composition";
-import type { Rect, Size } from "./crop";
+import type { Size } from "./crop";
 import { adjustAll, canRedo, canUndo, change, closeGesture, redo, startHistory, undo, type History } from "./history";
 import { filesProblem, openFiles, type FileDocument } from "./pages";
 
@@ -74,25 +75,27 @@ export interface CompositionState {
   removeSheet: (sheetId: string) => void;
   moveSheet: (sheetId: string, to: number) => void;
   /**
-   * Mette i file in `area`, sul foglio che si guarda. Se uno ha più pagine
+   * Mette i file dove arriva la stampante (`areaOf`), sul foglio che si guarda. Se uno ha più pagine
    * prima chiede quali (`asking`).
    */
-  addFiles: (files: readonly File[], area: Rect) => void;
+  addFiles: (files: readonly File[], areaOf: AreaOf) => void;
   /** Come addFiles, per un documento salvato: `load` ne legge i file, o dice perché non si può */
-  addDocument: (name: string, load: () => Promise<readonly File[] | string>, area: Rect) => void;
+  addDocument: (name: string, load: () => Promise<readonly File[] | string>, areaOf: AreaOf) => void;
   /** Come addFiles, per una scansione: non si chiede niente, e una pagina sola resta alla sua misura vera */
-  addScan: (files: readonly File[], how: PlaceHow, area: Rect) => void;
+  addScan: (files: readonly File[], how: PlaceHow, areaOf: AreaOf) => void;
   /** Perché questi file non entrerebbero: con quelli che ci sono sarebbero troppi, o troppo pesanti */
   refuses: (files: readonly File[]) => string | null;
   /** Le pagine fra cui scegliere, finché non si risponde con placeAsked o cancelAsked */
   asking: { name: string; pages: readonly AskedPage[] } | null;
   /** I posti in `asking.pages` delle pagine scelte */
-  placeAsked: (chosen: readonly number[], how: PlaceHow, area: Rect) => void;
+  placeAsked: (chosen: readonly number[], how: PlaceHow, areaOf: AreaOf) => void;
   cancelAsked: () => void;
   opening: boolean;
   /** Perché gli ultimi file non sono entrati, in parole semplici: il foglio è rimasto com'era */
   error: string | null;
   dismissError: () => void;
+  /** Lascia tutto e chiude i file: resta un foglio vuoto */
+  clear: () => void;
 }
 
 /** Non `crypto.randomUUID`: manca dove la pagina non conta come sicura, e l'app si apre da `tauri://` */
@@ -101,8 +104,10 @@ const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =
 /** I file che servono ancora: anche quelli degli elementi che Annulla e Ripeti possono riportare */
 const neededSources = (h: History<Composition>) => new Set([...h.past, h.present, ...h.future].flatMap((c) => [...usedSources(c)]));
 
+const blank = () => startHistory(startComposition(FIRST_PAPER, newId()));
+
 export function useComposition(): CompositionState {
-  const [history, setHistory] = useState(() => startHistory(startComposition(FIRST_PAPER, newId())));
+  const [history, setHistory] = useState(blank);
   const historyRef = useRef(history);
   historyRef.current = history;
   const composition = history.present;
@@ -162,7 +167,7 @@ export function useComposition(): CompositionState {
 
   /** Mette le pagine sul foglio e chiude i file di cui non se ne usa nessuna */
   const put = useCallback(
-    ({ docs, files, onSheet }: Omit<NonNullable<typeof asked.current>, "pages">, pages: readonly AskedPage[], how: PlaceHow, area: Rect, trueSize = false) => {
+    ({ docs, files, onSheet }: Omit<NonNullable<typeof asked.current>, "pages">, pages: readonly AskedPage[], how: PlaceHow, areaOf: AreaOf, trueSize = false) => {
       const now = historyRef.current.present;
       // Il foglio può essere stato eliminato mentre i file si aprivano: vanno su quello che si guarda
       const target = now.sheets.some((x) => x.id === onSheet) ? onSheet : sheetRef.current;
@@ -174,14 +179,15 @@ export function useComposition(): CompositionState {
         const sheetIds = items.map(newId);
         const perSheet = (c: Composition) => {
           let at = 0;
-          return addOnePerSheet(c, target, items, area, () => sheetIds[at++]);
+          return addOnePerSheet(c, target, items, areaOf, () => sheetIds[at++]);
         };
         if (!perSheet(now)) throw new Error(`Servirebbero troppi fogli: insieme se ne stampano al massimo ${MAX_SHEETS}.`);
         to = (c) => perSheet(c) ?? c;
         // Si guarda il primo foglio riempito
         if (now.sheets.some((x) => x.id === target && x.elements.length > 0)) setSelected(sheetIds[0]);
       } else {
-        const added = arrangeNew(items, area, now.sheets.find((x) => x.id === target)?.elements, trueSize);
+        const at = now.sheets.findIndex((x) => x.id === target);
+        const added = arrangeNew(items, areaOf(at), now.sheets[at].elements, trueSize);
         to = (c) => addElements(c, target, added);
       }
       const next = new Map(sourcesRef.current);
@@ -207,7 +213,7 @@ export function useComposition(): CompositionState {
    * di una pagina si scelgono. Con `scanned` vanno così come dice, senza chiedere
    */
   const open = useCallback(
-    async (load: () => Promise<readonly File[] | string>, area: Rect, name?: string, scanned?: PlaceHow) => {
+    async (load: () => Promise<readonly File[] | string>, areaOf: AreaOf, name?: string, scanned?: PlaceHow) => {
       if (busy.current) return;
       busy.current = true;
       const mine = token.current;
@@ -229,11 +235,11 @@ export function useComposition(): CompositionState {
           ),
         );
         if (token.current !== mine) return docs.forEach((d) => d.release());
-        if (scanned) put({ docs, files, onSheet }, pages, scanned, area, true);
+        if (scanned) put({ docs, files, onSheet }, pages, scanned, areaOf, true);
         else if (docs.some((d) => d.pages > 1) || (name && pages.length > 1)) {
           asked.current = { docs, files, pages, onSheet };
           setAsking({ name: name ?? (files.length > 1 ? `${files.length} file` : files[0].name), pages });
-        } else put({ docs, files, onSheet }, pages, "together", area);
+        } else put({ docs, files, onSheet }, pages, "together", areaOf);
       } catch (e) {
         docs.forEach((d) => d.release());
         if (token.current === mine) setError(e instanceof Error ? e.message : String(e));
@@ -246,7 +252,7 @@ export function useComposition(): CompositionState {
     },
     [put, inUse],
   );
-  const addFiles = useCallback((files: readonly File[], area: Rect) => void (files.length > 0 && open(async () => files, area)), [open]);
+  const addFiles = useCallback((files: readonly File[], areaOf: AreaOf) => void (files.length > 0 && open(async () => files, areaOf)), [open]);
 
   /** Chiude la scelta delle pagine, e dà quello che si era aperto */
   const answered = useCallback(() => {
@@ -258,11 +264,11 @@ export function useComposition(): CompositionState {
   }, []);
   const cancelAsked = useCallback(() => answered()?.docs.forEach((d) => d.release()), [answered]);
   const placeAsked = useCallback(
-    (chosen: readonly number[], how: PlaceHow, area: Rect) => {
+    (chosen: readonly number[], how: PlaceHow, areaOf: AreaOf) => {
       const was = answered();
       if (!was) return;
       try {
-        put(was, chosen.map((i) => was.pages[i]), how, area);
+        put(was, chosen.map((i) => was.pages[i]), how, areaOf);
       } catch (e) {
         was.docs.forEach((d) => d.release());
         setError(e instanceof Error ? e.message : String(e));
@@ -278,17 +284,26 @@ export function useComposition(): CompositionState {
     for (const [, s] of gone) s.doc.release();
     keepSources(new Map([...sourcesRef.current].filter(([id]) => needed.has(id))));
   }, [history, keepSources]);
-  useEffect(
-    () => () => {
-      token.current++;
-      busy.current = false;
-      asked.current?.docs.forEach((d) => d.release());
-      asked.current = null;
-      for (const s of sourcesRef.current.values()) s.doc.release();
-      sourcesRef.current = new Map();
-    },
-    [],
-  );
+  const letGo = useCallback(() => {
+    token.current++;
+    busy.current = false;
+    asked.current?.docs.forEach((d) => d.release());
+    asked.current = null;
+    for (const s of sourcesRef.current.values()) s.doc.release();
+    sourcesRef.current = new Map();
+  }, []);
+  useEffect(() => letGo, [letGo]);
+  const clear = useCallback(() => {
+    letGo();
+    setSources(sourcesRef.current);
+    const next = blank();
+    setHistory(next);
+    setSelected(next.present.sheets[0].id);
+    setChosenId(null);
+    setAsking(null);
+    setOpening(false);
+    setError(null);
+  }, [letGo]);
 
   return useMemo(
     () => ({
@@ -325,8 +340,8 @@ export function useComposition(): CompositionState {
       },
       moveSheet: (id, to) => edit((c) => moveSheet(c, id, to)),
       addFiles,
-      addDocument: (name, load, area) => void open(load, area, name),
-      addScan: (files, how, area) => void open(async () => files, area, undefined, how),
+      addDocument: (name, load, areaOf) => void open(load, areaOf, name),
+      addScan: (files, how, areaOf) => void open(async () => files, areaOf, undefined, how),
       refuses: (files) => filesProblem(files, inUse(), MAX_SOURCES),
       asking,
       placeAsked,
@@ -334,7 +349,8 @@ export function useComposition(): CompositionState {
       opening,
       error,
       dismissError: () => setError(null),
+      clear,
     }),
-    [composition, sheet, sheets, index, chosen, sources, history, edit, endGesture, adjust, addFiles, open, inUse, asking, placeAsked, cancelAsked, opening, error],
+    [composition, sheet, sheets, index, chosen, sources, history, edit, endGesture, adjust, addFiles, open, inUse, asking, placeAsked, cancelAsked, opening, error, clear],
   );
 }

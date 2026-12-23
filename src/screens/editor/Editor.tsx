@@ -19,11 +19,8 @@ import { Unfold } from "../../components/Reveal";
 import { UndoNotice } from "../../components/UndoNotice";
 import { textLink } from "../../ui";
 import { describe, printNotice } from "../../lib/describe";
-import { haltFor } from "../../lib/halt";
 import { chosenPages } from "../../lib/pageRange";
 import { effectiveFit, type PageDocument } from "../../lib/pages";
-import { isRunning, pageMarks } from "../../lib/printRun";
-import { pausedAt, sheetText } from "../../lib/runText";
 import { mediaShort } from "../../lib/printOptions";
 import type { SavedPrinter } from "../../lib/storage";
 import type { BorderlessState } from "../../lib/useBorderless";
@@ -37,7 +34,6 @@ import { usePrintSettings } from "../../lib/usePrintSettings";
 import { plural } from "../../lib/words";
 import { CropStage } from "./CropStage";
 import { DocHead } from "./DocHead";
-import { type Answers, DuplexCheck, DuplexSide, NO_ANSWERS } from "./DuplexCheck";
 import { PageStrip } from "./PageStrip";
 import { isOnePhoto, panel as panelStyle, PanelTabs, PrintPanel, TABS, type EditorTab } from "./panels/PrintPanel";
 import { SavePanel, useDocSave, type DocSource, type OnSaved, type ReplacePages, type SavePages } from "./panels/SavePanel";
@@ -45,10 +41,7 @@ import { SharePanel, useDocShare } from "./panels/SharePanel";
 import { lastOf, SCAN_TITLE, ScanPanel, ScanStage, useScanSession } from "./panels/ScanPanel";
 import { Preview } from "./Preview";
 import { underPreviewText } from "./parts";
-import { RunPausedSide } from "./RunPaused";
-import { RunProgress } from "./RunProgress";
-import { RunResult } from "./RunResult";
-import { TurnSheets, TurnSide } from "./TurnSheets";
+import { RunCenter, RunSide, runView, useAnswers } from "./RunView";
 
 interface Props {
   printer: SavedPrinter;
@@ -149,8 +142,9 @@ export function Editor({
     title.focus({ preventScroll: true });
   }, [inScan]);
   // In modalità scansione la stampa (di un altro documento) non si vede qui
-  const rs = session ? null : run.state;
-  const running = isRunning(rs);
+  const view = runView(run, state, !session);
+  const rs = view?.rs ?? null;
+  const running = !!view?.running;
   const reopened = draft.reopened;
   const print = usePrintSettings(caps, borderless, !running && !blocked, reopened?.settings ?? null, draft.dropReopened, draft.files);
   // La stampa riaperta non torna tutta: impostazioni non più offerte, o pagine diverse
@@ -160,13 +154,8 @@ export function Editor({
   const info = run.info;
   const fileName = info?.fileName ?? "";
   const summaryText = info?.summary ?? "";
-  // Solo un avviso che ferma la stampa sospende la vista "In stampa".
-  // Mentre si girano i fogli il vassoio è vuoto apposta: niente avvisi della carta
-  const halt = running && rs && rs.phase !== "turn" ? haltFor(rs, status, error) : undefined;
-  const tried = info?.testSheet;
-  const testDone = !!rs && !!tried && rs.phase === "done";
-  // Le risposte al foglio di prova, contate nel pannello
-  const [answers, setAnswers] = useState<Answers>(NO_ANSWERS);
+  const { halt, tried, testDone, stopped } = view ?? {};
+  const [answers, setAnswers] = useAnswers();
 
   // Come sta la pagina davvero: senza bordi Adatta diventa Riempi, per l'anteprima e per le miniature
   const fit = effectiveFit(draft.fit, print.borderless);
@@ -206,18 +195,10 @@ export function Editor({
   const tab = tabPick && tabPick.doc === docKey ? tabPick.tab : "Stampa";
 
   // La colonna durante la stampa: le pagine della stampa e com'è andata ognuna
-  const marks =
-    rs && info
-      ? tried
-        ? []
-        : pageMarks(info.sheets, info.order, rs, !!halt || rs.phase === "failed")
-      : null;
+  const marks = view?.marks ?? null;
 
   // Un documento dell'archivio ha il suo nome, i file scelti dal Mac il loro
   const name = session ? SCAN_TITLE : rs && info ? fileName : (draft.name ?? documentName(draft.files));
-  // Ferma per un avviso o in attesa della stampante: in alto si vede dove è arrivata
-  const stopped =
-    rs && halt ? pausedAt(rs) : rs && running && rs.busy && rs.current ? `in attesa alla ${sheetText(rs.current, rs)}` : null;
   // Una foto sola dice i suoi pixel (cp/editor-foto.html)
   const photo = isOnePhoto(draft) ? draft.doc?.pixels : undefined;
   const detail = session
@@ -261,36 +242,8 @@ export function Editor({
   let center: ReactNode;
   if (session && (session.current !== null || session.ready === 0)) {
     center = <ScanStage session={session} />;
-  } else if (testDone && tried && rs) {
-    center = (
-      // Le pagine del documento non c'entrano con la prova: il centro prende anche la loro colonna
-      <div className={css(runCenterRaw, { gridColumn: "1 / 3", px: "40px" })}>
-        <DuplexCheck
-          tried={tried.duplex}
-          saved={duplex}
-          onSave={(setup) => {
-            confirmDuplex(setup);
-            run.dismiss();
-          }}
-          onRetry={(setup) => {
-            // Le risposte valgono per questa prova: la calibrazione la registra solo Salva
-            run.dismiss();
-            // La stessa carta e lo stesso colore della prova appena fatta:
-            // non dipende dalle capacità, che potrebbero essere da rileggere
-            run.startTestSheet({ ...tried, duplex: setup ?? tried.duplex });
-          }}
-          onClose={run.dismiss}
-          onAnswers={setAnswers}
-          blocked={blocked}
-        />
-      </div>
-    );
-  } else if (rs && running && rs.phase === "turn") {
-    center = (
-      <div className={runCenter}>
-        <TurnSheets run={rs} pages={(info?.sheets ?? []).slice(0, rs.turnAt ?? 0).flatMap((s) => (s.page === null ? [] : [s.page]))} />
-      </div>
-    );
+  } else if (view?.takesCenter) {
+    center = <RunCenter view={view} duplex={duplex} onDuplex={confirmDuplex} onAnswers={setAnswers} blocked={blocked} />;
   } else {
     center = (
       <div className={previewColumn}>
@@ -343,43 +296,18 @@ export function Editor({
     draft.clear();
     onClose();
   };
-  let side: ReactNode;
-  if (rs && testDone) {
-    // La prova non è il documento, ma si fa per lui: il pannello dice il suo nome
-    side = <DuplexSide sheets={rs.turnAt ?? rs.total} fileName={draft.name ?? (draft.files.length ? documentName(draft.files) : fileName)} answers={answers} />;
-  } else if (rs && !running) {
-    side = (
-      <RunResult
-        run={rs}
-        resumeSheet={run.resumeSheet}
-        fileName={fileName}
-        summaryText={summaryText}
-        onDone={leave}
-        onAnother={onPick}
-        onBack={run.dismiss}
-        onResume={run.resume}
-        blocked={blocked}
-      />
-    );
-  } else if (rs && rs.phase === "turn") {
-    side = <TurnSide run={rs} fileName={fileName} canceling={run.canceling} onTurned={run.turned} onCancel={run.cancel} />;
-  } else if (rs && halt) {
-    side = (
-      <RunPausedSide
-        run={rs}
-        alert={halt}
-        fileName={fileName}
-        summaryText={summaryText}
-        state={state}
-        canceling={run.canceling}
-        onCancel={run.cancel}
-      />
-    );
-  } else if (rs && running) {
-    side = (
-      <RunProgress run={rs} fileName={fileName} summaryText={summaryText} canceling={run.canceling} onCancel={run.cancel} />
-    );
-  }
+  const side = view && (
+    <RunSide
+      view={view}
+      state={state}
+      // La prova non è il documento, ma si fa per lui: il pannello dice il suo nome
+      documentName={draft.name ?? documentName(draft.files)}
+      answers={answers}
+      onDone={leave}
+      onAnother={onPick}
+      blocked={blocked}
+    />
+  );
 
   return (
     <main
@@ -544,16 +472,3 @@ const staleNote = css({
   lineHeight: 1.4,
   color: "warningText",
 });
-
-// I fogli da girare e il foglio di prova, sul tavolo al posto dell'anteprima
-const runCenterRaw = css.raw({
-  display: "flex",
-  flexDirection: "column",
-  minW: 0,
-  minH: 0,
-  overflowY: "auto",
-  bg: "zone",
-  py: "18px",
-  px: "24px",
-});
-const runCenter = css(runCenterRaw);

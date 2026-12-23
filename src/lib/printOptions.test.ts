@@ -126,6 +126,18 @@ describe("area stampabile", () => {
     expect(area({ media: "iso_a4_210x297mm" }, true)).toEqual({ x: 3, y: 3.4, width: 281.5, height: 202.4 });
   });
 
+  it("un foglio che esce capovolto ha i margini opposti scambiati", () => {
+    const a4 = { ...s, media: "iso_a4_210x297mm" };
+    for (const landscape of [false, true]) {
+      const [up, down] = [printableArea(a4, c, landscape)!, printableArea(a4, c, landscape, true)!];
+      const [width, height] = landscape ? [297, 210] : [210, 297];
+      expect(down.x).toBeCloseTo(width - up.x - up.width);
+      expect(down.y).toBeCloseTo(height - up.y - up.height);
+      expect(down).toMatchObject({ width: up.width, height: up.height });
+    }
+    expect(printableArea(a4, c, false, true)!.y).toBe(12.5);
+  });
+
   it("senza bordi è tutto il foglio, ma solo dove la carta lo permette", () => {
     expect(area({ media: "om_small-photo_100x150mm", borderless: true })).toEqual({ x: 0, y: 0, width: 100, height: 150 });
     expect(area({ media: "om_small-photo_100x150mm" })).toEqual({ x: 4.2, y: 3, width: 92.4, height: 134.5 });

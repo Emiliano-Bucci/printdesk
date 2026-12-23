@@ -359,11 +359,22 @@ describe("composizione: fogli e formato", () => {
 
   it("riporta dentro tutti gli elementi che escono, e lascia gli altri fogli", () => {
     const c = addElements(addElements(three, "a", [photo({ cx: 190 }), photo({ id: "ok" })]), "b", [photo()]);
-    const inside = bringAllInside(c, AREA);
+    const inside = bringAllInside(c, () => AREA);
     expect(inside.sheets[0].elements.some((e) => isOutside(e, AREA))).toBe(false);
     expect(inside.sheets[0].elements[1]).toBe(c.sheets[0].elements[1]);
     expect(inside.sheets[1]).toBe(c.sheets[1]);
-    expect(bringAllInside(inside, AREA)).toBe(inside);
+    expect(bringAllInside(inside, () => AREA)).toBe(inside);
+  });
+
+  it("ogni foglio ha la sua area: un retro capovolto arriva dove il fronte non arriva", () => {
+    const low = photo({ cy: 240 });
+    const c = addElements(addElements(three, "a", [low]), "b", [{ ...low, id: "b1" }]);
+    const front = { x: 3, y: 3, width: 204, height: 270 };
+    const back = { ...front, y: 24 };
+    const inside = bringAllInside(c, (i) => (i === 1 ? back : front));
+    expect(isOutside(inside.sheets[0].elements[0], front)).toBe(false);
+    expect(inside.sheets[0]).not.toBe(c.sheets[0]);
+    expect(inside.sheets[1]).toBe(c.sheets[1]);
   });
 });
 
@@ -438,9 +449,16 @@ it("composizione: una pagina per foglio, dal foglio vuoto o da quello dopo, fino
   let k = 0;
   const id = () => `n${++k}`;
   const start = startComposition(paper, "f1");
-  const first = addOnePerSheet(start, "f1", items, area, id)!;
+  const first = addOnePerSheet(start, "f1", items, () => area, id)!;
   expect(first.sheets.map((s) => [s.id, s.elements.map((e) => e.id)])).toEqual([["f1", ["e1"]], ["n1", ["e2"]], ["n2", ["e3"]]]);
-  const second = addOnePerSheet(first, "f1", items.slice(0, 1), area, id)!;
+  const second = addOnePerSheet(first, "f1", items.slice(0, 1), () => area, id)!;
   expect(second.sheets.map((s) => s.id)).toEqual(["f1", "n3", "n1", "n2"]);
-  expect(addOnePerSheet(start, "f1", Array.from({ length: 101 }, (_, i) => ({ ...items[0], id: `${i}` })), area, id)).toBeNull();
+  expect(addOnePerSheet(start, "f1", Array.from({ length: 101 }, (_, i) => ({ ...items[0], id: `${i}` })), () => area, id)).toBeNull();
+  // Ognuna nell'area del suo foglio: un retro capovolto ha la sua
+  const back = { ...area, y: 12 };
+  const page = [1, 2, 3, 4].map((p) => ({ id: `p${p}`, source: "s", page: p, width: 210, height: 297 }));
+  const ys = (c: typeof start) => c.sheets.map((s) => s.elements.map((e) => e.cy));
+  const byIndex = (i: number) => (i % 2 ? back : area);
+  expect(ys(addOnePerSheet(start, "f1", page, byIndex, id)!)).toEqual([[148.5], [157.5], [148.5], [157.5]]);
+  expect(ys(addOnePerSheet(first, "f1", page.slice(0, 2), byIndex, id)!).slice(1, 3)).toEqual([[157.5], [148.5]]);
 });

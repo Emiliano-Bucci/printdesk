@@ -75,6 +75,8 @@ const BLANK_PDF = makePdf(1, { content: "q Q" }).toString("base64");
 interface Job {
   elements: Placed[];
   view: { area: Rect; turns?: number; dpi?: number };
+  /** Come lo disegna la stampa (openSheets): il verso del foglio, e se è un retro capovolto. `area` allora è la sua */
+  asPrinted?: { landscape: boolean; upsideDown: boolean };
   /** Dove si aspettano gli angoli sull'immagine, in millimetri: serve solo a sapere in che zona guardare */
   expected: Record<Corner, { x: number; y: number }>[];
   /** Millimetri dell'immagine */
@@ -91,7 +93,7 @@ const compose = (page: Page, job: Job): Promise<Sheet> =>
     async ({ job, pdf, blank }) => {
       const at = (path: string) => import(path);
       const { openDocument } = (await at("/src/lib/pages.ts")) as typeof import("../src/lib/pages");
-      const { composeSheet } = (await at("/src/lib/composeSheet.ts")) as typeof import("../src/lib/composeSheet");
+      const { composeSheet, openSheets } = (await at("/src/lib/composeSheet.ts")) as typeof import("../src/lib/composeSheet");
       const { FramedPage, printPage } = (await at("/src/api/index.ts")) as typeof import("../src/api");
 
       const photo = new OffscreenCanvas(900, 600);
@@ -112,7 +114,18 @@ const compose = (page: Page, job: Job): Promise<Sheet> =>
         ["pdf", await openDocument(files.pdf)],
         ["bianca", await openDocument(files.bianca)],
       ]);
-      const jpeg = await composeSheet({ id: "f1", elements: job.elements }, sources, job.view);
+      const sheet = { id: "f1", elements: job.elements };
+      const printed = async ({ landscape, upsideDown }: { landscape: boolean; upsideDown: boolean }) => {
+        const doc = await openSheets(
+          { paper: { media: "iso_a4_210x297mm", width: 210, height: 297 }, landscape, sheets: [sheet] },
+          new Map(Object.entries(files)),
+          (flipped) => (flipped === upsideDown ? job.view.area : { x: 0, y: 0, width: 1, height: 1 }),
+        );
+        const page = await doc.render(1, { widthHmm: 21000, heightHmm: 29700 }, { upsideDown });
+        doc.release();
+        return page;
+      };
+      const jpeg = job.asPrinted ? await printed(job.asPrinted) : await composeSheet(sheet, sources, job.view);
       for (const doc of sources.values()) doc.release();
       if (job.print) {
         const target = JSON.parse(localStorage.getItem("printdesk.printer")!);
@@ -272,6 +285,31 @@ test("componi resa: verso e margini", async ({ page }) => {
   expectCorners(sheet, expected, TOLERANCE_MM);
   await expectSent(page, sheet, "Foglio orizzontale");
   await expectBackendHealthy(page);
+});
+
+test("componi resa: retro capovolto", async ({ page }) => {
+  // Il foglio gira di mezzo giro sulla carta: quello che sul foglio è in alto a sinistra finisce in basso a destra
+  const onPaper = (p: { x: number; y: number }) => ({ x: PAPER.width - p.x - ON_PAPER.x, y: PAPER.height - p.y - ON_PAPER.y });
+  const upright = PORTRAIT.map((e) => mapCorners(e, onPaper));
+  const portrait = await compose(page, {
+    elements: PORTRAIT,
+    view: { area: { ...ON_PAPER, x: MARGINS.right, y: MARGINS.bottom } },
+    asPrinted: { landscape: false, upsideDown: true },
+    expected: upright,
+    size: ON_PAPER,
+  });
+  expectCorners(portrait, upright, TOLERANCE_MM);
+  // In orizzontale il quarto di giro resta, e si aggiunge il mezzo giro
+  const across = LANDSCAPE.map((e) => mapCorners(e, (p) => onPaper({ x: PAPER.width - p.y, y: p.x })));
+  const landscape = await compose(page, {
+    elements: LANDSCAPE,
+    view: { area: { ...ON_LANDSCAPE, x: MARGINS.bottom, y: MARGINS.left } },
+    asPrinted: { landscape: true, upsideDown: true },
+    expected: across,
+    size: ON_PAPER,
+  });
+  expect(landscape.height).toBeGreaterThan(landscape.width);
+  expectCorners(landscape, across, TOLERANCE_MM);
 });
 
 test("componi resa: foto grandi", async ({ page }) => {

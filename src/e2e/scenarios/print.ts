@@ -10,6 +10,11 @@ export const PRINT_SCENARIOS = {
       message: "la stampante non accetta queste opzioni o questo formato (codice IPP 0x040B)",
     },
   },
+  /** I quattro margini tutti diversi, come una stampante vera: due lati scambiati si vedono */
+  "margini-diversi": {
+    ...ready,
+    capabilities: { ...CAPABILITIES, margins: { topHmm: 300, rightHmm: 340, bottomHmm: 1250, leftHmm: 420 } },
+  },
   /**
    * Una stampante che dichiara il 10 × 15 senza bordi su carta fotografica
    * (media-col-database con margini a zero). Le misure si confrontano con

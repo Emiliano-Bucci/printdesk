@@ -60,7 +60,7 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 - [x] T10 — Aggiungere una scansione | file: src/screens/compose/, e2e/componi-scansione.spec.ts | tavole: aggiungi-scansione, aggiungi-scansione-fatta | dipende da: T7
   - AC1: la scansione dal vetro arriva ritagliata ai bordi e alla sua misura vera; senza bordi trovati arriva intera, e lo dice → e2e `componi: scansione`
   - AC2: dall'alimentatore ogni pagina diventa un elemento; annullare o un errore non cambiano il foglio → e2e `componi: alimentatore e annulla`
-- [ ] T11 — Stampa | file: src/lib/usePrintRun.ts, src/screens/compose/, e2e/componi-stampa.spec.ts | tavola: stampa | dipende da: T5, T7
+- [x] T11 — Stampa | file: src/lib/usePrintRun.ts, src/screens/compose/, e2e/componi-stampa.spec.ts | tavola: stampa | dipende da: T5, T7
   - AC1: due fogli in due copie, con fronte e retro, mandano a `print_page` le pagine nell'ordine di `planSheets`; pausa, ripresa e annulla funzionano come nell'editor → e2e `componi: stampa`
   - INV1: le stampe dell'editor e della fotocopia non cambiano → e2e, `print.spec.ts` e `copy-run.spec.ts` restano verdi
 - [ ] T12 — Salvataggio automatico e ripresa | file: src/lib/useComposition.ts, src/screens/DocumentsScreen.tsx, src/screens/compose/, e2e/componi-salva.spec.ts | dipende da: T6, T8
@@ -88,7 +88,6 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 - T4 committato (`341f7b9`), T5 (`fd4f35d`): prove in millimetri e regressione di stampa e ritaglio verdi, review fatta.
 - Un foglio in orizzontale si manda girato di 90° in senso orario (`printableArea` in `printOptions.ts` lo dà per scontato); il JPEG è la sola area stampabile. Aggiungere elementi e fogli al modello tocca a T7, in `composition.ts`.
 - Per T7 e T8: `composeSheet` decodifica le foto a ogni chiamata (in memoria restano due copie d'anteprima, `PREVIEW_COPIES`), quindi non si chiama durante un gesto; un elemento che si muove si mostra con la sua immagine già pronta.
-- Per T11: un retro capovolto gira il foglio di altri due quarti (`turns`), e con margini diversi l'area stampabile va calcolata sui lati scambiati.
 - T6 finito. Lo «spazio occupato» di una composizione è quello di tutta la sua cartella, in `bytes` della voce; `archive_usage` resta solo delle stampe, perché in Documenti sta accanto a «Copie delle stampe» e a «Tienile per».
 - Per T12: `saveComposition` una chiamata alla volta (vale quella che finisce per ultima; due prime volte senza id fanno due composizioni), poi con l'id e gli id dei file già salvati.
 - Per T12 e T13: `src/lib/documents.ts` tratta ancora una composizione come scansione (filtro «Scansioni», «Scansionata», nome del file nei Recenti, «0 dpi», «Apri»): va insegnato il tipo `composition` prima che se ne possa salvare una.
@@ -101,7 +100,14 @@ Si sceglie un formato, si mettono sul foglio foto, pagine di PDF e scansioni, si
 - Il limite di 100 pagine resta per ogni apertura, come nell'editor. I file invece qui sono fino a 100, non 20 (`MAX_SOURCES` in `useComposition.ts`): una scansione dall'alimentatore ne porta uno per foglio. I file dei fogli eliminati restano aperti finché Annulla può riportarli, e il limite di 200 MB non li conta.
 - T10 finito: la finestra è `AddScan.tsx`, con `scanTemp`, la ricerca dei bordi dell'editor (`useCrop`) e i 300 dpi della Fotocopia (`copyScanSettings`). Una pagina sola resta alla sua misura vera: accanto a quello che c'è solo se ci sta intera, se no sopra (`trueSize` di `arrangeNew`). I fogli dell'alimentatore non si ritagliano. Durante la scansione Esc ferma lei; annullare o un errore non buttano quella arrivata prima. Se «Tieni in Documenti» non riesce, non si mette niente sul foglio e si può riprovare.
 - Per T13: un file arrivato con «Apri con» mentre si compone aspetta senza dirlo fino a Chiudi, e la pillola di una stampa (`onOpenJob`) chiuderebbe il foglio: vanno decisi insieme agli ingressi.
-- Per T11: il pulsante Stampa del pannello è acceso ma non ha ancora un'azione.
+- T10 committato (`6dd329a`).
+- T11 finito: `startSheets` in `usePrintRun.ts` stampa il documento che apre `openSheets` (`composeSheet.ts`), una pagina per foglio. Un retro capovolto gira di altri due quarti e ha i margini opposti scambiati (`printableArea(..., upsideDown)`): la stessa area si vede sul foglio (`AreaOf`). Le viste della stampa sono di editor e fogli insieme (`RunView.tsx`). Durante e dopo la stampa il foglio si guarda e basta, finché non si torna alle opzioni.
+- La composizione aperta sta in `Shell.tsx`: uscendo durante la stampa, o con una stampa da riprendere, resta; altrimenti si svuota (`clear`). `info.composed` dice che la stampa parte da lì, e la pillola e «Riprendi» riportano ai fogli.
+- Una stampa di fogli composti non va in Documenti come stampa: ci va la composizione, con T12. Durante la stampa un foglio composto si chiama «pagina», come nell'editor: con il fronte e retro due pagine sono un foglio di carta. Il nome del lavoro è «Foglio senza titolo» finché T12 non dà un nome.
+- Per T12: rientrando, il foglio prende la carta delle impostazioni salvate; una composizione riaperta deve invece portare la sua.
+- Per T13: aprendo un foglio nuovo si toglie il risultato di una stampa composta finita mentre si era fuori (resta in `run` con i suoi fogli); e una stampa dell'editor da riprendere non va sostituita senza dirlo.
+- Per T14: la composizione sta in `Shell`, che si ridisegna a ogni passo di un trascinamento: misurarlo con la prova dei gesti.
+- Un foglio lasciato vuoto fra gli altri si stampa bianco, ed è contato nel riepilogo.
 - Limite noto, come per le stampe: una composizione che `index.json` non nomina più (elenco rovinato, app chiusa a metà del primo salvataggio) resta sul disco ma non torna in elenco.
 - `cargo` sta in rustup, non nel PATH: vedi `tests.suite` di `.claude/flow.json`.
 

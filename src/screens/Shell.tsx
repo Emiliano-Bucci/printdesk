@@ -21,6 +21,7 @@ import type { SavedPrinter } from "../lib/storage";
 import { readEntry, useArchive } from "../lib/useArchive";
 import { useBorderless } from "../lib/useBorderless";
 import { useCapabilities } from "../lib/useCapabilities";
+import { useComposition } from "../lib/useComposition";
 import { COPY_NAME, useCopy } from "../lib/useCopy";
 import { useIncoming } from "../lib/useIncoming";
 import { usePrintDraft, type EditorDraft } from "../lib/usePrintDraft";
@@ -40,6 +41,8 @@ import { deskResume } from "./editor/RunResult";
 import { pagePill, statusView } from "../lib/statusView";
 
 type Page = Place | "editor" | "componi";
+/** L'editor e il foglio da comporre sono a finestra intera: si aprono da una pagina, e chiudendoli si torna lì */
+const isFullWindow = (p: Page) => p === "editor" || p === "componi";
 
 /** Solo nelle prove e2e, finché il foglio da comporre non ha la sua scheda sulla Scrivania: `/?componi` lo apre subito */
 const FIRST_PAGE: Page =
@@ -85,6 +88,13 @@ export function Shell(props: {
   // Ogni stampa riuscita di un solo PDF o JPEG finisce in Documenti
   const run = usePrintRun(props.printer, archive.addPrint);
   const printing = isRunning(run.state);
+  // Il foglio che si compone, qui come il documento dell'editor: resta finché la sua stampa va avanti o si può riprendere
+  const sheets = useComposition();
+  const composed = !!run.info?.composed;
+  /** Dove si segue la stampa: l'editor, o il foglio da comporre se parte da lì */
+  const jobPage: Page = composed ? "componi" : "editor";
+  const jobPageRef = useRef(jobPage);
+  jobPageRef.current = jobPage;
   const scanner = useScanner(props.printer);
   const scanning = scanner.phase !== null;
   // Durante una stampa o una scansione la stampante non si cambia, né a mano
@@ -119,14 +129,22 @@ export function Shell(props: {
   const focusTitle = useRef(false);
   const pageRef = useRef(page);
   pageRef.current = page;
-  // Chi ha aperto l'editor, per tornarci alla chiusura: il data-opener del
+  // Chi ha aperto l'editor o il foglio da comporre, per tornarci alla chiusura: il data-opener del
   // pulsante (il riquadro, "Riprendi dal foglio N"), detto da chi apre. Non dal
   // focus: WebKit non lo dà al pulsante cliccato, e il pulsante si ridisegna
   const opener = useRef<{ from: Page; id: string } | null>(null);
+  const { clear: clearSheets } = sheets;
+  const keepSheets = page === "componi" || composed;
+  const keptSheets = useRef(keepSheets);
+  useEffect(() => {
+    const kept = keptSheets.current;
+    keptSheets.current = keepSheets;
+    if (kept && !keepSheets) clearSheets();
+  }, [keepSheets, clearSheets]);
   const goInside = useCallback((p: Page, openedBy: string | null = null) => {
     if (p === pageRef.current) return setPage(p);
     focusTitle.current = true;
-    if (p === "editor") opener.current = openedBy ? { from: pageRef.current, id: openedBy } : null;
+    if (isFullWindow(p)) opener.current = openedBy ? { from: pageRef.current, id: openedBy } : null;
     setPage(p);
   }, []);
   // Un file scelto dal risultato di una stampa, o al posto di uno che non si
@@ -134,11 +152,11 @@ export function Shell(props: {
   const [reopened, setReopened] = useState(0);
   const lastPage = useRef(page);
   useEffect(() => {
-    const leftEditor = lastPage.current === "editor";
+    const leftFullWindow = isFullWindow(lastPage.current);
     lastPage.current = page;
     if (!focusTitle.current) return;
     focusTitle.current = false;
-    if (leftEditor && opener.current?.from === page) {
+    if (leftFullWindow && opener.current?.from === page) {
       const { id } = opener.current;
       opener.current = null;
       const back = document.querySelector<HTMLElement>(`main [data-opener="${CSS.escape(id)}"]`);
@@ -260,7 +278,7 @@ export function Shell(props: {
   const openDocument = useCallback<OnOpenDocument>(
     async (id, openedBy) => {
       // Durante una stampa il documento non cambia: l'editor mostra la stampa
-      if (!canChooseRef.current) return goInside("editor", openedBy);
+      if (!canChooseRef.current) return goInside(jobPageRef.current, openedBy);
       if (reading.current) return;
       report(null);
       await readInto(id, openedBy, report);
@@ -361,7 +379,7 @@ export function Shell(props: {
   // (onChange del campo); annullata la scelta, si resta dov'eri. Durante una
   // stampa porta all'editor, dove si vede come va
   const openPrint = useCallback(() => {
-    if (!canChooseRef.current) return goInside("editor", PRINT_TILE);
+    if (!canChooseRef.current) return goInside(jobPageRef.current, PRINT_TILE);
     choosingFrom.current = PRINT_TILE;
     pick();
   }, [pick, goInside]);
@@ -383,6 +401,11 @@ export function Shell(props: {
     goInside(to);
   }, [scanMode, printing, resumable, run, draft, goInside]);
   const closeEditor = useCallback(() => leaveEditor("scrivania"), [leaveEditor]);
+  // Lo stesso per il foglio da comporre; la stampa di un altro documento resta com'è
+  const closeCompose = () => {
+    if (composed && !printing && !resumable) run.dismiss();
+    goInside("scrivania");
+  };
   // Salvate le pagine con "Fatto", la modalità scansione finisce e l'editor
   // resta aperto con il documento salvato
   const [savedScan, setSavedScan] = useState<{ name: string; file: File } | null>(null);
@@ -428,7 +451,7 @@ export function Shell(props: {
   // scheda della stampante: l'editor in modalità scansione, con un documento
   // nuovo. Durante una stampa porta all'editor con la stampa, come "Stampa un file"
   const toScan = () => {
-    if (!canChooseRef.current) return goInside("editor");
+    if (!canChooseRef.current) return goInside(jobPage);
     run.dismiss();
     draft.clear();
     setScanMode(true);
@@ -436,7 +459,7 @@ export function Shell(props: {
   };
   // L'editor e il foglio da comporre sono a finestra intera: niente barra
   // laterale, e la barra del titolo (con Chiudi, nome e dettaglio) è la loro
-  const fullWindow = page === "editor" || page === "componi";
+  const fullWindow = isFullWindow(page);
   const side = fullWindow ? "0px" : token.var("sizes.sidebar");
 
   if (props.search) return props.search;
@@ -479,7 +502,19 @@ export function Shell(props: {
       break;
     case "componi":
       content = (
-        <Compose archive={archive} scanner={scanner} caps={caps} borderless={borderless} state={state} blocked={locked} onClose={() => goInside("scrivania")} />
+        <Compose
+          work={sheets}
+          printer={props.printer}
+          run={run}
+          archive={archive}
+          scanner={scanner}
+          caps={caps}
+          borderless={borderless}
+          state={state}
+          // La sua stampa si vede qui: non è lei a fermarlo
+          blocked={composed && printing ? undefined : locked}
+          onClose={closeCompose}
+        />
       );
       break;
     case "documenti":
@@ -523,11 +558,11 @@ export function Shell(props: {
           onEdit={openDocument}
           onReprint={reprint}
           reprintOff={reprintOff}
-          // Con una stampa in corso il suo avviso è nell'editor
-          onTrouble={() => goInside(printing ? "editor" : "stampante")}
+          // Con una stampa in corso il suo avviso è dove la si segue
+          onTrouble={() => goInside(printing ? jobPage : "stampante")}
           resumable={deskResumable}
           onResume={() => {
-            goInside("editor", RESUME_BUTTON);
+            goInside(jobPage, RESUME_BUTTON);
             if (deskResumable?.auto) run.resume();
           }}
           resumeOff={scanning ? "Puoi riprendere quando la scansione è finita." : undefined}
@@ -575,12 +610,12 @@ export function Shell(props: {
           e.target.value = "";
         }}
       />
-      {page !== "editor" && page !== "componi" && <Sidebar current={page} go={setPage} documents={archive.entries?.length ?? 0} />}
+      {!fullWindow && <Sidebar current={page} go={setPage} documents={archive.entries?.length ?? 0} />}
       {/* Al centro della barra del titolo, nello spazio accanto alla barra laterale */}
       <StatusPill
         view={fullWindow ? view : { ...view, pill: pagePill(view) }}
         wide={!fullWindow}
-        onOpenJob={() => goInside("editor")}
+        onOpenJob={() => goInside(jobPage)}
         // Metà finestra più metà barra: lo spostamento quando l'editor prende
         // la finestra intera è una trasformazione, che arriva con il cambio di pagina
         style={{ left: "50%", transform: `translateX(calc(-50% + ${side} / 2))` }}

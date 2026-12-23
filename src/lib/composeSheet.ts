@@ -1,8 +1,8 @@
 // Un foglio composto disegnato come JPEG. Lo stesso codice per l'anteprima e per la stampa: cambiano solo la parte
 // di foglio, la risoluzione e il verso, così quello che si vede è quello che esce.
-import type { CompositionSheet } from "./composition";
+import { sheetSize, usedSources, type Composition, type CompositionSheet } from "./composition";
 import type { Rect } from "./crop";
-import { drawSheet, throwIfAborted, type FileDocument, type SheetOptions } from "./pages";
+import { drawSheet, openDocument, throwIfAborted, type FileDocument, type PageDocument, type SheetOptions } from "./pages";
 
 export interface SheetView extends Pick<SheetOptions, "dpi" | "quality" | "maxBytes"> {
   /** La parte di foglio da disegnare, in millimetri: tutto a video, l'area stampabile (printableArea) sulla carta */
@@ -42,4 +42,46 @@ export async function composeSheet(
       }
     }
   });
+}
+
+/**
+ * I fogli composti come documento da stampare: la pagina n è il foglio n, sulla
+ * sola area che la stampante raggiunge (`area`, che per un retro capovolto ha i
+ * margini scambiati). I file si riaprono: la stampa va avanti anche se intanto
+ * la schermata li chiude.
+ */
+export async function openSheets(
+  composition: Composition,
+  files: ReadonlyMap<string, File>,
+  area: (upsideDown: boolean) => Rect,
+): Promise<PageDocument> {
+  const { sheets, landscape } = composition;
+  const { width, height } = sheetSize(composition);
+  const docs = new Map<string, FileDocument>();
+  const release = () => {
+    for (const doc of docs.values()) doc.release();
+    docs.clear();
+  };
+  try {
+    for (const id of usedSources(composition)) {
+      const file = files.get(id);
+      if (!file) throw new Error("manca il file di un elemento del foglio");
+      docs.set(id, await openDocument(file));
+    }
+  } catch (e) {
+    release();
+    throw e;
+  }
+  return {
+    pages: sheets.length,
+    async render(n, { dpi, quality, maxBytes }, look, signal) {
+      const sheet = sheets[n - 1];
+      if (!sheet) throw new RangeError(`Foglio ${n} fuori dalla composizione`);
+      const upsideDown = !!look?.upsideDown;
+      // In orizzontale il foglio esce girato di un quarto (printableArea), capovolto di altri due
+      return composeSheet(sheet, docs, { area: area(upsideDown), turns: (landscape ? 1 : 0) + (upsideDown ? 2 : 0), dpi, quality, maxBytes }, signal);
+    },
+    measure: async () => ({ widthHmm: width * 100, heightHmm: height * 100 }),
+    release,
+  };
 }

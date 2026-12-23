@@ -1,7 +1,7 @@
 // Le righe del pannello Stampa che valgono anche per un foglio composto: copie, colore, carta, margini e qualità,
 // lo scontrino con i fogli e l'inchiostro, e perché con questa stampante ora non si stampa.
 import type { ReactNode } from "react";
-import { ChevronDown, Minus, Plus } from "lucide-react";
+import { ChevronDown, Minus, Plus, TriangleAlert } from "lucide-react";
 import { css, cx } from "../../../../styled-system/css";
 import { token } from "../../../../styled-system/tokens";
 import { Unfold } from "../../../components/Reveal";
@@ -11,7 +11,7 @@ import type { CapabilitiesState } from "../../../lib/useCapabilities";
 import type { PrintSettingsState } from "../../../lib/usePrintSettings";
 import { plural } from "../../../lib/words";
 import { field, Spinner } from "../../../ui";
-import { Row } from "./MoreOptions";
+import { InlineAction, Row } from "./MoreOptions";
 
 interface RowProps {
   print: PrintSettingsState;
@@ -66,6 +66,39 @@ export function printerProblem({
   if (problem) return { hint: problem, error: true };
   if (printerDown) return { hint: "La stampante non risponde: controlla che sia accesa e sul Wi‑Fi.", error: true };
   return null;
+}
+
+/** Un avviso della stampante sopra il pulsante: in rosso se la ferma */
+export function PrinterWarning({ warning }: { warning: { text: string; stops: boolean } | null | undefined }) {
+  return (
+    <Unfold open={!!warning}>
+      <p role="status" className={warningRow} style={{ color: token.var(warning?.stops ? "colors.error" : "colors.warningText") }}>
+        <TriangleAlert size={15} strokeWidth={2} aria-hidden="true" className={css({ flex: "none" })} />
+        {warning?.text}
+      </p>
+    </Unfold>
+  );
+}
+
+/** Perché ora il foglio di prova non si stampa; null: si può */
+export const testSheetOff = (blocked: string | undefined, printerDown: boolean, problem: string | null) =>
+  blocked ?? (printerDown ? "La stampante non risponde" : problem);
+
+/** La stampante lavora per un altro: si può stampare lo stesso */
+export const PRINTER_BUSY = "La stampante sta finendo un altro lavoro: la tua stampa partirà dopo.";
+
+export const TWO_SIDED_HELP = "In due giri: ti diciamo quando girare i fogli";
+
+/** Sotto «Fronte e retro» acceso: il foglio di prova, che dice come rimettere i fogli in questa stampante */
+export function TwoSidedHelp({ checked, off, onTest }: { checked: boolean; off: string | null; onTest: () => void }) {
+  return (
+    <>
+      In due giri. {checked ? "I retro escono storti?" : "Prima volta?"}{" "}
+      <InlineAction disabled={!!off} title={off ?? undefined} onClick={onTest}>
+        {checked ? "Rifai il foglio di prova" : "Stampa il foglio di prova"}
+      </InlineAction>
+    </>
+  );
 }
 
 export function CopiesRow({ print: { settings, change, changed }, last }: RowProps & { last?: boolean }) {
@@ -395,3 +428,4 @@ const linkButton = css({
   "&:active:enabled, &:active:hover:enabled": { color: "ctl.ghostActive" },
   _disabled: { opacity: 0.5 },
 });
+const warningRow = css({ m: 0, mb: "10px", display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "medium" });
