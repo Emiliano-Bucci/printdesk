@@ -68,6 +68,8 @@ export function useSheetKeys(props: Props) {
     };
     const down = (e: KeyboardEvent) => {
       if (!e.defaultPrevented && !ownsKeys(e.target) && run(e)) e.preventDefault();
+      // Dove non si scrive, WebKit con Backspace tornerebbe alla pagina di prima: il foglio se ne andrebbe
+      if (e.key === "Backspace" && !(e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]'))) e.preventDefault();
     };
     const release = () => {
       const { work, gestures } = latest.current;

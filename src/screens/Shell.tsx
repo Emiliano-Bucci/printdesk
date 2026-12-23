@@ -27,7 +27,7 @@ import { useIncoming } from "../lib/useIncoming";
 import { usePrintDraft, type DocumentPages, type EditorDraft } from "../lib/usePrintDraft";
 import { usePrinterDetails } from "../lib/usePrinterDetails";
 import { usePrinterStatus } from "../lib/usePrinterStatus";
-import { usePrintRun, type PrintRequest, type TestSheet } from "../lib/usePrintRun";
+import { usePrintRun, type PrintRequest } from "../lib/usePrintRun";
 import { openSaved, releaseSheets, useSavedSheets } from "../lib/useSavedSheets";
 import { useScanner } from "../lib/useScanner";
 import { CopySheet } from "./CopySheet";
@@ -376,11 +376,14 @@ export function Shell(props: {
   // I ritagli usciti tutti con una stampa finita: chiudendo dopo, non si
   // chiede niente. Annullata o fallita, il ritaglio resta da salvare
   const [printedCrops, setPrintedCrops] = useState<EditorDraft["crops"] | null>(null);
-  const cropsInRun = useRef<EditorDraft["crops"] | null>(null);
-  const printed = run.state?.phase === "done";
+  // `order` è quello della stampa del documento: una finita con un altro (un foglio composto, una copia, la prova del
+  // fronte/retro) non è la sua
+  const cropsInRun = useRef<{ crops: EditorDraft["crops"]; order: readonly number[] } | null>(null);
+  const printedOrder = run.state?.phase === "done" ? run.info?.order : undefined;
   useEffect(() => {
-    if (printed && cropsInRun.current) setPrintedCrops(cropsInRun.current);
-  }, [printed]);
+    if (printedOrder && cropsInRun.current?.order === printedOrder) setPrintedCrops(cropsInRun.current.crops);
+  }, [printedOrder]);
+  const cropAtRisk = unsavedCrop && draft.crops !== printedCrops;
   const scanPages = scanMode && (scanning || draft.files.length > 0);
   // Una stampa, una copia, una scansione con le sue pagine o la ricerca della
   // stampante (canChoose) non si interrompono, né il foglio che si sta componendo;
@@ -418,13 +421,8 @@ export function Shell(props: {
     start: (request: PrintRequest) => {
       // Una pagina ritagliata ma esclusa non è uscita
       const allOut = Object.keys(draft.crops).every((n) => request.order.includes(Number(n)));
-      cropsInRun.current = allOut ? draft.crops : null;
+      cropsInRun.current = allOut ? { crops: draft.crops, order: request.order } : null;
       return run.start(copyDoc ? { ...request, archive: false } : request);
-    },
-    // Il foglio di prova finisce anche lui con "done", ma non stampa il documento
-    startTestSheet: (sheet: TestSheet) => {
-      cropsInRun.current = null;
-      return run.startTestSheet(sheet);
     },
   };
   const cropFirst = cropFile !== null && draft.files[0] === cropFile;
@@ -490,6 +488,16 @@ export function Shell(props: {
   useEffect(() => {
     if (savedMeanwhile && leavingRef.current) leaveSheets(leavingRef.current.to);
   });
+  // Con la sua stampa in corso o da riprendere il foglio si chiude sulla Scrivania, e il documento da cui era partito
+  // con lui: se ha un ritaglio non salvato prima si chiede. Altrimenti si torna al documento, che l'editor mostrerebbe
+  // coperto dalla stampa del foglio
+  const sheetsRun = composed && (printing || resumable);
+  const [cropAsked, setCropAsked] = useState(false);
+  const closeSheet = () => void saveAndLeave(fromEditor.current && !sheetsRun ? "editor" : "scrivania");
+  const askCrop = cropAsked && sheetsRun && cropAtRisk;
+  useEffect(() => {
+    if (cropAsked && !askCrop) setCropAsked(false);
+  }, [cropAsked, askCrop]);
   /** Un foglio nuovo, dalla Scrivania; con la stampa di un foglio in corso o da riprendere porta lì, dove si vede come va */
   const newSheets = (openedBy: string) => {
     if (!composed || !(printing || resumable)) {
@@ -590,7 +598,7 @@ export function Shell(props: {
           // editor aperto: dopo la conferma lo si può aprire lasciando il ritaglio
           onOpenArrived={arrived && unsavedCrop && !busyElsewhere ? openArrived : undefined}
           // Durante una stampa, o con una da riprendere, Chiudi tiene il documento
-          losesCrop={unsavedCrop && draft.crops !== printedCrops && !printing && !resumable}
+          losesCrop={cropAtRisk && !printing && !resumable}
           // La scansione di una fotocopia non è in Documenti: chiudendo si perde anche lei
           unsavedScan={copyDoc}
           cropFirst={cropFirst}
@@ -624,8 +632,18 @@ export function Shell(props: {
           onBrought={brought}
           arrived={arrived ? { files: arrived, onTaken: () => setArrived((now) => (now === arrived ? null : now)) } : null}
           replaces={!composed && resumable ? run.info?.fileName : undefined}
-          // L'editor mostrerebbe la stampa del foglio al posto del suo documento
-          onClose={() => void saveAndLeave(fromEditor.current && !(composed && (printing || resumable)) ? "editor" : "scrivania")}
+          lostCrop={{
+            open: askCrop,
+            text: copyDoc
+              ? "Il foglio scansionato e il suo ritaglio non sono in Documenti: chiudendo ora si perdono. A stampa finita, Chiudi riporta lì."
+              : "Il ritaglio del documento di partenza non è salvato: chiudendo ora si perde. A stampa finita, Chiudi riporta lì.",
+            onStay: () => setCropAsked(false),
+            onLeave: () => {
+              setCropAsked(false);
+              closeSheet();
+            },
+          }}
+          onClose={() => (fromEditor.current && sheetsRun && cropAtRisk ? setCropAsked(true) : closeSheet())}
         />
       );
       break;

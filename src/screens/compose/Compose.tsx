@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { css } from "../../../styled-system/css";
 import { ArrivedNotice } from "../../components/ArrivedNotice";
+import { Question } from "../../components/Question";
 import { DropCover } from "../../components/DropCover";
 import { Dialog, Unfold } from "../../components/Reveal";
 import { openSheets } from "../../lib/composeSheet";
@@ -62,6 +63,7 @@ export function Compose({
   onBrought,
   arrived,
   replaces,
+  lostCrop,
   onClose,
 }: {
   /** La composizione aperta: la tiene Shell, perché durante la stampa si può uscire e tornare */
@@ -88,6 +90,8 @@ export function Compose({
   arrived: { files: readonly File[]; onTaken: () => void } | null;
   /** Il documento con una stampa da riprendere, che stampando da qui si perde */
   replaces?: string;
+  /** Chiudendo si perde un ritaglio del documento da cui si è partiti: `onClose` apre la domanda */
+  lostCrop: { open: boolean; text: string; onStay: () => void; onLeave: () => void };
   onClose: () => void;
 }) {
   const { ensure } = caps;
@@ -199,6 +203,20 @@ export function Compose({
   const addRef = useRef<HTMLButtonElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const leaveTo = (to: typeof addRef | typeof surface) => to.current?.focus({ preventScroll: true });
+  // Chiusa la domanda sul ritaglio, il fuoco torna sul pulsante che l'ha aperta
+  const closedBy = useRef<HTMLElement | null>(null);
+  const close = (button: HTMLElement) => {
+    closedBy.current = button;
+    onClose();
+  };
+  const asksCrop = lostCrop.open;
+  useEffect(() => {
+    if (!asksCrop) return;
+    return () => {
+      const at = document.activeElement;
+      if (at === document.body || at?.closest('[role="alertdialog"]')) closedBy.current?.focus({ preventScroll: true });
+    };
+  }, [asksCrop]);
   // Sotto una finestra il foglio non riceve altro
   const covered = picking || scanning || !!work.asking || !!unsaved;
   const free = !view && !work.opening && !covered;
@@ -223,7 +241,7 @@ export function Compose({
             : [plural(count, "foglio", "fogli"), media && paperSize(media), leaving && saved.status === "pending" ? "salvo e chiudo" : SAVED_WORDS[saved.status]].filter(Boolean).join(", ")
         }
         printing={!!view?.running}
-        onClose={onClose}
+        onClose={close}
       />
       {!view?.testDone && (
         <SheetStrip work={work} marks={view?.marks ?? null} ended={view?.rs.phase === "failed" || view?.rs.phase === "canceled"} />
@@ -246,7 +264,7 @@ export function Compose({
       )}
       {view ? (
         <aside aria-label="Pannello" className={panel}>
-          <RunSide view={view} state={state} documentName={saved.name} answers={answers} onDone={onClose} blocked={blocked} />
+          <RunSide view={view} state={state} documentName={saved.name} answers={answers} onDone={close} blocked={blocked} />
         </aside>
       ) : (
         <ComposePanel
@@ -362,12 +380,26 @@ export function Compose({
           )}
         </Dialog>
       </div>
+      <Question
+        open={asksCrop}
+        title="Chiudere senza salvare?"
+        text={lostCrop.text}
+        confirm="Chiudi senza salvare"
+        onCancel={lostCrop.onStay}
+        onConfirm={lostCrop.onLeave}
+        from="above"
+        className={questionPlace}
+      />
       <DropCover full name={dragging} text="Va sul foglio che stai guardando." />
     </main>
   );
 }
 
+// Come nell'editor, sotto Chiudi
+const questionPlace = css({ left: "82px", top: "60px", zIndex: 12 });
+
 const layout = css({
+  position: "relative",
   display: "grid",
   gridTemplateColumns: "124px minmax(0, 1fr) 320px",
   gridTemplateRows: "auto minmax(0, 1fr)",

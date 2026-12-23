@@ -5,8 +5,8 @@ import type { Placed } from "../src/lib/composition";
 import { composeInput, composePanel, composeTile, elementsOf, expectDrawn, openCompose, pagesDialog, PHOTO, placeMm, sheetStrip, theSheet } from "./aiuti/componi";
 import { crookedSheet, cropPanel, openCrop } from "./aiuti/ritaglio";
 import { printRejectedAtSheet } from "./aiuti/scrivania";
-import { rejectSheet, resumeRun, runTitle } from "./aiuti/stampa";
-import { editorTitle, expect, expectBackendHealthy, goTo, holdJobs, makePdf, openApp, openPrint, printTile, sentPages, test, zoneWord } from "./fixtures";
+import { cancelRun, rejectSheet, resumeRun, runPanel, runTitle } from "./aiuti/stampa";
+import { editorTitle, expect, expectBackendHealthy, goTo, holdJobs, makePdf, openApp, openPrint, printButton, printTile, sentPages, test, zoneWord } from "./fixtures";
 
 const NAME = "Foglio senza titolo";
 const compose = (page: Page) => page.getByRole("main", { name: "Componi un foglio" });
@@ -164,6 +164,81 @@ test.describe("componi: dall'editor", () => {
     expect(width / height).toBeCloseTo(208 / 295, 1);
     expect(Math.abs(width / height - 230 / 315)).toBeGreaterThan(0.01);
     await expect(theSheet(page)).toBeVisible();
+  });
+
+  const question = (page: Page) => page.getByRole("alertdialog", { name: "Chiudere senza salvare?" });
+  /** Un foglio ritagliato e non salvato, portato sul foglio da comporre */
+  async function composeCropped(page: Page) {
+    await openCrop(page);
+    await cropPanel(page).getByRole("button", { name: "Applica" }).click();
+    await expect(composeButton(page)).toBeEnabled({ timeout: 10_000 });
+    await composeButton(page).click();
+    await expectDrawn(page, 1);
+  }
+
+  test("la stampa del foglio non conta come stampa del ritaglio: chiudendo il documento si chiede ancora", async ({ page }) => {
+    await openPrint(page, { file: crookedSheet() });
+    await openCrop(page);
+    await cropPanel(page).getByRole("button", { name: "Applica" }).click();
+    await expect(composeButton(page)).toBeEnabled({ timeout: 10_000 });
+    // Annullata, la stampa del documento non salva il ritaglio
+    await holdJobs(page, true);
+    await printButton(page).click();
+    await cancelRun(page).click();
+    await expect(runTitle(page, "Stampa annullata")).toBeVisible({ timeout: 10_000 });
+    await holdJobs(page, false);
+    await runPanel(page).getByRole("button", { name: "Torna alle opzioni", exact: true }).click();
+
+    await composeButton(page).click();
+    await expectDrawn(page, 1);
+    await printSheet(page).click();
+    await expect(runTitle(page, "Stampa finita")).toBeVisible({ timeout: 10_000 });
+    await close(page).click();
+    await expect(editorTitle(page, "foglio.jpg")).toBeVisible();
+    await close(page).click();
+    await expect(question(page)).toBeVisible();
+    await question(page).getByRole("button", { name: "Annulla", exact: true }).click();
+    await expect(editorTitle(page, "foglio.jpg")).toBeVisible();
+  });
+
+  test("chiudere il foglio mentre si stampa chiede, se il documento ha un ritaglio non salvato", async ({ page }) => {
+    await openPrint(page, { file: crookedSheet() });
+    await composeCropped(page);
+    await holdJobs(page, true);
+    await printSheet(page).click();
+    await expect(cancelRun(page)).toBeVisible();
+    await close(page).click();
+    await expect(question(page)).toContainText("Il ritaglio del documento di partenza non è salvato");
+    await page.keyboard.press("Escape");
+    await expect(question(page)).toHaveCount(0);
+    await expect(close(page)).toBeFocused();
+
+    // Finita la stampa la domanda se ne va da sola, e Chiudi riporta al documento con il suo ritaglio
+    await close(page).click();
+    await expect(question(page)).toBeVisible();
+    await holdJobs(page, false);
+    await expect(runTitle(page, "Stampa finita")).toBeVisible({ timeout: 10_000 });
+    await expect(question(page)).toHaveCount(0);
+    await close(page).click();
+    await expect(editorTitle(page, "foglio.jpg")).toBeVisible();
+    await expectBackendHealthy(page);
+  });
+
+  test("a stampa in corso si può chiudere lo stesso, e senza ritaglio non si chiede", async ({ page }) => {
+    await openPrint(page, { file: crookedSheet() });
+    await composeCropped(page);
+    await holdJobs(page, true);
+    await printSheet(page).click();
+    await close(page).click();
+    await question(page).getByRole("button", { name: "Chiudi senza salvare" }).click();
+    await expect(composeTile(page)).toBeVisible();
+    // Riaperto dalla Scrivania il foglio non ha più un documento dietro
+    await composeTile(page).click();
+    await expect(cancelRun(page)).toBeVisible();
+    await close(page).click();
+    await expect(composeTile(page)).toBeVisible();
+    await expect(question(page)).toHaveCount(0);
+    await holdJobs(page, false);
   });
 });
 

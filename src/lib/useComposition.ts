@@ -26,7 +26,7 @@ import type { DocumentPages } from "./usePrintDraft";
 const FIRST_PAPER: Composition["paper"] = { media: "iso_a4_210x297mm", width: 210, height: 297 };
 
 /**
- * Quanti file può avere una composizione: più dei 20 dell'editor, perché una
+ * Quanti file può avere una composizione: più dei 40 dell'editor, perché una
  * scansione dall'alimentatore ne porta uno per foglio. Il peso resta quello
  */
 const MAX_SOURCES = 100;
