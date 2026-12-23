@@ -28,9 +28,11 @@ import { usePrintDraft, type EditorDraft } from "../lib/usePrintDraft";
 import { usePrinterDetails } from "../lib/usePrinterDetails";
 import { usePrinterStatus } from "../lib/usePrinterStatus";
 import { usePrintRun, type PrintRequest } from "../lib/usePrintRun";
+import { openSaved, releaseSheets, useSavedSheets } from "../lib/useSavedSheets";
 import { useScanner } from "../lib/useScanner";
 import { CopySheet } from "./CopySheet";
 import { COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
+import { isComposed } from "../lib/documents";
 import { DocumentsScreen, type OnOpenDocument } from "./DocumentsScreen";
 import type { OnReprint } from "../lib/useReprint";
 import { PrinterScreen } from "./PrinterScreen";
@@ -90,6 +92,7 @@ export function Shell(props: {
   const printing = isRunning(run.state);
   // Il foglio che si compone, qui come il documento dell'editor: resta finché la sua stampa va avanti o si può riprendere
   const sheets = useComposition();
+  const sheetsDoc = useSavedSheets(sheets, archive);
   const composed = !!run.info?.composed;
   /** Dove si segue la stampa: l'editor, o il foglio da comporre se parte da lì */
   const jobPage: Page = composed ? "componi" : "editor";
@@ -133,14 +136,14 @@ export function Shell(props: {
   // pulsante (il riquadro, "Riprendi dal foglio N"), detto da chi apre. Non dal
   // focus: WebKit non lo dà al pulsante cliccato, e il pulsante si ridisegna
   const opener = useRef<{ from: Page; id: string } | null>(null);
-  const { clear: clearSheets } = sheets;
+  const { close: closeSheets, load: loadSheets, flush: saveSheets } = sheetsDoc;
   const keepSheets = page === "componi" || composed;
   const keptSheets = useRef(keepSheets);
   useEffect(() => {
     const kept = keptSheets.current;
     keptSheets.current = keepSheets;
-    if (kept && !keepSheets) clearSheets();
-  }, [keepSheets, clearSheets]);
+    if (kept && !keepSheets) closeSheets();
+  }, [keepSheets, closeSheets]);
   const goInside = useCallback((p: Page, openedBy: string | null = null) => {
     if (p === pageRef.current) return setPage(p);
     focusTitle.current = true;
@@ -275,15 +278,32 @@ export function Shell(props: {
     },
     [openArchived, goInside],
   );
+  /** Un foglio composto, nella sua schermata: come readInto */
+  const readSheets = useCallback(
+    async (id: string, openedBy: string) => {
+      reading.current = true;
+      const from = pageRef.current;
+      const opened = await openSaved(id).finally(() => {
+        reading.current = false;
+      });
+      if (typeof opened === "string") return report(opened);
+      if (pageRef.current !== from || !canChooseRef.current) return releaseSheets(opened.sources);
+      runRef.current.dismiss();
+      loadSheets(opened);
+      goInside("componi", openedBy);
+    },
+    [report, loadSheets, goInside],
+  );
   const openDocument = useCallback<OnOpenDocument>(
     async (id, openedBy) => {
       // Durante una stampa il documento non cambia: l'editor mostra la stampa
       if (!canChooseRef.current) return goInside(jobPageRef.current, openedBy);
       if (reading.current) return;
       report(null);
-      await readInto(id, openedBy, report);
+      const entry = entriesRef.current?.find((e) => e.id === id);
+      await (entry && isComposed(entry) ? readSheets(id, openedBy) : readInto(id, openedBy, report));
     },
-    [readInto, report, goInside],
+    [readInto, readSheets, report, goInside],
   );
   useEffect(() => {
     if (page !== "editor") setCropFile(null);
@@ -401,11 +421,35 @@ export function Shell(props: {
     goInside(to);
   }, [scanMode, printing, resumable, run, draft, goInside]);
   const closeEditor = useCallback(() => leaveEditor("scrivania"), [leaveEditor]);
-  // Lo stesso per il foglio da comporre; la stampa di un altro documento resta com'è
-  const closeCompose = () => {
-    if (composed && !printing && !resumable) run.dismiss();
-    goInside("scrivania");
+  // Lo stesso per il foglio da comporre, dopo averlo salvato; la stampa di un altro documento resta com'è
+  const leaveSheets = (to: Page) => {
+    setLeaving(null);
+    const { info, state: now, resumeSheet, dismiss } = runRef.current;
+    if (info?.composed && !isRunning(now) && !(now?.phase === "failed" && resumeSheet !== null)) dismiss();
+    goInside(to);
   };
+  /** Si sta lasciando il foglio: dove si va, e se non si è salvato (`failed`: si chiede cosa fare). null anche se si sceglie di restare */
+  const [leaving, showLeaving] = useState<{ to: Page; failed: boolean } | null>(null);
+  const leavingRef = useRef(leaving);
+  const setLeaving = (next: typeof leaving) => {
+    leavingRef.current = next;
+    showLeaving(next);
+  };
+  const saveAndLeave = async (to: Page) => {
+    // Riprovando la domanda resta aperta
+    const mine = { to, failed: leavingRef.current?.failed ?? false };
+    setLeaving(mine);
+    const saved = await saveSheets();
+    // Nel frattempo si è scelto di restare, o c'è stato un altro clic
+    if (leavingRef.current !== mine || pageRef.current !== "componi") return;
+    if (saved) leaveSheets(to);
+    else setLeaving({ to, failed: true });
+  };
+  // Con la domanda aperta il salvataggio può riuscire da solo (arriva la carta, e si riprova): si va dove si voleva
+  const savedMeanwhile = !!leaving?.failed && sheetsDoc.status === "saved";
+  useEffect(() => {
+    if (savedMeanwhile && leavingRef.current) leaveSheets(leavingRef.current.to);
+  });
   // Salvate le pagine con "Fatto", la modalità scansione finisce e l'editor
   // resta aperto con il documento salvato
   const [savedScan, setSavedScan] = useState<{ name: string; file: File } | null>(null);
@@ -504,6 +548,9 @@ export function Shell(props: {
       content = (
         <Compose
           work={sheets}
+          saved={sheetsDoc}
+          leaving={!!leaving}
+          unsaved={leaving?.failed ? { onStay: () => setLeaving(null), onRetry: () => saveAndLeave(leaving.to), onLeave: () => leaveSheets(leaving.to) } : null}
           printer={props.printer}
           run={run}
           archive={archive}
@@ -513,7 +560,7 @@ export function Shell(props: {
           state={state}
           // La sua stampa si vede qui: non è lei a fermarlo
           blocked={composed && printing ? undefined : locked}
-          onClose={closeCompose}
+          onClose={() => void saveAndLeave("scrivania")}
         />
       );
       break;
@@ -615,7 +662,7 @@ export function Shell(props: {
       <StatusPill
         view={fullWindow ? view : { ...view, pill: pagePill(view) }}
         wide={!fullWindow}
-        onOpenJob={() => goInside(jobPage)}
+        onOpenJob={() => (page === "componi" && jobPage !== page ? void saveAndLeave(jobPage) : goInside(jobPage))}
         // Metà finestra più metà barra: lo spostamento quando l'editor prende
         // la finestra intera è una trasformazione, che arriva con il cambio di pagina
         style={{ left: "50%", transform: `translateX(calc(-50% + ${side} / 2))` }}

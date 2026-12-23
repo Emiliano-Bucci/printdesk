@@ -14,7 +14,7 @@ const NUDGE = "frecce";
 
 /** Dove si scrive o si sceglie i tasti sono del campo; in una finestra aperta sopra, della finestra */
 const ownsKeys = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]');
+  target instanceof Element && !!target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"]');
 
 interface Props {
   work: CompositionState;

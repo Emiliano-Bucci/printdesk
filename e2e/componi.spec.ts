@@ -178,7 +178,7 @@ test.describe("componi: fogli e formato", () => {
     await back.click();
     await expect(band).toHaveCount(0);
     await expect(paperButton(page)).toContainText("A4");
-    await expect(page.getByText("1 foglio, A4", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 foglio, A4, salvato", { exact: true })).toBeVisible();
     await sheetStage(page).getByRole("button", { name: redo }).click();
     await expect(paperButton(page)).toContainText("10×15");
   });

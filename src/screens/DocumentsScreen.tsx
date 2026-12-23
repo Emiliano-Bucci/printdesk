@@ -1,9 +1,11 @@
 // Documenti (tavole cp/documenti*.html, catalogo docs/design/catalogo/documenti.md):
 // scansioni e stampe dell'archivio in miniatura, un gruppo per giorno, con la
-// ricerca per nome e i filtri Tutti, Scansioni, Stampe. Scelto un documento,
+// ricerca per nome e i filtri Tutti, Scansioni, Stampe (e Fogli composti,
+// quando ce ne sono). Scelto un documento,
 // il pannello a destra lo mostra con i suoi dati e i comandi: per una
 // scansione Apri e Stampa (nell'editor), per una stampa Ristampa così e Cambia
-// e stampa; per tutti e due Condividi, Mostra nel Finder ed Elimina, che
+// e stampa; per un foglio composto Apri, che lo riporta nella sua schermata.
+// Per tutti Condividi (non per un foglio composto, che è di PrintDesk), Mostra nel Finder ed Elimina, che
 // chiede prima di spostarlo nel Cestino e lascia 6 secondi per Annulla. In
 // fondo all'elenco lo spazio delle copie delle stampe e «Tienile per».
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
@@ -15,11 +17,13 @@ import { css, cx } from "../../styled-system/css";
 import { anchorOf, archiveUsage, printSettings, type ArchiveEntry, type ArchiveUsage } from "../api";
 import {
   cardLine,
+  composedRows,
   copiesOf,
   documentTitle,
   FILTERS,
   filterCounts,
   groupByDay,
+  isComposed,
   isNameTaken,
   isPrint,
   isValidDocumentName,
@@ -37,7 +41,7 @@ import { documentPreviews, useCachedPreview } from "../lib/usePreview";
 import { searchField, searchInput, Spinner, titleRaw } from "../ui";
 
 /**
- * Apre nell'editor il documento `id` (read_document). `openedBy`: il
+ * Apre nell'editor il documento `id` (read_document), o un foglio composto nella sua schermata. `openedBy`: il
  * data-opener del pulsante, dove torna il focus chiudendo l'editor. Se i file
  * non si leggono, il motivo va nella riga dei messaggi e la pagina resta com'è.
  */
@@ -150,7 +154,7 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
   const q = query.trim();
   const empty =
     groups.length > 0 ? null : q === "" ? (
-      <p className={css({ m: 0, color: "muted" })}>{filter === "stampe" ? "Ancora nessuna stampa." : "Ancora nessuna scansione."}</p>
+      <p className={css({ m: 0, color: "muted" })}>{NONE_YET[filter]}</p>
     ) : (
       <NoResults query={q} onAll={filter === "tutti" ? undefined : () => setFilter("tutti")} />
     );
@@ -177,7 +181,7 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
           </div>
           <div>
             <div role="group" aria-label="Filtri" className={seg}>
-              {FILTERS.map(({ id, label }) => (
+              {FILTERS.filter(({ id }) => id !== "fogli" || counts.fogli > 0 || filter === "fogli").map(({ id, label }) => (
                 <button key={id} type="button" aria-pressed={filter === id} className={segOption} onClick={() => setFilter(id)}>
                   {label}
                   <span className={segCount}>{counts[id]}</span>
@@ -218,6 +222,8 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
       {selected ? (
         isPrint(selected) ? (
           <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} onReprint={onReprint} reprintOff={reprintOff} onTrash={ask} />
+        ) : isComposed(selected) ? (
+          <ComposedDetails key={selected.id} entry={selected} archive={archive} now={now} onOpen={onOpen} openOff={reprintOff} onTrash={ask} />
         ) : (
           <ScanDetails key={selected.id} entry={selected} archive={archive} now={now} onOpen={onOpen} openOff={reprintOff} onTrash={ask} />
         )
@@ -228,6 +234,14 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
     </main>
   );
 }
+
+/** Un filtro senza niente, con la ricerca vuota */
+const NONE_YET: Record<DocumentFilter, string> = {
+  tutti: "Ancora nessun documento.",
+  scansioni: "Ancora nessuna scansione.",
+  stampe: "Ancora nessuna stampa.",
+  fogli: "Ancora nessun foglio composto.",
+};
 
 /** Le voci di «Tienile per»: il valore vuoto è «Sempre» */
 const KEEP_CHOICES: { value: string; label: string }[] = [
@@ -409,7 +423,8 @@ function DetailsPanel({
   note,
   primary,
   secondary,
-}: DetailsProps & { rows: ReactNode; note?: ReactNode; primary: ReactNode; secondary: ReactNode }) {
+  shareable = true,
+}: DetailsProps & { rows: ReactNode; note?: ReactNode; primary: ReactNode; secondary?: ReactNode; shareable?: boolean }) {
   const title = documentTitle(entry);
   const [renaming, setRenaming] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
@@ -448,7 +463,7 @@ function DetailsPanel({
         {primary}
         <div className={css({ display: "flex", gap: "8px" })}>
           {secondary}
-          <ShareButton id={entry.id} archive={archive} />
+          {shareable && <ShareButton id={entry.id} archive={archive} />}
           <button type="button" className={iconButton} aria-label="Mostra nel Finder" title="Mostra nel Finder" onClick={() => void revealEntry(entry.id).then(archive.report)}>
             <FolderOpen size={16} strokeWidth={2} aria-hidden="true" />
           </button>
@@ -461,26 +476,50 @@ function DetailsPanel({
   );
 }
 
-/** Il pannello a destra con la scansione scelta: i suoi dati, Apri e Stampa */
-function ScanDetails({ onOpen, openOff, ...props }: DetailsProps & { onOpen: OnOpenDocument; openOff?: string }) {
-  const { entry } = props;
-  // Mentre si leggono i file: un clic solo, e la rotella sul pulsante
+interface OpenProps {
+  onOpen: OnOpenDocument;
+  openOff?: string;
+}
+
+/** Apre il documento: mentre si leggono i file, un clic solo e la rotella sul pulsante (`opening`, il suo data-opener) */
+function useOpening(id: string, onOpen: OnOpenDocument) {
   const [opening, setOpening] = useState<string | null>(null);
   const open = (opener: string) => {
     if (opening) return;
     setOpening(opener);
-    void onOpen(entry.id, opener).finally(() => setOpening(null));
+    void onOpen(id, opener).finally(() => setOpening(null));
   };
+  return { opening, open };
+}
+
+/** Il pulsante principale di quello che si riapre */
+function OpenButton({ opening, open, off }: ReturnType<typeof useOpening> & { off?: string }) {
+  return (
+    <button type="button" className={buttonBig} data-opener={OPEN_BUTTON} disabled={!!off} title={off} onClick={() => open(OPEN_BUTTON)}>
+      {opening === OPEN_BUTTON && <Spinner size={16} />}
+      Apri
+    </button>
+  );
+}
+
+/** Il pannello a destra con il foglio composto scelto: Apri lo riporta nella sua schermata, dove si cambia e si stampa */
+function ComposedDetails({ onOpen, openOff, ...props }: DetailsProps & OpenProps) {
+  const opener = useOpening(props.entry.id, onOpen);
+  return (
+    <DetailsPanel {...props} shareable={false} rows={<DetailRows rows={composedRows(props.entry)} />} primary={<OpenButton {...opener} off={openOff} />} />
+  );
+}
+
+/** Il pannello a destra con la scansione scelta: i suoi dati, Apri e Stampa */
+function ScanDetails({ onOpen, openOff, ...props }: DetailsProps & OpenProps) {
+  const { entry } = props;
+  const opener = useOpening(entry.id, onOpen);
+  const { opening, open } = opener;
   return (
     <DetailsPanel
       {...props}
       rows={<DetailRows rows={scanRows(entry)} />}
-      primary={
-        <button type="button" className={buttonBig} data-opener={OPEN_BUTTON} disabled={!!openOff} title={openOff} onClick={() => open(OPEN_BUTTON)}>
-          {opening === OPEN_BUTTON && <Spinner size={16} />}
-          Apri
-        </button>
-      }
+      primary={<OpenButton {...opener} off={openOff} />}
       secondary={
         <button
           type="button"

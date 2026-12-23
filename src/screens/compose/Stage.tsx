@@ -65,11 +65,13 @@ interface Props {
   locked: boolean;
   undo: (() => void) | null;
   redo: (() => void) | null;
+  /** L'ultimo salvataggio non è riuscito */
+  unsaved: { text: string; onRetry: () => void } | null;
   /** Durante e dopo la stampa il foglio si guarda e basta: a che punto è, al posto di quanti elementi ha */
   printing?: string;
 }
 
-export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo, printing }: Props) {
+export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo, unsaved, printing }: Props) {
   const { composition, sheet, index, sources, chosen, busy } = work;
   const still = printing !== undefined;
   const area = areaOf?.(index) ?? null;
@@ -98,7 +100,7 @@ export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo,
   };
   // La fascia non copre le maniglie dell'elemento che esce in alto: passa in fondo
   const handlesTop = calm.chosen ? bounds(calm.chosen).y * scale - ROTATE_REACH : 0;
-  const low = !work.error && !!calm.chosen && handlesTop < 0 && (bounds(calm.chosen).y + bounds(calm.chosen).height) * scale < size.height * scale - ROTATE_REACH;
+  const low = !work.error && !unsaved && !!calm.chosen && handlesTop < 0 && (bounds(calm.chosen).y + bounds(calm.chosen).height) * scale < size.height * scale - ROTATE_REACH;
   const hint = gestures.active?.kind === "rotate" ? ROTATE_HINT : chosen && !gestures.active && !out ? CHOSEN_HINT : null;
 
   return (
@@ -155,7 +157,7 @@ export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo,
           </div>
         </div>
         {/* Sopra il foglio, nello spazio libero: comparendo non lo sposta e non lo rimpicciolisce */}
-        <Popover open={!!work.error || !!out} className={low ? noticeLow : notice}>
+        <Popover open={!!work.error || !!unsaved || !!out} className={low ? noticeLow : notice}>
           {work.error ? (
             <Band
               compact
@@ -163,6 +165,14 @@ export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo,
               title="Non l'ho messo sul foglio"
               text={work.error}
               secondary={[{ label: "Ho capito", onClick: work.dismissError }]}
+            />
+          ) : unsaved ? (
+            <Band
+              compact
+              tone="rosso"
+              title="Non ho salvato in Documenti"
+              text={`${unsaved.text} Riprovo alla prossima modifica.`}
+              secondary={[{ label: "Riprova", onClick: unsaved.onRetry }]}
             />
           ) : (
             out && (

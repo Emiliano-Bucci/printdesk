@@ -9,12 +9,13 @@ import { formatBytes } from "./scan";
 import { plural } from "./words";
 
 /** Le scelte sopra la lista */
-export type DocumentFilter = "tutti" | "scansioni" | "stampe";
+export type DocumentFilter = "tutti" | "scansioni" | "stampe" | "fogli";
 
 export const FILTERS: { id: DocumentFilter; label: string }[] = [
   { id: "tutti", label: "Tutti" },
   { id: "scansioni", label: "Scansioni" },
   { id: "stampe", label: "Stampe" },
+  { id: "fogli", label: "Fogli composti" },
 ];
 
 /** Da quanti giorni di calendario (ora locale): 0 oggi, 1 ieri. Il futuro conta come oggi */
@@ -46,7 +47,11 @@ function dayKey(ms: number, now: number): string {
 
 /** Una stampa archiviata (archive_print); le voci senza `kind`, di prima, sono scansioni */
 export const isPrint = (entry: ArchiveEntry) => entry.kind === "print";
-export const isScan = (entry: ArchiveEntry) => !isPrint(entry);
+/** Un foglio composto (save_composition): si riapre nella sua schermata, non nell'editor */
+export const isComposed = (entry: ArchiveEntry) => entry.kind === "composition";
+export const isScan = (entry: ArchiveEntry) => !isPrint(entry) && !isComposed(entry);
+
+const composedSheets = (entry: ArchiveEntry) => plural(entry.pages, "foglio composto", "fogli composti");
 
 /** Le copie stampate: 1 per una scansione o una stampa di una copia sola */
 export const copiesOf = (entry: ArchiveEntry) => (isPrint(entry) ? Math.max(1, entry.copies ?? 1) : 1);
@@ -63,9 +68,10 @@ export function documentTitle(entry: ArchiveEntry): string {
 /**
  * La prima riga di dettaglio di un recente della Scrivania (tavola
  * cp/scrivania): per una stampa le pagine e, se più di una, le copie ("3
- * pagine, 2 copie"); per una scansione le pagine e il formato ("2 pagine, PDF")
+ * pagine, 2 copie"); per un foglio composto quanti sono; per una scansione le pagine e il formato ("2 pagine, PDF")
  */
 export function recentDetail(entry: ArchiveEntry): string {
+  if (isComposed(entry)) return composedSheets(entry);
   const pages = plural(entry.pages, "pagina", "pagine");
   if (isPrint(entry)) {
     const copies = copiesOf(entry);
@@ -95,7 +101,9 @@ export function matchesFilter(entry: ArchiveEntry, filter: DocumentFilter): bool
     case "scansioni":
       return isScan(entry);
     case "stampe":
-      return !isScan(entry);
+      return isPrint(entry);
+    case "fogli":
+      return isComposed(entry);
   }
 }
 
@@ -136,7 +144,7 @@ export function matchesName(entry: ArchiveEntry, query: string): boolean {
 
 /** Quanti documenti ha ogni filtro, prima della ricerca: i numeri dei chip non cambiano scrivendo */
 export function filterCounts(entries: readonly ArchiveEntry[]): Record<DocumentFilter, number> {
-  const counts: Record<DocumentFilter, number> = { tutti: 0, scansioni: 0, stampe: 0 };
+  const counts: Record<DocumentFilter, number> = { tutti: 0, scansioni: 0, stampe: 0, fogli: 0 };
   for (const e of entries) {
     for (const { id } of FILTERS) if (matchesFilter(e, id)) counts[id]++;
   }
@@ -188,12 +196,16 @@ export function formatPrinted(ms: number, now: number): string {
   return `${[1, 8, 11].includes(d.getDate()) ? "l'" : "il "}${date}`;
 }
 
-/** La riga sotto il nome nel pannello: "Stampata oggi alle 10.40", "Scansionata ieri alle 9.12" */
+/**
+ * La riga sotto il nome nel pannello: "Stampata oggi alle 10.40", "Scansionata
+ * ieri alle 9.12". Di un foglio composto la data è quella dell'ultimo salvataggio
+ */
 export const whenLine = (entry: ArchiveEntry, now: number) =>
-  `${isPrint(entry) ? "Stampata" : "Scansionata"} ${formatPrinted(entry.createdAt, now)}`;
+  `${isPrint(entry) ? "Stampata" : isComposed(entry) ? "Modificato" : "Scansionata"} ${formatPrinted(entry.createdAt, now)}`;
 
-/** Sotto una scheda: "Stampa, 3 pagine", "Scansione, 1 pagina" */
-export const cardLine = (entry: ArchiveEntry) => `${isPrint(entry) ? "Stampa" : "Scansione"}, ${plural(entry.pages, "pagina", "pagine")}`;
+/** Sotto una scheda: "Stampa, 3 pagine", "Scansione, 1 pagina", "2 fogli composti" */
+export const cardLine = (entry: ArchiveEntry) =>
+  isComposed(entry) ? composedSheets(entry) : `${isPrint(entry) ? "Stampa" : "Scansione"}, ${plural(entry.pages, "pagina", "pagine")}`;
 
 /** Le righe dei dati di una scansione nel pannello */
 export function scanRows(entry: ArchiveEntry): [string, string][] {
@@ -205,6 +217,12 @@ export function scanRows(entry: ArchiveEntry): [string, string][] {
     ["Dimensione", formatBytes(entry.bytes)],
   ];
 }
+
+/** Le righe dei dati di un foglio composto nel pannello */
+export const composedRows = (entry: ArchiveEntry): [string, string][] => [
+  ["Fogli", String(entry.pages)],
+  ["Dimensione", formatBytes(entry.bytes)],
+];
 
 /** Le pagine stampate: "1-2 di 3", "Tutte e 3", "1 di 1" */
 function pagesWords(order: readonly number[], pages: number): string {

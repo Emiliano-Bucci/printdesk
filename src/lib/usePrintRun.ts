@@ -185,14 +185,18 @@ export const documentName = (files: readonly File[]): string => {
   return first;
 };
 
-/** La prima pagina da stampare, piccola, per l'archivio. null se non si disegna. */
-async function makeThumbnail(doc: PageDocument, page: number, sheet: { widthHmm: number; heightHmm: number }, look: PageLook) {
+/** Quanto è grande una miniatura dell'archivio, per un foglio di questa misura */
+export function thumbnailSize(sheet: { widthHmm: number; heightHmm: number }) {
   // I dpi a cui il lato lungo del foglio misura THUMBNAIL_LONG_SIDE pixel:
   // mezzo pixel in meno, così l'arrotondamento non lo porta oltre
   const longInches = Math.max(sheet.widthHmm, sheet.heightHmm) / 2540;
-  const dpi = (THUMBNAIL_LONG_SIDE - 0.5) / longInches;
+  return { dpi: (THUMBNAIL_LONG_SIDE - 0.5) / longInches, quality: THUMBNAIL_QUALITY };
+}
+
+/** La prima pagina da stampare, piccola, per l'archivio. null se non si disegna. */
+async function makeThumbnail(doc: PageDocument, page: number, sheet: { widthHmm: number; heightHmm: number }, look: PageLook) {
   try {
-    return await doc.render(page, { ...sheet, dpi, quality: THUMBNAIL_QUALITY }, look);
+    return await doc.render(page, { ...sheet, ...thumbnailSize(sheet) }, look);
   } catch {
     return null;
   }

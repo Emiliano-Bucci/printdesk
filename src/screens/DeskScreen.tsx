@@ -16,7 +16,7 @@ import { MovedCard } from "../components/MovedCard";
 import { MessageLine } from "../components/MessageLine";
 import { Unfold } from "../components/Reveal";
 import { blockingAlerts, describe, type Alert } from "../lib/describe";
-import { documentTitle, isPrint, recentDetail, recentWhen } from "../lib/documents";
+import { documentTitle, isPrint, isScan, recentDetail, recentWhen } from "../lib/documents";
 import { STALLED, UNREACHABLE } from "../lib/halt";
 import { fileLabel } from "../lib/scan";
 import type { ArchiveState } from "../lib/useArchive";
@@ -420,8 +420,8 @@ const recentOpener = (id: string) => `recente-${id}`;
 const reprintOpener = (id: string) => `recente-ristampa-${id}`;
 const editPrintOpener = (id: string) => `recente-modifica-${id}`;
 
-/** Il nome di un recente: il file copiato per una stampa ("relazione.pdf"), il file della scansione */
-const recentName = (entry: ArchiveEntry) => (isPrint(entry) ? documentTitle(entry) : fileLabel(entry));
+/** Il nome di un recente: il file copiato per una stampa ("relazione.pdf"), il file della scansione, il nome di un foglio composto */
+const recentName = (entry: ArchiveEntry) => (isScan(entry) ? fileLabel(entry) : documentTitle(entry));
 
 /** Un recente: 156 px con 10 di margine; scelto ha il fondo della scheda e l'anello del primario */
 const recentItem = css({

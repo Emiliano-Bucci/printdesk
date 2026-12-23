@@ -15,24 +15,27 @@ export async function openCompose(page: Page, { waiting = false, ...opts }: Para
   await expect(paperButton(page)).toBeEnabled();
 }
 
-/** La stampante non dice cosa sa fare finché non si chiama la funzione restituita. Prima di aprire l'app */
-export async function holdCapabilities(page: Page): Promise<() => Promise<void>> {
-  await page.addInitScript(() => {
+/** Il finto backend non risponde a questo comando finché non si chiama la funzione restituita. Prima di aprire l'app */
+export async function holdCommand(page: Page, held: string): Promise<() => Promise<void>> {
+  await page.addInitScript((held) => {
     type Invoke = (cmd: string, ...rest: unknown[]) => Promise<unknown>;
-    const w = window as unknown as { __TAURI_INTERNALS__?: object; letCapabilities?: () => void };
-    const gate = new Promise<void>((resolve) => (w.letCapabilities = resolve));
+    const w = window as unknown as { __TAURI_INTERNALS__?: object; letGo?: () => void };
+    const gate = new Promise<void>((resolve) => (w.letGo = resolve));
     let current: Invoke | undefined;
     // Il finto backend lo assegna due volte, la seconda avvolgendo la prima
     const hold =
       (f: Invoke): Invoke =>
       async (cmd, ...rest) => {
-        if (cmd === "printer_capabilities") await gate;
+        if (cmd === held) await gate;
         return f(cmd, ...rest);
       };
     w.__TAURI_INTERNALS__ = Object.defineProperty({}, "invoke", { configurable: true, get: () => current, set: (f: Invoke) => (current = hold(f)) });
-  });
-  return () => page.evaluate(() => (window as unknown as { letCapabilities: () => void }).letCapabilities());
+  }, held);
+  return () => page.evaluate(() => (window as unknown as { letGo: () => void }).letGo());
 }
+
+/** La stampante non dice cosa sa fare finché non si chiama la funzione restituita */
+export const holdCapabilities = (page: Page) => holdCommand(page, "printer_capabilities");
 
 export const composeInput = (page: Page) => page.getByLabel("Aggiungi un file al foglio");
 export const sheetStage = (page: Page) => page.getByRole("region", { name: "Foglio", exact: true });

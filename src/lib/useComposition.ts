@@ -96,6 +96,8 @@ export interface CompositionState {
   dismissError: () => void;
   /** Lascia tutto e chiude i file: resta un foglio vuoto */
   clear: () => void;
+  /** Al posto di quello che c'è, questa composizione con i suoi file già aperti: la storia riparte da qui */
+  load: (composition: Composition, sources: ReadonlyMap<string, OpenSource>) => void;
 }
 
 /** Non `crypto.randomUUID`: manca dove la pagina non conta come sicura, e l'app si apre da `tauri://` */
@@ -104,10 +106,10 @@ const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =
 /** I file che servono ancora: anche quelli degli elementi che Annulla e Ripeti possono riportare */
 const neededSources = (h: History<Composition>) => new Set([...h.past, h.present, ...h.future].flatMap((c) => [...usedSources(c)]));
 
-const blank = () => startHistory(startComposition(FIRST_PAPER, newId()));
+const blank = () => startComposition(FIRST_PAPER, newId());
 
 export function useComposition(): CompositionState {
-  const [history, setHistory] = useState(blank);
+  const [history, setHistory] = useState(() => startHistory(blank()));
   const historyRef = useRef(history);
   historyRef.current = history;
   const composition = history.present;
@@ -293,17 +295,20 @@ export function useComposition(): CompositionState {
     sourcesRef.current = new Map();
   }, []);
   useEffect(() => letGo, [letGo]);
-  const clear = useCallback(() => {
-    letGo();
-    setSources(sourcesRef.current);
-    const next = blank();
-    setHistory(next);
-    setSelected(next.present.sheets[0].id);
-    setChosenId(null);
-    setAsking(null);
-    setOpening(false);
-    setError(null);
-  }, [letGo]);
+  const load = useCallback<CompositionState["load"]>(
+    (next, files) => {
+      letGo();
+      keepSources(files);
+      setHistory(startHistory(next));
+      setSelected(next.sheets[0].id);
+      setChosenId(null);
+      setAsking(null);
+      setOpening(false);
+      setError(null);
+    },
+    [letGo, keepSources],
+  );
+  const clear = useCallback(() => load(blank(), new Map()), [load]);
 
   return useMemo(
     () => ({
@@ -350,7 +355,8 @@ export function useComposition(): CompositionState {
       error,
       dismissError: () => setError(null),
       clear,
+      load,
     }),
-    [composition, sheet, sheets, index, chosen, sources, history, edit, endGesture, adjust, addFiles, open, inUse, asking, placeAsked, cancelAsked, opening, error, clear],
+    [composition, sheet, sheets, index, chosen, sources, history, edit, endGesture, adjust, addFiles, open, inUse, asking, placeAsked, cancelAsked, opening, error, clear, load],
   );
 }

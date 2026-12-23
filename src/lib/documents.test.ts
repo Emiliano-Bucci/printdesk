@@ -2,7 +2,7 @@ import { describe as suite, expect, it } from "vitest";
 import type { ArchiveEntry } from "../api";
 import { daysAgo, dayLabel, filterCounts, groupByDay, matchesName, visibleDocuments } from "./documents";
 import { isNameTaken, isValidDocumentName } from "./documents";
-import { cardLine, copiesOf, documentTitle, formatPrinted, isScan, printSettingsRows, scanRows, whenLine } from "./documents";
+import { cardLine, composedRows, copiesOf, documentTitle, formatPrinted, isScan, printSettingsRows, scanRows, whenLine } from "./documents";
 import { usageSize } from "./documents";
 import { recentDetail, recentWhen } from "./documents";
 import type { PrintRecord } from "./printRecord";
@@ -93,7 +93,7 @@ suite("ricerca e filtri", () => {
   });
 
   it("i conteggi dei filtri: Tutti, Scansioni e Stampe, senza Questa settimana", () => {
-    expect(filterCounts(all)).toEqual({ tutti: 6, scansioni: 6, stampe: 0 });
+    expect(filterCounts(all)).toEqual({ tutti: 6, scansioni: 6, stampe: 0, fogli: 0 });
   });
 
   it("filtro e ricerca insieme, dalla più recente", () => {
@@ -179,7 +179,7 @@ suite("stampe nell'archivio", () => {
   });
 
   it("i chip contano scansioni e stampe secondo kind, e il filtro Stampe mostra solo le stampe", () => {
-    expect(filterCounts(docs)).toEqual({ tutti: 4, scansioni: 2, stampe: 2 });
+    expect(filterCounts(docs)).toEqual({ tutti: 4, scansioni: 2, stampe: 2, fogli: 0 });
     expect(visibleDocuments(docs, { filter: "stampe", query: "" }).map((e) => e.name)).toEqual(["relazione", "foto-mare"]);
     expect(visibleDocuments(docs, { filter: "scansioni", query: "" }).map((e) => e.name)).toEqual(["Bolletta luce", "Ricetta nonna"]);
   });
@@ -304,6 +304,24 @@ suite("lo spazio delle copie delle stampe", () => {
     expect(usageSize(1_293_942_784)).toBe("1.234 MB");
     expect(usageSize(1000 * MB)).toBe("1.000 MB");
     expect(usageSize(1_234_567 * MB)).toBe("1.234.567 MB");
+  });
+});
+
+suite("un foglio composto", () => {
+  const composed: ArchiveEntry = { ...entry("Inviti", at(15, 10, 40)), files: ["composizioni/1-1/composizione.json"], kind: "composition", pages: 2 };
+
+  it("ha il suo filtro, e non è né una scansione né una stampa", () => {
+    const docs = [composed, entry("Bolletta", at(14, 9)), printEntry("relazione", at(14, 10))];
+    expect(filterCounts(docs)).toEqual({ tutti: 3, scansioni: 1, stampe: 1, fogli: 1 });
+    expect(visibleDocuments(docs, { filter: "fogli", query: "" })).toEqual([composed]);
+  });
+
+  it("si dice con il suo nome, quanti fogli ha e quando si è modificato", () => {
+    expect(documentTitle(composed)).toBe("Inviti");
+    expect(cardLine(composed)).toBe("2 fogli composti");
+    expect(recentDetail({ ...composed, pages: 1 })).toBe("1 foglio composto");
+    expect(whenLine(composed, NOW)).toBe("Modificato oggi alle 10.40");
+    expect(composedRows({ ...composed, bytes: 0 })[0]).toEqual(["Fogli", "2"]);
   });
 });
 

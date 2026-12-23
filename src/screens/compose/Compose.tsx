@@ -1,15 +1,15 @@
 // Il foglio da comporre (tavole design/proposte-ux/componi/vuoto.html e stampa.html), a finestra intera come
 // l'editor: a sinistra i fogli, al centro quello che si guarda con i suoi elementi, a destra il pannello.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { css } from "../../../styled-system/css";
 import { DropCover } from "../../components/DropCover";
 import { Dialog } from "../../components/Reveal";
 import { openSheets } from "../../lib/composeSheet";
-import { MAX_SHEETS, setPaper, sheetSize, type AreaOf } from "../../lib/composition";
+import { MAX_SHEETS, setPaper, sheetSize, usedSources, type AreaOf } from "../../lib/composition";
 import { documentTitle } from "../../lib/documents";
 import { FILE_ACCEPT } from "../../lib/imageSize";
-import { paperSize, printableArea, type MediaChoice, type PrintSettings } from "../../lib/printOptions";
-import type { SavedPrinter } from "../../lib/storage";
+import { choicesFor, defaultSettings, paperSize, printableArea, type MediaChoice, type PrintSettings } from "../../lib/printOptions";
+import { loadPrintSettings, type SavedPrinter } from "../../lib/storage";
 import { readEntry, type ArchiveState } from "../../lib/useArchive";
 import type { BorderlessState } from "../../lib/useBorderless";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
@@ -20,6 +20,7 @@ import type { PrinterStatusState } from "../../lib/usePrinterStatus";
 import type { PrintRun } from "../../lib/usePrintRun";
 import type { ScannerState } from "../../lib/useScanner";
 import { usePrintSettings } from "../../lib/usePrintSettings";
+import type { SavedSheets } from "../../lib/useSavedSheets";
 import { plural } from "../../lib/words";
 import { DocHead } from "../editor/DocHead";
 import { panel } from "../editor/panels/PrintPanel";
@@ -32,16 +33,21 @@ import { PickDocument } from "./PickDocument";
 import { PickPages } from "./PickPages";
 import { SheetStrip } from "./SheetStrip";
 import { Stage } from "./Stage";
+import { UnsavedQuestion } from "./UnsavedQuestion";
 
 /** Il margine che una stampante con i bordi non raggiunge, finché la nostra non dice il suo */
 const MARGIN_MM = 3;
 
-const UNTITLED = "Foglio senza titolo";
+/** In fondo al dettaglio sotto il nome (tavole componi) */
+const SAVED_WORDS: Record<SavedSheets["status"], string | null> = { new: null, pending: "sto salvando", saved: "salvato", failed: "non salvato" };
 
 const paperOf = (m: MediaChoice) => ({ media: m.keyword, width: m.widthHmm / 100, height: m.heightHmm / 100 });
 
 export function Compose({
   work,
+  saved,
+  leaving,
+  unsaved,
   printer,
   run,
   archive,
@@ -54,6 +60,12 @@ export function Compose({
 }: {
   /** La composizione aperta: la tiene Shell, perché durante la stampa si può uscire e tornare */
   work: CompositionState;
+  /** Il suo documento in Documenti */
+  saved: SavedSheets;
+  /** Si salva e poi si chiude */
+  leaving: boolean;
+  /** Lasciandolo non si è salvato: cosa fare */
+  unsaved: { onStay: () => void; onRetry: () => Promise<void>; onLeave: () => void } | null;
   printer: SavedPrinter;
   run: PrintRun;
   archive: ArchiveState;
@@ -71,21 +83,34 @@ export function Compose({
   }, [ensure, blocked]);
   // Una stampa partita dall'editor o dalla Fotocopia non si vede qui
   const view = runView(run, state, !!run.info?.composed);
-  const print = usePrintSettings(caps, borderless, !blocked && !view?.running);
+  // Un foglio già cominciato (riaperto da Documenti, o lasciato durante la stampa) porta la sua carta, al posto di
+  // quella delle impostazioni finché l'utente non le tocca. Uno nuovo prende la loro
+  const [ownMedia, setOwnMedia] = useState(() => {
+    const started = saved.status !== "new" || !!work.undo || usedSources(work.composition).size > 0;
+    return started ? work.composition.paper.media : null;
+  });
+  const { caps: can } = caps;
+  const own = useMemo(
+    () => (ownMedia && can ? { ...defaultSettings(choicesFor(can), loadPrintSettings()), media: ownMedia } : null),
+    [ownMedia, can],
+  );
+  const print = usePrintSettings(caps, borderless, !blocked && !view?.running, own, () => setOwnMedia(null));
   const { settings, choices, media } = print;
   const [duplex, confirmDuplex] = useDuplexSetup(printer);
   const [answers, setAnswers] = useAnswers();
   const { composition, edit, adjust } = work;
+  const { adapt } = saved;
 
   // La carta si sceglie nel pannello, con le altre impostazioni, e i fogli la seguono. La prima arriva con le
   // capacità della stampante: non l'ha scelta l'utente, e non si annulla
   const adopted = useRef(false);
   useLayoutEffect(() => {
     if (!media) return;
-    const follow = adopted.current ? edit : adjust;
+    // Quella di un foglio riaperto cambia solo se la stampante non la offre: finché non lo si tocca non si salva
+    const follow = adopted.current ? edit : ownMedia ? adapt : adjust;
     adopted.current = true;
     follow((c) => setPaper(c, paperOf(media)));
-  }, [media, edit, adjust]);
+  }, [media, edit, adjust, adapt, ownMedia]);
   // Annullando un cambio di carta torna indietro anche l'impostazione, con il tipo e i margini che aveva quella
   // carta: «Senza bordi» li cambia insieme
   const seen = useRef(new Map<string, Pick<PrintSettings, "mediaType" | "borderless">>());
@@ -126,7 +151,7 @@ export function Compose({
     work.choose(null);
     const files = new Map([...work.sources].map(([id, s]) => [id, s.file]));
     run.startSheets({
-      name: UNTITLED,
+      name: saved.name,
       sheets: count,
       open: () => openSheets(composition, files, (upsideDown) => (upsideDown ? areaUpsideDown : area)),
       settings,
@@ -156,7 +181,7 @@ export function Compose({
   const surface = useRef<HTMLDivElement>(null);
   const leaveTo = (to: typeof addRef | typeof surface) => to.current?.focus({ preventScroll: true });
   // Sotto una finestra il foglio non riceve altro
-  const covered = picking || scanning || !!work.asking;
+  const covered = picking || scanning || !!work.asking || !!unsaved;
   const free = !view && !work.opening && !covered;
   const dragging = useFileDrop(free, add);
   useEffect(() => {
@@ -172,11 +197,11 @@ export function Compose({
   return (
     <main aria-label="Componi un foglio" className={layout}>
       <DocHead
-        name={(view && run.info?.fileName) ?? UNTITLED}
+        name={(view && run.info?.fileName) ?? saved.name}
         detail={
           view
             ? [run.info?.summary, view.stopped].filter(Boolean).join(" · ")
-            : [plural(count, "foglio", "fogli"), media && paperSize(media)].filter(Boolean).join(", ")
+            : [plural(count, "foglio", "fogli"), media && paperSize(media), leaving && saved.status === "pending" ? "salvo e chiudo" : SAVED_WORDS[saved.status]].filter(Boolean).join(", ")
         }
         printing={!!view?.running}
         onClose={onClose}
@@ -196,12 +221,13 @@ export function Compose({
           locked={locked}
           undo={view ? null : travel(work.undo)}
           redo={view ? null : travel(work.redo)}
+          unsaved={saved.error ? { text: saved.error, onRetry: () => void saved.flush() } : null}
           printing={view ? underPreviewText(view.rs, !!view.halt) : undefined}
         />
       )}
       {view ? (
         <aside aria-label="Pannello" className={panel}>
-          <RunSide view={view} state={state} documentName={UNTITLED} answers={answers} onDone={onClose} blocked={blocked} />
+          <RunSide view={view} state={state} documentName={saved.name} answers={answers} onDone={onClose} blocked={blocked} />
         </aside>
       ) : (
         <ComposePanel
@@ -270,6 +296,18 @@ export function Compose({
               work.addScan(files, how, room);
             }}
           />
+        </Dialog>
+        <Dialog open={!!unsaved}>
+          {unsaved && (
+            <UnsavedQuestion
+              reason={saved.error}
+              {...unsaved}
+              onStay={() => {
+                unsaved.onStay();
+                leaveTo(surface);
+              }}
+            />
+          )}
         </Dialog>
         <Dialog open={!!work.asking}>
           {work.asking && (
