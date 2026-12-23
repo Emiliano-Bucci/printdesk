@@ -22,7 +22,7 @@ import { Segmented, type SegmentOption } from "../../../components/Segmented";
 import { formatRange } from "../../../lib/pageRange";
 import { CROP_DPI, shownTurns, type PageDocument, type PageSize } from "../../../lib/pages";
 import { withCause } from "../../../lib/scan";
-import { croppedName, saveFailure, saveName } from "../../../lib/useArchive";
+import { changedName, croppedName, saveFailure, saveName } from "../../../lib/useArchive";
 import type { EditorDraft } from "../../../lib/usePrintDraft";
 import { buttonPrimaryRaw, Spinner } from "../../../ui";
 import { panelBody, panelContent, panelFooter, Row } from "./MoreOptions";
@@ -220,11 +220,17 @@ export function useDocSave(
   const toDocuments = async (saved: () => void) => {
     const target = replace && source ? source.id : null;
     // Un documento di Documenti ritagliato (scansione, PDF, foto) diventa
-    // "<nome> ritagliato", accanto all'originale con lo stesso nome. Un file
-    // dal Mac non ha un originale in Documenti: tiene il suo nome
-    const name = cropped && source ? croppedName(files, docName) : saveName(files, docName);
-    const entry = await columnJpegs(draft, sheet).then(
-      (jpegs) => (target ? onReplacePages(target, CROP_DPI, jpegs) : onSavePages(name, CROP_DPI, jpegs, format)),
+    // "<nome> ritagliato", e con le pagine riordinate o girate "<nome>
+    // modificato": non si confonde con l'originale, che resta lì accanto. Un
+    // file dal Mac non ha un originale in Documenti: tiene il suo nome
+    const nameOf = async () => {
+      if (!source) return saveName(files, docName);
+      if (cropped) return croppedName(files, docName);
+      const turned = draft.doc ? Object.keys(await shownTurns(draft.doc, draft.turns, sheet)).length > 0 : false;
+      return turned || isReordered(draft) ? changedName(files, docName) : saveName(files, docName);
+    };
+    const entry = await Promise.all([columnJpegs(draft, sheet), nameOf()]).then(
+      ([jpegs, name]) => (target ? onReplacePages(target, CROP_DPI, jpegs) : onSavePages(name, CROP_DPI, jpegs, format)),
       (e: unknown) => saveFailure(e),
     );
     if (typeof entry === "string") return finish(entry, true);

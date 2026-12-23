@@ -512,13 +512,13 @@ File toccati fuori dal perimetro dei task, per tenere uniti i test e il codice c
 
 ## Dopo la run
 Non lo fa la run: lo fa la sessione che l'ha lanciata, quando T23 è verde e l'utente ha visto il confronto fra app e tavole.
-Fatto il 2026-12-22, con due differenze da quello che c'è scritto qui sotto: `img/lago.jpg` e `img/mare.jpg` restano, perché le usano le tavole di `cp/`; nel canvas resta anche la pagina «Tema», con le due proposte del selettore. Tolto anche il font Fredoka.
+Fatto il 2026-12-22, con due differenze da quello che c'è scritto qui sotto: `img/lago.jpg` e `img/mare.jpg` restano, perché le usano le tavole di `cp/`; nel canvas la pagina «Tema», con le due proposte del selettore, è rimasta fino al giro di pulizie dello stesso giorno. Tolto anche il font Fredoka.
 - Nel canvas Design (artifact `626fedb7-bd3b-4557-8da3-fd296cee0077`) si tolgono le tavole vecchie (pagine Scrivania, Editor, Documenti, Stampante e Rifacimento, con le loro note) e le tavole delle pagine «Contro-proposta» e «Contro-proposta, scura» si spostano nelle pagine per area, ogni tavola chiara con la sua scura accanto: Scrivania (con Ricerca e Fotocopia), Editor (con Stampa in corso, Ritaglio e Scansione), Documenti, Stampante; le tavole Sistema, Stati e Palette, chiare e scure, vanno nella pagina «Logo e colori» con il logo Mirtillo di T35. Le due pagine «Contro-proposta» poi spariscono.
 - Nel repo si tolgono i mockup superati di `design/proposte-ux/` (da `b1` a `b10`, `stile.css`, `icone.js`, `img/`, `screenshot/`, `index.html`) e i documenti che li descrivono vengono aggiornati, così `design/proposte-ux/cp/` resta l'unico riferimento.
 
 ## Autorizzazioni
 - commit su branch: sì (branch `claude/contro-proposta`, da `main`)
-- push branch claude/contro-proposta: no
+- push branch claude/contro-proposta: sì
 - PR/merge/release: chiedi a fine piano
 
 ## Domande aperte

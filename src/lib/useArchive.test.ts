@@ -5,7 +5,7 @@ import type { ArchiveEntry } from "../api";
 import * as api from "../api";
 import { describe, expect, it } from "vitest";
 import { MAX_NAME_BYTES, isValidDocumentName } from "./documents";
-import { croppedName } from "./useArchive";
+import { changedName, croppedName } from "./useArchive";
 import { useArchive } from "./useArchive";
 
 vi.mock("../api", async (importOriginal) => {
@@ -21,6 +21,13 @@ vi.mock("../api", async (importOriginal) => {
 });
 
 const file = (name: string) => new File(["x"], name);
+
+describe("changedName", () => {
+  it("aggiunge «modificato» al nome del documento", () => {
+    expect(changedName([file("x.pdf")], "Scansione 2026-12-15 09.40")).toBe("Scansione 2026-12-15 09.40 modificato");
+    expect(changedName([file("relazione.pdf")])).toBe("relazione modificato");
+  });
+});
 
 describe("croppedName", () => {
   it("toglie l'estensione e aggiunge ritagliato", () => {

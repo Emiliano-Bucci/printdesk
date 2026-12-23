@@ -145,7 +145,8 @@ export const printName = (file: File) => documentName([file]).replace(/\.[^.]+$/
 export const saveFailure = (e: unknown) => failure("Non ho salvato in Documenti", e);
 
 const CROPPED = " ritagliato";
-/** Caratteri del nome da cui si parte: con CROPPED resta sotto gli 80 caratteri di safe_name (archive/names.rs) */
+const CHANGED = " modificato";
+/** Caratteri del nome da cui si parte: con CROPPED o CHANGED resta sotto gli 80 caratteri di safe_name (archive/names.rs) */
 const CROPPED_BASE_CHARS = 60;
 const utf8 = new TextEncoder();
 
@@ -174,6 +175,8 @@ export function saveName(files: readonly File[], name?: string | null, suffix = 
 
 /** Il nome del documento ritagliato da salvare come nuovo: "<nome del documento> ritagliato" (vedi saveName) */
 export const croppedName = (files: readonly File[], name?: string | null) => saveName(files, name, CROPPED);
+/** Il nome del documento con le pagine riordinate o girate da salvare come nuovo: "<nome del documento> modificato" (vedi saveName) */
+export const changedName = (files: readonly File[], name?: string | null) => saveName(files, name, CHANGED);
 
 export function useArchive(): ArchiveState {
   const [entries, setEntries] = useState<ArchiveEntry[] | null>(null);

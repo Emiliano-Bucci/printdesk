@@ -27,7 +27,7 @@ import { useIncoming } from "../lib/useIncoming";
 import { usePrintDraft, type DocumentPages, type EditorDraft } from "../lib/usePrintDraft";
 import { usePrinterDetails } from "../lib/usePrinterDetails";
 import { usePrinterStatus } from "../lib/usePrinterStatus";
-import { usePrintRun, type PrintRequest } from "../lib/usePrintRun";
+import { usePrintRun, type PrintRequest, type TestSheet } from "../lib/usePrintRun";
 import { openSaved, releaseSheets, useSavedSheets } from "../lib/useSavedSheets";
 import { useScanner } from "../lib/useScanner";
 import { CopySheet } from "./CopySheet";
@@ -373,6 +373,14 @@ export function Shell(props: {
   // ritaglio dopo quello non è salvato, e un documento arrivato non lo butta
   const [savedCrops, setSavedCrops] = useState<EditorDraft["crops"] | null>(null);
   const unsavedCrop = Object.keys(draft.crops).length > 0 && draft.crops !== savedCrops;
+  // I ritagli usciti tutti con una stampa finita: chiudendo dopo, non si
+  // chiede niente. Annullata o fallita, il ritaglio resta da salvare
+  const [printedCrops, setPrintedCrops] = useState<EditorDraft["crops"] | null>(null);
+  const cropsInRun = useRef<EditorDraft["crops"] | null>(null);
+  const printed = run.state?.phase === "done";
+  useEffect(() => {
+    if (printed && cropsInRun.current) setPrintedCrops(cropsInRun.current);
+  }, [printed]);
   const scanPages = scanMode && (scanning || draft.files.length > 0);
   // Una stampa, una copia, una scansione con le sue pagine o la ricerca della
   // stampante (canChoose) non si interrompono, né il foglio che si sta componendo;
@@ -405,7 +413,20 @@ export function Shell(props: {
   useEffect(() => {
     if (arrived && !arrivedWaits) openArrived();
   }, [arrived, arrivedWaits, openArrived]);
-  const editorRun = copyDoc ? { ...run, start: (request: PrintRequest) => run.start({ ...request, archive: false }) } : run;
+  const editorRun = {
+    ...run,
+    start: (request: PrintRequest) => {
+      // Una pagina ritagliata ma esclusa non è uscita
+      const allOut = Object.keys(draft.crops).every((n) => request.order.includes(Number(n)));
+      cropsInRun.current = allOut ? draft.crops : null;
+      return run.start(copyDoc ? { ...request, archive: false } : request);
+    },
+    // Il foglio di prova finisce anche lui con "done", ma non stampa il documento
+    startTestSheet: (sheet: TestSheet) => {
+      cropsInRun.current = null;
+      return run.startTestSheet(sheet);
+    },
+  };
   const cropFirst = cropFile !== null && draft.files[0] === cropFile;
   const croppedFirst = useCallback(() => setCropFile(null), []);
   const autoPrint = autoFile !== null && draft.files.length === 1 && draft.files[0] === autoFile;
@@ -564,10 +585,14 @@ export function Shell(props: {
           onReplacePages={archive.replacePages}
           source={archived && draft.files[0] === archived.file ? archived : undefined}
           onSaved={setSavedCrops}
-          // Solo il ritaglio non salvato fa aspettare il documento arrivato a
-          // editor aperto: lo si può aprire subito, lasciando il ritaglio
           onCompose={composePages}
+          // Solo il ritaglio non salvato fa aspettare il documento arrivato a
+          // editor aperto: dopo la conferma lo si può aprire lasciando il ritaglio
           onOpenArrived={arrived && unsavedCrop && !busyElsewhere ? openArrived : undefined}
+          // Durante una stampa, o con una da riprendere, Chiudi tiene il documento
+          losesCrop={unsavedCrop && draft.crops !== printedCrops && !printing && !resumable}
+          // La scansione di una fotocopia non è in Documenti: chiudendo si perde anche lei
+          unsavedScan={copyDoc}
           cropFirst={cropFirst}
           onCropFirst={croppedFirst}
           scan={scanMode ? { scanner, blocked: printing ? "Non durante una stampa" : undefined, onSaved: leaveScanMode } : undefined}

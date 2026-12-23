@@ -19,6 +19,7 @@
 // il foglio e la copia continua nella pillola. Alla fine «Sono uscite N
 // copie», «Un'altra copia» e «Fatto».
 import type { Page } from "@playwright/test";
+import { editorClose } from "./aiuti/editor";
 import {
   backend,
   copyTile,
@@ -212,6 +213,12 @@ test("fotocopia-vedere-prima: con Fammela vedere prima il foglio si chiude e l'e
   await expect(cropHeading(page)).toHaveCount(0);
   await expect(printButton(page)).toHaveText("Stampa 1 pagina", { timeout: 10_000 });
   await expect(printButton(page)).toBeEnabled();
+  // La scansione della fotocopia non è in Documenti: Chiudi dice che si perde anche lei
+  await editorClose(page).click();
+  const question = page.getByRole("alertdialog", { name: "Chiudere senza salvare?" });
+  await expect(question).toHaveAccessibleDescription("Il foglio scansionato e il suo ritaglio non sono in Documenti: chiudendo si perdono.");
+  await question.getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(question).toHaveCount(0);
   await printButton(page).click();
   await expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
 

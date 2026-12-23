@@ -11,7 +11,8 @@ export type BandTone = "rosso" | "ambra" | "blu" | "verde";
 
 export interface BandAction {
   label: string;
-  onClick: () => void;
+  /** Riceve il pulsante premuto: chi apre una domanda ci riporta il fuoco */
+  onClick: (button: HTMLElement) => void;
   icon?: LucideIcon;
   /** Il comando è partito: lo spinner al posto dell'icona, e spento */
   busy?: boolean;
@@ -94,7 +95,7 @@ function ActionButton({ action, primary, roomy, compact }: { action: BandAction;
       className={primary ? (roomy ? primaryRoomy : primaryButton) : secondary}
       data-part={primary ? "primary" : undefined}
       data-opener={action.opener}
-      onClick={action.onClick}
+      onClick={(e) => action.onClick(e.currentTarget)}
       disabled={action.disabled || action.busy}
     >
       {action.busy ? <Spinner size={14} /> : Icon && <Icon size={15} strokeWidth={2} aria-hidden="true" />}

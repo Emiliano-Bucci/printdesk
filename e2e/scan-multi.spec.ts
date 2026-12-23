@@ -45,6 +45,7 @@ import {
   zoneWord,
   type ScenarioName,
 } from "./fixtures";
+import { editorClose } from "./aiuti/editor";
 import { firstSheetWaiting } from "./aiuti/stampa";
 
 /** Il titolo del pannello, "Scansiona più pagine" */
@@ -547,12 +548,6 @@ test("scansione-al-massimo-40-pagine: con 40 pagine nella colonna Un'altra pagin
 }) => {
   test.setTimeout(120_000);
   await openScanMode(page, "alimentatore-40-fogli");
-  // Le 40 pagine arrivano come un PDF solo (tempScanPdf), non come 40 JPEG:
-  // così la colonna non incontra il limite di 20 file di openDocuments, che
-  // non è di T7, e quello che si prova è il limite di MAX_SAVED_PAGES
-  await page.evaluate(() => {
-    window.__e2e.tempScanPdf = true;
-  });
   await option(page, "Da dove", "Alimentatore").click();
   await expect(option(page, "Da dove", "Alimentatore")).toHaveAttribute("aria-pressed", "true");
 
@@ -568,6 +563,45 @@ test("scansione-al-massimo-40-pagine: con 40 pagine nella colonna Un'altra pagin
   // Fatto acceso: le 40 pagine si salvano
   await expect(doneButton(page, 40)).toBeEnabled();
   expect(await callsOf(page, "save_pages")).toBe(0);
+});
+
+// ——— Chiudi con pagine non salvate ———
+
+const closeQuestion = (page: Page) => page.getByRole("alertdialog", { name: "Chiudere senza salvare?" });
+
+test("scansione-chiudi: con pagine non salvate Chiudi chiede, Annulla ed Esc le tengono, la conferma le lascia", async ({ page }) => {
+  await openScanMode(page);
+  await scanButton(page).click();
+  await expect(pageLabels(page)).toHaveText(["1"], { timeout: 10_000 });
+  await expect(anotherButton(page)).toBeEnabled({ timeout: 10_000 });
+
+  await editorClose(page).click();
+  await expect(closeQuestion(page)).toBeFocused();
+  await expect(closeQuestion(page)).toHaveAccessibleDescription("La pagina scansionata non è in Documenti: chiudendo si perde.");
+  await closeQuestion(page).getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(closeQuestion(page)).toHaveCount(0);
+  await expect(editorClose(page)).toBeFocused();
+
+  await anotherButton(page).click();
+  await expect(pageLabels(page)).toHaveText(["1", "2"], { timeout: 10_000 });
+  await expect(anotherButton(page)).toBeEnabled({ timeout: 10_000 });
+  await editorClose(page).click();
+  await expect(closeQuestion(page)).toHaveAccessibleDescription("Le 2 pagine scansionate non sono in Documenti: chiudendo si perdono.");
+  await page.keyboard.press("Escape");
+  await expect(closeQuestion(page)).toHaveCount(0);
+  await expect(pageLabels(page)).toHaveText(["1", "2"]);
+
+  await editorClose(page).click();
+  await closeQuestion(page).getByRole("button", { name: "Chiudi senza salvare", exact: true }).click();
+  await expect(desk(page)).toBeVisible();
+  expect(await callsOf(page, "save_pages"), "chiudere non salva").toBe(0);
+});
+
+test("scansione-chiudi: senza pagine Chiudi non chiede niente", async ({ page }) => {
+  await openScanMode(page);
+  await editorClose(page).click();
+  await expect(desk(page)).toBeVisible();
+  await expect(closeQuestion(page)).toHaveCount(0);
 });
 
 // T7/AC5 del lotto di allora. Da T6 (contro-proposta) la barra stretta non

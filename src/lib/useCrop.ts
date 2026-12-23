@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyRatio, MAX_STRAIGHTEN, measureMm, rotate90, straighten, type Ratio, type Rect, type Size, type Turn } from "./crop";
 import type { Edges, EdgesRequest, EdgesResponse, Point } from "./edges";
-import { cropImage, pageImage, type PageDocument } from "./pages";
+import { cropImage, pageImage, shownTurns, type PageDocument, type PageSize } from "./pages";
 
 const MM_PER_INCH = 25.4;
 /** Il passo delle frecce sul cursore di Raddrizza, in gradi */
@@ -218,9 +218,10 @@ async function findSheet(image: ImageBitmap): Promise<Edges> {
 
 /**
  * Il ritaglio della pagina `page` di `doc`, che parte girata di `turns` quarti
- * come nell'anteprima. Appena la pagina è pronta si cercano i bordi del foglio.
+ * come nell'anteprima sul foglio `paper`: una pagina orizzontale raddrizzata lì
+ * parte dritta (shownTurns). Appena la pagina è pronta si cercano i bordi del foglio.
  */
-export function useCrop(doc: PageDocument | null, page: number | null, turns: number): CropView {
+export function useCrop(doc: PageDocument | null, page: number | null, turns: number, paper: PageSize | null = null): CropView {
   const [phase, setPhase] = useState<CropView["phase"]>("loading");
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<CropSource | null>(null);
@@ -230,8 +231,10 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
   const sourceRef = useRef<CropSource | null>(null);
   const geometryRef = useRef<Geometry | null>(null);
   geometryRef.current = geometry;
-  const startTurns = useRef(turns);
-  startTurns.current = turns;
+  // Come si vede nell'anteprima quando il ritaglio si apre; reset() ci torna
+  const startTurns = useRef(0);
+  const shown = useRef({ turns, paper });
+  shown.current = { turns, paper };
   // I bordi trovati: ci si torna senza cercarli di nuovo
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // Si è già scelto qualcosa: la ricerca che finisce non lo cambia
@@ -271,6 +274,7 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
     setSearched("no");
     void (async () => {
       const drawn = await pageImage(doc, page, ctrl.signal);
+      const start = await shownTurns(doc, { [page]: shown.current.turns }, shown.current.paper);
       const decoded = await createImageBitmap(drawn.jpeg);
       if (ctrl.signal.aborted) {
         decoded.close();
@@ -281,7 +285,8 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
       const src: CropSource = { url, width: decoded.width, height: decoded.height, dpi: drawn.dpi };
       bitmap.current = decoded;
       sourceRef.current = src;
-      const g = wholePage(src, ((startTurns.current % 4) + 4) % 4);
+      startTurns.current = start[page] ?? 0;
+      const g = wholePage(src, startTurns.current);
       geometryRef.current = g;
       setSource(src);
       setGeometry(g);
@@ -377,7 +382,7 @@ export function useCrop(doc: PageDocument | null, page: number | null, turns: nu
     const src = sourceRef.current;
     if (!src) return;
     touched.current = true;
-    const g = wholePage(src, ((startTurns.current % 4) + 4) % 4);
+    const g = wholePage(src, startTurns.current);
     geometryRef.current = g;
     setGeometry(g);
   }, []);

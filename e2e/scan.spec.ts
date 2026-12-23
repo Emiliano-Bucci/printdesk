@@ -7,7 +7,7 @@
 import type { Page } from "@playwright/test";
 import type { CommandError } from "../src/api";
 import { anotherPageButton, jamAfterTwo, openScanMode, scanBand, scanGlassPages, scanPageLabels, secondPageUnderway } from "./aiuti/scansione";
-import { giraPagina, pagineUscite, quarti, tieniBuste } from "./aiuti/salva";
+import { giraPagina, pagineUscite, quarti, ritagliaPagina, tieniBuste } from "./aiuti/salva";
 import { leggibilita } from "./contrasto";
 import {
   backend,
@@ -563,7 +563,15 @@ test("scansione: salvata — la fascia verde con Apri in Documenti", async ({ pa
     await page.waitForTimeout(300);
     expect(await leggibilita(page, saved), colorScheme).toEqual([]);
   }
-  await saved.getByRole("button", { name: "Apri in Documenti" }).click();
+  // Con un ritaglio non salvato chiede prima di lasciarlo
+  await ritagliaPagina(page);
+  const open = saved.getByRole("button", { name: "Apri in Documenti" });
+  await open.click();
+  const question = page.getByRole("alertdialog", { name: "Chiudere senza salvare?" });
+  await question.getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(open).toBeFocused();
+  await open.click();
+  await question.getByRole("button", { name: "Chiudi senza salvare", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Documenti", exact: true })).toBeVisible();
   await expect(docCards(page).first()).toContainText(name);
 });

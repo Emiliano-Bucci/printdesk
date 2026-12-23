@@ -143,7 +143,7 @@ Sparisce la riga «Altre opzioni»: Pagine, Margini, Qualità e Fronte e retro d
 - Testi: «È arrivato un documento dal Mac» con cosa fare e «Apri il documento arrivato»
 - Layout: riquadro in cima al pannello, sopra le schede
 - Componenti: riquadro `zone` con un pulsante di solo testo
-- Stati: «Apri il documento arrivato» lo apre subito e lascia il ritaglio non salvato
+- Stati: «Apri il documento arrivato» chiede conferma («Aprire il documento arrivato?», vedi «Chiudere senza salvare» in `scansione.md`) e, dato il sì, lo apre lasciando il ritaglio non salvato
 - Test: editor: pronto e altre opzioni
 - Screenshot: editor-documento-arrivato
 

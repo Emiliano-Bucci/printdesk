@@ -36,8 +36,10 @@ import {
   waitCropStopped,
   whiteOnWhite,
 } from "./aiuti/ritaglio";
+import { editorClose } from "./aiuti/editor";
+import { cancelRun, printTestSheet, runPanel } from "./aiuti/stampa";
 import { leggibilita } from "./contrasto";
-import { A4_300DPI, editorTitle, expect, openPrint, printButton, sentPages, test, titleBar } from "./fixtures";
+import { A4_300DPI, editorTitle, expect, holdJobs, openPrint, printButton, sentPages, test, titleBar } from "./fixtures";
 
 /** I pixel per millimetro delle immagini di prova (300 dpi) */
 const PX_PER_MM = 300 / 25.4;
@@ -179,6 +181,92 @@ test("ritaglio-applica-e-stampa: Applica e Invio sostituiscono le pagine, print_
     expect(Math.abs(got.width - expected.width), note).toBeLessThanOrEqual(6);
     expect(Math.abs(got.height - expected.height), note).toBeLessThanOrEqual(6);
   }
+});
+
+test("ritaglio-chiudi: Chiudi chiede con un ritaglio non salvato, anche dopo una stampa annullata, non più dopo averlo stampato", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
+  await openCrop(page, true);
+  await cropPanel(page).getByRole("button", { name: "Applica" }).click();
+  await expect(cropButton(page)).toBeVisible();
+  const question = page.getByRole("alertdialog", { name: "Chiudere senza salvare?" });
+  await editorClose(page).click();
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(editorTitle(page, "foglio.jpg")).toBeVisible();
+
+  // Annullata prima che esca un foglio, il ritaglio è ancora da salvare
+  await holdJobs(page, true);
+  await printButton(page).click();
+  await cancelRun(page).click();
+  await expect(page.getByRole("heading", { name: "Stampa annullata" })).toBeVisible({ timeout: 10_000 });
+  await holdJobs(page, false);
+  for (const close of [editorClose(page), runPanel(page).getByRole("button", { name: "Fatto", exact: true })]) {
+    await close.click();
+    await question.getByRole("button", { name: "Annulla", exact: true }).click();
+    await expect(question).toHaveCount(0);
+    await expect(close).toBeFocused();
+  }
+  await runPanel(page).getByRole("button", { name: "Torna alle opzioni", exact: true }).click();
+  await editorClose(page).click();
+  await question.getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(question).toHaveCount(0);
+
+  await printButton(page).click();
+  await finished(page);
+  await editorClose(page).click();
+  await expect(editorTitle(page, "foglio.jpg")).toHaveCount(0);
+  await expect(question).toHaveCount(0);
+});
+
+/** Chiudi chiede: Annulla, e il documento resta */
+async function expectCloseAsks(page: Page) {
+  const question = page.getByRole("alertdialog", { name: "Chiudere senza salvare?" });
+  await editorClose(page).click();
+  await question.getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(question).toHaveCount(0);
+}
+async function cropShownPage(page: Page) {
+  await openCrop(page, true);
+  await cropPanel(page).getByRole("button", { name: "Applica" }).click();
+  await expect(cropButton(page)).toBeVisible();
+}
+
+test("ritaglio-chiudi: dopo una stampa rifiutata e lasciata Chiudi chiede ancora", async ({ page }) => {
+  await openPrint(page, { scenario: "stampa-rifiutata", file: crookedSheet() });
+  await cropShownPage(page);
+  await printButton(page).click();
+  await expect(page.getByRole("heading", { name: "Stampa non riuscita" })).toBeVisible({ timeout: 10_000 });
+  await runPanel(page).getByRole("button", { name: "Torna alle opzioni", exact: true }).click();
+  await expectCloseAsks(page);
+});
+
+test("ritaglio-chiudi: il foglio di prova dopo una stampa annullata non conta come stampa del ritaglio", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
+  await page.locator('input[type="file"][aria-label="Aggiungi un file"]').setInputFiles(crookedSheet("retro.jpg"));
+  await expect(printButton(page)).toHaveText("Stampa 2 pagine");
+  await cropShownPage(page);
+  await holdJobs(page, true);
+  await printButton(page).click();
+  await cancelRun(page).click();
+  await expect(page.getByRole("heading", { name: "Stampa annullata" })).toBeVisible({ timeout: 10_000 });
+  await holdJobs(page, false);
+  await runPanel(page).getByRole("button", { name: "Torna alle opzioni", exact: true }).click();
+  await printTestSheet(page);
+  await page.getByRole("main").getByRole("button", { name: "Non ora", exact: true }).click();
+  await expect(printButton(page)).toBeEnabled();
+  await expectCloseAsks(page);
+});
+
+test("ritaglio-chiudi: una pagina ritagliata ma esclusa dalla stampa resta da salvare", async ({ page }) => {
+  await openPrint(page, { file: crookedSheet() });
+  await page.locator('input[type="file"][aria-label="Aggiungi un file"]').setInputFiles(crookedSheet("retro.jpg"));
+  await expect(printButton(page)).toHaveText("Stampa 2 pagine");
+  await cropShownPage(page);
+  await page.getByRole("region", { name: "Pagine" }).getByRole("checkbox", { name: "Stampa la pagina 1", exact: true }).uncheck();
+  await printButton(page).click();
+  await finished(page);
+  await expectCloseAsks(page);
 });
 
 test("ritaglio-esc-annulla: Esc chiude il ritaglio e la pagina resta com'era", async ({ page }) => {

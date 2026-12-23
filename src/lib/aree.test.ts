@@ -200,7 +200,7 @@ const ARRIVI_CON_RITAGLIO = [
   "arrivo-dopo-il-salvataggio: salvato il ritaglio in Documenti, si apre il documento arrivato",
   "arrivo-dopo-il-salvataggio: salvato il ritaglio in una cartella, si apre il documento arrivato",
   "arrivo-dopo-il-salvataggio: chiuso il documento col ritaglio, si apre il documento arrivato",
-  "arrivo-dopo-il-salvataggio: «Apri il documento arrivato» lo apre subito, lasciando il ritaglio",
+  "arrivo-dopo-il-salvataggio: «Apri il documento arrivato» chiede, Annulla tiene il ritaglio e la conferma lo apre",
   "arrivo-dopo-il-salvataggio: finché il ritaglio non è salvato il documento arrivato resta da parte",
 ];
 const MENU_PDF = [

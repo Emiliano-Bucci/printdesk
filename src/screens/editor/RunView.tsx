@@ -120,7 +120,7 @@ export function RunSide({
   /** Il documento per cui si è fatta la prova */
   documentName: string;
   answers: Answers;
-  onDone: () => void;
+  onDone: (button: HTMLElement) => void;
   /** «Stampa un altro file»; senza, il pulsante non c'è */
   onAnother?: () => void;
   blocked?: string;

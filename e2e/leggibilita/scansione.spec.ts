@@ -5,6 +5,8 @@
 // La radice è l'editor (`main`): la barra laterale e la barra del titolo sono
 // del tronco (e2e/leggibilita/tronco.spec.ts).
 import type { Page } from "@playwright/test";
+import { editorClose } from "../aiuti/editor";
+import { expect } from "../fixtures";
 import { provaLeggibilita, type Voce } from "../aiuti/leggibilita";
 import { jamAfterTwo, openScanMode, scanGlassPages, secondPageUnderway } from "../aiuti/scansione";
 
@@ -32,6 +34,17 @@ const VOCI: Voce[] = [
       await openScanMode(page);
       await scanGlassPages(page, 3);
       return [editor(page)];
+    },
+  },
+  {
+    voce: "Chiudere senza salvare",
+    apri: async (page) => {
+      await openScanMode(page);
+      await scanGlassPages(page, 3);
+      await editorClose(page).click();
+      const question = page.getByRole("alertdialog", { name: "Chiudere senza salvare?" });
+      await expect(question).toBeVisible();
+      return [question];
     },
   },
   {

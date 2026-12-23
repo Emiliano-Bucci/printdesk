@@ -25,6 +25,7 @@ import {
   zoneWord,
 } from "./fixtures";
 import { cropButton, cropHeading, cropPanel, cropSize, openCrop } from "./aiuti/ritaglio";
+import { editorClose } from "./aiuti/editor";
 import { firstSheetWaiting } from "./aiuti/stampa";
 
 // ——— I file che arrivano ———
@@ -270,16 +271,27 @@ test("arrivo-dopo-il-salvataggio: salvato il ritaglio in una cartella, si apre i
 // T6/AC7
 test("arrivo-dopo-il-salvataggio: chiuso il documento col ritaglio, si apre il documento arrivato", async ({ page }) => {
   await arrivalWithUnsavedCrop(page);
-  await page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true }).click();
+  await editorClose(page).click();
+  const question = page.getByRole("alertdialog", { name: "Chiudere senza salvare?" });
+  await expect(question).toHaveAccessibleDescription("Il ritaglio non è salvato: chiudendo si perde. Il documento di partenza resta com'è.");
+  await question.getByRole("button", { name: "Chiudi senza salvare", exact: true }).click();
 
   await expectArrivedOpened(page);
   expect(await callsOf(page, "save_pages"), "chiudere non salva").toBe(0);
 });
 
 // T6/AC7
-test("arrivo-dopo-il-salvataggio: «Apri il documento arrivato» lo apre subito, lasciando il ritaglio", async ({ page }) => {
+test("arrivo-dopo-il-salvataggio: «Apri il documento arrivato» chiede, Annulla tiene il ritaglio e la conferma lo apre", async ({ page }) => {
   await arrivalWithUnsavedCrop(page);
   await openArrived(page).click();
+  const question = page.getByRole("alertdialog", { name: "Aprire il documento arrivato?" });
+  await expect(question).toHaveAccessibleDescription("Il ritaglio non è salvato: aprendo l'altro documento si perde.");
+  await question.getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(openArrived(page)).toBeFocused();
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
+  await openArrived(page).click();
+  await question.getByRole("button", { name: "Apri senza salvare", exact: true }).click();
 
   await expectArrivedOpened(page);
   expect(await callsOf(page, "save_pages"), "il ritaglio resta lì, non si salva").toBe(0);
