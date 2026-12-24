@@ -1,20 +1,6 @@
 // Il foglio da comporre (T7 di docs/plans/composizione-foglio.md): il primo elemento sul foglio vuoto, la colonna dei
 // fogli, la carta e il verso.
-import {
-  composeInput,
-  composePanel,
-  elementsOf,
-  expectDrawn,
-  holdCapabilities,
-  openCompose,
-  paperButton,
-  PHOTO,
-  placeMm,
-  sheetStage,
-  sheetStrip,
-  sheetThumbs,
-  theSheet,
-} from "./aiuti/componi";
+import { barButton, composeInput, composePanel, elementsOf, expectDrawn, holdCapabilities, menuAction, openCompose, paperButton, PHOTO, placeMm, sheetBar, sheetDots, sheetStage, sheetStrip, sheetThumbs, theSheet } from "./aiuti/componi";
 import { dropPdf, expect, makePdf, test } from "./fixtures";
 
 const PDF = { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(1) };
@@ -68,7 +54,7 @@ test.describe("componi: primo elemento", () => {
 
   test("Annulla toglie l'elemento, Ripeti lo rimette", async ({ page }) => {
     await openCompose(page);
-    const tools = sheetStage(page).getByRole("toolbar");
+    const tools = sheetBar(page);
     await expect(tools.getByRole("button", { name: undo })).toBeDisabled();
     await composeInput(page).setInputFiles(PHOTO);
     await expectDrawn(page, 1);
@@ -100,7 +86,7 @@ test.describe("componi: fogli e formato", () => {
     await composeInput(page).setInputFiles(PHOTO);
     await expectDrawn(page, 1);
     // Con un foglio solo non c'è niente da spostare né da eliminare
-    await expect(strip.getByRole("button", { name: /^(Elimina|Sposta) il foglio/ })).toHaveCount(0);
+    await expect(strip.getByRole("button", { name: /^Azioni per/ })).toHaveCount(0);
 
     // Il foglio nuovo è vuoto, e si guarda quello
     await add.click();
@@ -116,11 +102,13 @@ test.describe("componi: fogli e formato", () => {
     await sheetThumbs(page).first().click();
     await expect(theSheet(page).getByRole("img", { name: "mare.png" })).toBeVisible();
 
-    // Da tastiera, con le frecce sulla maniglia: resta scelto lui, al posto 2
-    const grip = strip.getByRole("button", { name: "Sposta il foglio 1" });
-    await grip.focus();
-    await grip.press("ArrowDown");
-    await expect(strip.getByRole("button", { name: "Sposta il foglio 2" })).toBeFocused();
+    // Dai tre puntini, da tastiera: resta scelto lui, al posto 2
+    await sheetDots(page, 1).focus();
+    await page.keyboard.press("Enter");
+    await expect(menuAction(page, "Sposta prima")).toBeDisabled();
+    await expect(menuAction(page, "Sposta dopo")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(sheetDots(page, 2)).toBeFocused();
     await expect(sheetStage(page).getByText("Foglio 2 di 3, 1 elemento")).toBeVisible();
     await expect(strip.getByText("Foglio 1 spostato al posto 2 di 3: ora è il foglio 2.")).toBeAttached();
     // Trascinandolo, torna primo
@@ -128,12 +116,12 @@ test.describe("componi: fogli e formato", () => {
     await expect(sheetStage(page).getByText("Foglio 1 di 3, 1 elemento")).toBeVisible();
 
     // Eliminato, si passa a quello dopo; Annulla lo riporta
-    await sheetThumbs(page).first().hover();
-    await strip.getByRole("button", { name: "Elimina il foglio 1" }).click();
+    await sheetDots(page, 1).click();
+    await menuAction(page, "Elimina il foglio").click();
     await expect(sheetThumbs(page)).toHaveCount(2);
     await expect(theSheet(page).getByRole("img", { name: "relazione.pdf" })).toBeVisible();
     await expect(sheetThumbs(page).first()).toBeFocused();
-    await sheetStage(page).getByRole("button", { name: undo }).click();
+    await barButton(page, undo).click();
     await expect(sheetThumbs(page)).toHaveCount(3);
     await expect(sheetStage(page).getByText("Foglio 2 di 3, 1 elemento")).toBeVisible();
   });
@@ -172,14 +160,14 @@ test.describe("componi: fogli e formato", () => {
     expect(inside.x + inside.width).toBeLessThanOrEqual(97.2);
 
     // Annulla due volte: prima la foto, poi la carta, anche nel pannello
-    const back = sheetStage(page).getByRole("button", { name: undo });
+    const back = barButton(page, undo);
     await back.click();
     await expect(band).toBeVisible();
     await back.click();
     await expect(band).toHaveCount(0);
     await expect(paperButton(page)).toContainText("A4");
     await expect(page.getByText("1 foglio, A4, salvato", { exact: true })).toBeVisible();
-    await sheetStage(page).getByRole("button", { name: redo }).click();
+    await barButton(page, redo).click();
     await expect(paperButton(page)).toContainText("10×15");
   });
 
@@ -193,7 +181,7 @@ test.describe("componi: fogli e formato", () => {
     await expectDrawn(page, 1);
     await arrive();
     await expect(paperButton(page)).toContainText("10×15");
-    await sheetStage(page).getByRole("button", { name: undo }).click();
+    await barButton(page, undo).click();
     await expect(page.getByText("Il foglio è vuoto")).toBeVisible();
     await expect(paperButton(page)).toContainText("10×15");
     const sheet = await theSheet(page).boundingBox();
@@ -208,7 +196,7 @@ test.describe("componi: fogli e formato", () => {
     await none.click();
     await expect(paperButton(page)).toContainText(/10\s?×\s?15, fotografica lucida/);
     await expect(none).toHaveAttribute("aria-pressed", "true");
-    await sheetStage(page).getByRole("button", { name: undo }).click();
+    await barButton(page, undo).click();
     await expect(paperButton(page)).toContainText("A4, carta comune");
     await expect(none).toHaveAttribute("aria-pressed", "false");
   });
@@ -221,9 +209,10 @@ test.describe("componi: fogli e formato", () => {
     await composeInput(page).setInputFiles(PHOTO);
     await expectDrawn(page, 1);
     await add.click();
-    await sheetStage(page).getByRole("button", { name: undo }).click();
+    await barButton(page, undo).click();
     await expect(sheetStage(page).getByText("Foglio 2 di 2, 1 elemento")).toBeVisible();
-    await strip.getByRole("button", { name: "Sposta il foglio 2" }).press("ArrowUp");
+    await sheetDots(page, 2).click();
+    await menuAction(page, "Sposta prima").click();
     await expect(sheetStage(page).getByText("Foglio 1 di 2, 1 elemento")).toBeVisible();
   });
 

@@ -1,7 +1,7 @@
 // T14: menu, finestre e selezione del foglio si muovono con react-spring; trascinando l'elemento segue il mouse.
 import type { Page } from "@playwright/test";
-import { addButton, addFrom, composeInput, documentsDialog, expectDrawn, openCompose, PHOTO, theSheet } from "./aiuti/componi";
-import { cropHandle, cropTool } from "./aiuti/componi-schermate";
+import { addButton, addFrom, composeInput, documentsDialog, expectDrawn, openCompose, PHOTO, theSheet, elementAction } from "./aiuti/componi";
+import { cropHandle } from "./aiuti/componi-schermate";
 import { expectMoves, expectStill, type Piece } from "./aiuti/movimento";
 import { expect, test } from "./fixtures";
 
@@ -20,7 +20,7 @@ const PIECES: Piece[] = [
   { name: "selezione", selector: "[data-selection]", open: (p) => photo(p).click(), close: (p) => p.keyboard.press("Escape") },
 ];
 /** La cornice del ritaglio: si apre dall'elemento scelto */
-const CROP: Piece = { name: "ritaglio", selector: "[data-crop-layer]", open: (p) => cropTool(p).click(), close: (p) => p.keyboard.press("Escape") };
+const CROP: Piece = { name: "ritaglio", selector: "[data-crop-layer]", open: (p) => elementAction(p, "Ritaglia"), close: (p) => p.keyboard.press("Escape") };
 
 async function sheetWithPhoto(page: Page) {
   await openCompose(page, { motion: true });
@@ -49,7 +49,8 @@ test.describe("componi: animazioni", () => {
   test("trascinando, l'elemento e il suo bordo sono sotto il mouse già al fotogramma dopo", async ({ page }) => {
     await sheetWithPhoto(page);
     const box = (await photo(page).boundingBox())!;
-    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    // Su un pixel intero: WebKit dà le posizioni del mouse intere
+    const at = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
     // Con Cmd non si aggancia alle guide
     await page.keyboard.down("Meta");
     await page.mouse.move(at.x, at.y);
@@ -88,7 +89,7 @@ test.describe("componi: animazioni", () => {
   test("ritagliando, il lato è sotto il mouse già al fotogramma dopo", async ({ page }) => {
     await sheetWithPhoto(page);
     await photo(page).click();
-    await cropTool(page).click();
+    await elementAction(page, "Ritaglia");
     const side = cropHandle(page, "1,0");
     const box = (await side.boundingBox())!;
     const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

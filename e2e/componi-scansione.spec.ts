@@ -1,29 +1,11 @@
 // T10: aggiungere una scansione al foglio da comporre, dal vetro e dall'alimentatore.
 import type { Page } from "@playwright/test";
-import {
-  addButton,
-  addFrom,
-  composeInput,
-  composePanel,
-  elementsOf,
-  expectDrawn,
-  openCompose,
-  openScan,
-  PHOTO,
-  placeScan,
-  putOnGlass,
-  scanDialog,
-  scanNow,
-  scanSwitch,
-  sheetStage,
-  sheetThumbs,
-  theSheet,
-} from "./aiuti/componi";
+import { addButton, addFrom, barButton, composeInput, composePanel, elementsOf, expectDrawn, openCompose, openScan, PHOTO, placeScan, putOnGlass, scanDialog, scanNow, scanSwitch, sheetThumbs, theSheet } from "./aiuti/componi";
 import { backend, expect, test } from "./fixtures";
 
 const said = (page: Page) => scanDialog(page).getByRole("status").filter({ hasText: "Scansione fatta" });
 const alert = (page: Page) => scanDialog(page).getByRole("alert");
-const undo = (page: Page) => sheetStage(page).getByRole("button", { name: "Annulla", exact: true });
+const undo = (page: Page) => barButton(page, "Annulla");
 const stop = (page: Page) => scanDialog(page).getByRole("button", { name: "Ferma la scansione" });
 const from = (page: Page, name: "Vetro" | "Alimentatore") => scanDialog(page).getByRole("button", { name, exact: true }).click();
 

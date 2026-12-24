@@ -6,24 +6,27 @@
 // trascina un file la zona di rilascio copre la pagina. Se la stampante ha un
 // problema, in cima c'è la fascia con il rimedio (un problema alla volta), e
 // sotto quella della stampa da riprendere (cp/scrivania-ripresa.html).
-import type { ReactNode } from "react";
-import { ChevronRight, Copy, PanelsTopLeft, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { ChevronRight, Copy, Folder, PanelsTopLeft, ScanLine, SlidersHorizontal, Trash, type LucideIcon } from "lucide-react";
 import { css } from "../../styled-system/css";
 import type { ArchiveEntry } from "../api";
+import { ActionMenu, type MenuAction } from "../components/ActionMenu";
 import { AlertBand, LowInkBand } from "../components/Alerts";
 import { Band } from "../components/Band";
 import { bigTitleRaw, DrawnSheet, drawnSheet, DropCover } from "../components/DropCover";
 import { MovedCard } from "../components/MovedCard";
 import { MessageLine } from "../components/MessageLine";
 import { Unfold } from "../components/Reveal";
+import { TrashQuestion } from "../components/TrashQuestion";
 import { blockingAlerts, describe, type Alert } from "../lib/describe";
-import { documentTitle, isPrint, isScan, recentDetail, recentWhen } from "../lib/documents";
+import { documentTitle, isComposed, isPrint, isScan, recentDetail, recentWhen } from "../lib/documents";
 import { STALLED, UNREACHABLE } from "../lib/halt";
 import { fileLabel } from "../lib/scan";
-import type { ArchiveState } from "../lib/useArchive";
+import { revealEntry, type ArchiveState } from "../lib/useArchive";
+import type { TrashState } from "../lib/useTrash";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { usePreview } from "../lib/usePreview";
-import { useReprint, type OnReprint, type ReprintBusy } from "../lib/useReprint";
+import { useReprint, type OnReprint } from "../lib/useReprint";
 import type { StatusView } from "../lib/statusView";
 import { buttonPrimaryRaw, buttonSecondaryRaw, sectionMainRaw, Spinner, textLink } from "../ui";
 import { shownStatus } from "./Trouble";
@@ -49,6 +52,8 @@ interface Props {
   onEdit: (id: string, openedBy: string) => Promise<void>;
   /** Ristampa così e Modifica e stampa di una stampa dei recenti: la stampa riaperta nell'editor (come in Documenti) */
   onReprint: OnReprint;
+  /** Il Cestino, con il suo avviso (Shell) */
+  trash: TrashState;
   /** Perché ora non si ristampa: una stampa in corso */
   reprintOff?: string;
   /** «Cosa fare» della scheda corta: porta dove c'è (Stampante, o Stampa con una stampa in corso) */
@@ -83,7 +88,7 @@ const deskMain = css(sectionMainRaw, { gap: "22px", fontSize: "15px", lineHeight
 const bigTitle = css(bigTitleRaw);
 
 /** Il titolo di sezione (`h2.t`): «Recenti» */
-const sectionHeading = css({ m: 0, fontSize: "18px", fontWeight: "demibold", letterSpacing: "-0.005em", lineHeight: 1.4 });
+const sectionHeading = css({ outline: "none", m: 0, fontSize: "18px", fontWeight: "demibold", letterSpacing: "-0.005em", lineHeight: 1.4 });
 
 export function DeskScreen({
   state,
@@ -98,6 +103,7 @@ export function DeskScreen({
   onEdit,
   onReprint,
   reprintOff,
+  trash,
   onTrouble,
   resumable,
   onResume,
@@ -159,7 +165,7 @@ export function DeskScreen({
           <ActionCard icon={PanelsTopLeft} title="Componi un foglio" text="Foto, PDF e scansioni insieme" opener={COMPOSE_TILE} onClick={onCompose} />
         </div>
       </div>
-      <Recents archive={archive} onDocuments={onDocuments} onEdit={onEdit} onReprint={onReprint} reprintOff={reprintOff} />
+      <Recents archive={archive} onDocuments={onDocuments} onEdit={onEdit} onReprint={onReprint} reprintOff={reprintOff} trash={trash} />
       <DropCover name={dragging} text="Si apre con l'anteprima, pronta da stampare." />
     </main>
   );
@@ -318,12 +324,16 @@ function Recents({
   onEdit,
   onReprint,
   reprintOff,
-}: Pick<Props, "archive" | "onDocuments" | "onEdit" | "onReprint" | "reprintOff">) {
+  trash,
+}: Pick<Props, "archive" | "onDocuments" | "onEdit" | "onReprint" | "reprintOff" | "trash">) {
   const recent = archive.entries?.slice(0, RECENT) ?? [];
   // Ristampa così e Modifica e stampa: una alla volta per tutti i recenti; se
   // la stampa non si rilegge, il motivo va nella riga sotto i recenti
   const { busy, reprint } = useReprint(onReprint, archive.report);
   const reprintBlocked = !!reprintOff || !!busy;
+  const editOff = reprintOff ?? (busy ? "Sto rileggendo un'altra stampa" : undefined);
+  const allDocuments = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   // L'archivio non si è ancora letto: niente, per non far lampeggiare il primo uso
   if (!archive.entries) return archive.message ? <MessageLine error={archive.message} /> : null;
   const now = Date.now();
@@ -331,11 +341,11 @@ function Recents({
   return (
     <section aria-labelledby="recenti" className={css({ display: "flex", flexDirection: "column", gap: "8px", minH: 0, flexShrink: 0 })}>
       <div className={css({ display: "flex", alignItems: "baseline", justifyContent: "space-between" })}>
-        <h2 id="recenti" className={sectionHeading}>
+        <h2 ref={heading} id="recenti" tabIndex={-1} className={sectionHeading}>
           Recenti
         </h2>
         {recent.length > 0 && (
-          <button type="button" onClick={onDocuments} className={allDocumentsLink}>
+          <button ref={allDocuments} type="button" onClick={onDocuments} className={allDocumentsLink}>
             Tutti i documenti
           </button>
         )}
@@ -343,9 +353,22 @@ function Recents({
       {recent.length > 0 ? (
         <ul className={css({ m: 0, p: 0, listStyle: "none", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "12px" })}>
           {recent.map((e) => (
-            <Recent key={e.id} entry={e} now={now}>
+            <Recent
+              key={e.id}
+              entry={e}
+              now={now}
+              edit={isPrint(e) ? { off: reprintBlocked, why: editOff, run: () => void reprint(e.id, false, moreOpener(e.id)) } : undefined}
+              opening={busy?.id === e.id && !busy.auto}
+              trashOff={trash.off(e.id)}
+              onReveal={() => void revealEntry(e.id).then(archive.report)}
+              onTrash={() => {
+                trash.move({ id: e.id, name: recentName(e) });
+                // La scheda se ne va con il suo pulsante, e con l'ultima anche «Tutti i documenti»
+                (recent.length > 1 ? allDocuments : heading).current?.focus({ preventScroll: true });
+              }}
+            >
               {isPrint(e) ? (
-                <PrintActions entry={e} busy={busy?.id === e.id ? busy : null} off={reprintBlocked} reprintOff={reprintOff} onReprint={reprint} />
+                <PrintAction entry={e} busy={busy?.id === e.id && busy.auto} off={reprintBlocked} reprintOff={reprintOff} onReprint={reprint} />
               ) : (
                 <OpenAction entry={e} onOpen={onEdit} />
               )}
@@ -421,9 +444,9 @@ function EmptyRecents() {
 /** Il data-opener di un recente: chiudendo l'editor il focus torna lì */
 const recentOpener = (id: string) => `recente-${id}`;
 
-/** I data-opener di Ristampa così e Modifica e stampa di una stampa nei recenti */
+/** I data-opener di Ristampa così e dei tre puntini, da cui parte Modifica e stampa */
 const reprintOpener = (id: string) => `recente-ristampa-${id}`;
-const editPrintOpener = (id: string) => `recente-modifica-${id}`;
+const moreOpener = (id: string) => `recente-azioni-${id}`;
 
 /** Il nome di un recente: il file copiato per una stampa ("relazione.pdf"), il file della scansione, il nome di un foglio composto */
 const recentName = (entry: ArchiveEntry) => (isScan(entry) ? fileLabel(entry) : documentTitle(entry));
@@ -435,17 +458,56 @@ const recentCard = css({
   h: "136px",
   boxSizing: "border-box",
   borderRadius: "12px",
-  overflow: "hidden",
   bg: "card",
   border: "1px solid {colors.divider}",
   transition: "border-color {durations.ctl} {easings.ctl}, box-shadow {durations.ctl} {easings.ctl}",
   "&:hover, &:focus-within": { borderColor: "focusRing", boxShadow: "0 0 0 1px {colors.focusRing}" },
 });
 /** Il posto della miniatura: un foglio A4 ci sta alto 107 px, una foto orizzontale larga 92 */
-const recentPreview = css({ w: "116px", flex: "none", bg: "desk.preview", display: "grid", placeItems: "center" });
+const recentPreview = css({ w: "116px", flex: "none", bg: "desk.preview", display: "grid", placeItems: "center", borderLeftRadius: "11px" });
 const recentSheet = css({ display: "block", bg: "paper", boxShadow: "deskSheet", borderRadius: "sheet", maxW: "92px", maxH: "107px" });
 
-function Recent({ entry, now, children }: { entry: ArchiveEntry; now: number; children: ReactNode }) {
+function Recent({
+  entry,
+  now,
+  edit,
+  opening,
+  trashOff,
+  onReveal,
+  onTrash,
+  children,
+}: {
+  entry: ArchiveEntry;
+  now: number;
+  /** Modifica e stampa, solo per le stampe */
+  edit?: { off: boolean; why?: string; run: () => void };
+  /** Si sta rileggendo per Modifica e stampa */
+  opening: boolean;
+  /** Perché non si elimina */
+  trashOff?: string;
+  onReveal: () => void;
+  onTrash: () => void;
+  /** Il pulsante principale */
+  children: ReactNode;
+}) {
+  const [asking, setAsking] = useState(false);
+  const askedFrom = useRef<HTMLButtonElement>(null);
+  const actions: MenuAction[] = [
+    ...(edit ? [{ icon: SlidersHorizontal, label: "Modifica e stampa", disabled: edit.off, why: edit.why, run: edit.run }] : []),
+    { icon: Folder, label: "Mostra nel Finder", run: onReveal },
+    {
+      icon: Trash,
+      label: "Elimina",
+      danger: true,
+      disabled: !!trashOff,
+      why: trashOff,
+      group: true,
+      run: (button) => {
+        askedFrom.current = button;
+        setAsking(true);
+      },
+    },
+  ];
   const preview = usePreview(entry.id);
   const name = recentName(entry);
   return (
@@ -461,8 +523,24 @@ function Recent({ entry, now, children }: { entry: ArchiveEntry; now: number; ch
         <span className={css({ fontSize: "13px", color: "muted", fontVariantNumeric: "tabular-nums", truncate: true })}>
           {recentDetail(entry)} · {recentWhen(entry.createdAt, now)}
         </span>
-        <div className={css({ mt: "auto", display: "flex", gap: "6px" })}>{children}</div>
+        <div className={css({ mt: "auto", display: "flex", gap: "6px" })}>
+          {children}
+          <ActionMenu label={`Azioni per ${name}`} actions={actions} className={moreButton} opener={moreOpener(entry.id)} busy={opening} />
+        </div>
       </div>
+      <TrashQuestion
+        name={asking ? name : null}
+        it={isComposed(entry) ? "lo" : "la"}
+        onCancel={() => {
+          setAsking(false);
+          askedFrom.current?.focus({ preventScroll: true });
+        }}
+        onConfirm={() => {
+          setAsking(false);
+          onTrash();
+        }}
+        className={css({ right: "14px", bottom: "12px", zIndex: 5 })}
+      />
     </li>
   );
 }
@@ -477,7 +555,8 @@ const recentMain = css(buttonSecondaryRaw, smallButton, {
   "&:hover:enabled:is(.group:hover *)": { bg: "primaryHover" },
   "&:active:hover:enabled:is(.group:hover *)": { bg: "ctl.primaryActive" },
 });
-const editPrintButton = css(buttonSecondaryRaw, smallButton, { w: "32px", px: 0, flex: "none" });
+// Sopra il clic di tutta la scheda (OpenAction)
+const moreButton = css(buttonSecondaryRaw, smallButton, { position: "relative", w: "32px", px: 0, flex: "none", ml: "auto" });
 
 /** Una scansione o un foglio composto: si apre anche con un clic sul resto della scheda */
 function OpenAction({ entry, onOpen }: { entry: ArchiveEntry; onOpen: Props["onEdit"] }) {
@@ -499,11 +578,11 @@ function OpenAction({ entry, onOpen }: { entry: ArchiveEntry; onOpen: Props["onE
 }
 
 /**
- * Una stampa: Ristampa così (parte da sola) e Modifica e stampa (l'editor con
- * le sue impostazioni), spenti durante una stampa e mentre si rilegge una
- * stampa dei recenti. Un clic sul resto della scheda non fa niente: stamperebbe.
+ * Ristampa così, che parte da sola: spento durante una stampa e mentre si
+ * rilegge una stampa dei recenti. Un clic sul resto della scheda non fa
+ * niente: stamperebbe.
  */
-function PrintActions({
+function PrintAction({
   entry,
   busy,
   off,
@@ -511,41 +590,26 @@ function PrintActions({
   onReprint,
 }: {
   entry: ArchiveEntry;
-  /** Questa stampa si sta rileggendo: con quale comando */
-  busy: ReprintBusy | null;
+  /** Questa stampa si sta rileggendo */
+  busy: boolean;
   off: boolean;
   reprintOff?: string;
   onReprint: (id: string, auto: boolean, openedBy: string) => Promise<void>;
 }) {
-  const name = recentName(entry);
   return (
-    <>
-      {/* tabIndex esplicito: senza, WebKit su Mac salta i pulsanti con Tab */}
-      <button
-        type="button"
-        tabIndex={0}
-        className={recentMain}
-        data-opener={reprintOpener(entry.id)}
-        aria-label={`Ristampa così ${name}`}
-        disabled={off}
-        title={reprintOff}
-        onClick={() => void onReprint(entry.id, true, reprintOpener(entry.id))}
-      >
-        {busy?.auto && <Spinner size={14} />}
-        Ristampa così
-      </button>
-      <button
-        type="button"
-        tabIndex={0}
-        className={editPrintButton}
-        data-opener={editPrintOpener(entry.id)}
-        aria-label={`Modifica e stampa ${name}`}
-        disabled={off}
-        title={reprintOff ?? "Modifica e stampa"}
-        onClick={() => void onReprint(entry.id, false, editPrintOpener(entry.id))}
-      >
-        {busy && !busy.auto ? <Spinner size={14} /> : <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />}
-      </button>
-    </>
+    // tabIndex esplicito: senza, WebKit su Mac salta i pulsanti con Tab
+    <button
+      type="button"
+      tabIndex={0}
+      className={recentMain}
+      data-opener={reprintOpener(entry.id)}
+      aria-label={`Ristampa così ${recentName(entry)}`}
+      disabled={off}
+      title={reprintOff}
+      onClick={() => void onReprint(entry.id, true, reprintOpener(entry.id))}
+    >
+      {busy && <Spinner size={14} />}
+      Ristampa così
+    </button>
   );
 }

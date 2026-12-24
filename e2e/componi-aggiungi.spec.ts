@@ -1,26 +1,12 @@
 // T9: aggiungere pagine di un PDF e documenti salvati al foglio da comporre.
-import {
-  addButton,
-  addFrom,
-  composeInput,
-  documentsDialog,
-  elementsOf,
-  expectDrawn,
-  makePng,
-  openCompose,
-  pagesDialog,
-  PHOTO,
-  sheetStage,
-  sheetThumbs,
-  theSheet,
-} from "./aiuti/componi";
+import { addButton, addFrom, barButton, composeInput, documentsDialog, elementsOf, expectDrawn, makePng, openCompose, pagesDialog, PHOTO, sheetStage, sheetThumbs, theSheet } from "./aiuti/componi";
 import type { Page } from "@playwright/test";
 import { expect, makePdf, test } from "./fixtures";
 
 const pdf = (name: string, pages: number) => ({ name, mimeType: "application/pdf", buffer: makePdf(pages) });
 const pageBox = (page: Page, n: number) => pagesDialog(page).getByRole("checkbox", { name: `Pagina ${n}`, exact: true });
 const confirm = (page: Page, name: string | RegExp) => pagesDialog(page).getByRole("button", { name, exact: true }).click();
-const undo = (page: Page) => sheetStage(page).getByRole("button", { name: "Annulla", exact: true });
+const undo = (page: Page) => barButton(page, "Annulla");
 
 /** Nessun elemento ne copre un altro, e stanno tutti sul foglio */
 async function expectApart(page: Page) {

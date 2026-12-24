@@ -12,6 +12,8 @@ import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
 import { Dialog } from "../components/Reveal";
+import { UndoNotice } from "../components/UndoNotice";
+import { useTrash } from "../lib/useTrash";
 import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusPill } from "../components/StatusPill";
 import { FILE_ACCEPT } from "../lib/imageSize";
@@ -100,6 +102,7 @@ export function Shell(props: {
   const sheets = useComposition();
   const sheetsDoc = useSavedSheets(sheets, archive);
   const composed = !!run.info?.composed;
+  const trash = useTrash(archive, composed && printing ? sheetsDoc.id : null);
   /** Dove si segue la stampa: l'editor, o il foglio da comporre se parte da lì */
   const jobPage: Page = composed ? "componi" : "editor";
   const jobPageRef = useRef(jobPage);
@@ -527,6 +530,23 @@ export function Shell(props: {
   useEffect(() => {
     if (cropAsked && !askCrop) setCropAsked(false);
   }, [cropAsked, askCrop]);
+  /** Il foglio aperto nel Cestino, con la sua stampa da riprendere se c'è. Finché si salva il foglio è fermo */
+  const [removing, setRemoving] = useState(false);
+  const trashSheet = async () => {
+    // Un ritaglio ancora aperto entra nel foglio, che dal Cestino torna com'era
+    flushSync(() => {
+      setRemoving(true);
+      sheets.endCrop(true);
+    });
+    const doc = await sheetsDoc.discard(() => pageRef.current === "componi" && !(runRef.current.info?.composed && isRunning(runRef.current.state)));
+    setRemoving(false);
+    // Non salvato: resta aperto, con il motivo sopra il foglio
+    if (!doc) return;
+    trash.move(doc);
+    if (runRef.current.info?.composed) runRef.current.dismiss();
+    // Tolta la stampa del foglio, il documento da cui si era partiti non è più coperto
+    goInside(fromEditor.current ? "editor" : "scrivania");
+  };
   /** Un foglio nuovo, dalla Scrivania; con la stampa di un foglio in corso o da riprendere porta lì, dove si vede come va */
   const newSheets = (openedBy: string) => {
     if (!composed || !(printing || resumable)) {
@@ -673,6 +693,8 @@ export function Shell(props: {
             },
           }}
           onClose={() => (fromEditor.current && sheetsRun && cropAtRisk ? setCropAsked(true) : closeSheet())}
+          onTrash={() => void trashSheet()}
+          removing={removing}
         />
       );
       break;
@@ -685,6 +707,7 @@ export function Shell(props: {
           onReprint={reprint}
           onOpen={openDocument}
           reprintOff={reprintOff}
+          trash={trash}
         />
       );
       break;
@@ -717,6 +740,7 @@ export function Shell(props: {
           onDocuments={() => goInside("documenti")}
           onEdit={openDocument}
           onReprint={reprint}
+          trash={trash}
           reprintOff={reprintOff}
           // Con una stampa in corso il suo avviso è dove la si segue
           onTrouble={() => goInside(printing ? jobPage : "stampante")}
@@ -789,6 +813,7 @@ export function Shell(props: {
           {content}
         </div>
       )}
+      <UndoNotice text={trash.notice} onUndo={trash.undo} />
       <Dialog open={copyOpen && page === "scrivania"}>
         <CopySheet scanner={scanner} copy={copy} run={run} state={state} onClose={closeCopy} onAnother={anotherCopy} />
       </Dialog>

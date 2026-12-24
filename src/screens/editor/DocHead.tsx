@@ -68,7 +68,8 @@ const bar = css({
   gap: "10px",
   minW: 0,
   h: "titleBar",
-  pr: "16px",
+  // A destra c'è la versione (Version)
+  pr: "108px",
   bg: "titleBar",
   borderBottom: "1px solid {colors.divider}",
   pl: LIGHTS,

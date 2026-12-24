@@ -11,7 +11,7 @@ Nel foglio da comporre i comandi stanno in una barra bianca sotto quella del tit
 - **Menu di un foglio:** Sposta prima, Sposta dopo, Elimina il foglio. Il trascinamento resta.
 - **Menu di un recente:** Modifica e stampa (solo le stampe), Mostra nel Finder, Elimina.
 - **Elimina** chiede sempre, sposta nel Cestino del Mac e lascia Annulla, come nella pagina Documenti.
-- **Versione** in alto a destra in ogni schermata, letta da Tauri.
+- **Versione** in alto a destra in ogni schermata, presa dal file di configurazione dell'app (`src-tauri/tauri.conf.json`).
 
 ## Come è fatto
 - Un solo componente per i tre menu (`src/components/ActionMenu.tsx`), con la tastiera di quello di Aggiungi: i due condividono lo stesso hook.
@@ -21,15 +21,15 @@ Nel foglio da comporre i comandi stanno in una barra bianca sotto quella del tit
 - Nessuna libreria nuova.
 
 ## Task
-- [ ] T28 — Barra e versione | file: src/screens/compose/SheetBar.tsx, src/screens/compose/Compose.tsx, src/screens/compose/Stage.tsx, src/screens/Shell.tsx, src/lib/useVersion.ts, e2e/componi.spec.ts, e2e/barra.spec.ts | dipende da: -
+- [x] T28 — Barra e versione | file: src/screens/compose/SheetBar.tsx, src/screens/compose/Compose.tsx, src/screens/compose/Stage.tsx, src/screens/Shell.tsx, src/components/Version.tsx, e2e/componi.spec.ts, e2e/componi-menu.spec.ts | dipende da: -
   - AC1: Chiudi, Aggiungi, Annulla e Ripeti hanno il testo e fanno quello di prima, anche da tastiera → e2e `barra del foglio: comandi`
   - AC2: a 960 px e con un nome lungo niente si sovrappone → e2e `barra del foglio: nomi lunghi`
   - AC3: la versione è quella dell'app, in ogni schermata, e non copre la pillola → e2e `versione`
-- [ ] T29 — Menu a tre puntini | file: src/components/ActionMenu.tsx, src/screens/compose/Stage.tsx, src/screens/compose/SheetStrip.tsx, src/screens/compose/AddMenu.tsx, e2e/componi-menu.spec.ts, e2e/componi-gesti.spec.ts, e2e/componi-ritaglio.spec.ts | dipende da: T28
+- [x] T29 — Menu a tre puntini | file: src/components/ActionMenu.tsx, src/screens/compose/Stage.tsx, src/screens/compose/SheetStrip.tsx, src/screens/compose/AddMenu.tsx, e2e/componi-menu.spec.ts, e2e/componi-gesti.spec.ts, e2e/componi-ritaglio.spec.ts | dipende da: T28
   - AC1: ogni voce ha icona e testo e fa quello che faceva il pulsante → e2e `menu: elemento`, `menu: foglio`
   - AC2: frecce, Invio, Esc; il fuoco torna ai tre puntini → e2e `menu: da tastiera`
   - AC3: con un elemento sul bordo, o molto grande, i tre puntini e il menu restano nella finestra → e2e `menu: sul bordo`
-- [ ] T30 — Elimina dal foglio e dai Recenti | file: src/components/TrashQuestion.tsx, src/screens/DocumentsScreen.tsx, src/screens/compose/Compose.tsx, src/screens/DeskScreen.tsx, src/lib/useSavedSheets.ts, e2e/elimina.spec.ts | dipende da: T29
+- [x] T30 — Elimina dal foglio e dai Recenti | file: src/components/TrashQuestion.tsx, src/screens/DocumentsScreen.tsx, src/screens/compose/Compose.tsx, src/screens/DeskScreen.tsx, src/lib/useSavedSheets.ts, e2e/elimina.spec.ts | dipende da: T29
   - AC1: Elimina chiede; con il sì il documento va nel Cestino e si può annullare; con il no non cambia niente → e2e `elimina: dal foglio`, `elimina: dai recenti`
   - AC2: un foglio eliminato non ricompare per il salvataggio automatico → unit `useSavedSheets: eliminato`
   - AC3: un foglio mai salvato e vuoto non ha niente da eliminare: il pulsante è spento → e2e `elimina: foglio nuovo`

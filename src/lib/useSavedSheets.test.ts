@@ -209,4 +209,43 @@ suite("foglio: salvataggio automatico", () => {
     expect(sent(1).id).toBeUndefined();
     expect(work.clear).toHaveBeenCalledOnce();
   });
+
+  it("eliminato: finisce il salvataggio in corso, dà il suo id e non si risalva", async () => {
+    let answer = (_: api.ArchiveEntry) => {};
+    save.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const { result, rerender } = open({ composition: comp("a") });
+    await wait();
+    expect(save).toHaveBeenCalledTimes(1);
+    let doc: unknown;
+    await act(async () => {
+      const discarded = result.current.discard(() => true).then((d) => (doc = d));
+      answer(entry("1", "Foglio 1"));
+      await discarded;
+    });
+    expect(doc).toEqual({ id: "1", name: "Foglio 1" });
+    expect(work.clear).toHaveBeenCalledTimes(1);
+    rerender({ composition: comp() });
+    await wait(SAVE_DELAY_MS * 5);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("eliminato: se le ultime modifiche non si salvano, o intanto non si può più, il foglio resta aperto", async () => {
+    const { result, rerender } = open({ composition: comp("a") });
+    await wait();
+    expect(await act(() => result.current.discard(() => false))).toBeNull();
+    expect(work.clear).not.toHaveBeenCalled();
+    save.mockRejectedValue({ kind: "internal", message: "disco pieno" });
+    rerender({ composition: comp("a", "b") });
+    expect(await act(() => result.current.discard(() => true))).toBeNull();
+    expect(work.clear).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("failed");
+  });
+
+  it("eliminato: mai salvato e non ci si riesce, il foglio resta aperto", async () => {
+    save.mockRejectedValue({ kind: "internal", message: "disco pieno" });
+    const { result } = open({ composition: comp("a") });
+    expect(await act(() => result.current.discard(() => true))).toBeNull();
+    expect(work.clear).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("failed");
+  });
 });

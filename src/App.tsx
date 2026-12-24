@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { css } from "../styled-system/css";
 import { endpointOf, type Endpoint, type FoundPrinter, type PrinterStatus } from "./api";
+import { Version } from "./components/Version";
 import { shortLabel, type SavedPrinter } from "./lib/storage";
 import { usePrinters } from "./lib/usePrinters";
 import { SearchScreen } from "./screens/SearchScreen";
@@ -58,6 +59,7 @@ export default function App() {
       ) : (
         search
       )}
+      <Version />
     </>
   );
 }

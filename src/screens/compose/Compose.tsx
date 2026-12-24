@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { css } from "../../../styled-system/css";
 import { ArrivedNotice } from "../../components/ArrivedNotice";
 import { Question } from "../../components/Question";
+import { TrashQuestion } from "../../components/TrashQuestion";
 import { DropCover } from "../../components/DropCover";
 import { Dialog, Unfold } from "../../components/Reveal";
 import { openSheets } from "../../lib/composeSheet";
@@ -26,7 +27,6 @@ import type { ScannerState } from "../../lib/useScanner";
 import { usePrintSettings } from "../../lib/usePrintSettings";
 import type { SavedSheets } from "../../lib/useSavedSheets";
 import { plural } from "../../lib/words";
-import { DocHead } from "../editor/DocHead";
 import { panel } from "../editor/panels/PrintPanel";
 import { underPreviewText } from "../editor/parts";
 import { RunCenter, RunSide, runView, useAnswers } from "../editor/RunView";
@@ -35,6 +35,7 @@ import { ComposePanel } from "./ComposePanel";
 import { dialogLayer } from "./dialog";
 import { PickDocument } from "./PickDocument";
 import { PickPages } from "./PickPages";
+import { SheetBar } from "./SheetBar";
 import { SheetStrip } from "./SheetStrip";
 import { Stage } from "./Stage";
 import { UnsavedQuestion } from "./UnsavedQuestion";
@@ -66,6 +67,8 @@ export function Compose({
   replaces,
   lostCrop,
   onClose,
+  onTrash,
+  removing,
 }: {
   /** La composizione aperta: la tiene Shell, perché durante la stampa si può uscire e tornare */
   work: CompositionState;
@@ -93,6 +96,10 @@ export function Compose({
   replaces?: string;
   /** Chiudendo si perde un ritaglio del documento da cui si è partiti: `onClose` apre la domanda */
   lostCrop: { open: boolean; text: string; onStay: () => void; onLeave: () => void };
+  /** Nel Cestino il foglio aperto, dopo la conferma */
+  onTrash: () => void;
+  /** Si sta salvando per eliminarlo: il foglio non riceve più niente */
+  removing: boolean;
   onClose: () => void;
 }) {
   const { ensure } = caps;
@@ -229,8 +236,27 @@ export function Compose({
       if (at === document.body || at?.closest('[role="alertdialog"]')) closedBy.current?.focus({ preventScroll: true });
     };
   }, [asksCrop]);
+  const from = { onFile: pick, onScan: () => setScanning(true), onDocument: () => setPicking(true) };
+  const still = !!view || removing || !!work.cropping;
+  const undo = still ? null : travel(work.undo);
+  const redo = still ? null : travel(work.redo);
+  // Elimina: prima si chiede. La domanda se ne va se il foglio comincia a stamparsi
+  const [trashing, setTrashing] = useState(false);
+  const trashedBy = useRef<HTMLElement | null>(null);
+  const running = !!view?.running;
+  useEffect(() => {
+    if (running) setTrashing(false);
+  }, [running]);
+  const asksTrash = trashing && !running;
+  // Non ci si è riusciti: il fuoco torna su Elimina
+  useEffect(() => {
+    if (!removing) return;
+    return () => {
+      if (trashedBy.current?.isConnected) trashedBy.current.focus({ preventScroll: true });
+    };
+  }, [removing]);
   // Sotto una finestra il foglio non riceve altro
-  const covered = picking || scanning || !!work.asking || !!unsaved;
+  const covered = removing || asksTrash || picking || scanning || !!work.asking || !!unsaved;
   const free = !view && !work.opening && !covered && !work.cropping;
   const dragging = useFileDrop(free, add);
   useEffect(() => {
@@ -244,16 +270,29 @@ export function Compose({
   }, [pick, free]);
 
   return (
-    <main aria-label="Componi un foglio" className={layout}>
-      <DocHead
+    <main aria-label="Componi un foglio" aria-busy={removing} inert={removing} className={layout}>
+      {/* La barra del titolo della finestra, con la pillola (Shell): da qui si trascina */}
+      <header data-titlebar data-tauri-drag-region className={titleBar} />
+      <SheetBar
         name={(view && run.info?.fileName) ?? saved.name}
         detail={
           view
             ? [run.info?.summary, view.stopped].filter(Boolean).join(" · ")
-            : [plural(count, "foglio", "fogli"), media && paperSize(media), leaving && saved.status === "pending" ? "salvo e chiudo" : SAVED_WORDS[saved.status]].filter(Boolean).join(", ")
+            : [plural(count, "foglio", "fogli"), media && paperSize(media), removing ? "sposto nel Cestino" : leaving && saved.status === "pending" ? "salvo e chiudo" : SAVED_WORDS[saved.status]].filter(Boolean).join(", ")
         }
-        printing={!!view?.running}
         onClose={close}
+        from={from}
+        opening={work.opening}
+        addRef={addRef}
+        undo={undo}
+        redo={redo}
+        cropping={!!work.cropping}
+        printing={!!view}
+        onTrash={(button) => {
+          trashedBy.current = button;
+          setTrashing(true);
+        }}
+        trashOff={running ? "Non durante una stampa" : saved.status === "new" ? "Non c'è ancora niente da eliminare" : undefined}
       />
       {!view?.testDone && (
         <SheetStrip work={work} marks={view?.marks ?? null} ended={view?.rs.phase === "failed" || view?.rs.phase === "canceled"} />
@@ -264,12 +303,12 @@ export function Compose({
         <Stage
           work={work}
           areaOf={areaOf}
-          from={{ onFile: pick, onScan: () => setScanning(true), onDocument: () => setPicking(true) }}
-          addRef={addRef}
+          from={from}
           surface={surface}
           locked={locked}
-          undo={view || work.cropping ? null : travel(work.undo)}
-          redo={view || work.cropping ? null : travel(work.redo)}
+          undo={undo}
+          redo={redo}
+          frozen={removing}
           unsaved={saved.error ? { text: saved.error, onRetry: () => void saved.flush() } : null}
           printing={view ? underPreviewText(view.rs, !!view.halt) : undefined}
         />
@@ -402,19 +441,36 @@ export function Compose({
         from="above"
         className={questionPlace}
       />
+      <TrashQuestion
+        name={asksTrash ? saved.name : null}
+        it="lo"
+        onCancel={() => {
+          setTrashing(false);
+          trashedBy.current?.focus({ preventScroll: true });
+        }}
+        onConfirm={() => {
+          setTrashing(false);
+          onTrash();
+        }}
+        from="above"
+        className={trashPlace}
+      />
       <DropCover full name={dragging} text="Va sul foglio che stai guardando." />
     </main>
   );
 }
 
 // Come nell'editor, sotto Chiudi
-const questionPlace = css({ left: "82px", top: "60px", zIndex: 12 });
+const questionPlace = css({ left: "12px", top: "112px", zIndex: 12 });
+// Sotto Elimina
+const trashPlace = css({ right: "12px", top: "112px", zIndex: 12 });
+const titleBar = css({ gridColumn: "1 / -1", h: "titleBar", bg: "titleBar", borderBottom: "1px solid {colors.divider}" });
 
 const layout = css({
   position: "relative",
   display: "grid",
   gridTemplateColumns: "124px minmax(0, 1fr) 320px",
-  gridTemplateRows: "auto minmax(0, 1fr)",
+  gridTemplateRows: "auto auto minmax(0, 1fr)",
   h: "100vh",
   minW: 0,
   overflow: "hidden",

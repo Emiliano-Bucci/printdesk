@@ -72,8 +72,9 @@ export function useBorderless(printer: SavedPrinter, stranger = false): Borderle
     printer: id,
     media: current?.media ?? NONE,
     loading: current?.loading ?? false,
-    read: !!current && !current.loading,
-    failed: current?.failed ?? false,
+    // Un'estranea vale come una domanda senza risposta: chi aspetta smette, e lo dice
+    read: stranger || (!!current && !current.loading),
+    failed: stranger || (current?.failed ?? false),
     ensure,
   };
 }

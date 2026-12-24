@@ -37,6 +37,8 @@ interface Props {
   undo: (() => void) | null;
   redo: (() => void) | null;
   onRemove: (e: Placed) => void;
+  /** Il foglio aspetta: nessun tasto fa niente */
+  frozen: boolean;
 }
 
 export function useSheetKeys(props: Props) {
@@ -45,7 +47,8 @@ export function useSheetKeys(props: Props) {
   useEffect(() => {
     /** Vero se il tasto ha fatto qualcosa */
     const run = (e: KeyboardEvent): boolean => {
-      const { work, gestures, undo, redo, onRemove } = latest.current;
+      const { work, gestures, undo, redo, onRemove, frozen } = latest.current;
+      if (frozen) return false;
       const { chosen } = work;
       // Mentre si trascina vale solo Esc, che lascia tutto com'era
       if (gestures.held()) {

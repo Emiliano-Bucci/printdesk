@@ -80,7 +80,7 @@ describe("useBorderless", () => {
     act(() => result.current.ensure());
     await waitFor(() => expect(result.current.media).toEqual([photo]));
     rerender({ stranger: true });
-    expect(result.current).toMatchObject({ media: [], read: false });
+    expect(result.current).toMatchObject({ media: [], read: true, failed: true });
     act(() => result.current.ensure());
     expect(ask).toHaveBeenCalledTimes(1);
     rerender({ stranger: false });

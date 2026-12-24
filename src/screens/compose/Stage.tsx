@@ -1,19 +1,7 @@
-// Il foglio che si guarda, al centro: sopra Aggiungi, Annulla e Ripeti, sotto quale foglio è e lo zoom. Gli elementi
+// Il foglio che si guarda, al centro: i comandi stanno nella barra sopra (SheetBar), sotto quale foglio è e lo zoom. Gli elementi
 // stanno al loro posto in millimetri, con il bordo che la stampante non raggiunge disegnato sopra.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import {
-  BringToFront,
-  Copy,
-  Crop,
-  Redo2,
-  RotateCcw,
-  RotateCw,
-  SendToBack,
-  Trash,
-  TriangleAlert,
-  Undo2,
-  type LucideIcon,
-} from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { css } from "../../../styled-system/css";
 import { Band } from "../../components/Band";
 import { Popover } from "../../components/Reveal";
@@ -26,9 +14,6 @@ import {
   removeElement,
   replaceElement,
   sheetSize,
-  stepBackward,
-  stepForward,
-  turnQuarter,
   type AreaOf,
   type Composition,
   type Placed,
@@ -39,10 +24,11 @@ import type { CompositionState, OpenSource } from "../../lib/useComposition";
 import { formatTenths } from "../../lib/mm";
 import { useSettled } from "../../lib/useSettled";
 import { plural } from "../../lib/words";
-import { dividerRaw, footer, stageColumnRaw, toolButtonRaw } from "../editor/Preview";
+import { footer, stageColumnRaw } from "../editor/Preview";
 import { useZoom, ZoomButtons } from "../editor/Zoom";
 import { CropLayer } from "./CropLayer";
-import { AddMenu, type AddFrom } from "./AddMenu";
+import type { AddFrom } from "./AddMenu";
+import { ElementMenu } from "./ElementMenu";
 import { EmptySheet } from "./EmptySheet";
 import { ElementPicture } from "./ElementPicture";
 import { OutsideHatch, placedStyle, Selection } from "./Selection";
@@ -61,8 +47,7 @@ interface Props {
   areaOf: AreaOf | null;
   /** Da dove si prende quello che va sul foglio */
   from: AddFrom;
-  /** «Aggiungi» e il foglio: dove torna il fuoco chiudendo una finestra */
-  addRef: RefObject<HTMLButtonElement | null>;
+  /** Il foglio: dove torna il fuoco chiudendo una finestra */
   surface: RefObject<HTMLDivElement | null>;
   /** Trascinando un angolo le proporzioni restano */
   locked: boolean;
@@ -72,9 +57,11 @@ interface Props {
   unsaved: { text: string; onRetry: () => void } | null;
   /** Durante e dopo la stampa il foglio si guarda e basta: a che punto è, al posto di quanti elementi ha */
   printing?: string;
+  /** Si sta salvando per eliminarlo */
+  frozen: boolean;
 }
 
-export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo, unsaved, printing }: Props) {
+export function Stage({ work, areaOf, from, surface, locked, undo, redo, unsaved, printing, frozen }: Props) {
   const { composition, sheet, index, sources, chosen, busy, cropping } = work;
   const still = printing !== undefined;
   const area = areaOf?.(index) ?? null;
@@ -89,11 +76,11 @@ export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo,
   const [said, setSaid] = useState("");
   const remove = (e: Placed) => {
     work.edit((c) => removeElement(c, e.id));
-    setSaid(`${names.get(e.id)} eliminato dal foglio.`);
+    setSaid(`${names.get(e.id)} tolto dal foglio.`);
     focusSheet();
   };
   const names = elementNames(elements, sources);
-  useSheetKeys({ work, gestures, undo, redo, onRemove: remove });
+  useSheetKeys({ work, gestures, undo, redo, onRemove: remove, frozen });
   // Finito il ritaglio il fuoco torna sull'elemento: la cornice e il pannello che lo avevano non ci sono più
   const cropped = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -115,18 +102,6 @@ export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo,
 
   return (
     <section aria-label="Foglio" className={center}>
-      <div role="toolbar" aria-label="Il foglio" inert={still} className={tools} style={{ visibility: still ? "hidden" : undefined }}>
-        <AddMenu from={from} opening={work.opening} disabled={!!cropping} button={addRef} />
-        <span aria-hidden="true" className={separator} />
-        <button type="button" className={stepButton} aria-label="Annulla" title="Annulla" disabled={!undo} onClick={() => undo?.()}>
-          <Undo2 size={16} strokeWidth={2} aria-hidden="true" />
-        </button>
-        <button type="button" className={stepButton} aria-label="Ripeti" title="Ripeti" disabled={!redo} onClick={() => redo?.()}>
-          <Redo2 size={16} strokeWidth={2} aria-hidden="true" />
-        </button>
-        {chosen && <ElementTools work={work} element={chosen} onRemove={remove} onDone={focusSheet} />}
-      </div>
-
       <div className={css({ position: "relative", flex: 1, minH: 0, alignSelf: "stretch", display: "flex" })}>
         <div
           ref={stage}
@@ -169,6 +144,8 @@ export function Stage({ work, areaOf, from, addRef, surface, locked, undo, redo,
                 passa subito, e con un altro foglio se ne va */}
             <Popover key={sheet.id} open={!!chosen && !cropping} from="still" data-selection className={selectionLayer}>
               {chosen && <Selection element={chosen} scale={scale} sheet={size} gestures={gestures} />}
+              {/* Mentre si trascina non sta fra i piedi */}
+              {chosen && !gestures.active && <ElementMenu work={work} element={chosen} name={names.get(chosen.id) ?? ""} sheet={size} scale={scale} onRemove={remove} />}
             </Popover>
             <Popover key={`crop-${sheet.id}`} open={!!cropping} from="still" data-crop-layer className={selectionLayer}>
               {cropping && <CropLayer cropping={cropping} name={names.get(cropping.element.id) ?? ""} scale={scale} gestures={gestures} onEdit={work.editCrop} />}
@@ -275,53 +252,6 @@ function outsideNews(
   };
 }
 
-/** I comandi dell'elemento scelto, nella barra */
-function ElementTools({
-  work,
-  element,
-  onRemove,
-  onDone,
-}: {
-  work: CompositionState;
-  element: Placed;
-  onRemove: (e: Placed) => void;
-  /** Il pulsante premuto si spegne: il fuoco va altrove */
-  onDone: () => void;
-}) {
-  const { id } = element;
-  const { elements } = work.sheet;
-  const { cropping } = work;
-  const at = elements.findIndex((e) => e.id === id);
-  const tools: { label: string; icon: LucideIcon; disabled?: boolean; run: () => void }[] = [
-    { label: "Gira a sinistra di 90°", icon: RotateCcw, run: () => work.edit((c) => replaceElement(c, id, (e) => turnQuarter(e, -1))) },
-    { label: "Gira a destra di 90°", icon: RotateCw, run: () => work.edit((c) => replaceElement(c, id, (e) => turnQuarter(e, 1))) },
-    { label: "Porta avanti", icon: BringToFront, disabled: at === elements.length - 1, run: () => { work.edit((c) => stepForward(c, id)); if (at + 1 === elements.length - 1) onDone(); } },
-    { label: "Porta dietro", icon: SendToBack, disabled: at === 0, run: () => { work.edit((c) => stepBackward(c, id)); if (at === 1) onDone(); } },
-    { label: "Duplica", icon: Copy, run: () => work.duplicate(id) },
-    { label: "Elimina", icon: Trash, run: () => onRemove(element) },
-  ];
-  return (
-    <>
-      <span aria-hidden="true" className={separator} />
-      <button
-        type="button"
-        className={cropButton}
-        aria-label="Ritaglia"
-        title="Ritaglia"
-        aria-pressed={!!cropping}
-        onClick={() => (cropping ? work.endCrop(true) : work.startCrop(id))}
-      >
-        <Crop size={16} strokeWidth={2} aria-hidden="true" />
-      </button>
-      {tools.map(({ label, icon: Icon, disabled, run }) => (
-        <button key={label} type="button" className={stepButton} aria-label={label} title={label} disabled={disabled || !!cropping} onClick={run}>
-          <Icon size={16} strokeWidth={2} aria-hidden="true" />
-        </button>
-      ))}
-    </>
-  );
-}
-
 const elementName = (e: Placed, source: OpenSource | undefined) => {
   const name = source?.file.name ?? "";
   return source && source.doc.pages > 1 ? `${name}, pagina ${e.page}` : name;
@@ -396,13 +326,6 @@ function Margins({ area, width, height, scale }: { area: Rect; width: number; he
 }
 
 const center = css(stageColumnRaw, { gap: "10px", pt: "12px" });
-const tools = css({ display: "flex", alignItems: "center", gap: "4px", h: "38px", flexShrink: 0 });
-const separator = css(dividerRaw, { mx: "6px" });
-const stepButton = css(toolButtonRaw, { h: "34px", _disabled: { color: "text", opacity: 0.4 } });
-const cropButton = css(toolButtonRaw, {
-  h: "34px",
-  "&[aria-pressed=true]": { bg: "primary", color: "onPrimary", "&:hover:enabled": { bg: "primaryHover", color: "onPrimary" }, "&:active:enabled": { bg: "ctl.primaryActive", color: "onPrimary" } },
-});
 const table = css({ flex: 1, minW: 0, display: "flex", p: "32px" });
 // Il fuoco si vede dal bordo della scelta, che arriva con lui; tolta la scelta con Esc, dal suo anello
 const grabArea = css({ position: "absolute", p: 0, border: 0, bg: "transparent", cursor: "move", touchAction: "none", _focusVisible: { outlineColor: "compose.select" }, "&[aria-pressed=true]:focus-visible": { outline: "none" } });

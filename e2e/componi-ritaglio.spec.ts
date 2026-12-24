@@ -2,8 +2,8 @@
 // che quello che resta non si muova e non vada perso. In millimetri lo provano elementCrop.test.ts e componi-resa.
 import type { Page } from "@playwright/test";
 import type { Rect } from "../src/lib/crop";
-import { composeInput, composePanel, expectDrawn, openCompose, placeMm, sheetStage, sheetStrip, sheetThumbs, theSheet } from "./aiuti/componi";
-import { choosePhoto, cropHandle, cropPhoto, cropTool, turnPhoto } from "./aiuti/componi-schermate";
+import { barButton, composeInput, composePanel, elementAction, elementDots, expectDrawn, openCompose, placeMm, sheetStrip, sheetThumbs, theSheet } from "./aiuti/componi";
+import { choosePhoto, cropHandle, cropPhoto, turnPhoto } from "./aiuti/componi-schermate";
 import { fotoSegnata } from "./aiuti/salva";
 import { docCard, docPanel, expect, expectBackendHealthy, goTo, makePdf, test } from "./fixtures";
 
@@ -19,7 +19,7 @@ const deselect = async (page: Page) => {
   await expect(element(page)).toHaveAttribute("aria-pressed", "false");
 };
 const field = (page: Page, label: string) => composePanel(page).getByLabel(new RegExp(`^${label},`));
-const undo = (page: Page) => sheetStage(page).getByRole("button", { name: "Annulla", exact: true });
+const undo = (page: Page) => barButton(page, "Annulla");
 const perMm = async (page: Page) => (await theSheet(page).boundingBox())!.width / 210;
 
 /** Larghezza, altezza e posizione dal pannello Elemento */
@@ -54,10 +54,10 @@ test("ritaglio: con il mouse", async ({ page }) => {
   await openCompose(page);
   await choosePhoto(page);
   const px = await perMm(page);
-  await cropTool(page).click();
+  await elementAction(page, "Ritaglia");
   await expect(frameOf(page)).toBeVisible();
-  await expect(cropTool(page)).toHaveAttribute("aria-pressed", "true");
-  for (const name of ["Aggiungi", "Annulla", "Gira a destra di 90°", "Elimina"]) await expect(sheetStage(page).getByRole("button", { name, exact: true })).toBeDisabled();
+  for (const name of ["Aggiungi", "Annulla", "Ripeti"]) await expect(barButton(page, name)).toBeDisabled();
+  await expect(elementDots(page)).toHaveCount(0);
 
   // Un lato, poi un angolo
   await drag(page, await middle(page, "1,0"), -40 * px, 0);
@@ -165,7 +165,8 @@ test("ritaglio: quello che resta non si muove nemmeno a video", async ({ page })
 test("ritaglio: da tastiera", async ({ page }) => {
   await openCompose(page);
   await choosePhoto(page);
-  await cropTool(page).focus();
+  await elementDots(page).focus();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await expect(cropHandle(page, "-1,-1")).toBeFocused();
   await expect(cropHandle(page, "-1,-1")).toHaveAccessibleName("Angolo in alto a sinistra");
@@ -194,15 +195,15 @@ test("ritaglio: da tastiera", async ({ page }) => {
   expect(await measures(page)).toEqual(["149", "90", "31", "70"]);
   await expect.poll(async () => (await savedCrop(page))?.y).toBeCloseTo(0.09, 6);
   // ⌘Z non ha tolto niente nemmeno sotto: uscendo con Esc è tutto come prima di aprire
-  await cropTool(page).click();
+  await elementAction(page, "Ritaglia");
   await page.keyboard.press("Meta+z");
   await page.keyboard.press("Escape");
   await expect(layer(page)).toHaveCount(0);
   expect(await measures(page)).toEqual(["149", "90", "31", "70"]);
 
   // Girata di un quarto, i nomi sono quelli che si vedono
-  await sheetStage(page).getByRole("button", { name: "Gira a destra di 90°" }).click();
-  await cropTool(page).click();
+  await elementAction(page, "Gira a destra");
+  await elementAction(page, "Ritaglia");
   await expect(cropHandle(page, "-1,-1")).toHaveAccessibleName("Angolo in alto a destra");
   await expect(cropHandle(page, "1,0")).toHaveAccessibleName("Lato in basso");
   await cropHandle(page, "1,0").focus();
@@ -213,7 +214,7 @@ test("ritaglio: da tastiera", async ({ page }) => {
 test("ritaglio: pannello", async ({ page }) => {
   await openCompose(page);
   await turnPhoto(page);
-  await cropTool(page).click();
+  await elementAction(page, "Ritaglia");
   await expect(panelButton(page, "Torna alla foto intera")).toBeDisabled();
   const ratio = (name: string) => composePanel(page).getByRole("group", { name: "Proporzioni" }).getByRole("button", { name, exact: true });
   await ratio("1:1").click();
@@ -250,7 +251,7 @@ test("ritaglio: riaprire, togliere, annullare", async ({ page }) => {
   expect(await measures(page)).toEqual(cut);
   await undo(page).click();
   expect(await measures(page)).toEqual(["150", "100", "30", "60"]);
-  await sheetStage(page).getByRole("button", { name: "Ripeti", exact: true }).click();
+  await barButton(page, "Ripeti").click();
   expect(await measures(page)).toEqual(cut);
   // Si riapre dov'era, e si allarga: la pagina è ancora tutta lì
   await panelButton(page, "Modifica il ritaglio").click();
@@ -264,14 +265,14 @@ test("ritaglio: riaprire, togliere, annullare", async ({ page }) => {
   await expect(panelButton(page, "Modifica il ritaglio")).toHaveCount(0);
   // Applicare senza aver tagliato niente non è un passo
   await undo(page).click(); // torna il ritaglio
-  const redo = sheetStage(page).getByRole("button", { name: "Ripeti", exact: true });
-  await cropTool(page).click();
+  const redo = barButton(page, "Ripeti");
+  await elementAction(page, "Ritaglia");
   await panelButton(page, "Applica").click();
   await expect(redo).toBeEnabled();
   // E nemmeno tagliare e tornare alla foto intera
   for (let i = 0; i < 2; i++) await undo(page).click();
   expect(await measures(page)).toEqual(["150", "100", "30", "60"]);
-  await cropTool(page).click();
+  await elementAction(page, "Ritaglia");
   await composePanel(page).getByRole("button", { name: "1:1", exact: true }).click();
   await panelButton(page, "Torna alla foto intera").click();
   await panelButton(page, "Applica").click();
@@ -285,7 +286,7 @@ test("ritaglio: non si perde", async ({ page }) => {
   await sheetStrip(page).getByRole("button", { name: "Foglio", exact: true }).click();
   await sheetThumbs(page).first().click();
   await element(page).click();
-  await cropTool(page).click();
+  await elementAction(page, "Ritaglia");
   await write(page, "Larghezza", "120");
   // Passando a un altro foglio
   await sheetThumbs(page).nth(1).click();
@@ -306,7 +307,7 @@ test("ritaglio: chiudendo subito dopo aver trascinato non si perde", async ({ pa
   await openCompose(page);
   await choosePhoto(page);
   const px = await perMm(page);
-  await cropTool(page).click();
+  await elementAction(page, "Ritaglia");
   await drag(page, await middle(page, "1,0"), -50 * px, 0);
   const [width] = await kept(page);
   near(width, 100, px);
@@ -341,7 +342,7 @@ test("ritaglio: nitidezza", async ({ page }) => {
   await composeInput(page).setInputFiles({ name: "uno.pdf", mimeType: "application/pdf", buffer: makePdf(1) });
   await expectDrawn(page, 2);
   await theSheet(page).getByRole("button", { name: "Scegli uno.pdf" }).focus();
-  await cropTool(page).click();
+  await elementAction(page, "Ritaglia");
   await expect(panelButton(page, "Torna alla pagina intera")).toBeVisible();
   await write(page, "Altezza", "40");
   await panelButton(page, "Applica").click();

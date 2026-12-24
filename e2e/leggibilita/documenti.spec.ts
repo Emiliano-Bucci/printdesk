@@ -78,7 +78,7 @@ const VOCI: Voce[] = [
       await docPanel(page).getByRole("button", { name: "Elimina", exact: true }).click();
       await page.getByRole("button", { name: "Sposta nel Cestino", exact: true }).click();
       await expect(page.getByText("Bolletta luce è nel Cestino", { exact: true })).toBeVisible();
-      return [pagina(page).getByRole("status").filter({ hasText: "è nel Cestino" })];
+      return [page.getByRole("status").filter({ hasText: "è nel Cestino" })];
     },
   },
   {

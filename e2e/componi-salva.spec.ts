@@ -1,11 +1,11 @@
 // T12: il foglio si salva da solo in Documenti, si riapre modificabile, e se non si riesce a salvarlo non va perso.
 import type { Page } from "@playwright/test";
-import { composeInput, composePanel, elementsOf, expectDrawn, holdCapabilities, holdCommand, openCompose, paperButton, PHOTO, placeMm, sheetStage, sheetStrip, sheetThumbs, theSheet } from "./aiuti/componi";
+import { composeInput, composePanel, elementsOf, expectDrawn, holdCapabilities, holdCommand, openCompose, paperButton, PHOTO, placeMm, sheetStage, sheetStrip, sheetThumbs, theSheet, sheetBar } from "./aiuti/componi";
 import { docCard, docPanel, expect, expectBackendHealthy, goTo, makePdf, test } from "./fixtures";
 
 const NAME = "Foglio senza titolo";
 const compose = (page: Page) => page.getByRole("main", { name: "Componi un foglio" });
-const head = (page: Page) => compose(page).locator("[data-titlebar]");
+const head = sheetBar;
 const close = (page: Page) => page.getByRole("button", { name: "Chiudi", exact: true });
 const question = (page: Page) => page.getByRole("alertdialog", { name: "Il foglio non è salvato" });
 const element = (page: Page) => theSheet(page).getByRole("button", { name: "Scegli mare.png" });
