@@ -170,7 +170,8 @@ export function RunResult({
   onAnother,
   onBack,
   onResume,
-  blocked,
+  blocked: busy,
+  elsewhere,
 }: {
   run: RunState;
   /** Il foglio da cui si riprende, dopo un errore */
@@ -189,7 +190,10 @@ export function RunResult({
   onResume: (skip?: boolean) => void;
   /** Perché ora non si può riprendere (una scansione in corso) */
   blocked?: string;
+  /** La stampa è di un'altra stampante: dove si riprende. Si legge, non basta il suggerimento del pulsante */
+  elsewhere?: string;
 }) {
+  const blocked = busy ?? elsewhere;
   const failed = run.phase === "failed";
   const resume = failed ? resumeLabel(run, resumeSheet) : null;
   const back = failed ? backResume(run, resumeSheet) : null;
@@ -244,6 +248,7 @@ export function RunResult({
                 {failure.text}
                 {back && ` ${back.check}`}
                 {failure.reason && <span className={css({ display: "block", mt: "6px" })}>{failure.reason}</span>}
+                {elsewhere && run.resumeFrom !== null && <span className={css({ display: "block", mt: "6px" })}>{elsewhere}</span>}
               </>
             }
             roomy

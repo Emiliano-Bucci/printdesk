@@ -81,6 +81,9 @@ struct AppState {
     /// margini a zero solo per queste. Si leggono una volta sola, vedi
     /// `borderless`.
     borderless: Mutex<HashMap<String, BorderlessSlot>>,
+    /// Chi risponde a ogni indirizzo (`host_key`, uuid): se cambia, quello che
+    /// si ricordava era di un'altra stampante (vedi `answered_by`)
+    uuids: Mutex<HashMap<String, String>>,
     /// Il tempo per leggerle (i test lo accorciano)
     borderless_timeout: Duration,
 }
@@ -128,6 +131,7 @@ impl AppState {
             power_save: PowerSave::new(ledm_port, stall::BACKOFF),
             maintenance: Maintenance::new(ledm_port, stall::BACKOFF),
             borderless: Mutex::new(HashMap::new()),
+            uuids: Mutex::new(HashMap::new()),
             borderless_timeout: borderless::TIMEOUT,
         }
     }
@@ -227,6 +231,9 @@ impl AppState {
         let mut result = self
             .ipp(target, ask, async |http| printer::fetch_status(http, target).await)
             .await;
+        if let Ok(PrinterStatus { uuid: Some(uuid), .. }) = &result {
+            self.answered_by(target, uuid);
+        }
         // Conta solo da ferma, dove IPP dice `idle`; ogni altro stato vuol dire sveglia
         match &mut result {
             Ok(status) if status.state == "idle" => {
@@ -251,6 +258,20 @@ impl AppState {
         match self.stalls.scanner_checked(&target.stall_key(), answers) {
             Some(waiting) => Err(StatusError::Waiting(waiting)),
             None => result,
+        }
+    }
+
+    /// A questo indirizzo risponde `uuid`. Se prima era un'altra (un'altra rete
+    /// con gli stessi indirizzi), le sue carte e i suoi dettagli non valgono più.
+    fn answered_by(&self, target: &Endpoint, uuid: &str) {
+        let before = {
+            let mut uuids = self.uuids.lock().unwrap_or_else(|e| e.into_inner());
+            uuids.insert(target.host_key(), uuid.to_owned())
+        };
+        if before.is_some_and(|b| b != uuid) {
+            self.borderless_slots().remove(&target.http_url());
+            self.maintenance.replaced(target);
+            self.power_save.replaced(target);
         }
     }
 

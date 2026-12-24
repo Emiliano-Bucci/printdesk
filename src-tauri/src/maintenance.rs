@@ -382,6 +382,11 @@ impl Maintenance {
         }
     }
 
+    /// A quell'indirizzo ora c'è un'altra stampante: di lei non si sa niente.
+    pub(crate) fn replaced(&self, printer: &Endpoint) {
+        self.lock().remove(&printer.host_key());
+    }
+
     /// I dettagli della stampante, letti dalla coda (`queue`) se non sono
     /// freschi. Niente letture mentre `busy` dice che la stampante lavora o
     /// non risponde alla stampa: allora si tiene quello che si sa.
@@ -1018,6 +1023,21 @@ mod tests {
             .schedule
             .forget_attempt();
         state.printer_details(&target, true).await.unwrap();
+        assert_eq!(server.stats.requests(), 10);
+    }
+
+    /// Un'altra stampante allo stesso indirizzo: i dettagli si rileggono.
+    #[tokio::test]
+    async fn another_printer_does_not_keep_the_details() {
+        let server = FakeServer::start(printer(Reply::status(500))).await;
+        let (state, target) = app(&server).await;
+        state.answered_by(&target, "a");
+        state.printer_details(&target, false).await.unwrap();
+        state.answered_by(&target, "a");
+        state.printer_details(&target, false).await.unwrap();
+        assert_eq!(server.stats.requests(), 5, "la stessa: freschi");
+        state.answered_by(&target, "b");
+        state.printer_details(&target, false).await.unwrap();
         assert_eq!(server.stats.requests(), 10);
     }
 

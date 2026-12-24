@@ -11,8 +11,8 @@ import { openSheets } from "../../lib/composeSheet";
 import { MAX_SHEETS, setPaper, sheetSize, usedSources, type AreaOf } from "../../lib/composition";
 import { documentTitle } from "../../lib/documents";
 import { FILE_ACCEPT } from "../../lib/imageSize";
-import { choicesFor, defaultSettings, paperSize, printableArea, type MediaChoice, type PrintSettings } from "../../lib/printOptions";
-import { loadPrintSettings, type SavedPrinter } from "../../lib/storage";
+import { choicesFor, defaultSettings, findMedia, paperSize, printableArea, type MediaChoice, type PrintSettings } from "../../lib/printOptions";
+import { loadPrintSettings, printerKey, type SavedPrinter } from "../../lib/storage";
 import { readEntry, type ArchiveState } from "../../lib/useArchive";
 import type { BorderlessState } from "../../lib/useBorderless";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
@@ -120,15 +120,17 @@ export function Compose({
   const { adapt } = saved;
 
   // La carta si sceglie nel pannello, con le altre impostazioni, e i fogli la seguono. La prima arriva con le
-  // capacità della stampante: non l'ha scelta l'utente, e non si annulla
-  const adopted = useRef(false);
+  // capacità della stampante: non l'ha scelta l'utente, e non si annulla.
+  // Così anche quella di un'altra stampante: tornando alla prima, il foglio riprende la sua
+  const adoptedFrom = useRef<string | null>(null);
+  const printerId = printerKey(printer);
   useLayoutEffect(() => {
     if (!media) return;
     // Quella di un foglio riaperto cambia solo se la stampante non la offre: finché non lo si tocca non si salva
-    const follow = adopted.current ? edit : ownMedia ? adapt : adjust;
-    adopted.current = true;
+    const follow = adoptedFrom.current === printerId ? edit : ownMedia ? adapt : adjust;
+    adoptedFrom.current = printerId;
     follow((c) => setPaper(c, paperOf(media)));
-  }, [media, edit, adjust, adapt, ownMedia]);
+  }, [media, edit, adjust, adapt, ownMedia, printerId]);
   // Annullando un cambio di carta torna indietro anche l'impostazione, con il tipo e i margini che aveva quella
   // carta: «Senza bordi» li cambia insieme
   const seen = useRef(new Map<string, Pick<PrintSettings, "mediaType" | "borderless">>());
@@ -139,7 +141,10 @@ export function Compose({
     step &&
     (() => {
       const { paper } = step();
-      if (settings && paper.media !== settings.media) print.change({ media: paper.media, ...seen.current.get(paper.media) });
+      if (!settings || !choices || !media || paper.media === settings.media) return;
+      // Una carta che questa stampante non ha: il passo si annulla, il foglio resta sulla sua
+      if (!findMedia(choices, paper.media)) return adjust((c) => setPaper(c, paperOf(media)));
+      print.change({ media: paper.media, ...seen.current.get(paper.media) });
     });
 
   const size = sheetSize(composition);

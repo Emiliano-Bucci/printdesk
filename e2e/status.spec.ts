@@ -74,8 +74,8 @@ test("risparmio energetico: l'etichetta c'è già dallo stato salvato, niente si
   await waitForCalls(page, "printer_status", 2);
   await expect(zoneWord(page)).toHaveText("A riposo");
   await expectNoLayoutShift(page);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("printdesk.lastStatus")!).powerSave);
-  expect(saved).toBe(true);
+  const saved = await page.evaluate(() => Object.values<{ powerSave: boolean }>(JSON.parse(localStorage.getItem("printdesk.statuses")!)).map((s) => s.powerSave));
+  expect(saved).toEqual([true]);
 });
 
 test("risparmio energetico: quando stampa, l'etichetta sparisce", async ({ page }) => {

@@ -1,32 +1,23 @@
 import { useCallback, useState } from "react";
 import { css } from "../styled-system/css";
 import { endpointOf, type Endpoint, type FoundPrinter, type PrinterStatus } from "./api";
-import {
-  clearLastStatus,
-  loadPrinter,
-  normalizeUuid,
-  printerKey,
-  saveLastStatus,
-  savePrinter,
-  shortLabel,
-  type SavedPrinter,
-} from "./lib/storage";
+import { shortLabel, type SavedPrinter } from "./lib/storage";
+import { usePrinters } from "./lib/usePrinters";
 import { SearchScreen } from "./screens/SearchScreen";
 import { Shell } from "./screens/Shell";
 
 export default function App() {
-  const [printer, setPrinter] = useState<SavedPrinter | null>(() => loadPrinter());
-  const [searching, setSearching] = useState(() => !loadPrinter());
+  const printers = usePrinters();
+  const { active: printer, use } = printers;
+  const [searching, setSearching] = useState(() => !printer);
 
-  const choose = useCallback((chosen: SavedPrinter, status?: PrinterStatus) => {
-    // L'UUID si normalizza qui, una volta: mDNS lo dà nudo, IPP con "urn:uuid:"
-    const p = { ...chosen, uuid: normalizeUuid(chosen.uuid) };
-    clearLastStatus();
-    if (status) saveLastStatus(status);
-    savePrinter(p);
-    setPrinter(p);
-    setSearching(false);
-  }, []);
+  const choose = useCallback(
+    (chosen: SavedPrinter, status?: PrinterStatus) => {
+      use(chosen, status);
+      setSearching(false);
+    },
+    [use],
+  );
 
   const onFound = (f: FoundPrinter) =>
     choose({
@@ -55,13 +46,12 @@ export default function App() {
         />
       )}
       {printer ? (
-        // Un'altra stampante riparte da zero (stato, stampa, scanner, sezione);
-        // la stessa con un indirizzo nuovo no
+        // Resta montata anche con un'altra stampante: il documento o il foglio
+        // aperto non si perde, e ripartono solo gli hook della stampante
         <Shell
-          key={printerKey(printer)}
           printer={printer}
           search={searching ? search : null}
-          onMoved={setPrinter}
+          onMoved={use}
           onSearch={() => setSearching(true)}
           onManual={onManual}
         />

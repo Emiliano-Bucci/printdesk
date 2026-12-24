@@ -2,7 +2,7 @@
 // della tavola cp/ricerca e l'indirizzo a mano che non risponde della tavola
 // cp/ricerca-nessuna.
 import type { FoundPrinter } from "../../api";
-import { FOUND, ready } from "./printer";
+import { FOUND, ready, status } from "./printer";
 import type { Scenario } from "./scenario";
 
 /** La seconda stampante della tavola cp/ricerca: solo stampa, senza scanner */
@@ -20,7 +20,7 @@ const BROTHER: FoundPrinter = {
 
 export const CP_RICERCA_SCENARIOS = {
   /** La ricerca trova la OfficeJet e la Brother (tavola cp/ricerca) */
-  "cp-ricerca-due": { ...ready, found: [FOUND, BROTHER] },
+  "cp-ricerca-due": { ...ready, found: [FOUND, BROTHER], others: { [BROTHER.address]: { status: status({ name: BROTHER.name, model: BROTHER.model, uuid: BROTHER.uuid }) } } },
   /** Quattro stampanti: con la finestra più bassa l'indirizzo a mano si apre sotto il bordo (animazioni.spec.ts) */
   "ricerca-quattro": {
     ...ready,

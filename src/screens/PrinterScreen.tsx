@@ -15,7 +15,7 @@ import { Unfold } from "../components/Reveal";
 import { TRICOLOR } from "../components/StatusPill";
 import { formatContact, inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import { networkText, readValue, thousandsText } from "../lib/details";
-import type { SavedPrinter } from "../lib/storage";
+import { printerKey, type SavedPrinter } from "../lib/storage";
 import type { PrinterDetailsState } from "../lib/usePrinterDetails";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { webPanelUrl } from "../lib/webPanel";
@@ -115,7 +115,7 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
             <Unfold open={hasAlerts(state)} gap={20}>
               <AlertTrouble state={state} />
             </Unfold>
-            <Maintenance details={details} locked={locked} now={now} />
+            <Maintenance key={printerKey(printer)} details={details} locked={locked} now={now} />
             <PowerSettings details={d} failed={details.failed} webPanel={webPanel} />
             <Connection
               printer={printer}

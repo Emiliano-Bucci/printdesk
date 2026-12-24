@@ -302,6 +302,63 @@ describe("usePrintRun", () => {
   });
 });
 
+describe("un'altra stampante", () => {
+  const other: SavedPrinter = { target: { host: "192.0.2.20" }, label: "Envy 6000", uuid: "u2" };
+
+  it("riprende sulla sua stampante, e solo quando si torna a lei", async () => {
+    aborted = new Set([101]);
+    const { result, rerender } = renderHook(({ p }) => usePrintRun(p), { initialProps: { p: printer } });
+    act(() => startFile(result.current, [1, 2, 3], 1, null));
+    await until(result, phase("failed"));
+    const before = sent.length;
+    expect(result.current.elsewhere).toBeNull();
+    rerender({ p: other });
+    expect(result.current.elsewhere).toEqual(printer);
+    act(() => result.current.resume());
+    await act(() => vi.advanceTimersByTimeAsync(JOB_POLL_MS * 5));
+    expect(sent).toHaveLength(before);
+    // La stessa, con un indirizzo nuovo: riprende lì
+    aborted = new Set();
+    rerender({ p: { ...printer, target: { host: "192.0.2.11" } } });
+    expect(result.current.elsewhere).toBeNull();
+    act(() => result.current.resume());
+    await until(result, phase("done"));
+    expect(mocked.printPage.mock.calls.slice(before).map(([to]) => to.host)).toEqual(["192.0.2.11", "192.0.2.11"]);
+  });
+
+  it("se all'indirizzo c'è un'altra stampante non parte niente", async () => {
+    mocked.printerStatus.mockResolvedValue({ state: "idle", uuid: "urn:uuid:U9" } as api.PrinterStatus);
+    const { result } = renderHook(() => usePrintRun(printer, undefined, () => false));
+    act(() => startFile(result.current, [1], 1, null));
+    await until(result, phase("failed"));
+    expect(sent).toHaveLength(0);
+    expect(result.current.state).toMatchObject({ error: "A questo indirizzo c'è un'altra stampante. Non ho mandato niente.", resumeFrom: 0 });
+    // Tornata la sua, si riprova da capo
+    mocked.printerStatus.mockResolvedValue({ state: "idle", uuid: "urn:uuid:U1" } as api.PrinterStatus);
+    act(() => result.current.resume());
+    await until(result, phase("done"));
+    expect(pagesSent()).toEqual(["p1"]);
+  });
+
+  it("mentre si controlla la stampante la stampa è già in corso, e si annulla", async () => {
+    mocked.printerStatus.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => usePrintRun(printer, undefined, () => false));
+    act(() => startFile(result.current, [1], 1, null));
+    expect(result.current.state?.phase).toBe("preparing");
+    act(() => result.current.cancel());
+    await until(result, phase("canceled"));
+    expect(sent).toHaveLength(0);
+  });
+
+  it("se la domanda non ha risposta si prova a stampare: lo dirà la stampa", async () => {
+    mocked.printerStatus.mockRejectedValue({ kind: "unreachable", message: "" });
+    const { result } = renderHook(() => usePrintRun(printer, undefined, () => false));
+    act(() => startFile(result.current, [1], 1, null));
+    await until(result, phase("done"));
+    expect(pagesSent()).toEqual(["p1"]);
+  });
+});
+
 // `PrintRequest.archive: false` (la fotocopia, lotto 4 T2): niente Documenti e niente miniatura
 describe("stampa senza archivio", () => {
   it("stampa con archive false non va in Documenti", async () => {

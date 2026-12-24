@@ -9,6 +9,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type {
   ArchiveEntry,
   CommandError,
+  Endpoint,
   JobStatus,
   MaintenanceCommand,
   PrinterStatus,
@@ -38,6 +39,8 @@ import {
 export interface SentPage {
   jobId: number;
   jobName: string;
+  /** L'indirizzo a cui è andata */
+  host: string;
   options: PrintOptions;
   /** Misure lette dal marcatore SOF del JPEG */
   width: number;
@@ -789,10 +792,11 @@ function readPage(body: ArrayBuffer) {
   const view = new DataView(body);
   const headerLength = view.getUint32(0, true);
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(body, 4, headerLength))) as {
+    target: Endpoint;
     options: PrintOptions;
   };
   const jpeg = new Uint8Array(body, 4 + headerLength);
-  return { options: header.options, jpeg };
+  return { ...header, jpeg };
 }
 
 export function installMockBackend() {
@@ -920,10 +924,11 @@ export function installMockBackend() {
   let queue: Promise<unknown> = Promise.resolve();
   /** Stati chiesti finora (vedi `powerSaveUnreadFirst`) */
   let statusReads = 0;
-  function toPrinter<T>(latency: number, work: (status: PrinterStatus) => T | Promise<T>): Promise<T> {
+  function toPrinter<T>(latency: number, work: (status: PrinterStatus, at: Scenario) => T | Promise<T>, target?: unknown): Promise<T> {
     const next = queue.then(async () => {
       await sleep(latency);
-      return work(reachable());
+      const at = scenarioAt(target);
+      return work(reachable(at), at);
     });
     queue = next.catch(() => {});
     return next;
@@ -938,28 +943,33 @@ export function installMockBackend() {
     }
   }
   /** Come `toPrinter`, per lo scanner (eSCL): risponde anche con la stampa bloccata */
-  function toScanner<T>(latency: number, work: () => T | Promise<T>): Promise<T> {
+  function toScanner<T>(latency: number, work: () => T | Promise<T>, target?: unknown): Promise<T> {
     const next = queue.then(async () => {
       await sleep(latency);
-      scannerReachable();
+      scannerReachable(scenarioAt(target));
       return work();
     });
     queue = next.catch(() => {});
     return next;
   }
 
+  /** Lo scenario visto da questo indirizzo: quello di un'altra stampante (`others`), o il suo */
+  const scenarioAt = (target: unknown): Scenario => {
+    const other = scenario.others?.[(target as Partial<Endpoint> | undefined)?.host ?? ""];
+    return other ? { ...scenario, statusError: undefined, scannerError: undefined, ...other } : scenario;
+  };
   /** Lo stato dello scenario, o l'errore di una stampante che non risponde */
-  const reachable = (): PrinterStatus => {
-    if (!scenario.status) throw scenario.statusError ?? unreachable();
-    return scenario.status;
+  const reachable = (at: Scenario): PrinterStatus => {
+    if (!at.status) throw at.statusError ?? unreachable();
+    return at.status;
   };
   /**
    * Lo scanner sta su un'altra porta (eSCL): con la stampa bloccata
    * (`stalled`, stall.rs) risponde lo stesso; con la stampante spenta no
    */
-  const scannerReachable = () => {
-    if (scenario.scannerError) throw scenario.scannerError;
-    if (scenario.statusError?.kind !== "stalled") reachable();
+  const scannerReachable = (at: Scenario) => {
+    if (at.scannerError) throw at.scannerError;
+    if (at.statusError?.kind !== "stalled") reachable(at);
   };
 
   /** Una pagina che arriva: resta ferma finché i lavori sono fermi (hold) */
@@ -1122,11 +1132,11 @@ export function installMockBackend() {
           ...status,
           ...(first && { powerSave: null }),
           checkedAt: Date.now(),
-        }));
+        }), a.target);
       }
 
       case "printer_capabilities":
-        return toPrinter(LATENCY_MS.status, () => scenario.capabilities ?? CAPABILITIES);
+        return toPrinter(LATENCY_MS.status, (_, at) => at.capabilities ?? CAPABILITIES, a.target);
 
       case "printer_borderless":
         return toPrinter(LATENCY_MS.status, () => {
@@ -1141,7 +1151,7 @@ export function installMockBackend() {
         }
         const maintaining = maintenanceConflict();
         if (maintaining) throw maintaining;
-        const { options, jpeg } = readPage(payload);
+        const { target, options, jpeg } = readPage(payload);
         sending += 1;
         return toPrinter(LATENCY_MS.page, async () => {
           if (scenario.rejectPrint) throw scenario.rejectPrint;
@@ -1154,12 +1164,12 @@ export function installMockBackend() {
           if (open.length > 0) control.overlaps.push(`${options.jobName} con il lavoro ${open[0].id} ancora aperto`);
           const id = nextJobId++;
           jobs.set(id, { id, name: options.jobName, polls: 0, state: "pending" });
-          control.pages.push({ jobId: id, jobName: options.jobName, options, bytes: jpeg.length, ...size });
+          control.pages.push({ jobId: id, jobName: options.jobName, host: target.host, options, bytes: jpeg.length, ...size });
           if (control.keepJpegs) control.jpegs.push(jpeg.slice());
           if (fault) throw fault.error;
           pending.set(jobKey(id), Date.now());
           return id;
-        })
+        }, target)
           .catch((e: unknown) => {
             // Senza risposta la pagina può essere partita: si cerca (lib.rs, AppState::print)
             if ((e as CommandError).kind === "unreachable") pending.set(sentKey(options.jobName), Date.now());
@@ -1511,17 +1521,17 @@ export function installMockBackend() {
       case "find_scanner":
         return searchingScanner(async () => {
           await sleep(LATENCY_MS.discover);
-          scannerReachable();
-          return { target: SCANNER };
+          scannerReachable(scenarioAt(a.printer));
+          return { target: { ...SCANNER, host: (a.printer as Endpoint).host } };
         });
 
       case "scanner_capabilities":
         return searchingScanner(() =>
-          toScanner(LATENCY_MS.status, () => scenario.scannerCapabilities ?? SCANNER_CAPABILITIES),
+          toScanner(LATENCY_MS.status, () => scenario.scannerCapabilities ?? SCANNER_CAPABILITIES, a.target),
         );
 
       case "scanner_status":
-        return toScanner(LATENCY_MS.status, () => ({ state: "Idle", adf: scenario.adf ?? "loaded" }));
+        return toScanner(LATENCY_MS.status, () => ({ state: "Idle", adf: scenario.adf ?? "loaded" }), a.target);
 
       // Dettagli e manutenzione (maintenance.rs), dalla stessa coda
       case "printer_details": {
@@ -1530,10 +1540,10 @@ export function installMockBackend() {
         const working = scan || scanner || scannerHeld || maintenanceConflict() || printingConflict();
         if (working && !detailsRead) throw { kind: "busy", message: "la stampante è occupata: riprova tra poco" } satisfies CommandError;
         if (working) return scenario.details ?? DETAILS;
-        return toPrinter(LATENCY_MS.status, () => {
+        return toPrinter(LATENCY_MS.status, (_, at) => {
           detailsRead = true;
-          return scenario.details ?? DETAILS;
-        });
+          return at.details ?? DETAILS;
+        }, a.target);
       }
 
       case "run_maintenance": {

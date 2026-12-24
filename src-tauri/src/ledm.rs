@@ -389,6 +389,11 @@ impl PowerSave {
         lock(&self.readings).woke(&printer.host_key(), Instant::now());
     }
 
+    /// A quell'indirizzo ora c'è un'altra stampante: di lei non si sa niente.
+    pub(crate) fn replaced(&self, printer: &Endpoint) {
+        lock(&self.readings).by_printer.remove(&printer.host_key());
+    }
+
     /// Aspetta le letture partite (solo nelle prove).
     #[cfg(test)]
     pub(crate) async fn settled(&self) {

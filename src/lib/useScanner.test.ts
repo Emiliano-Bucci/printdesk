@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe as suite, expect, it, vi } from "vitest";
 import type { ArchiveEntry, Endpoint, ScannerCapabilities, ScanOutcome } from "../api";
 import * as api from "../api";
@@ -62,9 +63,22 @@ function deferred<T>() {
 // nella fotocopia, con scanTemp: niente schermata Scansione, niente archivio
 // e niente riga dei messaggi nel hook
 function setup(host = "192.168.1.20") {
-  return renderHook(({ printer }) => useScanner(printer), {
+  // Come le schermate aperte: `ensureLoaded` in un effetto, dopo la prima volta
+  const open = { current: false };
+  const hook = renderHook(
+    ({ printer }) => {
+      const s = useScanner(printer);
+      const { ensureLoaded } = s;
+      useEffect(() => {
+        if (open.current) ensureLoaded();
+      }, [ensureLoaded]);
+      return s;
+    },
+    {
     initialProps: { printer: printerAt(host) },
-  });
+    },
+  );
+  return Object.assign(hook, { open });
 }
 
 /** Scanner trovato e capacità lette: si può scansionare */
@@ -74,6 +88,7 @@ async function ready(host = "192.168.1.20") {
   const s = setup(host);
   act(() => s.result.current.ensureLoaded());
   await waitFor(() => expect(s.result.current.target).toEqual(escl(host)));
+  s.open.current = true;
   return s;
 }
 
@@ -86,7 +101,7 @@ afterEach(() => vi.useRealTimers());
 
 suite("scanner ricordato", () => {
   it("se sta all'indirizzo della stampante si usa senza cercarlo", async () => {
-    localStorage.setItem("printdesk.scanner", JSON.stringify({ target: escl("192.168.1.20"), caps }));
+    localStorage.setItem("printdesk.scanners", JSON.stringify({ u1: { target: escl("192.168.1.20"), caps } }));
     mocked.scannerCapabilities.mockResolvedValue(caps);
     const { result } = setup();
     expect(result.current.target).toEqual(escl("192.168.1.20"));
@@ -96,7 +111,7 @@ suite("scanner ricordato", () => {
   });
 
   it("se sta a un altro indirizzo si scarta e si cerca di nuovo", async () => {
-    localStorage.setItem("printdesk.scanner", JSON.stringify({ target: escl("192.168.1.99"), caps }));
+    localStorage.setItem("printdesk.scanners", JSON.stringify({ u1: { target: escl("192.168.1.99"), caps } }));
     mocked.findScanner.mockResolvedValue({ target: escl("192.168.1.20") });
     mocked.scannerCapabilities.mockResolvedValue(caps);
     const { result } = setup();
@@ -120,12 +135,25 @@ suite("cambio di stampante", () => {
     expect(result.current.finding).toBe(false);
   });
 
+  it("a schermate chiuse non si cerca: solo quando serve", async () => {
+    const { result, rerender, open } = await ready("192.168.1.20");
+    open.current = false;
+    mocked.findScanner.mockClear().mockResolvedValue({ target: escl("192.168.1.30") });
+    rerender({ printer: printerAt("192.168.1.30") });
+    expect(result.current).toMatchObject({ target: null, finding: false });
+    expect(mocked.findScanner).not.toHaveBeenCalled();
+    act(() => result.current.ensureLoaded());
+    await waitFor(() => expect(result.current.target).toEqual(escl("192.168.1.30")));
+    expect(mocked.findScanner).toHaveBeenCalledTimes(1);
+  });
+
   it("la risposta della ricerca di prima arriva tardi e si scarta", async () => {
     const old = deferred<{ target: Endpoint }>();
     mocked.findScanner.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ target: escl("192.168.1.30") });
     mocked.scannerCapabilities.mockResolvedValue(caps);
-    const { result, rerender } = setup("192.168.1.20");
+    const { result, rerender, open } = setup("192.168.1.20");
     act(() => result.current.ensureLoaded());
+    open.current = true;
 
     rerender({ printer: printerAt("192.168.1.30") });
     await waitFor(() => expect(result.current.target).toEqual(escl("192.168.1.30")));
@@ -236,5 +264,26 @@ suite("scansione temporanea", () => {
     await act(async () => scan.resolve(outcome));
     await expect(done).resolves.toEqual(outcome);
     expect(result.current.phase).toBeNull();
+  });
+});
+
+suite("cambio stampante", () => {
+  it("lo scanner di una non si vede con un'altra, nemmeno se trovato dopo", async () => {
+    const { result, rerender } = await ready("192.168.1.20");
+    let answerOld = (_: { target: ReturnType<typeof escl> }) => {};
+    mocked.scannerCapabilities.mockImplementation(async (t) => {
+      if (t.host === "192.168.1.20") throw { kind: "unreachable", message: "" };
+      return caps;
+    });
+    mocked.findScanner.mockImplementation((t) =>
+      t.host === "192.168.1.20" ? new Promise((r) => (answerOld = r)) : Promise.resolve({ target: escl("192.168.1.30") }),
+    );
+    act(() => void result.current.reload());
+    await waitFor(() => expect(mocked.findScanner).toHaveBeenLastCalledWith({ host: "192.168.1.20" }));
+    rerender({ printer: { ...printerAt("192.168.1.30"), uuid: "u2" } });
+    expect(result.current.target).toBeNull();
+    await waitFor(() => expect(result.current.target).toEqual(escl("192.168.1.30")));
+    await act(async () => answerOld({ target: escl("192.168.1.20") }));
+    expect(result.current.target).toEqual(escl("192.168.1.30"));
   });
 });

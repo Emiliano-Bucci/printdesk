@@ -28,7 +28,7 @@ PrintDesk ricorda più stampanti e si passa dall'una all'altra dalla pillola, da
 - **Nessuna libreria nuova:** `Popover`, `Dialog`, `Unfold` e le molle già in uso. Un solo componente per l'elenco, usato da pillola, fascia e pagina.
 
 ## Task
-- [ ] T20 — Più stampanti ricordate | file: src/lib/storage.ts, src/lib/storage.test.ts, src/lib/usePrinters.ts, src/lib/usePrinters.test.ts | dipende da: -
+- [x] T20 — Più stampanti ricordate | file: src/lib/storage.ts, src/lib/storage.test.ts, src/lib/usePrinters.ts, src/lib/usePrinters.test.ts | dipende da: -
   - AC1: la stampante salvata da una versione precedente è la prima dell'elenco ed è in uso → unit `stampanti: da una a più`
   - AC2: aggiungere, rinominare, togliere e scegliere restano dopo il riavvio; la stessa stampante (uuid) non entra due volte e aggiorna l'indirizzo → unit `stampanti: elenco`
   - AC3: stato, capacità e scanner di una non si vedono con un'altra; togliendola si cancellano → unit `stampanti: ricordi separati`

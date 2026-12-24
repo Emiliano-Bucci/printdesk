@@ -26,7 +26,8 @@ import {
   type Sheet,
   type SheetPlan,
 } from "./printRun";
-import type { SavedPrinter } from "./storage";
+import { printerKey, type SavedPrinter } from "./storage";
+import { isStranger, STRANGER } from "./usePrinterStatus";
 
 export interface PrintJobInfo {
   fileName: string;
@@ -103,6 +104,8 @@ export interface PrintRun {
   turned: () => void;
   /** Dopo un errore: il primo foglio non stampato, da cui si riprende */
   resumeSheet: Sheet | null;
+  /** La stampa che si vede è di un'altra stampante: si riprende solo tornando a usare lei */
+  elsewhere: SavedPrinter | null;
   /**
    * Dopo un errore: riprende dal primo foglio non stampato, con le stesse
    * opzioni. `skip` salta quel foglio: un retro il cui foglio è già uscito.
@@ -162,6 +165,23 @@ interface Job {
   archive: JobArchive | "not-archivable" | null;
 }
 
+/** All'indirizzo risponde un'altra stampante: non è partito niente */
+class WrongPrinter extends Error {
+  constructor() {
+    super(`${STRANGER.message} Non ho mandato niente.`);
+  }
+}
+
+/** La risposta, o l'errore dell'annullamento se arriva prima: la domanda non si può interrompere */
+function beforeAbort<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) return stop();
+    signal.addEventListener("abort", stop, { once: true });
+    void answer.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
 /** Pagine già pronte per il foglio: niente da adattare, girare o ritagliare */
 const AS_IS = { fit: "fit", turns: {}, crops: {} } as const satisfies Partial<Job>;
 
@@ -202,7 +222,12 @@ async function makeThumbnail(doc: PageDocument, page: number, sheet: { widthHmm:
   }
 }
 
-export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintRun {
+/**
+ * `known`: si sa già (letto da poco) che all'indirizzo c'è la stampante giusta.
+ * Se no lo si chiede prima della prima pagina: da un'altra persona lo stesso
+ * indirizzo può essere di un'altra stampante.
+ */
+export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone, known: () => boolean = () => true): PrintRun {
   const [state, setState] = useState<RunState | null>(null);
   const [info, setInfo] = useState<PrintJobInfo | null>(null);
   const [canceling, setCanceling] = useState(false);
@@ -214,6 +239,8 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
   printerRef.current = printer;
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
+  const knownRef = useRef(known);
+  knownRef.current = known;
 
   /**
    * A stampa riuscita: archivia, una volta sola anche con le riprese, e
@@ -261,6 +288,11 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
       let thumbnail: Promise<void> = Promise.resolve();
       let done = false;
       try {
+        if (j.printer.uuid && !knownRef.current()) {
+          // Se non risponde lo dirà la stampa, con il suo avviso
+          const status = await beforeAbort(printerStatus(to).catch(() => null), signal);
+          if (status && isStranger(j.printer, status)) throw new WrongPrinter();
+        }
         doc = await j.open();
         const d = doc;
         // Dalla prima pagina stampata, una volta sola anche con le riprese
@@ -322,11 +354,12 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
         // Il file non si riapre (spostato, cambiato): in questo giro non è
         // partito niente, ma i fogli prima della ripresa erano già usciti
         const message = e instanceof Error && e.message ? e.message : String(e);
+        const canceled = signal.aborted;
         setState({
           ...startState({ ...j.plan, pages: j.pages, copies: j.copies, start, skipped: j.skipped }),
-          phase: "failed",
-          error: `Non riesco ad aprire il file: ${message}`,
-          resumeFrom: start ?? null,
+          phase: canceled ? "canceled" : "failed",
+          error: canceled ? null : e instanceof WrongPrinter ? message : `Non riesco ad aprire il file: ${message}`,
+          resumeFrom: canceled ? null : e instanceof WrongPrinter ? (start ?? 0) : (start ?? null),
         });
       } finally {
         await thumbnail;
@@ -344,6 +377,9 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
       const j: Job = { ...what, printer: printerRef.current, tag: newTag() };
       job.current = j;
       setInfo({ fileName: j.name, sheets: j.plan.sheets, ...shown });
+      // Subito in corso, anche mentre si controlla la stampante: si vede, si annulla, e intanto non si cambia
+      const toPrepare = new Set(j.plan.sheets.map((s) => s.page)).size;
+      setState(startState({ ...j.plan, pages: j.pages, copies: j.copies }, toPrepare));
       go(j);
     },
     [go],
@@ -410,15 +446,18 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
 
   const resumeFrom = state?.phase === "failed" ? state.resumeFrom : null;
   const resumeSheet = resumeFrom === null ? null : (job.current?.plan.sheets[resumeFrom] ?? null);
+  const own = state && job.current ? job.current.printer : null;
+  const elsewhere = own && printerKey(own) !== printerKey(printer) ? own : null;
   const resume = useCallback(
     (skip = false) => {
       const j = job.current;
       if (controller.current || !j || resumeFrom === null) return;
+      // Metà su una stampante e metà su un'altra no: si riprende sulla sua
+      if (printerKey(j.printer) !== printerKey(printerRef.current)) return;
       const from = skip ? resumeFrom + 1 : resumeFrom;
       if (from >= j.plan.sheets.length) return;
       // Se nel frattempo la stampante ha cambiato indirizzo (e l'utente l'ha
-      // accettato), si riprende al nuovo. È sempre la stessa: un'altra
-      // stampante rimonta le sezioni (App.tsx), e questo giro con loro.
+      // accettato), si riprende al nuovo
       const next = { ...j, printer: printerRef.current, skipped: (j.skipped ?? 0) + (skip ? 1 : 0) };
       job.current = next;
       // Subito in preparazione, senza aspettare che il documento si riapra: chi
@@ -445,5 +484,5 @@ export function usePrintRun(printer: SavedPrinter, onDone?: OnPrintDone): PrintR
     setInfo(null);
   }, []);
 
-  return { state, info, canceling, start, startSheets, startTestSheet, turned, resumeSheet, resume, cancel, dismiss };
+  return { state, info, canceling, start, startSheets, startTestSheet, turned, resumeSheet, elsewhere, resume, cancel, dismiss };
 }

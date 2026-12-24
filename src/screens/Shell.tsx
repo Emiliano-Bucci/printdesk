@@ -6,7 +6,7 @@
 // cambiando pagina. I file che arrivano dal Mac ("Apri con", «Stampa con
 // PrintDesk») si aprono nell'editor come quelli scelti, oppure aspettano la
 // fine della stampa, della copia o del ritaglio non salvato.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
@@ -18,7 +18,7 @@ import { FILE_ACCEPT } from "../lib/imageSize";
 import { choicesFor } from "../lib/printOptions";
 import { useNow } from "../lib/maintenanceTime";
 import { isRunning } from "../lib/printRun";
-import type { SavedPrinter } from "../lib/storage";
+import { printerKey, type SavedPrinter } from "../lib/storage";
 import { readEntry, useArchive } from "../lib/useArchive";
 import { useBorderless } from "../lib/useBorderless";
 import { useCapabilities } from "../lib/useCapabilities";
@@ -27,7 +27,7 @@ import { COPY_NAME, useCopy } from "../lib/useCopy";
 import { useIncoming } from "../lib/useIncoming";
 import { usePrintDraft, type DocumentPages, type EditorDraft } from "../lib/usePrintDraft";
 import { usePrinterDetails } from "../lib/usePrinterDetails";
-import { usePrinterStatus } from "../lib/usePrinterStatus";
+import { usePrinterStatus, type PrinterStatusState } from "../lib/usePrinterStatus";
 import { usePrintRun, type PrintRequest } from "../lib/usePrintRun";
 import { openSaved, releaseSheets, useSavedSheets } from "../lib/useSavedSheets";
 import { useScanner } from "../lib/useScanner";
@@ -42,9 +42,12 @@ import { Editor } from "./editor/Editor";
 import type { DocSource } from "./editor/panels/SavePanel";
 import { COMPOSE_BUTTON } from "./editor/Preview";
 import { deskResume } from "./editor/RunResult";
+import { resumeElsewhere } from "./editor/RunView";
 import { pagePill, statusView } from "../lib/statusView";
 
 type Page = Place | "editor" | "componi";
+/** Letto da meno di così, si sa che all'indirizzo c'è la stampante giusta */
+const KNOWN_MS = 30_000;
 /** L'editor e il foglio da comporre sono a finestra intera: si aprono da una pagina, e chiudendoli si torna lì */
 const isFullWindow = (p: Page) => p === "editor" || p === "componi";
 
@@ -85,8 +88,13 @@ export function Shell(props: {
   onManual: (target: Endpoint, status: PrinterStatus) => void;
 }) {
   const archive = useArchive();
+  const id = printerKey(props.printer);
+  const stateRef = useRef<PrinterStatusState | null>(null);
   // Ogni stampa riuscita di un solo PDF o JPEG finisce in Documenti
-  const run = usePrintRun(props.printer, archive.addPrint);
+  const run = usePrintRun(props.printer, archive.addPrint, () => {
+    const status = stateRef.current?.status;
+    return !!status && Date.now() - status.checkedAt < KNOWN_MS;
+  });
   const printing = isRunning(run.state);
   // Il foglio che si compone, qui come il documento dell'editor: resta finché la sua stampa va avanti o si può riprendere
   const sheets = useComposition();
@@ -100,10 +108,13 @@ export function Shell(props: {
   const scanning = scanner.phase !== null;
   // Durante una stampa o una scansione la stampante non si cambia, né a mano
   // né con il nuovo indirizzo ritrovato in rete: il lavoro si ferma, non si sposta
-  const locked = printing ? "Non durante una stampa" : scanning ? "Non durante una scansione" : undefined;
+  // La fotocopia anche fra la scansione e la stampa (lo dice useCopy, più sotto)
+  const [copying, setCopying] = useState(false);
+  const locked = printing ? "Non durante una stampa" : scanning ? "Non durante una scansione" : copying ? "Non durante una fotocopia" : undefined;
   const state = usePrinterStatus(props.printer, props.onMoved, !!locked);
-  const caps = useCapabilities(props.printer);
-  const borderless = useBorderless(props.printer.target);
+  stateRef.current = state;
+  const caps = useCapabilities(props.printer, state.stranger ? "stranger" : state.status ? "here" : "unknown");
+  const borderless = useBorderless(props.printer, state.stranger);
   const [page, setPage] = useState<Page>("scrivania");
   // L'editor in modalità scansione: le sue pagine arrivano dallo scanner
   const [scanMode, setScanMode] = useState(false);
@@ -220,18 +231,19 @@ export function Shell(props: {
   canChooseRef.current = canChoose;
   // Ristampa così: il file riaperto che parte da solo. Vale solo per quel
   // file: un altro file, o uscire dall'editor prima che parta, la annulla
-  const [autoFile, setAutoFile] = useState<File | null>(null);
+  // e per la stampante con cui si è chiesto: cambiandola non parte sull'altra
+  const [autoFile, setAutoFile] = useState<{ file: File; printer: string } | null>(null);
   const { open: openReprint } = draft;
   const reprint = useCallback<OnReprint>(
     ({ file, record }, auto, openedBy) => {
       if (!canChooseRef.current) return false;
       runRef.current.dismiss();
       openReprint(file, record);
-      setAutoFile(auto ? file : null);
+      setAutoFile(auto ? { file, printer: id } : null);
       goInside("editor", openedBy);
       return true;
     },
-    [openReprint, goInside],
+    [openReprint, goInside, id],
   );
   useEffect(() => {
     if (page !== "editor") setAutoFile(null);
@@ -332,6 +344,7 @@ export function Shell(props: {
   );
   const copy = useCopy(scanner, run, copyChoices, openCopy);
   const { busy: copyBusy, clear: clearCopy } = copy;
+  useLayoutEffect(() => setCopying(copyBusy), [copyBusy]);
   const copyPrinted = copy.outcome?.kind === "printed";
   // La copia che scansiona o stampa (anche partita, prima che il giro dica a
   // che punto è): il foglio si può chiudere e lei continua
@@ -428,7 +441,7 @@ export function Shell(props: {
   };
   const cropFirst = cropFile !== null && draft.files[0] === cropFile;
   const croppedFirst = useCallback(() => setCropFile(null), []);
-  const autoPrint = autoFile !== null && draft.files.length === 1 && draft.files[0] === autoFile;
+  const autoPrint = autoFile?.printer === id && draft.files.length === 1 && draft.files[0] === autoFile.file;
   const autoPrinted = useCallback(() => setAutoFile(null), []);
   const pick = useCallback(() => {
     // Sul foglio da comporre ⌘O aggiunge un file al foglio (Compose)
@@ -446,6 +459,19 @@ export function Shell(props: {
   // Così anche una stampa fallita che si può riprendere: la Scrivania la offre.
   // Altrimenti il documento si chiude, col risultato dell'ultima
   const resumable = run.state?.phase === "failed" && run.resumeSheet !== null;
+  // Con un'altra stampante il risultato di prima se ne va: è uscito dall'altra, e il foglio di prova parlava di lei.
+  // Una stampa da riprendere resta, e aspetta la sua
+  const shownFor = useRef(id);
+  const keepsRun = resumable && !run.info?.testSheet;
+  useEffect(() => {
+    if (shownFor.current === id) return;
+    shownFor.current = id;
+    // Chiesta all'altra: non parte neanche tornando a lei
+    setAutoFile(null);
+    if (keepsRun) return;
+    forgetCopy();
+    dismissRun();
+  }, [id, keepsRun, forgetCopy, dismissRun]);
   // La fascia della Scrivania per la stampa da riprendere: il file, quanto è uscito e il pulsante
   const resumeBand = resumable && run.state ? deskResume(run.state) : null;
   const deskResumable = resumeBand ? { name: run.info?.fileName ?? "", title: run.info?.testSheet ? "non è finito" : "non è finita", ...resumeBand } : null;
@@ -699,7 +725,7 @@ export function Shell(props: {
             goInside(jobPage, RESUME_BUTTON);
             if (deskResumable?.auto) run.resume();
           }}
-          resumeOff={scanning ? "Puoi riprendere quando la scansione è finita." : undefined}
+          resumeOff={scanning ? "Puoi riprendere quando la scansione è finita." : resumeElsewhere(run)}
           onDismissResume={() => {
             run.dismiss();
             draft.clear();

@@ -11,7 +11,15 @@ import type {
   ScannerCapabilities,
 } from "../../api";
 
+/** Un'altra stampante in rete: quello che non dice è come nello scenario */
+export type OtherPrinter = Pick<Scenario, "status"> & Partial<Pick<Scenario, "statusError" | "capabilities" | "scannerError" | "details">>;
+
 export interface Scenario {
+  /**
+   * Le altre stampanti, per indirizzo: rispondono per sé (stato, carta,
+   * scanner, dettagli). Un indirizzo che non c'è risponde come lo scenario
+   */
+  others?: Record<string, OtherPrinter>;
   /** Stato della stampante; null = non risponde */
   status: PrinterStatus | null;
   /** Con status null, l'errore che arriva al posto dello stato (di solito "unreachable") */
