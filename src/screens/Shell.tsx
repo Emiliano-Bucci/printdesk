@@ -29,6 +29,7 @@ import { COPY_NAME, useCopy } from "../lib/useCopy";
 import { nextPrinter, suggestPrinter, useNearby } from "../lib/useNearby";
 import type { Printers } from "../lib/usePrinters";
 import { useIncoming } from "../lib/useIncoming";
+import { useCartridges } from "../lib/useCartridges";
 import { usePrintDraft, type DocumentPages, type EditorDraft } from "../lib/usePrintDraft";
 import { usePrinterDetails } from "../lib/usePrinterDetails";
 import { usePrinterStatus, type PrinterStatusState } from "../lib/usePrinterStatus";
@@ -112,7 +113,8 @@ export function Shell(props: {
   // La fotocopia anche fra la scansione e la stampa (lo dice useCopy, più sotto)
   const [copying, setCopying] = useState(false);
   const locked = printing ? "Non durante una stampa" : scanning ? "Non durante una scansione" : copying ? "Non durante una fotocopia" : undefined;
-  const state = usePrinterStatus(props.printer, props.onMoved, !!locked);
+  const [page, setPage] = useState<Page>("scrivania");
+  const { state, learn } = useCartridges(props.printer, usePrinterStatus(props.printer, props.onMoved, !!locked), !!locked || page === "stampante");
   stateRef.current = state;
   // Dove è aperto l'elenco delle stampanti: le altre si cercano solo allora, e mai durante un lavoro
   const [switching, setSwitching] = useState<"pill" | "strip" | null>(null);
@@ -122,7 +124,6 @@ export function Shell(props: {
   );
   const caps = useCapabilities(props.printer, state.stranger ? "stranger" : state.status ? "here" : "unknown");
   const borderless = useBorderless(props.printer, state.stranger);
-  const [page, setPage] = useState<Page>("scrivania");
   const others = useNearby(props.printers.all, props.printer, (switching !== null || page === "stampante") && !locked);
   // «Aggiungi stampante», sopra qualunque pagina; chiusa, il fuoco torna da dove si è aperta
   const [adding, setAdding] = useState(false);
@@ -154,7 +155,12 @@ export function Shell(props: {
   }, [copyOpen, scanning, ensureCaps]);
   const copyChoices = useMemo(() => (caps.caps ? choicesFor(caps.caps) : null), [caps.caps]);
   // Qui e non nella pagina: un comando partito resta in vista tornandoci
-  const details = usePrinterDetails(props.printer, page === "stampante");
+  // Prima si sa chi risponde a quell'indirizzo: di un'altra stampante non si legge niente
+  const details = usePrinterDetails(props.printer, page === "stampante" && !state.loading && !state.stranger);
+  const answers = !!state.status;
+  useEffect(() => {
+    if (answers) learn(details.details);
+  }, [answers, learn, details.details]);
   // Un pulsante dentro la pagina (un riquadro, "Cosa fare", "Dettagli") la
   // cambia: il focus va sul titolo della nuova, non sul body. Con la barra
   // laterale resta sulla voce. Solo se la pagina cambia davvero: sulla stessa

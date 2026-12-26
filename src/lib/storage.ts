@@ -34,6 +34,7 @@ const OLD_CAPABILITIES_KEY = "printdesk.capabilities";
 const STATUS_KEY = "printdesk.statuses";
 const SCANNER_KEY = "printdesk.scanners";
 const CAPABILITIES_KEY = "printdesk.capabilitiesByPrinter";
+const CARTRIDGES_KEY = "printdesk.cartridges";
 const SCAN_PREFS_KEY = "printdesk.scanPrefs";
 const SETTINGS_KEY = "printdesk.printSettings";
 const DUPLEX_KEY = "printdesk.duplex";
@@ -42,7 +43,7 @@ const KEEP_PRINTS_KEY = "printdesk.keepPrints";
 /** La legge anche public/tema.js, prima del primo disegno */
 const THEME_KEY = "printdesk.theme";
 /** Quello che si ricorda di ogni stampante: se ne va con lei */
-const MEMORY_KEYS = [STATUS_KEY, SCANNER_KEY, CAPABILITIES_KEY, DUPLEX_KEY];
+const MEMORY_KEYS = [STATUS_KEY, SCANNER_KEY, CAPABILITIES_KEY, DUPLEX_KEY, CARTRIDGES_KEY];
 
 function read<T>(key: string): T | null {
   try {
@@ -217,6 +218,14 @@ export const saveLastStatus = (key: string, s: PrinterStatus) => writeFor(STATUS
 /** Capacità lette l'ultima volta, per disegnare subito le opzioni all'avvio */
 export const loadCapabilities = (key: string) => readFor<Capabilities>(CAPABILITIES_KEY, key);
 export const saveCapabilities = (key: string, caps: Capabilities) => writeFor(CAPABILITIES_KEY, key, caps);
+
+/** Il numero delle cartucce («302»), per colore; vuoto se la stampante non lo dice */
+export type CartridgeNumbers = Partial<Record<"black" | "color", string | null>>;
+export function loadCartridges(key: string): CartridgeNumbers | null {
+  const c = readFor<CartridgeNumbers>(CARTRIDGES_KEY, key);
+  return c && typeof c === "object" ? c : null;
+}
+export const saveCartridges = (key: string, numbers: CartridgeNumbers) => writeFor(CARTRIDGES_KEY, key, numbers);
 
 export const loadPrintSettings = () => read<Partial<PrintSettings>>(SETTINGS_KEY);
 export const savePrintSettings = (s: PrintSettings) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));

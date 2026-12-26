@@ -1,14 +1,16 @@
 // Traduce lo stato IPP nelle parole dell'interfaccia (barra laterale, avvisi
 // della Scrivania e pagina Stampante: tavole in design/proposte-ux/cp/).
 import type { Marker, PrinterStatus, Reason } from "../api";
+import { HP302_YIELD, type InkLevels } from "./printOptions";
+import { capitalize } from "./words";
 
 /** Sotto questa percentuale l'inchiostro è "basso" (docs/PIANO.md). */
 export const LOW_INK_PERCENT = 20;
 
-/** La cartuccia della OfficeJet 3833: HP 302, nera e tricromia */
-const CARTRIDGE = "302";
-/** Pagine ISO di una HP 302 piena, per stimare quante ne restano dal livello */
-const HP302_YIELD = { black: 190, color: 165 } as const;
+/** L'unica cartuccia di cui si conosce la resa: HP 302, nera e tricromia */
+const KNOWN = "302";
+/** Le OfficeJet 3830 la montano tutte, anche quando non lo dicono */
+const USES_KNOWN = /officejet 383\d/i;
 
 export type StateWord = "Pronta." | "In stampa." | "In pausa." | "Serve carta." | "Non risponde.";
 
@@ -53,26 +55,40 @@ const has = (reasons: Reason[], ...keywords: string[]) =>
 const find = (reasons: Reason[], ...keywords: string[]) =>
   reasons.find((r) => keywords.includes(r.keyword));
 
-/** Le pagine che restano in una HP 302 a questo livello, arrotondate a 5 (stima sulla resa dichiarata) */
-export function inkPages(ink: Pick<Ink, "kind" | "level">): number | null {
-  if (ink.level === null || ink.kind === "other") return null;
+/** Le pagine che restano a questo livello, arrotondate a 5: una stima, solo con le HP 302 */
+export function inkPages(ink: Pick<Ink, "kind" | "level" | "cartridge">): number | null {
+  if (ink.level === null || ink.kind === "other" || ink.cartridge !== KNOWN) return null;
   return Math.round((HP302_YIELD[ink.kind] * ink.level) / 100 / 5) * 5;
 }
 
-export function describeInks(markers: Marker[]): Ink[] {
+/** Quante sono HP 302: solo di quelle si dice il nome e si stimano le pagine */
+export function knownInks(inks: readonly Ink[]): "all" | "some" | "none" {
+  const known = inks.filter((i) => i.cartridge === KNOWN).length;
+  return known === 0 ? "none" : inks.every((i) => i.kind === "other" || i.cartridge === KNOWN) ? "all" : "some";
+}
+
+/** I livelli da cui stimare l'inchiostro di una stampa: null dove la resa non si conosce */
+export function estimableLevels(status: PrinterStatus | null): InkLevels {
+  const inks = status ? describeInks(status.markers, status.model) : [];
+  const level = (kind: "black" | "color") => inks.find((i) => i.kind === kind && i.cartridge === KNOWN)?.level ?? null;
+  return { black: level("black"), color: level("color") };
+}
+
+export function describeInks(markers: Marker[], model: string | null): Ink[] {
   const order = { black: 0, color: 1, other: 2 };
   return [...markers]
     .sort((a, b) => order[a.kind] - order[b.kind])
     .map((m) => {
       const label = m.kind === "black" ? "Nero" : m.kind === "color" ? "Tricromia" : m.name;
       const low = m.level !== null && m.level <= LOW_INK_PERCENT;
+      const cartridge = m.kind === "other" ? null : (m.number ?? (USES_KNOWN.test(model ?? "") ? KNOWN : null));
       let note: string | null = null;
-      if (m.level !== null && m.kind !== "other") {
+      if (m.level !== null && m.kind !== "other" && cartridge === KNOWN) {
         const pages = (HP302_YIELD[m.kind] * m.level) / 100;
         note = pages < 10 ? "meno di 10 pagine" : `circa ${Math.round(pages / 5) * 5} pagine`;
-        if (low) note += ` · serve una HP ${CARTRIDGE}`;
+        if (low) note += ` · serve una HP ${KNOWN}`;
       }
-      return { label, kind: m.kind, level: m.level, low, cartridge: m.kind === "other" ? null : CARTRIDGE, note };
+      return { label, kind: m.kind, level: m.level, low, cartridge, note };
     });
 }
 
@@ -149,14 +165,14 @@ export function describe(status: PrinterStatus): Description {
     });
   }
 
-  const inks = describeInks(status.markers);
+  const inks = describeInks(status.markers, status.model);
   const lowInks = inks.filter((i) => i.low);
   if (lowInks.length > 0 || has(reasons, "marker-supply-low", "toner-low")) {
     const which = lowInks.map((i) => `${i.label} al ${i.level}%`).join(", ");
     alerts.push({
       id: "low-ink",
       title: "Inchiostro in esaurimento",
-      action: `${which ? `${which}: ` : ""}tieni pronta una cartuccia HP 302.`,
+      action: `${which ? `${which}: ` : ""}tieni pronta una cartuccia ${knownInks(lowInks.length > 0 ? lowInks : inks) === "all" ? `HP ${KNOWN}` : "nuova"}.`,
       icon: "ink",
       stops: false,
     });
@@ -204,7 +220,14 @@ export function lowInkNotice(inks: Ink[]): { title: string; text: string } {
   const black = low.find((i) => i.kind === "black");
   const title = color && black ? "Inchiostro quasi finito" : color ? "Colore quasi finito" : black ? "Nero quasi finito" : "Inchiostro quasi finito";
   const parts = [black && pagesLeft(black) && `${pagesLeft(black)} in nero`, color && pagesLeft(color) && `${pagesLeft(color)} a colori`].filter(Boolean);
-  const left = parts.length > 0 ? `Restano ${parts.join(" e ")}.` : "Una cartuccia sta finendo.";
+  // Senza la resa resta la percentuale: «Colore al 12%.»
+  const levels = low.filter((i) => i.level !== null).map((i) => `${i.kind === "black" ? "nero" : "colore"} al ${i.level}%`);
+  const left =
+    parts.length === low.length && parts.length > 0
+      ? `Restano ${parts.join(" e ")}.`
+      : levels.length > 0
+        ? `${capitalize(levels.join(" e "))}.`
+        : "Una cartuccia sta finendo.";
   const next = low.length > 1 ? "cambiarle" : "cambiarla";
   return { title, text: `${left} Stampa pure: ti avvisiamo di nuovo quando serve ${next}.` };
 }
@@ -224,7 +247,7 @@ export function printNotice(d: Description): { text: string; stops: boolean } | 
   }
   const low = d.inks.filter((i) => i.low && i.kind !== "other");
   if (low.length === 0) return null;
-  const left = low.length === 1 ? pagesLeft(low[0]) : null;
+  const left = low.length === 1 ? (pagesLeft(low[0]) ?? `${low[0].level}%`) : null;
   return { text: [lowInkNotice(d.inks).title, left].filter(Boolean).join(": "), stops: false };
 }
 

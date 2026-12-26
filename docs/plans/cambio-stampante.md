@@ -53,7 +53,7 @@ PrintDesk ricorda più stampanti e si passa dall'una all'altra dalla pillola, da
   - AC1: «Aggiungi» cerca in un riquadro sopra la finestra, accetta anche un indirizzo, dà un nome e poi «Solo aggiungi» o «Aggiungi e usa» → e2e `stampanti: aggiungere`
   - AC2: la ricerca a tutto schermo resta solo al primo avvio, senza stampanti → e2e `ricerca`
   - AC3: si rinomina e si toglie dalla pagina; togliere chiede conferma, e tolta quella in uso si passa a un'altra, o alla ricerca se non ce ne sono → e2e `stampanti: rinominare e togliere`
-- [ ] T25 — Cartucce giuste | file: src/lib/describe.ts, src/lib/printOptions.ts, src/screens/PrinterScreen.tsx, src/components/StatusPill.tsx, src/screens/editor/panels/PrintRows.tsx, i loro test, e2e/cartucce.spec.ts | dipende da: T23, T24
+- [x] T25 — Cartucce giuste | file: src/lib/describe.ts, src/lib/printOptions.ts, src/screens/PrinterScreen.tsx, src/components/StatusPill.tsx, src/screens/editor/panels/PrintRows.tsx, i loro test, e2e/cartucce.spec.ts | dipende da: T23, T24
   - AC1: con le 302 tutto resta come oggi → le prove attuali di `cartucce.spec.ts` e `describe.test.ts`
   - AC2: con altre cartucce, o sconosciute, restano le percentuali e l'avviso del 20%, senza «HP 302» né pagine, anche nello scontrino dell'editor → unit `cartucce: altre`, e2e `cartucce: un'altra stampante`
 - [ ] T26 — Schermo intero | file: src/lib/useFullscreen.ts, src/components/Sidebar.tsx, src/screens/editor/DocHead.tsx, src/screens/compose/, e2e/barra.spec.ts | tavola: insieme-intero | dipende da: T24

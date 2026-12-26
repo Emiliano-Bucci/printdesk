@@ -500,8 +500,9 @@ enum Stop {
 ///
 /// Due giri partiti insieme (due `printer_details` in contemporanea) si
 /// alternano nella coda e fanno ognuno tutte le sue GET: il secondo si ferma
-/// solo dopo che il primo ha finito del tutto. Oggi non succede (una sola
-/// pagina chiede i dettagli, e `usePrinterDetails` non ne lancia due); se
+/// solo dopo che il primo ha finito del tutto. È raro (li chiedono la
+/// pagina Stampanti, con `usePrinterDetails`, e fuori da lei `useCartridges`,
+/// una volta per stampante: insieme solo entrando o uscendo a metà di un giro); se
 /// servisse, un giro in corso per stampante da condividere.
 struct Reads<'a, B> {
     maintenance: &'a Maintenance,

@@ -9,7 +9,7 @@ import { Unfold } from "../../components/Reveal";
 import { Segmented } from "../../components/Segmented";
 import { setLandscape } from "../../lib/composition";
 import type { Rect } from "../../lib/crop";
-import { describe, printNotice } from "../../lib/describe";
+import { describe, estimableLevels, printNotice } from "../../lib/describe";
 import { inkEstimate, sheetSummary } from "../../lib/printOptions";
 import type { DuplexSetup } from "../../lib/storage";
 import type { CapabilitiesState } from "../../lib/useCapabilities";
@@ -112,7 +112,6 @@ export function ComposePanel({
   const hint = problem?.hint ?? wait;
   const testOff = testSheetOff(work.opening ? OPENING : blocked, printerDown, print.problem);
 
-  const level = (kind: "black" | "color") => status?.markers.find((m) => m.kind === kind)?.level ?? null;
   const how = settings
     ? [settings.copies > 1 && `${settings.copies} copie`, settings.color ? "a colori" : "in bianco e nero", twoSided ? "fronte e retro" : "solo fronte"]
         .filter(Boolean)
@@ -200,7 +199,7 @@ export function ComposePanel({
               sheets={sheetSummary(settings, choices, composition.sheets.map((_, i) => i + 1)).sheets}
               media={media}
               how={how}
-              ink={inkEstimate(settings, choices, count, { black: level("black"), color: level("color") })}
+              ink={inkEstimate(settings, choices, count, estimableLevels(status))}
             />
           )}
           <PrinterWarning warning={wait ? null : notice} />

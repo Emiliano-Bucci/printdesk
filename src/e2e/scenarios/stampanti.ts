@@ -2,6 +2,7 @@
 import type { FoundPrinter } from "../../api";
 import { DOCUMENTS } from "./archive";
 import { BROTHER, CAPABILITIES, FOUND, ready, status } from "./printer";
+import { DETAILS, NO_DETAILS } from "./maintenance";
 import type { OtherPrinter, Scenario } from "./scenario";
 
 export const ENVY: FoundPrinter = {
@@ -21,6 +22,7 @@ const others = {
   // Solo Letter e carta comune: le scelte fatte per quella di casa non valgono
   [BROTHER.address]: {
     ...answers(BROTHER),
+    details: NO_DETAILS,
     capabilities: {
       ...CAPABILITIES,
       media: CAPABILITIES.media.filter((m) => /letter|iso_a4/.test(m.keyword)),
@@ -28,7 +30,11 @@ const others = {
       qualities: ["normal"],
     },
   },
-  [ENVY.address]: answers(ENVY),
+  // Cartucce di cui non si conosce la resa, con il colore quasi finito
+  [ENVY.address]: {
+    ...answers(ENVY),
+    details: { ...DETAILS, cartridges: { state: "ok", value: [{ kind: "black", number: "305" }, { kind: "color", number: "305" }] } },
+  },
 } satisfies Scenario["others"];
 
 export const STAMPANTI_SCENARIOS = {

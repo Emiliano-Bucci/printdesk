@@ -15,7 +15,7 @@ import { ActivePrinter, OtherPrinters, printerCard, type SwitcherProps } from ".
 import { Question } from "../components/Question";
 import { Unfold } from "../components/Reveal";
 import { TRICOLOR } from "../components/StatusPill";
-import { formatContact, inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
+import { formatContact, inkPages, knownInks, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import { networkText, readValue, thousandsText } from "../lib/details";
 import { PRINTER_NAME_MAX, printerKey, printerModel, printerName, type SavedPrinter } from "../lib/storage";
 import type { PrinterDetailsState } from "../lib/usePrinterDetails";
@@ -117,7 +117,7 @@ export function PrinterScreen({ printer, state, view, switcher, onRename, onForg
               ))}
             </div>
             <p className={css({ m: 0, fontSize: "13px", color: "muted" })}>
-              Cartucce HP 302. Le pagine sono una stima sulla loro resa; la linea tratteggiata è il {LOW_INK_PERCENT}%: lì ti avvisiamo.
+              {INK_NOTE[knownInks(view.inks)]} la linea tratteggiata è il {LOW_INK_PERCENT}%: lì ti avvisiamo.
             </p>
           </>
         )}
@@ -336,6 +336,12 @@ const dot = cva({
     },
   },
 });
+
+const INK_NOTE = {
+  all: "Cartucce HP 302. Le pagine sono una stima sulla loro resa;",
+  some: "Stimo le pagine solo della HP 302: dell'altra cartuccia non conosco la resa;",
+  none: "Non conosco la resa di queste cartucce, quindi non stimo le pagine;",
+};
 
 /** "Nero", "Colore": la tricromia si chiama col suo colore */
 const inkName = (ink: Ink) => (ink.kind === "black" ? "Nero" : ink.kind === "color" ? "Colore" : ink.label);
