@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FoundPrinter, PrinterStatus } from "../api";
 import * as api from "../api";
-import type { SavedPrinter } from "./storage";
-import { suggestPrinter, useNearby } from "./useNearby";
+import { saveLastStatus, type SavedPrinter } from "./storage";
+import { nextPrinter, suggestPrinter, useNearby } from "./useNearby";
 
 vi.mock("../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api")>()),
@@ -37,10 +37,15 @@ const mount = (all = [casa, studio, marta], active = casa, open = true) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  localStorage.clear();
   mocked.discoverPrinters.mockResolvedValue([]);
   mocked.printerStatus.mockImplementation(async (t) => idle(t.host === "192.168.1.30" ? "b" : "c"));
 });
-afterEach(() => vi.useRealTimers());
+// Un elenco rimasto montato continuerebbe a cercare nella prova dopo
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("vicine: poche richieste", () => {
   it("a elenco chiuso, o senza altre stampanti, non chiede niente", async () => {
@@ -131,5 +136,106 @@ describe("vicine: proposta", () => {
     expect(suggestPrinter([casa, studio], casa, [nuova])).toMatchObject({ uuid: "n", target: { host: "192.168.1.70" } });
     expect(suggestPrinter([casa, studio], casa, [inNet("192.168.1.55", "a")])).toBeNull();
     expect(suggestPrinter([casa], casa, [])).toBeNull();
+  });
+});
+
+describe("vicine: restando aperto", () => {
+  it("una aggiunta si cerca subito, e appena letta a mano non è «non trovata»", async () => {
+    mocked.discoverPrinters.mockResolvedValue([inNet("192.168.1.30", "b")]);
+    const { result, rerender } = mount([casa, studio]);
+    await waitFor(() => expect(words(result)).toEqual(["Studio: pronta"]));
+    saveLastStatus("c", idle("c", { checkedAt: Date.now() }));
+    rerender({ all: [casa, studio, marta], active: casa, open: true });
+    await waitFor(() => expect(mocked.discoverPrinters).toHaveBeenCalledTimes(2));
+    expect(words(result)).toEqual(["Studio: pronta", "Marta: pronta"]);
+    // Lo stato di Marta si sapeva già: una sola lettura, quella dello Studio
+    expect(mocked.printerStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("ogni minuto si guarda di nuovo, e chiuso l'elenco si smette", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { result, unmount } = mount([casa, studio]);
+    await waitFor(() => expect(words(result)).toEqual(["Studio: non trovata"]));
+    mocked.discoverPrinters.mockResolvedValue([inNet("192.168.1.30", "b")]);
+    await act(() => vi.advanceTimersByTimeAsync(60_500));
+    await waitFor(() => expect(words(result)).toEqual(["Studio: pronta"]));
+    unmount();
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(mocked.discoverPrinters).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("vicine: quello che si sapeva", () => {
+  it("riaperto entro il minuto, una che la rete non mostra più è «non trovata»", async () => {
+    mocked.discoverPrinters.mockResolvedValue([inNet("192.168.1.30", "b")]);
+    const { result, rerender } = mount([casa, studio]);
+    await waitFor(() => expect(words(result)).toEqual(["Studio: pronta"]));
+    rerender({ all: [casa, studio], active: casa, open: false });
+    mocked.discoverPrinters.mockResolvedValue([]);
+    rerender({ all: [casa, studio], active: casa, open: true });
+    await waitFor(() => expect(words(result)).toEqual(["Studio: non trovata"]));
+  });
+
+  it("quella appena lasciata, che non risponde, non resta «pronta»", async () => {
+    saveLastStatus("a", idle("a", { checkedAt: Date.now() }));
+    const { result, rerender } = mount([casa, studio]);
+    rerender({ all: [casa, studio], active: studio, open: true });
+    await waitFor(() => expect(words(result)).toEqual(["Casa: non trovata"]));
+  });
+
+  it("aggiunta e subito usata, poi lasciata spenta, non resta «pronta»", async () => {
+    const { result, rerender } = mount([casa]);
+    saveLastStatus("b", idle("b", { checkedAt: Date.now() }));
+    rerender({ all: [casa, studio], active: studio, open: false });
+    rerender({ all: [casa, studio], active: casa, open: true });
+    await waitFor(() => expect(words(result)).toEqual(["Studio: non trovata"]));
+  });
+
+  it("tolta e riaggiunta con l'indirizzo, è di nuovo appena collegata", async () => {
+    const { result, rerender } = mount([casa, studio]);
+    rerender({ all: [casa], active: casa, open: true });
+    saveLastStatus("b", idle("b", { checkedAt: Date.now() }));
+    rerender({ all: [casa, studio], active: casa, open: true });
+    await waitFor(() => expect(words(result)).toEqual(["Studio: pronta"]));
+  });
+
+  it("vale la lettura più nuova, anche se fatta mentre era in uso", async () => {
+    mocked.discoverPrinters.mockResolvedValue([inNet("192.168.1.30", "b")]);
+    mocked.printerStatus.mockResolvedValue(idle("b", { state: "stopped", reasons: [{ keyword: "media-empty", severity: "error" }] }));
+    const { result, rerender } = mount([casa, studio]);
+    await waitFor(() => expect(words(result)).toEqual(["Studio: carta finita"]));
+    rerender({ all: [casa, studio], active: studio, open: true });
+    saveLastStatus("b", idle("b", { checkedAt: Date.now() + 5 }));
+    rerender({ all: [casa, studio], active: casa, open: true });
+    await waitFor(() => expect(words(result)).toEqual(["Studio: pronta"]));
+  });
+
+  it("restando aperto lo stato si chiede una volta sola, e di nuovo se ricompare", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const net = [inNet("192.168.1.30", "b")];
+    mocked.discoverPrinters.mockResolvedValue(net);
+    const { result, unmount } = mount([casa, studio]);
+    await waitFor(() => expect(words(result)).toEqual(["Studio: pronta"]));
+    await act(() => vi.advanceTimersByTimeAsync(125_000));
+    expect(mocked.discoverPrinters.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(mocked.printerStatus).toHaveBeenCalledTimes(1);
+    expect(words(result)).toEqual(["Studio: pronta"]);
+    mocked.discoverPrinters.mockResolvedValue([]);
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    expect(words(result)).toEqual(["Studio: non trovata"]);
+    mocked.discoverPrinters.mockResolvedValue(net);
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    expect(words(result)).toEqual(["Studio: pronta"]);
+    expect(mocked.printerStatus).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+});
+
+describe("vicine: la prossima", () => {
+  it("prima una pronta, poi una in rete, per ultima una non trovata", () => {
+    const n = (printer: SavedPrinter, state: "ready" | "online" | "missing") => ({ printer, state, word: "" });
+    expect(nextPrinter([n(casa, "missing"), n(studio, "online"), n(marta, "ready")])).toBe(marta);
+    expect(nextPrinter([n(casa, "missing"), n(studio, "online")])).toBe(studio);
+    expect(nextPrinter([])).toBeNull();
   });
 });

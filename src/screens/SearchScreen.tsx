@@ -1,4 +1,4 @@
-// Ricerca della stampante in rete: al primo avvio e con «Cambia stampante»
+// Ricerca della stampante in rete, al primo avvio o senza più stampanti
 // (tavole cp/ricerca e cp/ricerca-nessuna). A sinistra il pannello verde pino, a
 // destra il titolo che dice com'è andata, le stampanti trovate e l'indirizzo
 // scritto a mano.
@@ -14,10 +14,9 @@ import { buttonPrimaryRaw, buttonSecondaryRaw, Spinner } from "../ui";
 interface Props {
   onChoose: (printer: FoundPrinter) => void;
   onManual: (target: Endpoint, status: PrinterStatus) => void;
-  onCancel?: () => void;
 }
 
-export function SearchScreen({ onChoose, onManual, onCancel }: Props) {
+export function SearchScreen({ onChoose, onManual }: Props) {
   const [found, setFound] = useState<FoundPrinter[]>([]);
   const [searching, setSearching] = useState(true);
   // La prima ricerca finita: da lì il titolo dice com'è andata
@@ -139,11 +138,6 @@ export function SearchScreen({ onChoose, onManual, onCancel }: Props) {
                 Scrivi il suo indirizzo
               </button>
             </p>
-          )}
-          {onCancel && (
-            <button type="button" className={css(ghostRaw, { ml: "auto" })} onClick={onCancel}>
-              Torna alla stampante di prima
-            </button>
           )}
         </div>
       </main>

@@ -141,7 +141,7 @@ test("fascia: nuovo indirizzo", async ({ page }) => {
   await openApp(page, { scenario: "nuovo-indirizzo", savedStatus: "pronta" });
   const main = page.getByRole("main");
   await expectMoved(main);
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   await expectMoved(main);
   await goTo(page, "Scrivania");
 

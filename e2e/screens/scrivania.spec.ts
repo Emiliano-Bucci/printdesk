@@ -155,7 +155,7 @@ test.describe("schermate", () => {
       expect(bandBox.y + bandBox.height).toBeLessThanOrEqual((await tile.boundingBox())!.y);
     }
     await band.getByRole("button", { name: "Cosa controllare" }).click();
-    await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+    await expect(navItem(page, "Stampanti")).toHaveAttribute("aria-current", "page");
   });
 
   // T9/AC1 (catalogo, scrivania.md, «Stampa da riprendere»): la stampante

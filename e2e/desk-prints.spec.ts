@@ -343,8 +343,8 @@ test("scrivania-ristampa-errore-se-ne-va-con-la-pagina: lasciata la Scrivania, a
   await expect(recents(page).getByRole("status")).toContainText(REOPEN_ERROR, { timeout: 10_000 });
 
   // Stampante non rilegge l'archivio: la riga la toglie la Scrivania andandosene
-  await navItem(page, "Stampante").click();
-  await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  await navItem(page, "Stampanti").click();
+  await expect(navItem(page, "Stampanti")).toHaveAttribute("aria-current", "page");
   await navItem(page, "Scrivania").click();
   await expect(recentItems(page)).toHaveCount(4);
   await expect(main(page).getByText(REOPEN_ERROR)).toHaveCount(0);

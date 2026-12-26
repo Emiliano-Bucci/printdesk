@@ -26,7 +26,7 @@ import { useBorderless } from "../lib/useBorderless";
 import { useCapabilities } from "../lib/useCapabilities";
 import { useComposition } from "../lib/useComposition";
 import { COPY_NAME, useCopy } from "../lib/useCopy";
-import { suggestPrinter, useNearby } from "../lib/useNearby";
+import { nextPrinter, suggestPrinter, useNearby } from "../lib/useNearby";
 import type { Printers } from "../lib/usePrinters";
 import { useIncoming } from "../lib/useIncoming";
 import { usePrintDraft, type DocumentPages, type EditorDraft } from "../lib/usePrintDraft";
@@ -35,6 +35,7 @@ import { usePrinterStatus, type PrinterStatusState } from "../lib/usePrinterStat
 import { usePrintRun, type PrintRequest } from "../lib/usePrintRun";
 import { openSaved, releaseSheets, useSavedSheets } from "../lib/useSavedSheets";
 import { useScanner } from "../lib/useScanner";
+import { AddPrinter } from "./AddPrinter";
 import { CopySheet } from "./CopySheet";
 import { COMPOSE_TILE, COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
 import { isComposed } from "../lib/documents";
@@ -79,17 +80,11 @@ const titleBar = css({
   borderBottom: "1px solid {colors.divider}",
 });
 
-/**
- * Resta montata anche mentre si cerca un'altra stampante (`search`): con
- * Annulla si torna alla pagina di prima, con il file scelto.
- */
+/** Resta montata cambiando stampante: il documento o il foglio aperto non si perde */
 export function Shell(props: {
   printer: SavedPrinter;
   printers: Printers;
-  /** La schermata di ricerca, al posto della finestra finché è aperta */
-  search: ReactNode;
   onMoved: (p: SavedPrinter) => void;
-  onSearch: () => void;
   onManual: (target: Endpoint, status: PrinterStatus) => void;
 }) {
   const archive = useArchive();
@@ -121,7 +116,6 @@ export function Shell(props: {
   stateRef.current = state;
   // Dove è aperto l'elenco delle stampanti: le altre si cercano solo allora, e mai durante un lavoro
   const [switching, setSwitching] = useState<"pill" | "strip" | null>(null);
-  const others = useNearby(props.printers.all, props.printer, switching !== null && !locked);
   const suggested = useMemo(
     () => (state.found.length > 0 ? suggestPrinter(props.printers.all, props.printer, state.found) : null),
     [state.found, props.printers.all, props.printer],
@@ -129,6 +123,18 @@ export function Shell(props: {
   const caps = useCapabilities(props.printer, state.stranger ? "stranger" : state.status ? "here" : "unknown");
   const borderless = useBorderless(props.printer, state.stranger);
   const [page, setPage] = useState<Page>("scrivania");
+  const others = useNearby(props.printers.all, props.printer, (switching !== null || page === "stampante") && !locked);
+  // «Aggiungi stampante», sopra qualunque pagina; chiusa, il fuoco torna da dove si è aperta
+  const [adding, setAdding] = useState(false);
+  const addedFrom = useRef<HTMLElement | null>(null);
+  const openAdd = useCallback(() => {
+    addedFrom.current = document.activeElement as HTMLElement | null;
+    setAdding(true);
+  }, []);
+  const closeAdd = useCallback(() => {
+    setAdding(false);
+    if (addedFrom.current?.isConnected) addedFrom.current.focus({ preventScroll: true });
+  }, []);
   // L'editor in modalità scansione: le sue pagine arrivano dallo scanner
   const [scanMode, setScanMode] = useState(false);
   // Il foglio Fotocopia, sopra la Scrivania: lasciandola si chiude
@@ -204,7 +210,7 @@ export function Shell(props: {
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
   }, [page, reopened]);
-  const canChoose = !printing && !props.search;
+  const canChoose = !printing;
   // Un file nuovo vuol dire passare ad altro: il risultato della stampa di prima
   // (e la sua ripresa) se ne va, così «Riprendi» non ristampa il file vecchio
   const runRef = useRef(run);
@@ -224,9 +230,9 @@ export function Shell(props: {
   }, [goInside]);
   // Il foglio Fotocopia è modale: sotto non si trascinano file. In modalità
   // scansione le pagine arrivano dallo scanner, non dal Mac
-  const draft = usePrintDraft({ enabled: canChoose && !copyOpen && !scanMode && page !== "componi", onChosen });
+  const draft = usePrintDraft({ enabled: canChoose && !adding && !copyOpen && !scanMode && page !== "componi", onChosen });
   unreadable.current = !!draft.error;
-  const onSearch = locked ? undefined : props.onSearch;
+  const onSearch = locked ? undefined : openAdd;
   // Un solo campo per scegliere il file: il riquadro "Stampa un file" e ⌘O lo
   // aprono tutti e due. Un altro aggiunge file al documento aperto
   const input = useRef<HTMLInputElement>(null);
@@ -414,10 +420,10 @@ export function Shell(props: {
   }, [printedOrder]);
   const cropAtRisk = unsavedCrop && draft.crops !== printedCrops;
   const scanPages = scanMode && (scanning || draft.files.length > 0);
-  // Una stampa, una copia, una scansione con le sue pagine o la ricerca della
-  // stampante (canChoose) non si interrompono, né il foglio che si sta componendo;
+  // Una stampa, una copia, una scansione con le sue pagine o «Aggiungi
+  // stampante» non si interrompono, né il foglio che si sta componendo;
   // un ritaglio non salvato aspetta l'utente
-  const busyElsewhere = !canChoose || copyBusy || scanning || scanPages || page === "componi";
+  const busyElsewhere = !canChoose || adding || copyBusy || scanning || scanPages || page === "componi";
   const arrivedWaits = busyElsewhere || unsavedCrop;
   const { choose } = draft;
   const openArrived = useCallback(() => {
@@ -630,14 +636,23 @@ export function Shell(props: {
   const fullWindow = isFullWindow(page);
   const side = fullWindow ? "0px" : token.var("sizes.sidebar");
 
-  if (props.search) return props.search;
-
+  // Tolta quella in uso si passa a un'altra, meglio se risponde; senza, App torna alla ricerca
+  const forget = () => {
+    const next = nextPrinter(others);
+    // Senza la sua stampante non si riprende più: la domanda l'ha detto. Il documento era aperto solo per riprendere
+    if (deskResumable && !run.elsewhere) {
+      run.dismiss();
+      draft.clear();
+    }
+    if (next) props.printers.use(next);
+    props.printers.forget(id);
+  };
   // L'elenco è lo stesso nella pillola e nella fascia della Scrivania
   const switcher = {
     active: props.printer,
     others,
     onUse: (p: SavedPrinter) => props.printers.use(p),
-    onAdd: props.onSearch,
+    onAdd: openAdd,
     // A finestra intera non si lascia il documento (si esce con Chiudi); nella sua pagina ci si è già
     onDetails: fullWindow || page === "stampante" ? undefined : () => goInside("stampante"),
     locked,
@@ -718,6 +733,7 @@ export function Shell(props: {
           onClose={() => (fromEditor.current && sheetsRun && cropAtRisk ? setCropAsked(true) : closeSheet())}
           onTrash={() => void trashSheet()}
           removing={removing}
+          under={adding}
         />
       );
       break;
@@ -741,6 +757,10 @@ export function Shell(props: {
           state={state}
           view={view}
           onScan={toScan}
+          switcher={{ ...switcher, pill: view.pill }}
+          onRename={(name) => props.printers.rename(id, name)}
+          onForget={forget}
+          resumable={!!deskResumable && !run.elsewhere}
           onSearch={onSearch}
           onManual={props.onManual}
           locked={locked}
@@ -845,6 +865,21 @@ export function Shell(props: {
       <Dialog open={copyOpen && page === "scrivania"}>
         <CopySheet scanner={scanner} copy={copy} run={run} state={state} onClose={closeCopy} onAnother={anotherCopy} />
       </Dialog>
+      {/* Fuori dalla griglia: sopra tutto, anche la pillola */}
+      <div className={css({ position: "fixed", zIndex: 20 })}>
+        <Dialog open={adding}>
+          <AddPrinter
+            known={props.printers.all}
+            active={props.printer}
+            locked={locked}
+            onAdd={(p, use, status) => {
+              (use ? props.printers.use : props.printers.add)(p, status);
+              closeAdd();
+            }}
+            onClose={closeAdd}
+          />
+        </Dialog>
+      </div>
     </div>
   );
 }

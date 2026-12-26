@@ -2,38 +2,20 @@
 import type { Page } from "@playwright/test";
 import { BROTHER, FOUND } from "../src/e2e/scenarios/printer";
 import { ENVY } from "../src/e2e/scenarios/stampanti";
-import { composeInput, composePanel, expectDrawn, openCompose, PHOTO, sheetBar } from "./aiuti/componi";
+import { composeInput, composePanel, elementAction, expectDrawn, openCompose, PHOTO, sheetBar } from "./aiuti/componi";
+import { choosePhoto } from "./aiuti/componi-schermate";
+import { crookedSheet, cropPanel, cropSize, openCrop } from "./aiuti/ritaglio";
 import { firstSheetWaiting, rejectSheet, resumeRun, runTitle } from "./aiuti/stampa";
-import { backend, editorTitle, expect, goTo, holdJobs, openApp, openMoreOptions, openPrint, pill, pillDetail, pillPanel, pillWord, printButton, sentPages, setScenario, test } from "./fixtures";
+import { backend, editorClose, editorTitle, expect, goTo, holdJobs, makePdf, openApp, openMoreOptions, openPrint, pill, pillDetail, pillPanel, pillWord, printButton, scanButton, sentPages, setScenario, test } from "./fixtures";
+import { CASA, MARTA, remember, STUDIO } from "./aiuti/stampanti";
 
-interface Saved {
-  name?: string;
-  found: typeof FOUND;
-}
-const CASA: Saved = { name: "Casa", found: FOUND };
-const STUDIO: Saved = { name: "Studio", found: BROTHER };
-const MARTA: Saved = { name: "Da Marta", found: ENVY };
-
-/** Le stampanti ricordate, la prima in uso. Prima di aprire l'app; ricaricando resta quella scelta */
-async function remember(page: Page, ...all: Saved[]) {
-  await page.addInitScript(
-    (all) => {
-      if (localStorage.getItem("printdesk.printers")) return;
-      localStorage.setItem("printdesk.printers", JSON.stringify(all));
-      localStorage.setItem("printdesk.printer", JSON.stringify(all[0]));
-    },
-    all.map(({ name, found: f }) => ({
-      target: { host: f.address, port: f.port, path: f.path },
-      label: f.model!.replace(/^HP /, ""),
-      uuid: f.uuid!.replace("urn:uuid:", ""),
-      ...(name && { name }),
-    })),
-  );
-}
 
 const strip = (page: Page) => page.getByRole("region", { name: "Stampante in uso" });
 const change = (page: Page) => page.getByRole("main").getByRole("button", { name: "Cambia stampante" });
 const list = (page: Page) => page.getByRole("dialog", { name: "Cambia stampante" });
+const adding = (page: Page) => page.getByRole("dialog", { name: "Aggiungi stampante" });
+/** L'elenco nella pagina Stampanti */
+const mine = (page: Page) => page.getByRole("region", { name: "Le tue stampanti" });
 const use = (scope: ReturnType<typeof list>, name: string) => scope.getByRole("button", { name: `Usa ${name}`, exact: true });
 const callsOf = async (page: Page, cmd: string) => (await backend(page, "calls")).filter((c) => c.cmd === cmd);
 const hosts = async (page: Page) => (await sentPages(page)).map((p) => p.host);
@@ -183,6 +165,7 @@ test.describe("stampanti", () => {
     await expect(main.getByRole("button", { name: "Riprova ora" })).toBeVisible();
     await expect(strip(page)).toHaveCount(0);
     await page.reload();
+    await expect(pill(page)).toBeVisible();
     await setScenario(page, "stampanti-fuori");
     await main.getByRole("button", { name: "Usa questa" }).click({ timeout: 15_000 });
     await expect(strip(page)).toContainText("Envy 6000");
@@ -273,5 +256,213 @@ test.describe("stampanti", () => {
     await resumeRun(page).click();
     await expect(runTitle(page, "Stampa finita")).toBeVisible({ timeout: 20_000 });
     expect(await hosts(page)).toEqual([FOUND.address, FOUND.address, FOUND.address]);
+  });
+
+  test("stampanti: aggiungere, con un nome, solo aggiunta o subito in uso", async ({ page }) => {
+    await remember(page, CASA);
+    await openApp(page, { scenario: "stampanti-fuori", savedPrinter: false });
+    await pill(page).click();
+    await pillPanel(page).getByRole("button", { name: "Aggiungi stampante" }).click();
+    const dialog = adding(page);
+    // La prima è già scelta
+    await expect(dialog.getByRole("listitem").nth(0)).toContainText("Scelta");
+    await expect(dialog.getByRole("listitem").nth(0)).toContainText("HP Envy 6000");
+    await dialog.getByRole("button", { name: "Scegli Brother HL-L2350DW" }).click();
+    await dialog.getByRole("textbox", { name: "Come la chiami?" }).fill("  Studio  ");
+    await dialog.getByRole("button", { name: "Solo aggiungi" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(pill(page)).toBeFocused();
+    await expect(pillDetail(page)).toContainText("Casa");
+
+    await goTo(page, "Stampanti");
+    await expect(mine(page).getByRole("listitem")).toHaveCount(2);
+    await mine(page).getByRole("button", { name: "Aggiungi stampante" }).click();
+    // Quella già aggiunta non si aggiunge due volte: si usa
+    await expect(use(dialog, "Studio")).toBeVisible();
+    await dialog.getByRole("textbox", { name: "Come la chiami?" }).fill("Da Marta");
+    await page.keyboard.press("Enter");
+    await expect(mine(page).getByRole("listitem")).toHaveCount(3);
+    await expect(mine(page).getByRole("listitem").nth(0)).toContainText("Da Marta");
+    await expect(pillDetail(page)).toHaveText("Da Marta, A4 nel vassoio");
+  });
+
+  test("stampanti: aggiungere con l'indirizzo", async ({ page }) => {
+    await remember(page, CASA);
+    await openApp(page, { scenario: "stampanti-tre", savedPrinter: false });
+    await goTo(page, "Stampanti");
+    await mine(page).getByRole("button", { name: "Aggiungi stampante" }).click();
+    const dialog = adding(page);
+    await expect(dialog.getByRole("listitem")).toHaveCount(2);
+    await expect(dialog.getByRole("listitem").nth(0)).toContainText("In uso");
+    await dialog.getByRole("button", { name: "Scrivi l'indirizzo" }).click();
+    // La Envy la ricerca non la vede
+    await page.keyboard.type(ENVY.address);
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("listitem").nth(0)).toContainText("Scelta");
+    await expect(dialog.getByRole("listitem").nth(0)).toContainText("HP Envy 6000");
+    await dialog.getByRole("button", { name: "Aggiungi e usa" }).click();
+    await expect(mine(page).getByRole("listitem").nth(0)).toContainText("Envy 6000");
+    await expect(pillWord(page)).toHaveText("Pronta");
+  });
+
+  test("stampanti: aggiungere sopra un ritaglio, i tasti non arrivano al foglio", async ({ page }) => {
+    await remember(page, CASA, STUDIO);
+    await openCompose(page, { scenario: "stampanti-tre", savedPrinter: false });
+    await choosePhoto(page);
+    await elementAction(page, "Ritaglia");
+    await expect(page.locator("[data-crop-layer]")).toBeVisible();
+    await pill(page).click();
+    await pillPanel(page).getByRole("button", { name: "Aggiungi stampante" }).click();
+    await expect(adding(page)).toBeVisible();
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Escape");
+    await expect(adding(page)).toHaveCount(0);
+    await expect(page.locator("[data-crop-layer]")).toBeVisible();
+    await expect(pill(page)).toBeFocused();
+  });
+
+  test("stampanti: rinominare e togliere", async ({ page }) => {
+    await remember(page, CASA, STUDIO, MARTA);
+    await openApp(page, { scenario: "stampanti-tre", savedPrinter: false });
+    await goTo(page, "Stampanti");
+    const main = page.getByRole("main");
+    await main.getByRole("button", { name: "Rinomina Casa" }).click();
+    const field = main.getByRole("textbox", { name: "Nome della stampante" });
+    await expect(field).toBeFocused();
+    await field.fill("Salotto");
+    await page.keyboard.press("Escape");
+    await expect(main.getByRole("button", { name: "Rinomina Casa" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await field.fill("Salotto");
+    await page.keyboard.press("Enter");
+    await expect(pillDetail(page)).toHaveText("Salotto, A4 nel vassoio");
+    // Vuoto: torna il modello
+    await main.getByRole("button", { name: "Rinomina Salotto" }).click();
+    await field.fill("");
+    await main.getByRole("button", { name: "Salva" }).click();
+    await expect(pillDetail(page)).toHaveText("OfficeJet 3830, A4 nel vassoio");
+
+    const remove = main.getByRole("button", { name: "Togli OfficeJet 3830" });
+    const question = main.getByRole("alertdialog");
+    await remove.click();
+    await question.getByRole("button", { name: "Annulla" }).click();
+    await expect(remove).toBeFocused();
+    await expect(mine(page).getByRole("listitem")).toHaveCount(3);
+    await expect(mine(page)).toContainText("Brother HL-L2350DW, pronta");
+    await remove.click();
+    await question.getByRole("button", { name: "Togli", exact: true }).click();
+    // Si passa a quella che risponde, e resta così riaprendo
+    await expect(pillDetail(page)).toHaveText("Studio, A4 nel vassoio");
+    await expect(mine(page).getByRole("listitem")).toHaveCount(2);
+    await page.reload();
+    await goTo(page, "Stampanti");
+    await expect(mine(page).getByRole("listitem")).toHaveCount(2);
+  });
+
+  test("stampanti: il lavoro resta, con un ritaglio", async ({ page }) => {
+    await remember(page, CASA, STUDIO);
+    await openPrint(page, { scenario: "stampanti-tre", savedPrinter: false, file: crookedSheet() });
+    await openCrop(page);
+    const size = await cropSize(page);
+    await cropPanel(page).getByRole("button", { name: "Applica" }).click();
+    await expect(cropPanel(page)).toHaveCount(0);
+    await switchTo(page, "Studio");
+    await openCrop(page);
+    expect(await cropSize(page)).toEqual(size);
+    await page.keyboard.press("Escape");
+    await printButton(page).click();
+    await expect(runTitle(page, "Stampa finita")).toBeVisible({ timeout: 20_000 });
+    expect(await hosts(page)).toEqual([BROTHER.address]);
+  });
+
+  test("stampanti: bloccato durante una scansione, con il motivo", async ({ page }) => {
+    await remember(page, CASA, STUDIO);
+    await openApp(page, { scenario: "stampanti-tre", savedPrinter: false });
+    await goTo(page, "Scansione");
+    await holdJobs(page, true);
+    await scanButton(page).click();
+    await expect(pillWord(page)).toHaveText("In scansione");
+    await pill(page).click();
+    await expect(use(pillPanel(page), "Studio")).toBeDisabled();
+    await expect(use(pillPanel(page), "Studio")).toHaveAttribute("title", "Non durante una scansione");
+    await holdJobs(page, false);
+    await expect(use(pillPanel(page), "Studio")).toBeEnabled({ timeout: 20_000 });
+  });
+
+  test("stampanti: «Ristampa così» va a quella in uso, andando e tornando", async ({ page }) => {
+    await remember(page, CASA, STUDIO);
+    // Una stampa vera della prova: finisce in Documenti con il suo file
+    await openPrint(page, { scenario: "stampanti-tre", savedPrinter: false, file: { name: "tre-fogli.pdf", mimeType: "application/pdf", buffer: makePdf(3) } });
+    await printButton(page).click();
+    await expect(runTitle(page, "Stampa finita")).toBeVisible({ timeout: 20_000 });
+    for (const [name, host] of [["Studio", BROTHER.address], ["Casa", FOUND.address]]) {
+      await editorClose(page).click();
+      await switchTo(page, name);
+      await expect(pillWord(page)).toHaveText("Pronta");
+      const before = (await sentPages(page)).length;
+      await page.getByRole("main").getByRole("button", { name: "Ristampa così tre-fogli.pdf" }).first().click();
+      await expect.poll(async () => (await sentPages(page)).length, { timeout: 15_000 }).toBe(before + 3);
+      expect((await hosts(page)).slice(before)).toEqual([host, host, host]);
+      await expect(runTitle(page, "Stampa finita")).toBeVisible({ timeout: 20_000 });
+    }
+  });
+
+  test("stampanti: aggiungere, cercando di nuovo la scelta e il nome restano suoi", async ({ page }) => {
+    await remember(page, CASA);
+    await openApp(page, { scenario: "stampanti-studio", savedPrinter: false });
+    await goTo(page, "Stampanti");
+    await mine(page).getByRole("button", { name: "Aggiungi stampante" }).click();
+    const dialog = adding(page);
+    const chosen = dialog.getByRole("listitem").filter({ hasText: "Scelta" });
+    await expect(chosen).toContainText("Brother HL-L2350DW");
+    await dialog.getByRole("textbox", { name: "Come la chiami?" }).fill("Studio");
+    // Adesso in rete c'è prima la Envy, e poi la Brother non si vede più
+    for (const scenario of ["stampanti-fuori", "stampanti-envy"] as const) {
+      await setScenario(page, scenario);
+      await dialog.getByRole("button", { name: "Cerca di nuovo" }).click();
+      await expect(dialog.getByRole("button", { name: "Scegli HP Envy 6000" })).toBeVisible();
+      await expect(chosen).toContainText("Brother HL-L2350DW");
+    }
+    await dialog.getByRole("button", { name: "Solo aggiungi" }).click();
+    await expect(mine(page).getByRole("listitem").nth(1)).toContainText("Studio");
+    await expect(mine(page).getByRole("listitem").nth(1)).toContainText("Brother");
+  });
+
+  test("stampanti: aggiungere con l'indirizzo senza usarla, non è «non trovata»", async ({ page }) => {
+    await remember(page, CASA, STUDIO);
+    await openApp(page, { scenario: "stampanti-tre", savedPrinter: false });
+    await goTo(page, "Stampanti");
+    await expect(mine(page)).toContainText("Brother HL-L2350DW, pronta");
+    await mine(page).getByRole("button", { name: "Aggiungi stampante" }).click();
+    await adding(page).getByRole("button", { name: "Scrivi l'indirizzo" }).click();
+    await page.keyboard.type(ENVY.address);
+    await page.keyboard.press("Enter");
+    await adding(page).getByRole("button", { name: "Solo aggiungi" }).click();
+    await expect(mine(page).getByRole("listitem").nth(2)).toContainText(", pronta");
+  });
+
+  test("stampanti: con «Aggiungi stampante» aperta un documento arrivato aspetta", async ({ page }) => {
+    await remember(page, CASA);
+    await openApp(page, { scenario: "stampanti-tre", savedPrinter: false });
+    await pill(page).click();
+    await pillPanel(page).getByRole("button", { name: "Aggiungi stampante" }).click();
+    const field = adding(page).getByRole("textbox", { name: "Come la chiami?" });
+    await field.fill("Studio");
+    await page.evaluate((base64) => window.__e2e.deliver([{ fileName: "arrivato.pdf", mime: "application/pdf", base64 }]), makePdf(1).toString("base64"));
+    await expect.poll(async () => (await backend(page, "incoming")).length).toBe(0);
+    await page.waitForTimeout(300);
+    await expect(field).toBeFocused();
+    await expect(editorTitle(page, "arrivato.pdf")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(editorTitle(page, "arrivato.pdf")).toBeVisible();
+  });
+
+  test("stampanti: con pochi documenti le pagine riempiono la finestra", async ({ page }) => {
+    await openApp(page);
+    for (const place of ["Scrivania", "Documenti", "Stampanti"] as const) {
+      await goTo(page, place);
+      const height = page.viewportSize()!.height;
+      expect((await page.getByRole("complementary").first().boundingBox())!.height, place).toBe(height);
+    }
   });
 });

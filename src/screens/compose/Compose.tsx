@@ -69,6 +69,7 @@ export function Compose({
   onClose,
   onTrash,
   removing,
+  under,
 }: {
   /** La composizione aperta: la tiene Shell, perché durante la stampa si può uscire e tornare */
   work: CompositionState;
@@ -100,6 +101,8 @@ export function Compose({
   onTrash: () => void;
   /** Si sta salvando per eliminarlo: il foglio non riceve più niente */
   removing: boolean;
+  /** Sotto una finestra di Shell: non prende file */
+  under: boolean;
   onClose: () => void;
 }) {
   const { ensure } = caps;
@@ -256,7 +259,7 @@ export function Compose({
     };
   }, [removing]);
   // Sotto una finestra il foglio non riceve altro
-  const covered = removing || asksTrash || picking || scanning || !!work.asking || !!unsaved;
+  const covered = removing || under || asksTrash || picking || scanning || !!work.asking || !!unsaved;
   const free = !view && !work.opening && !covered && !work.cropping;
   const dragging = useFileDrop(free, add);
   useEffect(() => {

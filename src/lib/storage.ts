@@ -76,6 +76,8 @@ export const printerKey = (p: SavedPrinter) => p.uuid ?? p.target.host;
 
 /** "OfficeJet 3830 series" → "OfficeJet 3830" */
 export const printerModel = (p: SavedPrinter) => p.label.replace(/\s+series$/i, "") || p.label;
+/** Quanto può essere lungo il nome dato a una stampante */
+export const PRINTER_NAME_MAX = 60;
 /** Come si chiama nell'app: il nome che le si è dato, se no il modello */
 export const printerName = (p: SavedPrinter) => p.name ?? printerModel(p);
 

@@ -34,8 +34,8 @@ export const cartridge = (page: Page, ink: "Nero" | "Colore", level: number) =>
 export async function openPrinterPage(page: Page, scenario: ScenarioName, opts: { savedStatus?: boolean | ScenarioName } = {}) {
   await openApp(page, { scenario, ...opts });
   await expect(zoneWord(page)).not.toHaveText("Un attimo", { timeout: 10_000 });
-  await goTo(page, "Stampante");
-  await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  await goTo(page, "Stampanti");
+  await expect(navItem(page, "Stampanti")).toHaveAttribute("aria-current", "page");
 }
 
 /**

@@ -10,7 +10,7 @@ test.describe("schermate", () => {
   test("stampante", async ({ page }) => {
     await openApp(page);
     await expect(zoneWord(page)).toHaveText("Pronta");
-    await goTo(page, "Stampante");
+    await goTo(page, "Stampanti");
     // Da T20 lo stato è il titolo a sinistra e gli elenchi stanno a destra
     await expect(page.getByRole("main").getByRole("heading", { name: "Pronta", exact: true })).toBeVisible();
     await expect(page.getByRole("main").getByRole("region", { name: "Dalle altre app", exact: true })).toBeVisible();
@@ -21,7 +21,7 @@ test.describe("schermate", () => {
     await openApp(page, { scenario: "pulizia-in-corso" });
     // Lo scenario è in risparmio energetico: la pillola dice «A riposo»
     await expect(zoneWord(page)).toHaveText("A riposo");
-    await goTo(page, "Stampante");
+    await goTo(page, "Stampanti");
     const maintenance = page.getByRole("region", { name: "Manutenzione" });
     await maintenance.getByRole("button", { name: /^Pulisci le testine/ }).click();
     await expect(maintenance.getByRole("group", { name: /^Conferma/ })).toBeVisible();
@@ -144,7 +144,6 @@ test.describe("schermate", () => {
   test("stampante: collegamento e cambio stampante", async ({ page }) => {
     await openPage(page, "pronta");
     const link = printerList(page, "Collegamento");
-    await expect(link.getByRole("button", { name: "Cambia stampante", exact: true })).toBeEnabled();
     await expect(link).toContainText("192.168.1.20");
     await still(page);
     await expect(link).toHaveScreenshot("stampante-collegamento.png", { mask: [page.getByText(/Ultimo contatto/)] });

@@ -347,7 +347,7 @@ test("scansione-dalla-pagina-stampante: con la stampa bloccata, Scansiona nella 
 }) => {
   await openApp(page, { scenario: "stampa-bloccata", savedStatus: "pronta" });
   await expect(zoneWord(page)).toHaveText("Non stampa");
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   const card = page.getByRole("main").getByRole("alert", { name: "La stampante non stampa" });
   await expect(card).toBeVisible();
 

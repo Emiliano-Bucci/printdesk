@@ -3,6 +3,7 @@
 // stampanti/insieme-cambia.html, pillola.html e pagina.html): quella in uso in
 // cima, poi le altre con come stanno adesso (useNearby) e «Usa».
 import { Check, Plus, Printer } from "lucide-react";
+import type { ReactNode } from "react";
 import { css, cva } from "../../styled-system/css";
 import type { PillTone, StatusView } from "../lib/statusView";
 import { printerKey, printerModel, printerName, type SavedPrinter } from "../lib/storage";
@@ -31,10 +32,7 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export function ActivePrinter({ active, pill }: Pick<SwitcherProps, "active" | "pill">) {
   return (
     <PrinterRow printer={active} tone={pill.tone} word={lower(pill.word)} current>
-      <span className={inUse}>
-        <Check size={14} strokeWidth={2} aria-hidden="true" />
-        In uso
-      </span>
+      <Chosen>In uso</Chosen>
     </PrinterRow>
   );
 }
@@ -79,9 +77,29 @@ function PrinterRow({
   word: string;
   current?: boolean;
   away?: boolean;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
-  const name = printerName(printer);
+  return (
+    <PrinterItem
+      name={printerName(printer)}
+      current={current}
+      away={away}
+      detail={
+        <>
+          <i aria-hidden="true" className={rowDot({ tone })} />
+          {/* Si accorcia il modello, come sta resta intero */}
+          <span className={ellipsis}>{printerDetail(printer)}</span>
+          {word && <span className={css({ flexShrink: 0, ml: "-6px" })}>, {word}</span>}
+        </>
+      }
+    >
+      {children}
+    </PrinterItem>
+  );
+}
+
+/** Una stampante in un elenco: l'icona, il nome, una riga sotto e a destra cosa se ne fa */
+export function PrinterItem({ name, detail, current, away, children }: { name: string; detail: ReactNode; current?: boolean; away?: boolean; children: ReactNode }) {
   return (
     <li className={row} data-current={current || undefined} data-away={away || undefined}>
       <span aria-hidden="true" className={printerTile}>
@@ -91,15 +109,20 @@ function PrinterRow({
         <b title={name} className={rowName}>
           {name}
         </b>
-        <span className={rowDetail}>
-          <i aria-hidden="true" className={rowDot({ tone })} />
-          {/* Si accorcia il modello, come sta resta intero */}
-          <span className={ellipsis}>{printerDetail(printer)}</span>
-          {word && <span className={css({ flexShrink: 0, ml: "-6px" })}>, {word}</span>}
-        </span>
+        <span className={rowDetail}>{detail}</span>
       </span>
       {children}
     </li>
+  );
+}
+
+/** «In uso», «Scelta»: con la spunta, al posto del pulsante */
+export function Chosen({ children }: { children: ReactNode }) {
+  return (
+    <span className={inUse}>
+      <Check size={14} strokeWidth={2} aria-hidden="true" />
+      {children}
+    </span>
   );
 }
 
@@ -120,6 +143,8 @@ export function SwitcherFoot({ onAdd, onDetails, locked }: { onAdd: () => void; 
   );
 }
 
+/** L'elenco in una scheda sua: nella pagina Stampanti e in «Aggiungi stampante» */
+export const printerCard = css({ listStyle: "none", m: 0, p: "4px", border: "1px solid {colors.divider}", borderRadius: "12px", bg: "card" });
 export const printerList = css({ listStyle: "none", m: 0, p: 0 });
 /** L'icona della stampante nel quadratino verde chiaro (`.st .tl`) */
 export const printerTile = css({
@@ -162,6 +187,6 @@ const rowDot = cva({
 });
 const inUse = css({ display: "inline-flex", alignItems: "center", gap: "5px", flexShrink: 0, fontSize: "13px", fontWeight: "semibold", color: "ctl.ghostText" });
 const small = { h: "32px", minH: "32px", px: "16px", fontSize: "13px", flexShrink: 0 } as const;
-const useButton = css(boardButtonRaw, buttonSecondaryRaw, small);
+export const useButton = css(boardButtonRaw, buttonSecondaryRaw, small);
 const useQuiet = css(boardGhostRaw, small);
 const footButton = css(boardGhostRaw, { px: "6px" });

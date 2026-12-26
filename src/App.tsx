@@ -1,8 +1,7 @@
-import { useCallback, useState } from "react";
 import { css } from "../styled-system/css";
-import type { Endpoint, FoundPrinter, PrinterStatus } from "./api";
+import type { Endpoint, PrinterStatus } from "./api";
 import { Version } from "./components/Version";
-import { shortLabel, type SavedPrinter } from "./lib/storage";
+import { shortLabel } from "./lib/storage";
 import { savedFrom } from "./lib/useNearby";
 import { usePrinters } from "./lib/usePrinters";
 import { SearchScreen } from "./screens/SearchScreen";
@@ -11,24 +10,8 @@ import { Shell } from "./screens/Shell";
 export default function App() {
   const printers = usePrinters();
   const { active: printer, use } = printers;
-  const [searching, setSearching] = useState(() => !printer);
-
-  const choose = useCallback(
-    (chosen: SavedPrinter, status?: PrinterStatus) => {
-      use(chosen, status);
-      setSearching(false);
-    },
-    [use],
-  );
-
-  const onFound = (f: FoundPrinter) => choose(savedFrom(f));
-
   const onManual = (target: Endpoint, status: PrinterStatus) =>
-    choose({ target, label: shortLabel(status.model ?? status.name), uuid: status.uuid }, status);
-
-  const search = (
-    <SearchScreen onChoose={onFound} onManual={onManual} onCancel={printer ? () => setSearching(false) : undefined} />
-  );
+    use({ target, label: shortLabel(status.model ?? status.name), uuid: status.uuid }, status);
 
   return (
     <>
@@ -36,7 +19,7 @@ export default function App() {
           nascosta) sopra la ricerca, trasparente: sotto c'è il pannello verde pino
           (tavole cp/ricerca); la finestra della stampante ha la sua barra del
           titolo, nella Shell e nell'editor */}
-      {(!printer || searching) && (
+      {!printer && (
         <div
           data-tauri-drag-region
           className={css({ position: "fixed", top: 0, left: 0, right: 0, h: "38px", zIndex: 10 })}
@@ -48,13 +31,11 @@ export default function App() {
         <Shell
           printer={printer}
           printers={printers}
-          search={searching ? search : null}
           onMoved={use}
-          onSearch={() => setSearching(true)}
           onManual={onManual}
         />
       ) : (
-        search
+        <SearchScreen onChoose={(f) => use(savedFrom(f))} onManual={onManual} />
       )}
       <Version />
     </>

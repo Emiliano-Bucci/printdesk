@@ -27,7 +27,7 @@ test("cartucce: nessun link per l'acquisto", async ({ page }) => {
     await expect(pillPanel(page)).toBeVisible();
     await expect(toBuy(page), `${scenario}, riquadro della pillola`).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await goTo(page, "Stampante");
+    await goTo(page, "Stampanti");
     await expect(cartridge(page, "Nero", 30)).toBeVisible();
     await expect(toBuy(page), `${scenario}, pagina Stampante`).toHaveCount(0);
   }

@@ -68,7 +68,7 @@ const SCENE: Scena[] = [
     apri: async (page) => {
       await openPrinterPage(page, "stampante-colore-basso");
       return [
-        page.getByRole("button", { name: "Cambia stampante" }),
+        page.getByRole("button", { name: "Aggiungi stampante" }),
         page.getByRole("button", { name: "Cambia stand-by e spegnimento nel pannello web" }),
       ];
     },

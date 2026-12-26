@@ -404,6 +404,8 @@ const DESTINAZIONI: Record<ScenarioName, Destinazione[]> = {
   "nuovo-indirizzo-documenti": DOCUMENTI,
   "stampanti-tre": DOCUMENTI,
   "stampanti-fuori": DOCUMENTI,
+  "stampanti-studio": PRONTA,
+  "stampanti-envy": PRONTA,
   "cp-ricerca-due": [
     ricerca,
     {

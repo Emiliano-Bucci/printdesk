@@ -120,6 +120,11 @@ function ChangeButton({ button, open, setOpen, active, pill, others, onUse, onAd
     close(false);
     act();
   };
+  // Chiusa la finestra «Aggiungi stampante» il fuoco torna al pulsante
+  const add = () => {
+    close(true);
+    onAdd();
+  };
   return (
     <span ref={wrap} className={css({ position: "relative", flexShrink: 0, ml: "8px" })}>
       <button
@@ -150,7 +155,7 @@ function ChangeButton({ button, open, setOpen, active, pill, others, onUse, onAd
             }}
           />
         </ul>
-        <SwitcherFoot onAdd={then(onAdd)} onDetails={onDetails && then(onDetails)} locked={locked} />
+        <SwitcherFoot onAdd={add} onDetails={onDetails && then(onDetails)} locked={locked} />
       </Popover>
     </span>
   );

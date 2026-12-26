@@ -85,8 +85,8 @@ test("pillola: la pagina Stampante dalla barra laterale", async ({ page }) => {
   await expect(pillWord(page)).toHaveText("Pronta");
   await pill(page).click();
   await expect(pillPanel(page)).toBeVisible();
-  await navItem(page, "Stampante").click();
-  await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  await navItem(page, "Stampanti").click();
+  await expect(navItem(page, "Stampanti")).toHaveAttribute("aria-current", "page");
   await expect(pillPanel(page)).toHaveCount(0);
 });
 
@@ -99,7 +99,7 @@ test("pillola: stampa in corso", async ({ page }) => {
   await expect(pillPart(page, "progress")).toBeVisible();
 
   // Da qualsiasi pagina, Apri nel riquadro riporta all'editor sui passi della stampa
-  for (const place of ["Documenti", "Stampante", "Scrivania"] as const) {
+  for (const place of ["Documenti", "Stampanti", "Scrivania"] as const) {
     await goTo(page, place);
     await expect(navItem(page, place)).toHaveAttribute("aria-current", "page");
     await expect(pillWord(page)).toHaveText("Stampa relazione.pdf");
@@ -186,7 +186,7 @@ test.describe("pillola: gli stati", () => {
     // Lo scenario è in risparmio energetico: prima della pulizia la pillola dice «A riposo»
     await openApp(page, { scenario: "pulizia-in-corso" });
     await expect(pillWord(page)).toHaveText("A riposo");
-    await goTo(page, "Stampante");
+    await goTo(page, "Stampanti");
     const maintenance = page.getByRole("main").getByRole("region", { name: "Manutenzione" });
     await maintenance.getByRole("button", { name: /^Pulisci le testine ./ }).click();
     await maintenance

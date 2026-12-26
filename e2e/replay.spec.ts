@@ -68,7 +68,7 @@ test("vassoio vuoto a riposo (media-empty report), poi ferma (media-empty error)
   await expect(zoneWord(page)).toHaveText("Pronta");
   await replay(page);
   // "Aggiorna ora" è nei dettagli tecnici della pagina Stampante
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   await page.getByText("Dettagli tecnici").click();
   await page.getByRole("button", { name: "Aggiorna ora" }).click();
 

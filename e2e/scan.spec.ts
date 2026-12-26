@@ -157,9 +157,9 @@ test("lasciare l'editor durante una scansione la ferma, e la stampante torna lib
   await expect.poll(() => callsOf(page, "cancel_scan")).toBe(1);
   await holdJobs(page, false);
   await expect(zoneWord(page)).toHaveText("Pronta", { timeout: 10_000 });
-  // «Cambia stampante» sta nella pagina Stampante
-  await goTo(page, "Stampante");
-  const change = page.getByRole("button", { name: "Cambia stampante" });
+  // Finita la scansione si può di nuovo aggiungere o cambiare stampante
+  await goTo(page, "Stampanti");
+  const change = page.getByRole("button", { name: "Aggiungi stampante" });
   await expect(change).toBeEnabled({ timeout: 5_000 });
   await expect(change).not.toHaveAttribute("title");
   expect(await backend(page, "archive")).toEqual([]);

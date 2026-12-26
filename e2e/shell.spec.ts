@@ -27,7 +27,7 @@ import {
   type Place,
 } from "./fixtures";
 
-const PLACES: Place[] = ["Scrivania", "Documenti", "Stampante"];
+const PLACES: Place[] = ["Scrivania", "Documenti", "Stampanti"];
 
 /** Le voci con aria-current="page": sempre al più una */
 const current = (page: Page) => sections(page).locator('[aria-current="page"]').allTextContents();
@@ -58,7 +58,7 @@ test("la barra laterale: una voce alla volta, segnata con aria-current", async (
 
 const PDF3 = { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(3) };
 
-for (const from of ["Documenti", "Stampante"] as const) {
+for (const from of ["Documenti", "Stampanti"] as const) {
   test(`⌘O da ${from}: prima la scelta dei file, poi l'editor col file`, async ({ page }) => {
     await openApp(page);
     await expect(zoneWord(page)).toHaveText("Pronta");
@@ -153,7 +153,7 @@ test("un pulsante che cambia pagina porta il focus sul titolo della nuova", asyn
   // «Cosa controllare», nella fascia della stampante che non risponde
   await openApp(page, { scenario: "non-risponde", savedStatus: "pronta" });
   await desk(page).getByRole("button", { name: "Cosa controllare" }).click();
-  await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  await expect(navItem(page, "Stampanti")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeFocused();
 });
 
@@ -179,7 +179,7 @@ test("il riquadro Fotocopia apre il foglio Fotocopia sopra la Scrivania", async 
 test("un PDF trascinato su un'altra pagina apre l'editor, pronto", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   await dropPdf(page, "bolletta.pdf", 2);
   await expect(editorTitle(page, "bolletta.pdf")).toBeVisible();
   await expect(page.getByRole("main").getByText("2 pagine, A4, dal Mac")).toBeVisible();

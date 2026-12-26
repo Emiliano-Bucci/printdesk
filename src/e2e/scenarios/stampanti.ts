@@ -36,4 +36,7 @@ export const STAMPANTI_SCENARIOS = {
   "stampanti-tre": { ...ready, ...DOCUMENTS, found: [FOUND, BROTHER], others },
   /** Quella di casa non risponde: in rete ci sono la Brother e la Envy */
   "stampanti-fuori": { status: null, ...DOCUMENTS, found: [ENVY, BROTHER], others },
+  /** Quella di casa risponde, e in rete c'è solo la Brother, o solo la Envy */
+  "stampanti-studio": { ...ready, found: [BROTHER], others },
+  "stampanti-envy": { ...ready, found: [ENVY], others },
 } satisfies Record<string, Scenario>;

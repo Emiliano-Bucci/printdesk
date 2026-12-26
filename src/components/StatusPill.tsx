@@ -54,6 +54,11 @@ export function StatusPill({ view, open, setOpen, active, others, onUse, onAdd, 
     close(false);
     act();
   };
+  // Chiusa la finestra «Aggiungi stampante» il fuoco torna al pulsante
+  const add = () => {
+    close(true);
+    onAdd();
+  };
 
   return (
     <div ref={wrap} style={style} className={css({ position: "fixed", top: "9px", zIndex: 12 })}>
@@ -187,7 +192,7 @@ export function StatusPill({ view, open, setOpen, active, others, onUse, onAdd, 
             </ul>
           </section>
         )}
-        <SwitcherFoot onAdd={then(onAdd)} onDetails={onDetails && then(onDetails)} locked={locked} />
+        <SwitcherFoot onAdd={add} onDetails={onDetails && then(onDetails)} locked={locked} />
       </Popover>
     </div>
   );

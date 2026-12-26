@@ -34,7 +34,7 @@ const PIECES: { where: (page: Page) => Promise<void>; pieces: Piece[] }[] = [
     where: async (page) => {
       await openApp(page, { motion: true });
       await expect(zoneWord(page)).toHaveText("Pronta");
-      await goTo(page, "Stampante");
+      await goTo(page, "Stampanti");
       await expect(maintenanceButton(page, "Pulisci")).not.toHaveAttribute("aria-disabled");
     },
     pieces: [
@@ -202,7 +202,7 @@ test("animazioni: tastiera e fuoco", async ({ page }) => {
   await expect(copyTile(page)).toBeFocused();
 
   // La riga che si apre: Esc mentre entra riporta il fuoco sulla riga
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   const row = maintenanceButton(page, "Pulisci");
   await expect(row).not.toHaveAttribute("aria-disabled");
   await during(page, "li > button[aria-expanded]", "Escape");

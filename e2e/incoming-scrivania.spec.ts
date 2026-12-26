@@ -132,7 +132,7 @@ const ADD_ERROR = /^Non l'ho aggiunto/;
 
 const main = (page: Page) => page.getByRole("main");
 const serviceTitle = (page: Page) => printerList(page, "Dalle altre app").getByText(SERVICE_TITLE, { exact: true });
-const addButton = (page: Page) => main(page).getByRole("button", { name: ADD });
+const addButton = (page: Page) => printerList(page, "Dalle altre app").getByRole("button", { name: ADD });
 const addedLine = (page: Page) => main(page).getByText(ADDED, { exact: true });
 
 /** La pagina Stampante, con la risposta di pdf_service_installed e l'errore di install_pdf_service */
@@ -142,7 +142,7 @@ async function openPrinterPage(page: Page, service: { installed: boolean; error?
   await page.evaluate((s) => {
     window.__e2e.pdfService = { installed: s.installed, error: s.error ?? null };
   }, service);
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   await expect(printerTitle(page, "Pronta")).toBeVisible();
 }
 

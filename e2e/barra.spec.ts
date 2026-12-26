@@ -25,7 +25,7 @@ import {
   type Place,
 } from "./fixtures";
 
-const PLACES: Place[] = ["Scrivania", "Documenti", "Stampante"];
+const PLACES: Place[] = ["Scrivania", "Documenti", "Stampanti"];
 /** La larghezza della barra laterale nelle tavole (`.side`) */
 const SIDEBAR_WIDTH = 220;
 /** L'altezza della barra del titolo nelle tavole (`.bar`) */
@@ -78,7 +78,7 @@ test("barra laterale: solo le voci", async ({ page }) => {
   await expect(side.getByRole("heading")).toHaveCount(0);
 
   // Così in ogni pagina della barra
-  for (const place of ["Documenti", "Stampante"] as const) {
+  for (const place of ["Documenti", "Stampanti"] as const) {
     await goTo(page, place);
     expect(Math.round((await box(side)).width)).toBe(SIDEBAR_WIDTH);
     await expect(statusBlock(page)).toHaveCount(0);

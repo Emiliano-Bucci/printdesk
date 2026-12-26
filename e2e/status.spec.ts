@@ -99,7 +99,7 @@ test("non risponde, poi torna", async ({ page }) => {
   await expect(printTile(page)).toBeEnabled();
   // Cosa controllare porta alla pagina Stampante, con i passi
   await short.getByRole("button", { name: "Cosa controllare" }).click();
-  await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  await expect(navItem(page, "Stampanti")).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("È accesa?")).toBeVisible();
 
   // Torna: cambia disposizione (voluto), poi resta ferma
@@ -117,7 +117,7 @@ test("la stampa si blocca: lo dice, non insiste, e il Riprova chiede subito", as
   const short = page.getByRole("region", { name: "La stampante non stampa" });
   await expect(short).toContainText("lo scanner risponde");
   await short.getByRole("button", { name: "Cosa controllare" }).click();
-  await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  await expect(navItem(page, "Stampanti")).toHaveAttribute("aria-current", "page");
   // Lo stesso titolo della fascia
   const card = page.getByRole("alert", { name: "La stampante non stampa" });
   await expect(card).toContainText("Non serve staccare il cavo.");
@@ -198,7 +198,7 @@ for (const b of BLOCKS) {
     expect(size).not.toBeNull();
     const name = await zone(page).getAttribute("aria-label");
 
-    for (const place of ["Documenti", "Stampante"] as const) {
+    for (const place of ["Documenti", "Stampanti"] as const) {
       await goTo(page, place);
       await expect(zoneWord(page)).toHaveText(b.word);
       await expect(zone(page)).toHaveAttribute("aria-label", name!);
@@ -239,7 +239,7 @@ test("Scrivania con la carta inceppata: Fatto, controlla chiede subito lo stato"
 test("Pannello web apre l'indirizzo della stampante nel browser", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   // T20: la riga richiudibile «Dettagli tecnici» dell'elenco Collegamento
   await technicalRow(page).click();
   await page.evaluate(() => (window.__e2e.calls.length = 0));
@@ -252,15 +252,14 @@ test("Pannello web apre l'indirizzo della stampante nel browser", async ({ page 
 test("pagina Stampante: stato, cartucce, collegamento; dettagli tecnici chiusi", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await goTo(page, "Stampante");
-  await expect(sections(page).getByRole("button", { name: "Stampante" })).toHaveAttribute("aria-current", "page");
+  await goTo(page, "Stampanti");
+  await expect(sections(page).getByRole("button", { name: "Stampanti" })).toHaveAttribute("aria-current", "page");
   const main = page.getByRole("main");
   // T20 (tavola cp/stampante.html): lo stato è il titolo della testata, le cartucce grandi
   await expect(printerTitle(page, "Pronta")).toBeVisible();
   await expect(cartridge(page, "Nero", 80)).toBeVisible();
-  // "Cambia stampante" una volta sola: nella riga Collegamento (il blocco di stato non c'è più)
-  await expect(page.getByRole("button", { name: "Cambia stampante" })).toHaveCount(1);
-  await expect(main.getByRole("button", { name: "Cambia stampante" })).toHaveCount(1);
+  // Le stampanti si cambiano e si aggiungono dall'elenco a sinistra
+  await expect(main.getByRole("region", { name: "Le tue stampanti" }).getByRole("button", { name: "Aggiungi stampante" })).toBeEnabled();
   const link = printerList(page, "Collegamento");
   await expect(link).toContainText("192.168.1.20");
   await expect(link).toContainText("adesso");

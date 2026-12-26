@@ -21,7 +21,7 @@ interface Props {
 const ITEMS: { id: Place; label: string; icon: LucideIcon }[] = [
   { id: "scrivania", label: "Scrivania", icon: House },
   { id: "documenti", label: "Documenti", icon: FolderOpen },
-  { id: "stampante", label: "Stampante", icon: Printer },
+  { id: "stampante", label: "Stampanti", icon: Printer },
 ];
 
 export function Sidebar({ current, go, documents }: Props) {
