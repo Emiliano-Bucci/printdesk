@@ -77,3 +77,4 @@ PrintDesk ricorda più stampanti e si passa dall'una all'altra dalla pillola, da
 
 ## Autorizzazioni
 - Commit e push di `claude/cambio-stampante` in autonomia, a controlli verdi. `main` e l'installazione dell'app solo con un sì esplicito.
+- push branch claude/cambio-stampante: sì
