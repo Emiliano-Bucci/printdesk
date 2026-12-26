@@ -402,6 +402,8 @@ const DESTINAZIONI: Record<ScenarioName, Destinazione[]> = {
   "non-risponde-documenti": DOCUMENTI,
   "inchiostro-basso-documenti": DOCUMENTI,
   "nuovo-indirizzo-documenti": DOCUMENTI,
+  "stampanti-tre": DOCUMENTI,
+  "stampanti-fuori": DOCUMENTI,
   "cp-ricerca-due": [
     ricerca,
     {

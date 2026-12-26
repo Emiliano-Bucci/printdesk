@@ -20,12 +20,14 @@ import { FILE_ACCEPT } from "../lib/imageSize";
 import { choicesFor } from "../lib/printOptions";
 import { useNow } from "../lib/maintenanceTime";
 import { isRunning } from "../lib/printRun";
-import { printerKey, type SavedPrinter } from "../lib/storage";
+import { printerKey, printerName, type SavedPrinter } from "../lib/storage";
 import { readEntry, useArchive } from "../lib/useArchive";
 import { useBorderless } from "../lib/useBorderless";
 import { useCapabilities } from "../lib/useCapabilities";
 import { useComposition } from "../lib/useComposition";
 import { COPY_NAME, useCopy } from "../lib/useCopy";
+import { suggestPrinter, useNearby } from "../lib/useNearby";
+import type { Printers } from "../lib/usePrinters";
 import { useIncoming } from "../lib/useIncoming";
 import { usePrintDraft, type DocumentPages, type EditorDraft } from "../lib/usePrintDraft";
 import { usePrinterDetails } from "../lib/usePrinterDetails";
@@ -45,7 +47,7 @@ import type { DocSource } from "./editor/panels/SavePanel";
 import { COMPOSE_BUTTON } from "./editor/Preview";
 import { deskResume } from "./editor/RunResult";
 import { resumeElsewhere } from "./editor/RunView";
-import { pagePill, statusView } from "../lib/statusView";
+import { namedPill, pagePill, statusView } from "../lib/statusView";
 
 type Page = Place | "editor" | "componi";
 /** Letto da meno di così, si sa che all'indirizzo c'è la stampante giusta */
@@ -83,6 +85,7 @@ const titleBar = css({
  */
 export function Shell(props: {
   printer: SavedPrinter;
+  printers: Printers;
   /** La schermata di ricerca, al posto della finestra finché è aperta */
   search: ReactNode;
   onMoved: (p: SavedPrinter) => void;
@@ -116,6 +119,13 @@ export function Shell(props: {
   const locked = printing ? "Non durante una stampa" : scanning ? "Non durante una scansione" : copying ? "Non durante una fotocopia" : undefined;
   const state = usePrinterStatus(props.printer, props.onMoved, !!locked);
   stateRef.current = state;
+  // Dove è aperto l'elenco delle stampanti: le altre si cercano solo allora, e mai durante un lavoro
+  const [switching, setSwitching] = useState<"pill" | "strip" | null>(null);
+  const others = useNearby(props.printers.all, props.printer, switching !== null && !locked);
+  const suggested = useMemo(
+    () => (state.found.length > 0 ? suggestPrinter(props.printers.all, props.printer, state.found) : null),
+    [state.found, props.printers.all, props.printer],
+  );
   const caps = useCapabilities(props.printer, state.stranger ? "stranger" : state.status ? "here" : "unknown");
   const borderless = useBorderless(props.printer, state.stranger);
   const [page, setPage] = useState<Page>("scrivania");
@@ -124,7 +134,9 @@ export function Shell(props: {
   // Il foglio Fotocopia, sopra la Scrivania: lasciandola si chiude
   const [copyOpen, setCopyOpen] = useState(false);
   useEffect(() => {
-    if (page !== "scrivania") setCopyOpen(false);
+    if (page === "scrivania") return;
+    setCopyOpen(false);
+    setSwitching((at) => (at === "strip" ? null : at));
   }, [page]);
   const copyOpenRef = useRef(copyOpen);
   copyOpenRef.current = copyOpen;
@@ -620,6 +632,17 @@ export function Shell(props: {
 
   if (props.search) return props.search;
 
+  // L'elenco è lo stesso nella pillola e nella fascia della Scrivania
+  const switcher = {
+    active: props.printer,
+    others,
+    onUse: (p: SavedPrinter) => props.printers.use(p),
+    onAdd: props.onSearch,
+    // A finestra intera non si lascia il documento (si esce con Chiudi); nella sua pagina ci si è già
+    onDetails: fullWindow || page === "stampante" ? undefined : () => goInside("stampante"),
+    locked,
+  };
+  const ownName = props.printer.name || props.printers.all.length > 1 ? printerName(props.printer) : undefined;
   let content: ReactNode;
   switch (page) {
     case "editor":
@@ -744,6 +767,8 @@ export function Shell(props: {
           reprintOff={reprintOff}
           // Con una stampa in corso il suo avviso è dove la si segue
           onTrouble={() => goInside(printing ? jobPage : "stampante")}
+          change={{ ...switcher, pill: view.pill, open: switching === "strip", setOpen: (open) => setSwitching(open ? "strip" : null) }}
+          suggested={suggested}
           resumable={deskResumable}
           onResume={() => {
             goInside(jobPage, RESUME_BUTTON);
@@ -797,7 +822,10 @@ export function Shell(props: {
       {!fullWindow && <Sidebar current={page} go={setPage} documents={archive.entries?.length ?? 0} />}
       {/* Al centro della barra del titolo, nello spazio accanto alla barra laterale */}
       <StatusPill
-        view={fullWindow ? view : { ...view, pill: pagePill(view) }}
+        {...switcher}
+        view={{ ...view, pill: namedPill(fullWindow ? view.pill : pagePill(view), ownName) }}
+        open={switching === "pill"}
+        setOpen={(open) => setSwitching(open ? "pill" : null)}
         wide={!fullWindow}
         onOpenJob={() => (page === "componi" && jobPage !== page ? void saveAndLeave(jobPage) : goInside(jobPage))}
         // Metà finestra più metà barra: lo spostamento quando l'editor prende

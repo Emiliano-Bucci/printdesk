@@ -40,11 +40,11 @@ PrintDesk ricorda più stampanti e si passa dall'una all'altra dalla pillola, da
   - AC4: una stampa da riprendere non parte su un'altra stampante; tornando alla sua, riprende dal foglio giusto → unit `usePrintRun: riprende sulla sua stampante`, e2e `stampanti: riprendere`
   - AC5: durante stampa e scansione il cambio è bloccato e dice perché → e2e `stampanti: bloccato`
   - AC6: se all'indirizzo risponde un'altra stampante (uuid diverso) non si stampa → unit `usePrinterStatus: un'altra allo stesso indirizzo`
-- [ ] T22 — Le altre stampanti in rete | file: src/lib/useNearby.ts, src/lib/useNearby.test.ts, src/lib/usePrinterStatus.ts | dipende da: T20
+- [x] T22 — Le altre stampanti in rete | file: src/lib/useNearby.ts, src/lib/useNearby.test.ts, src/lib/usePrinterStatus.ts | dipende da: T20
   - AC1: niente richieste a elenco chiuso; aprendolo, una ricerca e al massimo una lettura di stato per stampante al minuto → unit `vicine: poche richieste`
   - AC2: pronta, in rete, con un problema e non trovata si distinguono → unit `vicine: stati`
   - AC3: se quella in uso non risponde e ce n'è un'altra, si propone prima una già conosciuta → unit `vicine: proposta`
-- [ ] T23 — Pillola e fascia | file: src/components/StatusPill.tsx, src/components/PrinterSwitcher.tsx, src/components/PrinterStrip.tsx, src/screens/DeskScreen.tsx, src/lib/statusView.ts, e2e/stampanti.spec.ts, e2e/pillola.spec.ts, e2e/scrivania.spec.ts | tavole: insieme, insieme-cambia, insieme-fuori, pillola, altra | dipende da: T21, T22
+- [x] T23 — Pillola e fascia | file: src/components/StatusPill.tsx, src/components/PrinterSwitcher.tsx, src/components/PrinterStrip.tsx, src/screens/DeskScreen.tsx, src/lib/statusView.ts, e2e/stampanti.spec.ts, e2e/pillola.spec.ts, e2e/scrivania.spec.ts | tavole: insieme, insieme-cambia, insieme-fuori, pillola, altra | dipende da: T21, T22
   - AC1: si cambia dalla pillola in ogni schermata e dalla fascia sulla Scrivania; le due dicono sempre la stessa stampante → e2e `stampanti: dalla pillola`, `stampanti: dalla fascia`
   - AC2: tutto da tastiera; Esc chiude e il fuoco torna al pulsante → e2e `stampanti: da tastiera`
   - AC3: quando quella in uso non risponde e ce n'è un'altra, la fascia diventa l'avviso con «Usa questa»; se non ce n'è, resta la fascia di oggi con «Riprova ora» → e2e `stampanti: su un'altra rete`

@@ -276,3 +276,14 @@ export const ARCHIVE_SCENARIOS = {
     now: rome("2026-12-14T16:00"),
   },
 } satisfies Record<string, Scenario>;
+
+/**
+ * I documenti delle tavole della Scrivania con una fascia (T8): le 4 stampe di
+ * PRINTS e le 20 scansioni più recenti di ARCHIVE_24, cioè «Documenti 24»
+ * nella barra laterale e gli stessi recenti di "documenti-stampe"
+ */
+export const DOCUMENTS = {
+  archive: [...ARCHIVE_24.slice(0, 20), ...PRINTS.map((p) => p.entry)].sort((a, b) => b.createdAt - a.createdAt),
+  prints: Object.fromEntries(PRINTS.map((p) => [p.entry.id, p.record])),
+  now: PRINTS_NOW,
+} satisfies Partial<Scenario>;

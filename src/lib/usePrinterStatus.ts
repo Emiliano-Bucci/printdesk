@@ -8,6 +8,7 @@ import {
   printerStatus,
   sameEndpoint,
   type CommandError,
+  type FoundPrinter,
   type PrinterStatus,
 } from "../api";
 import { loadLastStatus, normalizeUuid, printerKey, saveLastStatus, type SavedPrinter } from "./storage";
@@ -40,6 +41,8 @@ export function isStranger(printer: SavedPrinter, status: PrinterStatus): boolea
 /** Per l'app è come se non rispondesse: la sua stampante lì non c'è */
 export const STRANGER: CommandError = { kind: "unreachable", message: "A questo indirizzo c'è un'altra stampante." };
 
+const NOBODY: readonly FoundPrinter[] = [];
+
 export interface PrinterStatusState {
   status: PrinterStatus | null;
   /** Al suo indirizzo risponde un'altra stampante (vale come non risponde) */
@@ -57,6 +60,8 @@ export interface PrinterStatusState {
    * di chi usa l'app (acceptMove). Mai durante una stampa o una scansione.
    */
   moved: SavedPrinter | null;
+  /** Le stampanti viste in rete mentre questa non risponde: una si può usare al suo posto. Vuoto quando risponde */
+  found: readonly FoundPrinter[];
   acceptMove: () => void;
   dismissMove: () => void;
 }
@@ -78,6 +83,7 @@ export function usePrinterStatus(
   const [error, setError] = useState<CommandError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [moved, setMoved] = useState<SavedPrinter | null>(null);
+  const [found, setFound] = useState<readonly FoundPrinter[]>(NOBODY);
   // Un'altra stampante, o la stessa altrove: si riparte già in questo disegno,
   // senza mostrare nemmeno per un attimo lo stato di prima
   const [shown, setShown] = useState({ id, key });
@@ -86,6 +92,7 @@ export function usePrinterStatus(
     setStatus(null);
     setError(null);
     setMoved(null);
+    setFound(NOBODY);
     if (shown.id !== id) {
       setLastGood(loadLastStatus(id));
       setRefreshing(false);
@@ -108,14 +115,15 @@ export function usePrinterStatus(
 
   // Durante una stampa o una scansione la destinazione non cambia: il lavoro si ferma, non si sposta
   const tryRediscover = useCallback(async () => {
-    const wanted = printerRef.current.uuid;
-    if (!wanted || busyRef.current || Date.now() - lastRediscover.current < REDISCOVER_EVERY_MS) return;
+    if (busyRef.current || Date.now() - lastRediscover.current < REDISCOVER_EVERY_MS) return;
     lastRediscover.current = Date.now();
     const asked = keyRef.current;
     try {
       const found = await discoverPrinters(3000);
       if (!alive.current || busyRef.current || keyRef.current !== asked) return;
-      const same = found.find((f) => normalizeUuid(f.uuid) === wanted);
+      setFound(found);
+      const wanted = printerRef.current.uuid;
+      const same = wanted && found.find((f) => normalizeUuid(f.uuid) === wanted);
       const target = same && endpointOf(same);
       if (target && !sameEndpoint(target, printerRef.current.target)) {
         setMoved({ ...printerRef.current, target });
@@ -163,6 +171,7 @@ export function usePrinterStatus(
       powerSave.current = s.powerSave;
       failures.current = 0;
       setStatus(s);
+      setFound(NOBODY);
       setLastGood(s);
       setError(null);
       saveLastStatus(id, s);
@@ -196,6 +205,8 @@ export function usePrinterStatus(
     refresh: () => poll(true),
     // Una proposta arrivata prima della stampa o della scansione non si mostra durante
     moved: busy ? null : moved,
+    // Anche se la ricerca finisce dopo che ha risposto, o che si è bloccata
+    found: busy || !error || error.kind === "stalled" ? NOBODY : found,
     acceptMove,
     dismissMove,
   };

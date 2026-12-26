@@ -74,8 +74,10 @@ const writeFor = <T>(storageKey: string, key: string, value: T) =>
  */
 export const printerKey = (p: SavedPrinter) => p.uuid ?? p.target.host;
 
-/** Come si chiama nell'app */
-export const printerName = (p: SavedPrinter) => p.name ?? p.label;
+/** "OfficeJet 3830 series" → "OfficeJet 3830" */
+export const printerModel = (p: SavedPrinter) => p.label.replace(/\s+series$/i, "") || p.label;
+/** Come si chiama nell'app: il nome che le si è dato, se no il modello */
+export const printerName = (p: SavedPrinter) => p.name ?? printerModel(p);
 
 /**
  * Una stampante salvata, in una forma sola: anche quella di una versione che

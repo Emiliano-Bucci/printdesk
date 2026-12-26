@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react";
 import { css } from "../styled-system/css";
-import { endpointOf, type Endpoint, type FoundPrinter, type PrinterStatus } from "./api";
+import type { Endpoint, FoundPrinter, PrinterStatus } from "./api";
 import { Version } from "./components/Version";
 import { shortLabel, type SavedPrinter } from "./lib/storage";
+import { savedFrom } from "./lib/useNearby";
 import { usePrinters } from "./lib/usePrinters";
 import { SearchScreen } from "./screens/SearchScreen";
 import { Shell } from "./screens/Shell";
@@ -20,12 +21,7 @@ export default function App() {
     [use],
   );
 
-  const onFound = (f: FoundPrinter) =>
-    choose({
-      target: endpointOf(f),
-      label: shortLabel(f.model ?? f.name),
-      uuid: f.uuid,
-    });
+  const onFound = (f: FoundPrinter) => choose(savedFrom(f));
 
   const onManual = (target: Endpoint, status: PrinterStatus) =>
     choose({ target, label: shortLabel(status.model ?? status.name), uuid: status.uuid }, status);
@@ -51,6 +47,7 @@ export default function App() {
         // aperto non si perde, e ripartono solo gli hook della stampante
         <Shell
           printer={printer}
+          printers={printers}
           search={searching ? search : null}
           onMoved={use}
           onSearch={() => setSearching(true)}

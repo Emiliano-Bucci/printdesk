@@ -48,14 +48,13 @@ test("pillola: riquadro dell'inchiostro", async ({ page }) => {
   await expect(panel).toBeVisible();
   await expect(pill(page)).toHaveAttribute("aria-expanded", "true");
   // Nero 80% e Colore 70% (INKS_OK) con le pagine stimate sulla resa delle HP 302
-  await expect(panel.getByText("Nero", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Colore", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Nero, ≈ 150 pagine", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Colore, ≈ 115 pagine", { exact: true })).toBeVisible();
   await expect(panel.getByText("80%", { exact: true })).toBeVisible();
   await expect(panel.getByText("70%", { exact: true })).toBeVisible();
-  await expect(panel.getByText("≈ 150 pagine", { exact: true })).toBeVisible();
-  await expect(panel.getByText("≈ 115 pagine", { exact: true })).toBeVisible();
-  await expect(panel).toContainText("Le pagine sono una stima sulla resa dichiarata delle cartucce HP 302.");
-  await expect(panel).toContainText("La linea tratteggiata è il 20%: lì ti avvisiamo.");
+  // Quale stampante è, e come sta
+  await expect(panel.getByRole("listitem")).toContainText("OfficeJet 3830");
+  await expect(panel.getByRole("listitem")).toContainText("pronta");
 
   // Esc chiude, e il fuoco torna alla pillola
   await page.keyboard.press("Escape");
@@ -71,14 +70,13 @@ test("pillola: riquadro dell'inchiostro", async ({ page }) => {
   await expect(pill(page)).toBeFocused();
 });
 
-// T39: il riquadro dice l'inchiostro, la stampa in corso e la nota, senza collegamenti
-test("pillola: nessun link nel riquadro", async ({ page }) => {
+// Con una stampante sola: aggiungerne un'altra e la pagina con i dettagli, senza collegamenti
+test("pillola: i comandi del riquadro", async ({ page }) => {
   await openApp(page);
   await expect(pillWord(page)).toHaveText("Pronta");
   await pill(page).click();
   const panel = pillPanel(page);
-  await expect(panel).toContainText("Le pagine sono una stima");
-  await expect(panel.getByRole("button")).toHaveCount(0);
+  await expect(panel.getByRole("button")).toHaveText(["Aggiungi stampante", "Dettagli"]);
   await expect(panel.getByRole("link")).toHaveCount(0);
 });
 

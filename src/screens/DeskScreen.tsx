@@ -16,6 +16,7 @@ import { Band } from "../components/Band";
 import { bigTitleRaw, DrawnSheet, drawnSheet, DropCover } from "../components/DropCover";
 import { MovedCard } from "../components/MovedCard";
 import { MessageLine } from "../components/MessageLine";
+import { PrinterStrip, type ChangeProps } from "../components/PrinterStrip";
 import { Unfold } from "../components/Reveal";
 import { TrashQuestion } from "../components/TrashQuestion";
 import { blockingAlerts, describe, type Alert } from "../lib/describe";
@@ -28,6 +29,7 @@ import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { usePreview } from "../lib/usePreview";
 import { useReprint, type OnReprint } from "../lib/useReprint";
 import type { StatusView } from "../lib/statusView";
+import type { SavedPrinter } from "../lib/storage";
 import { buttonPrimaryRaw, buttonSecondaryRaw, sectionMainRaw, Spinner, textLink } from "../ui";
 import { shownStatus } from "./Trouble";
 
@@ -58,6 +60,10 @@ interface Props {
   reprintOff?: string;
   /** «Cosa fare» della scheda corta: porta dove c'è (Stampante, o Stampa con una stampa in corso) */
   onTrouble: () => void;
+  /** La fascia della stampante in uso, con «Cambia» */
+  change: ChangeProps;
+  /** Quella in uso non risponde: cosa usare al suo posto, fra quelle viste in rete */
+  suggested: SavedPrinter | null;
   /**
    * Una stampa non riuscita che si può riprendere: il file, quanto è uscito e
    * perché (`text`), e il pulsante che la riprende (`label`). `title` segue il
@@ -81,9 +87,9 @@ export const COPY_TILE = "fotocopia";
 export const COMPOSE_TILE = "componi-foglio";
 
 /** Lo spazio fra i blocchi della pagina */
-const DESK_GAP = 22;
-/** La pagina: lo spazio della `.body` delle tavole (32 × 40, 22 fra i blocchi) e il testo a 15 px */
-const deskMain = css(sectionMainRaw, { gap: "22px", fontSize: "15px", lineHeight: 1.4 });
+const DESK_GAP = 16;
+/** La pagina: lo spazio della `.body` delle tavole (24 × 40, 16 fra i blocchi) e il testo a 15 px */
+const deskMain = css(sectionMainRaw, { pt: "24px", gap: "16px", fontSize: "15px", lineHeight: 1.4 });
 
 const bigTitle = css(bigTitleRaw);
 
@@ -105,6 +111,8 @@ export function DeskScreen({
   reprintOff,
   trash,
   onTrouble,
+  change,
+  suggested,
   resumable,
   onResume,
   resumeOff,
@@ -118,15 +126,19 @@ export function DeskScreen({
   const block = view.silent ? (view.silent === "stalled" ? STALLED : UNREACHABLE) : described ? blockingAlerts(described)[0] : undefined;
   const lowInk = !block && described?.alerts.some((a) => a.id === "low-ink") ? described.inks : null;
   const moved = !!state.moved;
+  // Un'altra da usare: la dice la fascia, al posto dell'avviso
+  const instead = moved ? null : suggested;
+  // Chiuso l'elenco il fuoco torna a «Cambia»: finché è lì la fascia non se ne va
+  const [inStrip, setInStrip] = useState(false);
 
   return (
     <main aria-label="Scrivania" className={deskMain}>
       {/* Non risponde o non stampa: la fascia con Riprova ora e Cosa controllare, il resto è
           nella pagina Stampante. Le azioni restano cliccabili: il motivo lo dice la pagina dove si arriva */}
-      <Unfold open={moved || !!block || !!lowInk} gap={DESK_GAP}>
+      <Unfold open={moved || (!!block && !instead) || !!lowInk} gap={DESK_GAP}>
         {moved ? (
           <MovedCard desk state={state} />
-        ) : block ? (
+        ) : block && !instead ? (
           <AlertBand
             desk
             alert={block}
@@ -140,6 +152,8 @@ export function DeskScreen({
           lowInk && <LowInkBand desk inks={lowInk} />
         )}
       </Unfold>
+      {/* Se non risponde lo dice l'avviso qui sopra; con l'elenco aperto, o il fuoco su «Cambia», la fascia resta */}
+      {(!!instead || !view.silent || change.open || inStrip) && <PrinterStrip {...change} onFocusWithin={setInStrip} suggested={instead} inks={view.inks} stale={view.stale} />}
       {/* La stampa da riprendere è del documento, non della stampante: la sua fascia sta con le altre, in cima */}
       <Unfold open={!!(resumable && onResume && onDismissResume)} gap={DESK_GAP}>
         {resumable && onResume && onDismissResume && (
@@ -195,7 +209,7 @@ function PrintZone({ onPrint }: { onPrint: () => void }) {
     <div
       className={css({
         position: "relative",
-        h: "236px",
+        h: "212px",
         borderRadius: "12px",
         bg: "desk.drop",
         // Il tratteggio sta dentro il riquadro, come nella tavola: non sposta il contenuto

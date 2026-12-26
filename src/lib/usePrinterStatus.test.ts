@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe as suite, expect, it, vi } from "vitest";
 import type { PrinterStatus } from "../api";
@@ -93,6 +93,52 @@ suite("risparmio energetico ancora da leggere", () => {
     localStorage.setItem("printdesk.lastStatus", JSON.stringify(old));
     migratePrinters();
     expect(loadLastStatus("u1")!.powerSave).toBeNull();
+  });
+});
+
+suite("non risponde", () => {
+  it("le stampanti viste in rete restano finché non risponde, anche senza uuid", async () => {
+    const other = { host: "192.168.1.30", port: 631, name: "HP LaserJet", model: "HP LaserJet", uuid: "u9" } as unknown as api.FoundPrinter;
+    mocked.discoverPrinters.mockResolvedValue([other]);
+    mocked.printerStatus.mockRejectedValue({ kind: "unreachable", message: "" });
+    const { result } = renderHook(() => usePrinterStatus({ ...printer, uuid: null }, vi.fn()));
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    expect(result.current.found).toEqual([]);
+    result.current.refresh();
+    await waitFor(() => expect(result.current.found).toEqual([other]));
+    expect(result.current.moved).toBeNull();
+    mocked.printerStatus.mockResolvedValue(status(null));
+    result.current.refresh();
+    await waitFor(() => expect(result.current.found).toEqual([]));
+  });
+
+  it("risponde mentre la si cerca: la ricerca finita dopo non propone niente", async () => {
+    let done!: (f: api.FoundPrinter[]) => void;
+    mocked.discoverPrinters.mockReturnValue(new Promise((r) => (done = r)));
+    mocked.printerStatus.mockRejectedValue({ kind: "unreachable", message: "" });
+    const { result } = renderHook(() => usePrinterStatus(printer, vi.fn()));
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    result.current.refresh();
+    await waitFor(() => expect(mocked.discoverPrinters).toHaveBeenCalled());
+    mocked.printerStatus.mockResolvedValue(status(null));
+    result.current.refresh();
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    await act(async () => done([{ host: "192.168.1.30", uuid: "u9" } as unknown as api.FoundPrinter]));
+    expect(result.current.found).toEqual([]);
+  });
+
+  it("si accende ma la stampa è bloccata: è lei, non se ne propone un'altra", async () => {
+    const other = { host: "192.168.1.30", port: 631, name: "HP LaserJet", model: "HP LaserJet", uuid: "u9" } as unknown as api.FoundPrinter;
+    mocked.discoverPrinters.mockResolvedValue([other]);
+    mocked.printerStatus.mockRejectedValue({ kind: "unreachable", message: "" });
+    const { result } = renderHook(() => usePrinterStatus(printer, vi.fn()));
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    result.current.refresh();
+    await waitFor(() => expect(result.current.found).toEqual([other]));
+    mocked.printerStatus.mockRejectedValue({ kind: "stalled", message: "" });
+    result.current.refresh();
+    await waitFor(() => expect(result.current.error?.kind).toBe("stalled"));
+    expect(result.current.found).toEqual([]);
   });
 });
 
