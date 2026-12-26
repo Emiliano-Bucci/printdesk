@@ -513,7 +513,7 @@ export function Editor({
 }
 
 // La domanda, sotto il pulsante che l'ha aperta: Chiudi (cp/scansione-chiudi.html), o in cima al pannello per i pulsanti che stanno lì
-const closePlace = css({ left: "82px", top: "60px", zIndex: 12 });
+const closePlace = css({ left: "var(--lights-left)", top: "60px", zIndex: 12 });
 const panelPlace = css({ right: "16px", top: "68px", zIndex: 12 });
 
 // L'anteprima, con sopra la fascia della scansione salvata o del file che non si apre

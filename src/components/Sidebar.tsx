@@ -37,7 +37,7 @@ export function Sidebar({ current, go, documents }: Props) {
         color: "onPrussian",
         minH: 0,
         // In alto lo spazio per i pulsanti rosso/giallo/verde della finestra
-        p: "58px 12px 16px",
+        p: "var(--lights-top) 12px 16px",
       })}
     >
       {/* Da qui si trascina la finestra, come dalla barra del titolo accanto */}

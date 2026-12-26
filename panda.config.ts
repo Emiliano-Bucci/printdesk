@@ -32,7 +32,14 @@ export default defineConfig({
   globalCss: {
     "html, body, #root": { height: "100%" },
     // Campi e barre di scorrimento nativi seguono il tema della pagina
-    html: { colorScheme: "light" },
+    html: {
+      colorScheme: "light",
+      // Lo spazio per i pulsanti rosso/giallo/verde della finestra: sopra le voci della barra laterale, e prima di Chiudi
+      "--lights-top": "58px",
+      "--lights-left": "82px",
+    },
+    // A schermo intero non ci sono (src/lib/fullscreen.ts)
+    "html[data-fullscreen]": { "--lights-top": "12px", "--lights-left": "16px" },
     "html[data-theme=dark]": { colorScheme: "dark" },
     body: {
       fontFamily: "body",

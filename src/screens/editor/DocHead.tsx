@@ -57,7 +57,7 @@ export function DocHead({
 /** Metà del pulsante della pillola (StatusPill, 360 px) più lo spazio prima di lei */
 const PILL_HALF = "192px";
 /** I pulsanti rosso/giallo/verde della finestra, prima di Chiudi */
-const LIGHTS = "82px";
+const LIGHTS = "var(--lights-left)";
 
 const bar = css({
   position: "relative",

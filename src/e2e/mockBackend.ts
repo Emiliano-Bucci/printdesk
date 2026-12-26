@@ -149,6 +149,8 @@ export interface E2EControl {
    * sulla pagina che sta leggendo: per guardare uno stato intermedio
    */
   hold: (on: boolean) => void;
+  /** La finestra è a schermo intero: come in tao, cambia prima dell'evento di ridimensionamento */
+  fullscreen?: boolean;
   /** Guasti sugli invii, vedi SendFault */
   faults: SendFault[];
   /** Pagine (per numero d'invio riuscito) che la stampante interrompe: job-state aborted */
@@ -1622,6 +1624,7 @@ export function installMockBackend() {
 
       default:
         // Finestra ed eventi di Tauri: niente da fare in un browser
+        if (cmd === "plugin:window|is_fullscreen") return control.fullscreen ?? false;
         if (cmd.startsWith("plugin:window|") || cmd.startsWith("plugin:event|")) return null;
         control.unknown.push(cmd);
         throw new Error(`comando sconosciuto nel finto backend: ${cmd}`);

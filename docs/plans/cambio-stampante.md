@@ -56,8 +56,8 @@ PrintDesk ricorda più stampanti e si passa dall'una all'altra dalla pillola, da
 - [x] T25 — Cartucce giuste | file: src/lib/describe.ts, src/lib/printOptions.ts, src/screens/PrinterScreen.tsx, src/components/StatusPill.tsx, src/screens/editor/panels/PrintRows.tsx, i loro test, e2e/cartucce.spec.ts | dipende da: T23, T24
   - AC1: con le 302 tutto resta come oggi → le prove attuali di `cartucce.spec.ts` e `describe.test.ts`
   - AC2: con altre cartucce, o sconosciute, restano le percentuali e l'avviso del 20%, senza «HP 302» né pagine, anche nello scontrino dell'editor → unit `cartucce: altre`, e2e `cartucce: un'altra stampante`
-- [ ] T26 — Schermo intero | file: src/lib/useFullscreen.ts, src/components/Sidebar.tsx, src/screens/editor/DocHead.tsx, src/screens/compose/, e2e/barra.spec.ts | tavola: insieme-intero | dipende da: T24
-  - AC1: a schermo intero le voci partono a 12 px dall'alto e «Chiudi» va a sinistra, nell'editor e nel foglio; uscendo torna lo spazio → e2e `barra: schermo intero`
+- [x] T26 — Schermo intero | file: src/lib/fullscreen.ts, src/components/Sidebar.tsx, src/screens/editor/DocHead.tsx, src/screens/compose/, e2e/barra.spec.ts | tavola: insieme-intero | dipende da: T24
+  - AC1: a schermo intero le voci partono a 12 px dall'alto e nell'editor «Chiudi» va a sinistra (nel foglio sta già nella sua barra, docs/plans/barra-foglio.md); uscendo torna lo spazio → e2e `barra: schermo intero`
 - [ ] T27 — Tavole, movimento e chiusura | file: design/proposte-ux/stampanti/, design/proposte-ux/cp/scrivania*.html, design/proposte-ux/cp/stampante*.html, docs/design/catalogo/, src/lib/catalogo.test.ts, e2e/design/, e2e/leggibilita/, e2e/animazioni.spec.ts | dipende da: T25, T26
   - AC1: le tavole nuove sono nel repo con voce di catalogo e spec, in chiaro e in scuro, entro lo 0,5% → e2e `e2e/design/stampanti-*`
   - AC2: le tavole di Scrivania e Stampante già nel repo seguono il disegno nuovo; il canvas non si tocca → e2e `e2e/design/cp-scrivania*`, `cp-stampante*`

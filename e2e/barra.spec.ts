@@ -191,3 +191,27 @@ test("barra stretta: non c'è più", async ({ page }) => {
   await expect(navItem(page, "Documenti")).toHaveAttribute("aria-current", "page");
   expect(Math.round((await box(side)).width)).toBe(SIDEBAR_WIDTH);
 });
+
+test("barra: schermo intero", async ({ page }) => {
+  await openApp(page);
+  const first = navItem(page, "Scrivania");
+  /** Entra o esce: durante l'animazione la pagina si ridimensiona e la finestra dice ancora com'era, poi manda il suo evento */
+  const fullscreen = (on: boolean) =>
+    page.evaluate(async (on) => {
+      window.dispatchEvent(new Event("resize"));
+      await new Promise((r) => setTimeout(r, 400));
+      window.__e2e.fullscreen = on;
+      const tauri = (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
+      await tauri.invoke("plugin:event|emit", { event: "tauri://resize", payload: { width: 1512, height: 982 } });
+    }, on);
+  expect((await box(first)).y).toBe(58);
+  await fullscreen(true);
+  await expect.poll(async () => (await box(first)).y).toBe(12);
+  await chooseFiles(page, { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(2) });
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
+  expect((await box(editorClose(page))).x).toBe(16);
+  await fullscreen(false);
+  await expect.poll(async () => (await box(editorClose(page))).x).toBe(82);
+  await editorClose(page).click();
+  await expect.poll(async () => (await box(first)).y).toBe(58);
+});
