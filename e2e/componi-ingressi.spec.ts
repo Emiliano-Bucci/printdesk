@@ -2,7 +2,7 @@
 import type { Page } from "@playwright/test";
 import { PRINTS_NOW } from "../src/e2e/scenarios";
 import type { Placed } from "../src/lib/composition";
-import { composeInput, composePanel, composeTile, elementsOf, expectDrawn, openCompose, pagesDialog, PHOTO, placeMm, sheetStrip, theSheet } from "./aiuti/componi";
+import { barButton, composeInput, composePanel, composeTile, elementsOf, expectDrawn, openCompose, pagesDialog, PHOTO, placeMm, sheetStrip, theSheet } from "./aiuti/componi";
 import { crookedSheet, cropPanel, openCrop } from "./aiuti/ritaglio";
 import { printRejectedAtSheet } from "./aiuti/scrivania";
 import { cancelRun, rejectSheet, resumeRun, runPanel, runTitle } from "./aiuti/stampa";
@@ -222,6 +222,19 @@ test.describe("componi: dall'editor", () => {
     await close(page).click();
     await expect(editorTitle(page, "foglio.jpg")).toBeVisible();
     await expectBackendHealthy(page);
+  });
+
+  test("eliminare il foglio con la stampa da riprendere riporta al documento, con il suo ritaglio", async ({ page }) => {
+    await openPrint(page, { file: crookedSheet() });
+    await composeCropped(page);
+    await rejectSheet(page, 1);
+    await printSheet(page).click();
+    await expect(runTitle(page, "Stampa non riuscita")).toBeVisible({ timeout: 15_000 });
+    await barButton(page, "Elimina").click();
+    await page.getByRole("alertdialog", { name: "Spostare nel Cestino?" }).getByRole("button", { name: "Sposta nel Cestino" }).click();
+    await expect(editorTitle(page, "foglio.jpg")).toBeVisible();
+    await close(page).click();
+    await expect(question(page)).toContainText("ritaglio non è salvato");
   });
 
   test("a stampa in corso si può chiudere lo stesso, e senza ritaglio non si chiede", async ({ page }) => {

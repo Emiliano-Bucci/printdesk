@@ -8,11 +8,10 @@
 // Per tutti Condividi (non per un foglio composto, che è di PrintDesk), Mostra nel Finder ed Elimina, che
 // chiede prima di spostarlo nel Cestino e lascia 6 secondi per Annulla. In
 // fondo all'elenco lo spazio delle copie delle stampe e «Tienile per».
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, CircleAlert, FolderOpen, Layers, Printer, ScanLine, Search, Share, SlidersHorizontal, Trash } from "lucide-react";
-import { UndoNotice } from "../components/UndoNotice";
 import { MessageLine } from "../components/MessageLine";
-import { Question } from "../components/Question";
+import { TrashQuestion } from "../components/TrashQuestion";
 import { Unfold } from "../components/Reveal";
 import { css, cx } from "../../styled-system/css";
 import { anchorOf, archiveUsage, printSettings, type ArchiveEntry, type ArchiveUsage } from "../api";
@@ -36,7 +35,8 @@ import {
   type DocumentFilter,
 } from "../lib/documents";
 import { parsePrintRecord } from "../lib/printRecord";
-import { revealEntry, shareEntry, TRASH_DELAY_MS, type ArchiveState } from "../lib/useArchive";
+import { revealEntry, shareEntry, type ArchiveState } from "../lib/useArchive";
+import type { TrashState } from "../lib/useTrash";
 import { useReprint, type OnReprint } from "../lib/useReprint";
 import { documentPreviews, useCachedPreview } from "../lib/usePreview";
 import { boardButtonRaw as btnRaw, boardGhostRaw as ghostRaw, searchField, searchInput, Spinner, titleRaw } from "../ui";
@@ -59,24 +59,19 @@ interface Props {
   onOpen: OnOpenDocument;
   /** Perché ora non si ristampa né si apre un documento: una stampa in corso */
   reprintOff?: string;
+  /** Il Cestino, con il suo avviso (Shell) */
+  trash: TrashState;
 }
 
 /** I data-opener di Apri e Stampa, che portano la scansione nell'editor */
 const OPEN_BUTTON = "apri-documento";
 const PRINT_BUTTON = "stampa-documento";
 
-/** Il documento appena spostato verso il Cestino: l'avviso con Annulla */
-interface Trashed {
-  id: string;
-  name: string;
-}
-
-export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, reprintOff }: Props) {
+export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, reprintOff, trash }: Props) {
   const { entries, refresh } = archive;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<DocumentFilter>("tutti");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [trashed, setTrashed] = useState<Trashed | null>(null);
   // Il documento per cui si chiede del Cestino. La domanda sta qui e non nel suo
   // pannello, che sparisce con il sì: lei finisce di uscire. Solo l'id: il nome
   // può cambiare con la domanda aperta (Rinomina)
@@ -88,13 +83,6 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  // L'avviso resta quanto Annulla: poi il documento è nel Cestino del Mac
-  useEffect(() => {
-    if (!trashed) return;
-    const timer = window.setTimeout(() => setTrashed(null), TRASH_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [trashed]);
 
   // L'ora di adesso per i gruppi: si rilegge quando cambia l'elenco
   const now = useMemo(() => Date.now(), [entries]);
@@ -109,30 +97,24 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
     askedFrom.current = button;
     setAskingId(entry.id);
   };
-  const moveToTrash = (entry: ArchiveEntry) => {
-    archive.trash(entry.id);
-    documentPreviews.drop(entry.id);
-    setSelectedId(null);
-    setTrashed({ id: entry.id, name: documentTitle(entry) });
-  };
-  const undo = () => {
-    if (!trashed) return;
-    archive.undoTrash(trashed.id);
-    setTrashed(null);
-  };
-  // Con la stessa chiave nei due `main`: eliminato l'ultimo documento, sono ancora loro
+  const asked = askingId !== null && askingId === selected?.id ? selected : null;
+  // Con la stessa chiave nei due `main`: eliminato l'ultimo documento, è ancora lei
   const overlays = (
-    <Fragment key="sopra">
-      <TrashQuestion
-        entry={askingId !== null && askingId === selected?.id ? selected : null}
-        onCancel={() => {
-          setAskingId(null);
-          askedFrom.current?.focus();
-        }}
-        onConfirm={moveToTrash}
-      />
-      <UndoNotice text={trashed && `${trashed.name} è nel Cestino`} onUndo={undo} />
-    </Fragment>
+    <TrashQuestion
+      key="sopra"
+      name={asked && documentTitle(asked)}
+      it={asked && isComposed(asked) ? "lo" : "la"}
+      onCancel={() => {
+        setAskingId(null);
+        askedFrom.current?.focus();
+      }}
+      onConfirm={() => {
+        if (!asked) return;
+        trash.move({ id: asked.id, name: documentTitle(asked) });
+        setSelectedId(null);
+      }}
+      className={trashPlace}
+    />
   );
 
   // Ancora da leggere (succede solo nei primi istanti dopo l'avvio): solo il titolo
@@ -222,11 +204,11 @@ export function DocumentsScreen({ archive, onScan, onPrint, onReprint, onOpen, r
 
       {selected ? (
         isPrint(selected) ? (
-          <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} onReprint={onReprint} reprintOff={reprintOff} onTrash={ask} />
+          <PrintDetails key={selected.id} entry={selected} archive={archive} now={now} onReprint={onReprint} reprintOff={reprintOff} onTrash={ask} trashOff={trash.off(selected.id)} />
         ) : isComposed(selected) ? (
-          <ComposedDetails key={selected.id} entry={selected} archive={archive} now={now} onOpen={onOpen} openOff={reprintOff} onTrash={ask} />
+          <ComposedDetails key={selected.id} entry={selected} archive={archive} now={now} onOpen={onOpen} openOff={reprintOff} onTrash={ask} trashOff={trash.off(selected.id)} />
         ) : (
-          <ScanDetails key={selected.id} entry={selected} archive={archive} now={now} onOpen={onOpen} openOff={reprintOff} onTrash={ask} />
+          <ScanDetails key={selected.id} entry={selected} archive={archive} now={now} onOpen={onOpen} openOff={reprintOff} onTrash={ask} trashOff={trash.off(selected.id)} />
         )
       ) : (
         <Invite />
@@ -409,6 +391,8 @@ interface DetailsProps {
   now: number;
   /** Elimina: chiede prima del Cestino. `button` riprende il fuoco con Annulla */
   onTrash: (entry: ArchiveEntry, button: HTMLButtonElement) => void;
+  /** Perché ora non si elimina */
+  trashOff?: string;
 }
 
 /**
@@ -420,6 +404,7 @@ function DetailsPanel({
   archive,
   now,
   onTrash,
+  trashOff,
   rows,
   note,
   primary,
@@ -468,7 +453,7 @@ function DetailsPanel({
           <button type="button" className={iconButton} aria-label="Mostra nel Finder" title="Mostra nel Finder" onClick={() => void revealEntry(entry.id).then(archive.report)}>
             <FolderOpen size={16} strokeWidth={2} aria-hidden="true" />
           </button>
-          <button type="button" className={iconButtonDanger} aria-label="Elimina" title="Elimina" onClick={(e) => onTrash(entry, e.currentTarget)}>
+          <button type="button" className={iconButtonDanger} aria-label="Elimina" title={trashOff ?? "Elimina"} disabled={!!trashOff} onClick={(e) => onTrash(entry, e.currentTarget)}>
             <Trash size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
@@ -722,32 +707,6 @@ function RenameForm({ entry, archive, onClose }: { entry: ArchiveEntry; archive:
         </button>
       </div>
     </form>
-  );
-}
-
-/**
- * La domanda prima del Cestino, in basso a destra sopra il pannello: Annulla
- * o Esc la chiudono senza toccare il documento.
- */
-function TrashQuestion({
-  entry,
-  onCancel,
-  onConfirm,
-}: {
-  entry: ArchiveEntry | null;
-  onCancel: () => void;
-  onConfirm: (entry: ArchiveEntry) => void;
-}) {
-  return (
-    <Question
-      open={entry !== null}
-      title="Spostare nel Cestino?"
-      text={entry ? `${documentTitle(entry)} va nel Cestino del Mac: la recuperi da lì finché non lo svuoti.` : ""}
-      confirm="Sposta nel Cestino"
-      onCancel={onCancel}
-      onConfirm={() => entry && onConfirm(entry)}
-      className={trashPlace}
-    />
   );
 }
 

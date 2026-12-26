@@ -6,17 +6,19 @@ Spariscono il titolo «Cosa facciamo oggi?» e il blocco di stato della barra la
 
 Dopo queste tavole la Scrivania ha preso una terza azione, «Componi un foglio» (`componi/scrivania.html`), e i Recenti sono diventati quattro schede larghe (`recenti/b.html`), con «Apri» al posto del clic sulla miniatura: per quei due riquadri valgono quelle tavole, e gli spec di `cp/` li lasciano fuori.
 
+Sopra le azioni c'è la fascia della stampante in uso, con «Cambia» (`stampanti.md`, T23): le azioni scendono di 68 px e i Recenti di 38, perché la zona di rilascio è alta 212 px e non più 236. In alto a destra c'è la versione dell'app (T28).
+
 ### Con i recenti
 - Tavola: `cp/scrivania.html`
 - Tavola scura: `cp/scrivania-scura.html`
 - Scenario: documenti-stampe
 - Passi: aprire l'app all'ora dello scenario sulla Scrivania, aspettare «Pronta» e le miniature dei recenti disegnate; lo screenshot di regressione di oggi usa invece lo scenario archivio, con le sue 3 scansioni
-- Regione: 0,0,1120,376
+- Regione: 0,0,1120,410
 - Task: T7
 - Task scuro: T26
 - Dati: le stampe `relazione` (`2026-12-15T10:40`, `copies: 2`), `foto-mare` (`2026-12-12T16:30`), `biglietti-treno` (`2026-12-11T08:50`) e la scansione `Contratto affitto` (`2026-11-12T09:12`, `pages: 6`), all'ora `PRINTS_NOW`; nella barra laterale il conteggio di Documenti
 - Testi: via il titolo «Cosa facciamo oggi?»; «Stampa un file» con «Trascina qui un PDF o una foto. Si apre l'anteprima, pronta da stampare.» e «Scegli un file ⌘O» al posto di «PDF o foto, anche trascinati qui»; «Fotocopia · Dal vetro o dall'alimentatore» al posto di «Copie dal vetro o dall'alimentatore»; «Scansiona · In PDF o JPG, anche più pagine» al posto di «In PDF, anche più pagine»; sotto ogni recente nome, «3 pagine, 2 copie» e «oggi alle 10.40»
-- Layout: in alto una griglia 1,45 : 1 con la zona di rilascio alta 236 px a sinistra (bordo tratteggiato, due fogli disegnati) e le due schede Fotocopia e Scansiona impilate a destra; sotto, «Recenti» con «Tutti i documenti» a destra e cinque recenti in fila, miniatura alta 130 px; oggi tre riquadri uguali in fila e i recenti in un'altra griglia
+- Layout: in alto una griglia 1,45 : 1 con la zona di rilascio alta 212 px a sinistra (bordo tratteggiato, due fogli disegnati) e le due schede Fotocopia e Scansiona impilate a destra; sotto, «Recenti» con «Tutti i documenti» a destra e cinque recenti in fila, miniatura alta 130 px; oggi tre riquadri uguali in fila e i recenti in un'altra griglia
 - Componenti: zona di rilascio con pulsante primario e scorciatoia, schede azione con icona in quadrato argilla, recenti con «Ristampa così» e il pulsante con l'icona dei cursori «Modifica e stampa»
 - Stati: «Ristampa così» visibile sul primo recente e sopra il mouse; la voce Scrivania scelta nella barra laterale
 - Test: scrivania: pronta, con i recenti
@@ -30,7 +32,7 @@ Dopo queste tavole la Scrivania ha preso una terza azione, «Componi un foglio»
 - Tavola scura: `cp/scrivania-primouso-scuro.html`
 - Scenario: pronta
 - Passi: aprire l'app con l'archivio vuoto, aspettare «Pronta»
-- Regione: 0,0,1120,376
+- Regione: 0,0,1120,410
 - Task: T7
 - Task scuro: T26
 - Dati: nessun documento: lo scenario pronta non ha archive
@@ -66,7 +68,7 @@ Dopo queste tavole la Scrivania ha preso una terza azione, «Componi un foglio»
 - Tavola scura: `cp/scrivania-cartafinita-scuro.html`
 - Scenario: carta-finita
 - Passi: aprire l'app nello scenario, aspettare «Serve carta» nella pillola
-- Regione: 0,0,1120,470
+- Regione: 0,0,1120,498
 - Task: T8
 - Task scuro: T27
 - Dati: il motivo `media-empty`; la stampa in pausa `relazione.pdf`
@@ -85,7 +87,7 @@ Dopo queste tavole la Scrivania ha preso una terza azione, «Componi un foglio»
 - Tavola scura: `cp/scrivania-nonrisponde-scuro.html`
 - Scenario: non-risponde
 - Passi: aprire l'app nello scenario con l'ultimo stato salvato «pronta», aspettare «Non risponde»
-- Regione: 0,0,1120,470
+- Regione: 0,0,1120,446
 - Task: T8
 - Task scuro: T27
 - Dati: nessuna stampante trovata in rete (`found: []`), lo stato salvato `pronta`
@@ -104,7 +106,7 @@ Dopo queste tavole la Scrivania ha preso una terza azione, «Componi un foglio»
 - Tavola scura: `cp/scrivania-inchiostro-scuro.html`
 - Scenario: inchiostro-basso
 - Passi: aprire l'app nello scenario, aspettare «Pronta»
-- Regione: 0,0,1120,470
+- Regione: 0,0,1120,498
 - Task: T9
 - Task scuro: T27
 - Dati: `INKS_LOW` (`level: 12` colore, `level: 30` nero), motivo `marker-supply-low`
@@ -122,7 +124,7 @@ Dopo queste tavole la Scrivania ha preso una terza azione, «Componi un foglio»
 - Tavola scura: `cp/scrivania-ripresa-scuro.html`
 - Scenario: documenti-stampe-24
 - Passi: aprire `relazione.pdf` di 3 pagine, stampare, lasciare che il secondo foglio venga rifiutato, chiudere l'editor e tornare alla Scrivania
-- Regione: 0,0,1120,470
+- Regione: 0,0,1120,498
 - Task: T9
 - Task scuro: T27
 - Dati: `relazione.pdf` di `makePdf(3)`, il rifiuto `codice IPP 0x040B`
@@ -140,7 +142,7 @@ Dopo queste tavole la Scrivania ha preso una terza azione, «Componi un foglio»
 - Tavola scura: `cp/scrivania-nuovoindirizzo-scuro.html`
 - Scenario: nuovo-indirizzo
 - Passi: aprire l'app nello scenario, aspettare che la ricerca ritrovi la stampante
-- Regione: 0,0,1120,470
+- Regione: 0,0,1120,446
 - Task: T9
 - Task scuro: T27
 - Dati: il vecchio indirizzo `192.168.1.20`, il nuovo `192.168.1.40`

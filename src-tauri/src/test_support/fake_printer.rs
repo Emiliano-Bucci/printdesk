@@ -93,6 +93,7 @@ struct State {
     jobs: Vec<Job>,
     faults: VecDeque<Fault>,
     operations: Vec<u16>,
+    uuid: &'static str,
 }
 
 pub struct FakePrinter {
@@ -119,6 +120,11 @@ impl FakePrinter {
     fn lock(&self) -> MutexGuard<'_, State> {
         // Un test fallito a metà avvelena il Mutex: lo stato resta leggibile
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Allo stesso indirizzo ora risponde un'altra stampante.
+    pub fn becomes(&self, uuid: &'static str) {
+        self.lock().uuid = uuid;
     }
 
     /// Ferma la stampante con un motivo, per esempio "media-empty-error".
@@ -215,6 +221,7 @@ impl State {
             jobs: Vec::new(),
             faults: VecDeque::new(),
             operations: Vec::new(),
+            uuid: "urn:uuid:00000000-0000-0000-0000-000000003830",
         }
     }
 
@@ -353,10 +360,7 @@ fn printer_attributes(reply: RequestBuilder, s: &State) -> RequestBuilder {
         .attr_set("printer-state-reasons", &reasons)
         .attr("printer-info", Out::Name("OfficeJet finta"))
         .attr("printer-make-and-model", Out::Name("HP OfficeJet 3830 series"))
-        .attr(
-            "printer-uuid",
-            Out::Keyword("urn:uuid:00000000-0000-0000-0000-000000003830"),
-        )
+        .attr("printer-uuid", Out::Keyword(s.uuid))
         .attr_set("marker-names", &[Out::Name("Black ink"), Out::Name("Tri-color ink")])
         .attr_set(
             "marker-types",

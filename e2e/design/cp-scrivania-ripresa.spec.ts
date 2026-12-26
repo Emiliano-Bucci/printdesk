@@ -4,7 +4,7 @@
 // (e2e/aiuti/design.ts).
 //
 // La regione del catalogo (docs/design/catalogo/scrivania.md, «Stampa da
-// riprendere») è 0,0,1120,470: barra laterale, barra del titolo con la
+// riprendere») è 0,0,1120,498: barra laterale, barra del titolo con la
 // pillola «Pronta · A4 nel vassoio», la fascia blu «relazione.pdf non è
 // finita» in cima con «Lascia stare» e «Riprendi dal foglio 2», le tre azioni
 // sotto e l'intestazione «Recenti». Si confronta intera, con la tolleranza
@@ -23,7 +23,7 @@ import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDO
 
 const BOARD = "cp/scrivania-ripresa";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
-const REGION = { x: 0, y: 0, width: 1120, height: 470 };
+const REGION = { x: 0, y: 0, width: 1120, height: 498 };
 
 test("cp/scrivania-ripresa: stampa da riprendere", async ({ page, browser }) => {
   const board = await boardParts(browser, BOARD, DESK_ACTIONS);

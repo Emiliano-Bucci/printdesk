@@ -1,6 +1,6 @@
 import { describe as suite, expect, it } from "vitest";
 import type { PrinterStatus } from "../api";
-import { blockingAlerts, describe, describeInks, formatContact, printNotice } from "./describe";
+import { blockingAlerts, describe, describeInks, estimableLevels, formatContact, inkPages, inkYield, knownInks, lowInkNotice, printNotice } from "./describe";
 
 // Valori letti dalla HP OfficeJet 3833 vera con ipptool, il 2026-12-15
 const officejet: PrinterStatus = {
@@ -58,7 +58,7 @@ suite("describe", () => {
   });
 
   it("livello sconosciuto: niente percentuale né stima", () => {
-    const [ink] = describeInks([{ ...officejet.markers[1], level: null }]);
+    const [ink] = describeInks([{ ...officejet.markers[1], level: null }], officejet.model);
     expect(ink.low).toBe(false);
     expect(ink.note).toBeNull();
   });
@@ -119,5 +119,49 @@ suite("due cartucce vuote", () => {
     const empty = describe(status).alerts.filter((a) => a.id === "empty");
     expect(empty).toHaveLength(1);
     expect(empty[0]).toMatchObject({ title: "Le cartucce sono vuote", action: "Cambiale per continuare a stampare.", heading: ["Cambia", "le cartucce"] });
+  });
+});
+
+suite("cartucce: altre", () => {
+  const withNumber = (number: string | null, model = officejet.model): PrinterStatus => ({
+    ...officejet,
+    reasons: [],
+    model,
+    markers: officejet.markers.map((m) => ({ ...m, level: m.kind === "color" ? 12 : 30, number })),
+  });
+
+  it.each([
+    ["un altro numero", withNumber("305", "HP Envy 6000 series")],
+    ["la versione grande, sulla stessa stampante", withNumber("302XL")],
+    ["nessun numero, su un'altra", withNumber(null, "Brother HL-L2350DW series")],
+  ])("%s: percentuali e avviso, senza «HP 302» né pagine", (_, status) => {
+    const d = describe(status);
+    expect(d.inks.map((i) => i.level)).toEqual([30, 12]);
+    expect(d.inks.map(inkPages)).toEqual([null, null]);
+    expect(d.inks.map((i) => i.note)).toEqual([null, null]);
+    expect(knownInks(d.inks)).toBe("none");
+    expect(inkYield(d.inks)).toBe("Non conosco la resa di queste cartucce, quindi non stimo le pagine");
+    expect(estimableLevels(status)).toEqual({ black: null, color: null });
+    expect(d.alerts.find((a) => a.id === "low-ink")?.action).toBe("Tricromia al 12%: tieni pronta una cartuccia nuova.");
+    expect(lowInkNotice(d.inks)).toMatchObject({ title: "Colore quasi finito", text: expect.stringMatching(/^Colore al 12%\. Stampa pure/) });
+    expect(printNotice(d)?.text).toBe("Colore quasi finito: 12%");
+  });
+
+  it("miste: si stima solo la 302; un consumabile sconosciuto non è una 302", () => {
+    const mixed = withNumber("302");
+    mixed.markers = mixed.markers.map((m) => (m.kind === "color" ? { ...m, number: "302XL" } : m));
+    const d = describe(mixed);
+    expect(knownInks(d.inks)).toBe("some");
+    expect(inkYield(d.inks)).toMatch(/^Stimo le pagine solo della HP 302/);
+    expect(estimableLevels(mixed)).toEqual({ black: 30, color: null });
+    const other = describeInks([{ ...officejet.markers[1], kind: "other", name: "Toner" }], officejet.model);
+    expect(knownInks(other)).toBe("none");
+  });
+
+  it("una 3830 che non dice il numero ha le 302, come una che lo dice", () => {
+    for (const status of [withNumber(null), withNumber("302", "HP DeskJet 2130 series")]) {
+      expect(knownInks(describe(status).inks)).toBe("all");
+      expect(estimableLevels(status)).toEqual({ black: 30, color: 12 });
+    }
   });
 });

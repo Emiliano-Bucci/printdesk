@@ -6,5 +6,5 @@ import { test } from "../fixtures";
 
 test("componi/vuoto: il foglio vuoto, la colonna dei fogli e il pannello", async ({ page, browser }) => {
   await openCompose(page);
-  await expectComposeParts(page, browser, "vuoto", ["bar", "strip", "stage", "panel"]);
+  await expectComposeParts(page, browser, "vuoto", ["bar", "nav", "strip", "stage", "panel"]);
 });

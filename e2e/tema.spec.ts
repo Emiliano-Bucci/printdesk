@@ -84,7 +84,7 @@ test("tema: l'anello del fuoco si vede sulla scelta e sulle altre", async ({ pag
   for (const chosen of ["Chiaro", "Scuro"] as const) {
     await choice(page, chosen).click();
     // Il fuoco arriva da tastiera: Tab dalla voce Stampante
-    await navItem(page, "Stampante").focus();
+    await navItem(page, "Stampanti").focus();
     for (const name of ["Chiaro", "Scuro", "Sistema"] as const) {
       await page.keyboard.press("Tab");
       await expect(choice(page, name)).toBeFocused();

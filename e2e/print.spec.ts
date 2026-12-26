@@ -448,7 +448,7 @@ test("durante una stampa l'IP a mano resta al suo posto, spento, con il motivo",
   await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
 
   await setScenario(page, "non-risponde");
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   await expect(zoneWord(page)).toHaveText("Non risponde", { timeout: 5_000 });
   const manual = page.locator("form").filter({ hasText: "Inserisci IP a mano" });
   await expect(manual).toContainText("Non durante una stampa");

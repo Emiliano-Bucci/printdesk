@@ -20,7 +20,7 @@ import { MovedCard } from "../../components/MovedCard";
 import { Question } from "../../components/Question";
 import { Unfold } from "../../components/Reveal";
 import { UndoNotice } from "../../components/UndoNotice";
-import { describe, printNotice } from "../../lib/describe";
+import { describe, estimableLevels, printNotice } from "../../lib/describe";
 import { chosenPages } from "../../lib/pageRange";
 import { effectiveFit, type PageDocument } from "../../lib/pages";
 import { mediaShort } from "../../lib/printOptions";
@@ -453,10 +453,7 @@ export function Editor({
               draft={draft}
               printerDown={!status && !!error}
               printerBusy={status?.state === "processing"}
-              inks={{
-                black: status?.markers.find((m) => m.kind === "black")?.level ?? null,
-                color: status?.markers.find((m) => m.kind === "color")?.level ?? null,
-              }}
+              inks={estimableLevels(status)}
               notice={
                 <>
                   <Unfold open={!!state.moved}>
@@ -516,7 +513,7 @@ export function Editor({
 }
 
 // La domanda, sotto il pulsante che l'ha aperta: Chiudi (cp/scansione-chiudi.html), o in cima al pannello per i pulsanti che stanno lì
-const closePlace = css({ left: "82px", top: "60px", zIndex: 12 });
+const closePlace = css({ left: "var(--lights-left)", top: "60px", zIndex: 12 });
 const panelPlace = css({ right: "16px", top: "68px", zIndex: 12 });
 
 // L'anteprima, con sopra la fascia della scansione salvata o del file che non si apre

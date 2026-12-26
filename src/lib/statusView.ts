@@ -25,6 +25,8 @@ export interface PillView {
   tone: PillTone;
   /** Il nome del file prima del dettaglio: si accorcia solo lui, il dettaglio resta intero */
   file?: string;
+  /** Quale stampante, quando se ne conosce più di una o ha un nome suo: si accorcia come il file */
+  printer?: string;
 }
 
 /** La stampa in corso nel riquadro della pillola */
@@ -135,6 +137,9 @@ export function pagePill(view: StatusView): PillView {
   const sheet = `al foglio ${view.paused.sheet}`;
   return { ...view.pill, file: view.paused.name, detail: view.pill.word === "In pausa" ? sheet : `in pausa ${sheet}` };
 }
+
+/** La pillola che dice anche quale stampante; durante un lavoro dice il lavoro */
+export const namedPill = (pill: PillView, printer: string | undefined): PillView => (printer && !pill.file && pill.tone !== "busy" ? { ...pill, printer } : pill);
 
 /**
  * La parola di un blocco nella pillola: il titolo dell'avviso, tranne le

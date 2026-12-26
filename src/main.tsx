@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
 import App from "./App";
+import { followFullscreen } from "./lib/fullscreen";
 import { followMacTheme } from "./lib/themeChoice";
 import { preventFileNavigation } from "./lib/useFileDrop";
 
@@ -26,6 +27,7 @@ async function start() {
   }
   preventFileNavigation();
   followMacTheme();
+  void followFullscreen();
   await fontReady();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>

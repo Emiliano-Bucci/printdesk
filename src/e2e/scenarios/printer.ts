@@ -19,6 +19,19 @@ export const FOUND: FoundPrinter = {
   canScan: true,
 };
 
+/** La seconda stampante della tavola cp/ricerca: solo stampa, senza scanner */
+export const BROTHER: FoundPrinter = {
+  name: "Brother HL-L2350DW series",
+  model: "Brother HL-L2350DW",
+  hostname: "BRW000000000077.local.",
+  address: "192.168.1.77",
+  port: 631,
+  path: "ipp/print",
+  uuid: "urn:uuid:00000000-0000-1000-8000-000000000077",
+  adminUrl: "http://192.168.1.77/",
+  canScan: false,
+};
+
 export const CAPABILITIES: Capabilities = {
   jpeg: true,
   media: [
@@ -38,7 +51,7 @@ export const CAPABILITIES: Capabilities = {
   monochrome: true,
 };
 
-const INKS_OK: PrinterStatus["markers"] = [
+export const INKS_OK: PrinterStatus["markers"] = [
   { name: "tri-color ink", kind: "color", colors: ["#00FFFF", "#FF00FF", "#FFFF00"], level: 70, lowLevel: 1 },
   { name: "black ink", kind: "black", colors: ["#000000"], level: 80, lowLevel: 1 },
 ];

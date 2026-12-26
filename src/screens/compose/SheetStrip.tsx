@@ -1,20 +1,21 @@
 // La colonna dei fogli (componi/stampa.html), come quella delle pagine dell'editor: le miniature vere, «Foglio» in
-// fondo per aggiungerne uno. Passando su una miniatura compaiono la maniglia per spostarla e il pulsante per toglierla.
+// fondo per aggiungerne uno. Si trascinano per spostarle; i tre puntini le spostano da tastiera e le eliminano.
 import { useCallback, useEffect, useRef } from "react";
-import { GripVertical, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash } from "lucide-react";
 import { css } from "../../../styled-system/css";
+import { ActionMenu } from "../../components/ActionMenu";
 import { token } from "../../../styled-system/tokens";
 import { composeSheet } from "../../lib/composeSheet";
 import { MAX_SHEETS, sheetSize, type CompositionSheet } from "../../lib/composition";
 import type { Size } from "../../lib/crop";
-import { noRepeat, onceAGesture } from "../../lib/gesture";
 import type { PageMark } from "../../lib/printRun";
 import type { CompositionState, OpenSource } from "../../lib/useComposition";
 import { useDrawnImage } from "../../lib/usePageImage";
 import { useReorder } from "../../lib/useReorder";
 import { useSettled } from "../../lib/useSettled";
 import { useVisible } from "../../lib/useVisible";
-import { addButton, column, handleRaw, heading, pageList, isUnderway, MarkWord, pageNumber, PrintedBadge, row, thumb, thumbRing, THUMB_DPI, UnderwayBar } from "../editor/PageStrip";
+import { dotsRaw } from "./dots";
+import { addButton, column, heading, pageList, isUnderway, MarkWord, pageNumber, PrintedBadge, row, thumb, thumbRing, THUMB_DPI, UnderwayBar } from "../editor/PageStrip";
 
 export function SheetStrip({
   work,
@@ -34,17 +35,23 @@ export function SheetStrip({
   const { sheets } = composition;
   const size = sheetSize(composition);
   const root = useRef<HTMLElement>(null);
-  const { dragged, over, said, tell, rowProps, handleProps } = useReorder({
+  const { dragged, over, said, tell, rowProps } = useReorder({
     order: sheets.map((s) => s.id),
     type: "application/x-printdesk-sheet",
     onMove: work.moveSheet,
-    say: (_, from, to) => `Foglio ${from + 1} spostato al posto ${to + 1} di ${sheets.length}: ora è il foglio ${to + 1}.`,
+    say: (_, from, to) => movedWords(from, to, sheets.length),
   });
   // Il foglio scelto si vede sempre, anche appena aggiunto in fondo
   useEffect(() => {
     root.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }, [current.id]);
 
+  const moveTo = (id: string, from: number, to: number) => {
+    work.moveSheet(id, to);
+    tell(movedWords(from, to, sheets.length));
+    // Spostandosi nella pagina il pulsante perde il fuoco
+    requestAnimationFrame(() => root.current?.querySelectorAll<HTMLElement>("[aria-haspopup=menu]")[to]?.focus({ preventScroll: true }));
+  };
   const remove = (id: string, n: number) => {
     work.removeSheet(id);
     tell(`Foglio ${n} eliminato.`);
@@ -74,27 +81,15 @@ export function SheetStrip({
                   onSelect={() => work.select(sheet.id)}
                 />
                 {several && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label={`Elimina il foglio ${i + 1}`}
-                      title="Elimina il foglio"
-                      className={removeButton}
-                      onClick={onceAGesture(() => remove(sheet.id, i + 1))}
-                      onKeyDown={noRepeat}
-                    >
-                      <X size={14} strokeWidth={2} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      {...handleProps(sheet.id)}
-                      aria-label={`Sposta il foglio ${i + 1}`}
-                      aria-describedby="sheets-move-help"
-                      className={moveButton}
-                    >
-                      <GripVertical size={14} strokeWidth={2} aria-hidden="true" />
-                    </button>
-                  </>
+                  <ActionMenu
+                    label={`Azioni per il foglio ${i + 1}`}
+                    className={dots}
+                    actions={[
+                      { icon: ArrowUp, label: "Sposta prima", disabled: i === 0, run: () => moveTo(sheet.id, i, i - 1) },
+                      { icon: ArrowDown, label: "Sposta dopo", disabled: i === sheets.length - 1, run: () => moveTo(sheet.id, i, i + 1) },
+                      { icon: Trash, label: "Elimina il foglio", danger: true, group: true, run: () => remove(sheet.id, i + 1) },
+                    ]}
+                  />
                 )}
                 {mark === "printed" && <PrintedBadge />}
               </div>
@@ -106,9 +101,6 @@ export function SheetStrip({
           );
         })}
       </ol>
-      <p id="sheets-move-help" hidden>
-        Usa le frecce su e giù per spostarlo.
-      </p>
       <p aria-live="polite" className={css({ srOnly: true })}>
         {said}
       </p>
@@ -130,6 +122,8 @@ export function SheetStrip({
     </section>
   );
 }
+
+const movedWords = (from: number, to: number, of: number) => `Foglio ${from + 1} spostato al posto ${to + 1} di ${of}: ora è il foglio ${to + 1}.`;
 
 function Thumb({
   sheet,
@@ -181,11 +175,4 @@ function Thumb({
 }
 
 const frame = css({ position: "relative" });
-// Si vedono passando sulla miniatura, o arrivandoci con Tab
-const hoverRaw = css.raw(handleRaw, {
-  opacity: 0,
-  transition: "opacity {durations.ctl} {easings.ctl}, background {durations.ctl} {easings.ctl}, color {durations.ctl} {easings.ctl}",
-  "div:hover > &, div:focus-within > &": { opacity: 1 },
-});
-const moveButton = css(hoverRaw);
-const removeButton = css(hoverRaw, { right: "auto", left: "2px", cursor: "pointer" });
+const dots = css(dotsRaw, { position: "absolute", top: "6px", right: "-5px", w: "26px", h: "26px", borderRadius: "8px" });

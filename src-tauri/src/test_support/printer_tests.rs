@@ -108,6 +108,30 @@ fn attribute_requests(printer: &FakePrinter) -> usize {
         .count()
 }
 
+/// Un'altra stampante allo stesso indirizzo (un'altra casa): le carte senza
+/// bordi si chiedono di nuovo. Finché è la stessa, no.
+#[tokio::test]
+async fn another_printer_at_the_address_is_asked_again() {
+    let (printer, server) = FakePrinter::start().await;
+    let target = server.target();
+    let state = AppState::new(quick_client(), None);
+    state.status(&target, false).await.unwrap();
+    state.borderless(&target).await.unwrap();
+    state.status(&target, false).await.unwrap();
+    let before = attribute_requests(&printer);
+    state.borderless(&target).await.unwrap();
+    assert_eq!(attribute_requests(&printer), before, "la stessa: già lette");
+
+    printer.becomes("urn:uuid:00000000-0000-0000-0000-000000006000");
+    state.status(&target, false).await.unwrap();
+    state.borderless(&target).await.unwrap();
+    assert_eq!(
+        attribute_requests(&printer),
+        before + 2,
+        "lo stato e le carte dell'altra"
+    );
+}
+
 /// Con quali carte il senza bordi lo dice una richiesta a parte; la stampa
 /// chiede i margini a zero solo per quelle, con il loro tipo di carta.
 #[tokio::test]

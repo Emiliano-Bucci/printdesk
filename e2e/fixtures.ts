@@ -206,7 +206,7 @@ export async function openSection(page: Page, section: "Scansione" | "Documenti"
   await restartLayoutWatch(page);
 }
 
-export type Place = "Scrivania" | "Documenti" | "Stampante";
+export type Place = "Scrivania" | "Documenti" | "Stampanti";
 /** Le voci della barra laterale ("Documenti 3" quando ci sono documenti) */
 /**
  * Le voci della barra laterale, il blocco "Sezioni" (la barra è del tronco,

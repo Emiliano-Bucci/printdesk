@@ -1,7 +1,24 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
 import { DUPLEX_GUESS, loadCopyPreview, loadDuplex, loadPrinter, printerKey, saveCopyPreview, saveDuplex, type SavedPrinter } from "./storage";
-import { loadKeepPrints, saveKeepPrints } from "./storage";
+import {
+  addPrinter,
+  forgetPrinter,
+  loadCapabilities,
+  loadKeepPrints,
+  loadLastStatus,
+  loadPrinters,
+  loadScanner,
+  migratePrinters,
+  printerName,
+  renamePrinter,
+  saveCapabilities,
+  saveKeepPrints,
+  saveLastStatus,
+  savePrinter,
+  saveScanner,
+} from "./storage";
+import type { Capabilities, PrinterStatus, ScannerCapabilities } from "../api";
 
 const save = (host: string, uuid: string | null = null) =>
   localStorage.setItem("printdesk.printer", JSON.stringify({ target: { host }, label: "OfficeJet 3830", uuid }));
@@ -107,5 +124,113 @@ describe("Tieni le stampe per… (printdesk.keepPrints)", () => {
     expect(loadKeepPrints()).toBe(30);
     saveKeepPrints(90);
     expect(loadKeepPrints()).toBe(90);
+  });
+});
+
+describe("più stampanti", () => {
+  const status = (name: string) => ({ name, powerSave: null }) as PrinterStatus;
+  const caps = { jpeg: true } as Capabilities;
+  const scanner = (host: string) => ({ target: { host, port: 8080, path: "eSCL" }, caps: {} as ScannerCapabilities });
+
+  it("stampanti: da una a più — quella di prima resta in uso, con quello che si sapeva di lei", () => {
+    save("192.168.1.20", "urn:uuid:ABC");
+    localStorage.setItem("printdesk.lastStatus", JSON.stringify(status("hp")));
+    localStorage.setItem("printdesk.scanner", JSON.stringify(scanner("192.168.1.20")));
+    localStorage.setItem("printdesk.capabilities", JSON.stringify({ key: "abc", caps }));
+    migratePrinters();
+    const hp = loadPrinter()!;
+    expect(loadPrinters()).toEqual([hp]);
+    expect(loadLastStatus("abc")?.name).toBe("hp");
+    expect(loadScanner(hp)).toEqual(scanner("192.168.1.20"));
+    expect(loadCapabilities("abc")).toEqual(caps);
+    // Una volta sola: dopo, i dati vecchi non tornano sopra quelli nuovi
+    saveLastStatus("abc", status("dopo"));
+    localStorage.setItem("printdesk.lastStatus", JSON.stringify(status("vecchio")));
+    migratePrinters();
+    expect(loadLastStatus("abc")?.name).toBe("dopo");
+  });
+
+  it("stampanti: da una a più — senza stampante si parte da zero", () => {
+    migratePrinters();
+    expect(loadPrinters()).toEqual([]);
+    expect(loadPrinter()).toBeNull();
+  });
+
+  it("stampanti: elenco — aggiungere, usare, rinominare e togliere", () => {
+    savePrinter(printer("192.168.1.20", "a"));
+    addPrinter(printer("192.168.1.30", "b"));
+    expect(loadPrinters().map(printerKey)).toEqual(["a", "b"]);
+    expect(loadPrinter()?.uuid).toBe("a");
+    renamePrinter("a", "  Casa ");
+    expect(printerName(loadPrinter()!)).toBe("Casa");
+    expect(loadPrinters().map(printerName)).toEqual(["Casa", "OfficeJet"]);
+    renamePrinter("a", " ");
+    expect(printerName(loadPrinter()!)).toBe("OfficeJet");
+    savePrinter(printer("192.168.1.30", "b"));
+    expect(loadPrinter()?.uuid).toBe("b");
+    forgetPrinter("a");
+    expect(loadPrinter()?.uuid).toBe("b");
+    forgetPrinter("b");
+    expect(loadPrinter()).toBeNull();
+    expect(loadPrinters()).toEqual([]);
+  });
+
+  it("stampanti: elenco — la stessa non entra due volte: cambia indirizzo e tiene il nome", () => {
+    savePrinter(printer("192.168.1.20", "a"));
+    renamePrinter("a", "Casa");
+    savePrinter(printer("192.168.1.40", "urn:uuid:A"));
+    expect(loadPrinters()).toHaveLength(1);
+    expect(loadPrinter()).toMatchObject({ name: "Casa", uuid: "a", target: { host: "192.168.1.40" } });
+  });
+
+  it("stampanti: elenco — senza uuid, poi con: è la stessa, con quello che si sapeva", () => {
+    savePrinter(printer("192.168.1.20"));
+    saveDuplex(printer("192.168.1.20"), { reverse: true, upsideDown: false, checked: true });
+    savePrinter(printer("192.168.1.20", "a"));
+    expect(loadPrinters().map(printerKey)).toEqual(["a"]);
+    expect(loadDuplex(loadPrinter()!).reverse).toBe(true);
+    // Un altro modello allo stesso indirizzo è un'altra stampante
+    addPrinter({ ...printer("192.168.1.50"), label: "Envy" });
+    addPrinter({ ...printer("192.168.1.50", "c"), label: "Epson" });
+    expect(loadPrinters().map(printerKey)).toEqual(["a", "192.168.1.50", "c"]);
+  });
+
+  it("stampanti: elenco — aggiunta di nuovo quella in uso, anche lei ha l'indirizzo e l'uuid di adesso", () => {
+    savePrinter(printer("192.168.1.20"));
+    addPrinter(printer("192.168.1.20", "a"));
+    expect(loadPrinter()).toMatchObject({ uuid: "a" });
+    addPrinter(printer("192.168.1.40", "a"));
+    expect(loadPrinter()).toEqual(loadPrinters()[0]);
+    expect(loadPrinter()?.target.host).toBe("192.168.1.40");
+    // Ritrovata senza uuid, allo stesso indirizzo: resta lei, e lo tiene
+    addPrinter(printer("192.168.1.40"));
+    expect(loadPrinters().map(printerKey)).toEqual(["a"]);
+  });
+
+  it("stampanti: ricordi separati — e se ne vanno con lei", () => {
+    const a = savePrinter(printer("192.168.1.20", "a"));
+    const b = addPrinter(printer("192.168.1.30", "b"));
+    for (const [p, name] of [[a, "uno"], [b, "due"]] as const) {
+      saveLastStatus(printerKey(p), status(name));
+      saveCapabilities(printerKey(p), caps);
+      saveScanner(p, scanner(p.target.host));
+    }
+    expect([loadLastStatus("a")?.name, loadLastStatus("b")?.name]).toEqual(["uno", "due"]);
+    forgetPrinter("a");
+    expect([loadLastStatus("a"), loadCapabilities("a"), loadScanner(a)]).toEqual([null, null, null]);
+    expect([loadLastStatus("b")?.name, loadCapabilities("b"), loadScanner(b)?.target.host]).toEqual(["due", caps, "192.168.1.30"]);
+  });
+
+  it("stampanti: dati rovinati — si tiene quello che si capisce", () => {
+    savePrinter(printer("192.168.1.20", "a"));
+    for (const raw of ["{non è json", "3", "null", '{"a":1}', '[null,3,{},{"target":{}},{"target":{"host":"fe80::1"}}]']) {
+      localStorage.setItem("printdesk.printers", raw);
+      expect(loadPrinters().map(printerKey), raw).toEqual(["a"]);
+    }
+    localStorage.setItem("printdesk.statuses", '["x"]');
+    expect(loadLastStatus("0")).toBeNull();
+    localStorage.setItem("printdesk.statuses", '{"a":3}');
+    expect(loadLastStatus("a")).toBeNull();
+    expect(loadLastStatus("constructor")).toBeNull();
   });
 });

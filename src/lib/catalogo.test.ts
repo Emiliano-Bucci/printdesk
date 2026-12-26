@@ -17,9 +17,9 @@ const base = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const fromRoot = (path: string) => path.replace(/^(\.\.\/)+/, "");
 
 const CATALOG = import.meta.glob("../../docs/design/catalogo/*.md", { query: "?raw", import: "default", eager: true }) as Files;
-/** Le tavole come "cp/editor.html": della contro-proposta, e del foglio da comporre. Non serve il loro contenuto */
+/** Le tavole come "cp/editor.html": della contro-proposta, del foglio da comporre e del cambio stampante. Non serve il loro contenuto */
 const BOARDS = new Set(
-  Object.keys(import.meta.glob(["../../design/proposte-ux/cp/*.html", "../../design/proposte-ux/componi/*.html", "../../design/proposte-ux/recenti/*.html"], { query: "?raw" })).map((p) =>
+  Object.keys(import.meta.glob(["../../design/proposte-ux/cp/*.html", "../../design/proposte-ux/componi/*.html", "../../design/proposte-ux/recenti/*.html", "../../design/proposte-ux/stampanti/*.html"], { query: "?raw" })).map((p) =>
     p.replace("../../design/proposte-ux/", ""),
   ),
 );
@@ -33,7 +33,7 @@ const SPECS = import.meta.glob(["../../e2e/screens.spec.ts", "../../e2e/screens/
 }) as Files;
 
 /** Gli spec di design, uno per tavola */
-const DESIGN_SPECS = import.meta.glob(["../../e2e/design/cp-*.spec.ts", "../../e2e/design/componi-*.spec.ts", "../../e2e/design/recenti-*.spec.ts"], { query: "?raw", import: "default", eager: true }) as Files;
+const DESIGN_SPECS = import.meta.glob(["../../e2e/design/cp-*.spec.ts", "../../e2e/design/componi-*.spec.ts", "../../e2e/design/recenti-*.spec.ts", "../../e2e/design/stampanti-*.spec.ts"], { query: "?raw", import: "default", eager: true }) as Files;
 /** Gli spec di leggibilità che seguono le voci: non quelli di T22 e di T36 */
 const LEGIBILITY_SPECS = import.meta.glob(["../../e2e/leggibilita/*.spec.ts", "!../../e2e/leggibilita/tutte.spec.ts", "!../../e2e/leggibilita/tronco.spec.ts"], {
   query: "?raw",
@@ -51,10 +51,14 @@ const REFERENCE_BOARDS = new Set(["cp/sistema.html", "cp/sistema-scuro.html", "c
 const DARK_TASKS = new Set([26, 27, 28, 29, 30, 31, 32, 33, 34, 36, 37]);
 /** I task scuri delle corsie, con uno spec di leggibilità voce per voce (non T36, il tronco) */
 const LANE_DARK_TASKS = new Set([...DARK_TASKS].filter((t) => t !== 36).map((t) => `T${t}`));
-/** Il foglio da comporre ha un piano suo (docs/plans/composizione-foglio.md): i suoi task vanno da T7 a T13, quello scuro è T14. Il ritaglio (ritaglio-foglio.md) è T18, e scuro T19 */
+/** Il foglio da comporre ha un piano suo (docs/plans/composizione-foglio.md): i suoi task vanno da T7 a T13, quello scuro è T14. Il ritaglio (ritaglio-foglio.md) è T18, e scuro T19; barra, menu ed Elimina (barra-foglio.md) vanno da T28 a T30, e scuri T31 */
 const COMPOSE = "componi.md";
+/** Il cambio stampante (docs/plans/cambio-stampante.md): da T20 a T26, quello scuro è T27 */
+const PRINTERS = "stampanti.md";
+/** Gli spec della Scrivania confrontano una finestra sola, quella della riga Regione */
+const DESK = "scrivania.md";
 /** La voce ha un controllo di leggibilità con il suo titolo */
-const COMPOSE_DARK = new Set(["T14", "T19"]);
+const COMPOSE_DARK = new Set(["T14", "T19", "T31"]);
 const inLane = (e: Entry) => (e.file === COMPOSE ? COMPOSE_DARK.has(bare(e.fields.get("Task scuro") ?? "")) : LANE_DARK_TASKS.has(bare(e.fields.get("Task scuro") ?? "")));
 
 const WITH_BOARD = ["Tavola", "Tavola scura", "Scenario", "Passi", "Regione", "Task", "Task scuro", "Dati", "Testi", "Layout", "Componenti", "Stati"];
@@ -159,6 +163,15 @@ function dataValues(dati: string): string[] {
   return [...quoted, ...files, ...dates];
 }
 
+/** `stampanti/pillola-scuro` → `expectPrinterBoard(page, browser, "pillola", "-scuro")` */
+const printerCall = (board: string) => {
+  const [, slug, dark] = /^stampanti\/(.+?)(-scuro)?$/.exec(board) ?? [];
+  return `expectPrinterBoard(page, browser, "${slug}"${dark ? `, "${dark}"` : ""})`;
+};
+
+/** La finestra che uno spec confronta, se la scrive: `const REGION = { x: 0, … }` → "0,0,1120,410" */
+const regionOf = (source: string) => /const REGION(?:: \w+)? = \{ x: (\d+), y: (\d+), width: (\d+), height: (\d+) \}/.exec(source)?.slice(1).join(",");
+
 const hasBoard = (e: Entry) => e.fields.has("Tavola") && bare(e.fields.get("Tavola") ?? "") !== "nessuna";
 
 /** Le voci da confrontare con una tavola: tutte quelle con una tavola che non è di riferimento */
@@ -205,7 +218,7 @@ describe("catalogo delle schermate", () => {
 
   it("catalogo: ogni tavola ha la sua voce", () => {
     const boards = [...BOARDS].sort();
-    for (const area of ["cp/", "componi/", "recenti/"]) expect(boards.some((b) => b.startsWith(area)), `ci sono le tavole di ${area}`).toBe(true);
+    for (const area of ["cp/", "componi/", "recenti/", "stampanti/"]) expect(boards.some((b) => b.startsWith(area)), `ci sono le tavole di ${area}`).toBe(true);
     expect(boards.length).toBeGreaterThan(0);
     const named = new Set(entries.flatMap((e) => ["Tavola", "Tavola scura"].map((l) => bare(e.fields.get(l) ?? ""))));
     expect(
@@ -255,9 +268,9 @@ describe("catalogo delle schermate", () => {
       const task = e.fields.get("Task");
       if (task !== undefined) {
         const m = /^T(\d+)$/.exec(bare(task));
-        const [from, to] = e.file === COMPOSE ? [7, 13] : [3, 38];
-        const cropTask = e.file === COMPOSE && task === "T18";
-        if (!m || (!cropTask && (Number(m[1]) < from || Number(m[1]) > to))) problems.push(`${where(e)}: Task "${task}" non è un task fra T${from} e T${to}`);
+        const [from, to] = e.file === COMPOSE ? [7, 13] : e.file === PRINTERS ? [20, 26] : [3, 38];
+        const laterTask = e.file === COMPOSE && ["T18", "T28", "T29", "T30"].includes(task);
+        if (!m || (!laterTask && (Number(m[1]) < from || Number(m[1]) > to))) problems.push(`${where(e)}: Task "${task}" non è un task fra T${from} e T${to}`);
       }
       const darkTask = e.fields.get("Task scuro");
       if (darkTask !== undefined) {
@@ -267,7 +280,7 @@ describe("catalogo delle schermate", () => {
 
       if (!hasBoard(e)) continue;
       const board = bare(e.fields.get("Tavola") ?? "");
-      const slug = /^((?:cp|componi|recenti)\/[a-z0-9-]+)\.html$/.exec(board)?.[1];
+      const slug = /^((?:cp|componi|recenti|stampanti)\/[a-z0-9-]+)\.html$/.exec(board)?.[1];
       if (!slug || !BOARDS.has(board)) {
         problems.push(`${where(e)}: la tavola "${board}" non esiste`);
         continue;
@@ -332,8 +345,9 @@ describe("catalogo delle schermate", () => {
         }
         const source = specs.get(bare(value));
         if (source === undefined) problems.push(`${where(e)}: ${label}: "${bare(value)}" non è uno spec di e2e/design/ che esiste`);
-        // Lo spec nomina la sua tavola tra virgolette (`const BOARD = "cp/…"`), o la dà a expectComposeParts senza la cartella
-        else if (!source.includes(`"${board}"`) && !source.includes(`expectComposeParts(page, browser, "${board.replace(/^componi\//, "")}"`)) problems.push(`${where(e)}: ${label}: "${bare(value)}" non è lo spec di ${board}`);
+        else if (e.file === DESK && regionOf(source) !== bare(e.fields.get("Regione") ?? "")) problems.push(`${where(e)}: la Regione non è quella di ${bare(value)} (${regionOf(source) ?? "REGION non si legge"})`);
+        // Lo spec nomina la sua tavola tra virgolette (`const BOARD = "cp/…"`), o la dà senza la cartella a expectComposeParts o expectPrinterBoard
+        else if (!source.includes(`"${board}"`) && !source.includes(`expectComposeParts(page, browser, "${board.replace(/^componi\//, "")}"`) && !source.includes(printerCall(board))) problems.push(`${where(e)}: ${label}: "${bare(value)}" non è lo spec di ${board}`);
       }
       const done = e.fields.get("Fatto");
       if (done === undefined) problems.push(`${where(e)}: manca la riga Fatto: sì`);

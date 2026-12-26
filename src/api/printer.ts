@@ -15,6 +15,8 @@ export interface Marker {
   /** 0–100, null se la stampante non lo sa */
   level: number | null;
   lowLevel: number | null;
+  /** Il numero della cartuccia, se la stampante lo dice: lo aggiunge useCartridges, IPP non ce l'ha */
+  number?: string | null;
 }
 
 export interface PrinterStatus {

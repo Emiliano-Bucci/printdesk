@@ -382,6 +382,11 @@ impl Maintenance {
         }
     }
 
+    /// A quell'indirizzo ora c'è un'altra stampante: di lei non si sa niente.
+    pub(crate) fn replaced(&self, printer: &Endpoint) {
+        self.lock().remove(&printer.host_key());
+    }
+
     /// I dettagli della stampante, letti dalla coda (`queue`) se non sono
     /// freschi. Niente letture mentre `busy` dice che la stampante lavora o
     /// non risponde alla stampa: allora si tiene quello che si sa.
@@ -495,8 +500,9 @@ enum Stop {
 ///
 /// Due giri partiti insieme (due `printer_details` in contemporanea) si
 /// alternano nella coda e fanno ognuno tutte le sue GET: il secondo si ferma
-/// solo dopo che il primo ha finito del tutto. Oggi non succede (una sola
-/// pagina chiede i dettagli, e `usePrinterDetails` non ne lancia due); se
+/// solo dopo che il primo ha finito del tutto. È raro (li chiedono la
+/// pagina Stampanti, con `usePrinterDetails`, e fuori da lei `useCartridges`,
+/// una volta per stampante: insieme solo entrando o uscendo a metà di un giro); se
 /// servisse, un giro in corso per stampante da condividere.
 struct Reads<'a, B> {
     maintenance: &'a Maintenance,
@@ -1018,6 +1024,21 @@ mod tests {
             .schedule
             .forget_attempt();
         state.printer_details(&target, true).await.unwrap();
+        assert_eq!(server.stats.requests(), 10);
+    }
+
+    /// Un'altra stampante allo stesso indirizzo: i dettagli si rileggono.
+    #[tokio::test]
+    async fn another_printer_does_not_keep_the_details() {
+        let server = FakeServer::start(printer(Reply::status(500))).await;
+        let (state, target) = app(&server).await;
+        state.answered_by(&target, "a");
+        state.printer_details(&target, false).await.unwrap();
+        state.answered_by(&target, "a");
+        state.printer_details(&target, false).await.unwrap();
+        assert_eq!(server.stats.requests(), 5, "la stessa: freschi");
+        state.answered_by(&target, "b");
+        state.printer_details(&target, false).await.unwrap();
         assert_eq!(server.stats.requests(), 10);
     }
 

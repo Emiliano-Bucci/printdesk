@@ -6,31 +6,37 @@
 // cambiando pagina. I file che arrivano dal Mac ("Apri con", «Stampa con
 // PrintDesk») si aprono nell'editor come quelli scelti, oppure aspettano la
 // fine della stampa, della copia o del ritaglio non salvato.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { ArchiveEntry, Endpoint, PrinterStatus, ScanSource } from "../api";
 import { Dialog } from "../components/Reveal";
+import { UndoNotice } from "../components/UndoNotice";
+import { useTrash } from "../lib/useTrash";
 import { Sidebar, type Place } from "../components/Sidebar";
 import { StatusPill } from "../components/StatusPill";
 import { FILE_ACCEPT } from "../lib/imageSize";
 import { choicesFor } from "../lib/printOptions";
 import { useNow } from "../lib/maintenanceTime";
 import { isRunning } from "../lib/printRun";
-import type { SavedPrinter } from "../lib/storage";
+import { printerKey, printerName, type SavedPrinter } from "../lib/storage";
 import { readEntry, useArchive } from "../lib/useArchive";
 import { useBorderless } from "../lib/useBorderless";
 import { useCapabilities } from "../lib/useCapabilities";
 import { useComposition } from "../lib/useComposition";
 import { COPY_NAME, useCopy } from "../lib/useCopy";
+import { nextPrinter, suggestPrinter, useNearby } from "../lib/useNearby";
+import type { Printers } from "../lib/usePrinters";
 import { useIncoming } from "../lib/useIncoming";
+import { useCartridges } from "../lib/useCartridges";
 import { usePrintDraft, type DocumentPages, type EditorDraft } from "../lib/usePrintDraft";
 import { usePrinterDetails } from "../lib/usePrinterDetails";
-import { usePrinterStatus } from "../lib/usePrinterStatus";
+import { usePrinterStatus, type PrinterStatusState } from "../lib/usePrinterStatus";
 import { usePrintRun, type PrintRequest } from "../lib/usePrintRun";
 import { openSaved, releaseSheets, useSavedSheets } from "../lib/useSavedSheets";
 import { useScanner } from "../lib/useScanner";
+import { AddPrinter } from "./AddPrinter";
 import { CopySheet } from "./CopySheet";
 import { COMPOSE_TILE, COPY_TILE, DeskScreen, PRINT_TILE, RESUME_BUTTON } from "./DeskScreen";
 import { isComposed } from "../lib/documents";
@@ -42,9 +48,12 @@ import { Editor } from "./editor/Editor";
 import type { DocSource } from "./editor/panels/SavePanel";
 import { COMPOSE_BUTTON } from "./editor/Preview";
 import { deskResume } from "./editor/RunResult";
-import { pagePill, statusView } from "../lib/statusView";
+import { resumeElsewhere } from "./editor/RunView";
+import { namedPill, pagePill, statusView } from "../lib/statusView";
 
 type Page = Place | "editor" | "componi";
+/** Letto da meno di così, si sa che all'indirizzo c'è la stampante giusta */
+const KNOWN_MS = 30_000;
 /** L'editor e il foglio da comporre sono a finestra intera: si aprono da una pagina, e chiudendoli si torna lì */
 const isFullWindow = (p: Page) => p === "editor" || p === "componi";
 
@@ -72,26 +81,27 @@ const titleBar = css({
   borderBottom: "1px solid {colors.divider}",
 });
 
-/**
- * Resta montata anche mentre si cerca un'altra stampante (`search`): con
- * Annulla si torna alla pagina di prima, con il file scelto.
- */
+/** Resta montata cambiando stampante: il documento o il foglio aperto non si perde */
 export function Shell(props: {
   printer: SavedPrinter;
-  /** La schermata di ricerca, al posto della finestra finché è aperta */
-  search: ReactNode;
+  printers: Printers;
   onMoved: (p: SavedPrinter) => void;
-  onSearch: () => void;
   onManual: (target: Endpoint, status: PrinterStatus) => void;
 }) {
   const archive = useArchive();
+  const id = printerKey(props.printer);
+  const stateRef = useRef<PrinterStatusState | null>(null);
   // Ogni stampa riuscita di un solo PDF o JPEG finisce in Documenti
-  const run = usePrintRun(props.printer, archive.addPrint);
+  const run = usePrintRun(props.printer, archive.addPrint, () => {
+    const status = stateRef.current?.status;
+    return !!status && Date.now() - status.checkedAt < KNOWN_MS;
+  });
   const printing = isRunning(run.state);
   // Il foglio che si compone, qui come il documento dell'editor: resta finché la sua stampa va avanti o si può riprendere
   const sheets = useComposition();
   const sheetsDoc = useSavedSheets(sheets, archive);
   const composed = !!run.info?.composed;
+  const trash = useTrash(archive, composed && printing ? sheetsDoc.id : null);
   /** Dove si segue la stampa: l'editor, o il foglio da comporre se parte da lì */
   const jobPage: Page = composed ? "componi" : "editor";
   const jobPageRef = useRef(jobPage);
@@ -100,17 +110,40 @@ export function Shell(props: {
   const scanning = scanner.phase !== null;
   // Durante una stampa o una scansione la stampante non si cambia, né a mano
   // né con il nuovo indirizzo ritrovato in rete: il lavoro si ferma, non si sposta
-  const locked = printing ? "Non durante una stampa" : scanning ? "Non durante una scansione" : undefined;
-  const state = usePrinterStatus(props.printer, props.onMoved, !!locked);
-  const caps = useCapabilities(props.printer);
-  const borderless = useBorderless(props.printer.target);
+  // La fotocopia anche fra la scansione e la stampa (lo dice useCopy, più sotto)
+  const [copying, setCopying] = useState(false);
+  const locked = printing ? "Non durante una stampa" : scanning ? "Non durante una scansione" : copying ? "Non durante una fotocopia" : undefined;
   const [page, setPage] = useState<Page>("scrivania");
+  const { state, learn } = useCartridges(props.printer, usePrinterStatus(props.printer, props.onMoved, !!locked), !!locked || page === "stampante");
+  stateRef.current = state;
+  // Dove è aperto l'elenco delle stampanti: le altre si cercano solo allora, e mai durante un lavoro
+  const [switching, setSwitching] = useState<"pill" | "strip" | null>(null);
+  const suggested = useMemo(
+    () => (state.found.length > 0 ? suggestPrinter(props.printers.all, props.printer, state.found) : null),
+    [state.found, props.printers.all, props.printer],
+  );
+  const caps = useCapabilities(props.printer, state.stranger ? "stranger" : state.status ? "here" : "unknown");
+  const borderless = useBorderless(props.printer, state.stranger);
+  const others = useNearby(props.printers.all, props.printer, (switching !== null || page === "stampante") && !locked);
+  // «Aggiungi stampante», sopra qualunque pagina; chiusa, il fuoco torna da dove si è aperta
+  const [adding, setAdding] = useState(false);
+  const addedFrom = useRef<HTMLElement | null>(null);
+  const openAdd = useCallback(() => {
+    addedFrom.current = document.activeElement as HTMLElement | null;
+    setAdding(true);
+  }, []);
+  const closeAdd = useCallback(() => {
+    setAdding(false);
+    if (addedFrom.current?.isConnected) addedFrom.current.focus({ preventScroll: true });
+  }, []);
   // L'editor in modalità scansione: le sue pagine arrivano dallo scanner
   const [scanMode, setScanMode] = useState(false);
   // Il foglio Fotocopia, sopra la Scrivania: lasciandola si chiude
   const [copyOpen, setCopyOpen] = useState(false);
   useEffect(() => {
-    if (page !== "scrivania") setCopyOpen(false);
+    if (page === "scrivania") return;
+    setCopyOpen(false);
+    setSwitching((at) => (at === "strip" ? null : at));
   }, [page]);
   const copyOpenRef = useRef(copyOpen);
   copyOpenRef.current = copyOpen;
@@ -122,7 +155,12 @@ export function Shell(props: {
   }, [copyOpen, scanning, ensureCaps]);
   const copyChoices = useMemo(() => (caps.caps ? choicesFor(caps.caps) : null), [caps.caps]);
   // Qui e non nella pagina: un comando partito resta in vista tornandoci
-  const details = usePrinterDetails(props.printer, page === "stampante");
+  // Prima si sa chi risponde a quell'indirizzo: di un'altra stampante non si legge niente
+  const details = usePrinterDetails(props.printer, page === "stampante" && !state.loading && !state.stranger);
+  const answers = !!state.status;
+  useEffect(() => {
+    if (answers) learn(details.details);
+  }, [answers, learn, details.details]);
   // Un pulsante dentro la pagina (un riquadro, "Cosa fare", "Dettagli") la
   // cambia: il focus va sul titolo della nuova, non sul body. Con la barra
   // laterale resta sulla voce. Solo se la pagina cambia davvero: sulla stessa
@@ -178,7 +216,7 @@ export function Shell(props: {
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
   }, [page, reopened]);
-  const canChoose = !printing && !props.search;
+  const canChoose = !printing;
   // Un file nuovo vuol dire passare ad altro: il risultato della stampa di prima
   // (e la sua ripresa) se ne va, così «Riprendi» non ristampa il file vecchio
   const runRef = useRef(run);
@@ -198,9 +236,9 @@ export function Shell(props: {
   }, [goInside]);
   // Il foglio Fotocopia è modale: sotto non si trascinano file. In modalità
   // scansione le pagine arrivano dallo scanner, non dal Mac
-  const draft = usePrintDraft({ enabled: canChoose && !copyOpen && !scanMode && page !== "componi", onChosen });
+  const draft = usePrintDraft({ enabled: canChoose && !adding && !copyOpen && !scanMode && page !== "componi", onChosen });
   unreadable.current = !!draft.error;
-  const onSearch = locked ? undefined : props.onSearch;
+  const onSearch = locked ? undefined : openAdd;
   // Un solo campo per scegliere il file: il riquadro "Stampa un file" e ⌘O lo
   // aprono tutti e due. Un altro aggiunge file al documento aperto
   const input = useRef<HTMLInputElement>(null);
@@ -220,18 +258,19 @@ export function Shell(props: {
   canChooseRef.current = canChoose;
   // Ristampa così: il file riaperto che parte da solo. Vale solo per quel
   // file: un altro file, o uscire dall'editor prima che parta, la annulla
-  const [autoFile, setAutoFile] = useState<File | null>(null);
+  // e per la stampante con cui si è chiesto: cambiandola non parte sull'altra
+  const [autoFile, setAutoFile] = useState<{ file: File; printer: string } | null>(null);
   const { open: openReprint } = draft;
   const reprint = useCallback<OnReprint>(
     ({ file, record }, auto, openedBy) => {
       if (!canChooseRef.current) return false;
       runRef.current.dismiss();
       openReprint(file, record);
-      setAutoFile(auto ? file : null);
+      setAutoFile(auto ? { file, printer: id } : null);
       goInside("editor", openedBy);
       return true;
     },
-    [openReprint, goInside],
+    [openReprint, goInside, id],
   );
   useEffect(() => {
     if (page !== "editor") setAutoFile(null);
@@ -332,6 +371,7 @@ export function Shell(props: {
   );
   const copy = useCopy(scanner, run, copyChoices, openCopy);
   const { busy: copyBusy, clear: clearCopy } = copy;
+  useLayoutEffect(() => setCopying(copyBusy), [copyBusy]);
   const copyPrinted = copy.outcome?.kind === "printed";
   // La copia che scansiona o stampa (anche partita, prima che il giro dica a
   // che punto è): il foglio si può chiudere e lei continua
@@ -386,10 +426,10 @@ export function Shell(props: {
   }, [printedOrder]);
   const cropAtRisk = unsavedCrop && draft.crops !== printedCrops;
   const scanPages = scanMode && (scanning || draft.files.length > 0);
-  // Una stampa, una copia, una scansione con le sue pagine o la ricerca della
-  // stampante (canChoose) non si interrompono, né il foglio che si sta componendo;
+  // Una stampa, una copia, una scansione con le sue pagine o «Aggiungi
+  // stampante» non si interrompono, né il foglio che si sta componendo;
   // un ritaglio non salvato aspetta l'utente
-  const busyElsewhere = !canChoose || copyBusy || scanning || scanPages || page === "componi";
+  const busyElsewhere = !canChoose || adding || copyBusy || scanning || scanPages || page === "componi";
   const arrivedWaits = busyElsewhere || unsavedCrop;
   const { choose } = draft;
   const openArrived = useCallback(() => {
@@ -428,7 +468,7 @@ export function Shell(props: {
   };
   const cropFirst = cropFile !== null && draft.files[0] === cropFile;
   const croppedFirst = useCallback(() => setCropFile(null), []);
-  const autoPrint = autoFile !== null && draft.files.length === 1 && draft.files[0] === autoFile;
+  const autoPrint = autoFile?.printer === id && draft.files.length === 1 && draft.files[0] === autoFile.file;
   const autoPrinted = useCallback(() => setAutoFile(null), []);
   const pick = useCallback(() => {
     // Sul foglio da comporre ⌘O aggiunge un file al foglio (Compose)
@@ -446,6 +486,19 @@ export function Shell(props: {
   // Così anche una stampa fallita che si può riprendere: la Scrivania la offre.
   // Altrimenti il documento si chiude, col risultato dell'ultima
   const resumable = run.state?.phase === "failed" && run.resumeSheet !== null;
+  // Con un'altra stampante il risultato di prima se ne va: è uscito dall'altra, e il foglio di prova parlava di lei.
+  // Una stampa da riprendere resta, e aspetta la sua
+  const shownFor = useRef(id);
+  const keepsRun = resumable && !run.info?.testSheet;
+  useEffect(() => {
+    if (shownFor.current === id) return;
+    shownFor.current = id;
+    // Chiesta all'altra: non parte neanche tornando a lei
+    setAutoFile(null);
+    if (keepsRun) return;
+    forgetCopy();
+    dismissRun();
+  }, [id, keepsRun, forgetCopy, dismissRun]);
   // La fascia della Scrivania per la stampa da riprendere: il file, quanto è uscito e il pulsante
   const resumeBand = resumable && run.state ? deskResume(run.state) : null;
   const deskResumable = resumeBand ? { name: run.info?.fileName ?? "", title: run.info?.testSheet ? "non è finito" : "non è finita", ...resumeBand } : null;
@@ -501,6 +554,23 @@ export function Shell(props: {
   useEffect(() => {
     if (cropAsked && !askCrop) setCropAsked(false);
   }, [cropAsked, askCrop]);
+  /** Il foglio aperto nel Cestino, con la sua stampa da riprendere se c'è. Finché si salva il foglio è fermo */
+  const [removing, setRemoving] = useState(false);
+  const trashSheet = async () => {
+    // Un ritaglio ancora aperto entra nel foglio, che dal Cestino torna com'era
+    flushSync(() => {
+      setRemoving(true);
+      sheets.endCrop(true);
+    });
+    const doc = await sheetsDoc.discard(() => pageRef.current === "componi" && !(runRef.current.info?.composed && isRunning(runRef.current.state)));
+    setRemoving(false);
+    // Non salvato: resta aperto, con il motivo sopra il foglio
+    if (!doc) return;
+    trash.move(doc);
+    if (runRef.current.info?.composed) runRef.current.dismiss();
+    // Tolta la stampa del foglio, il documento da cui si era partiti non è più coperto
+    goInside(fromEditor.current ? "editor" : "scrivania");
+  };
   /** Un foglio nuovo, dalla Scrivania; con la stampa di un foglio in corso o da riprendere porta lì, dove si vede come va */
   const newSheets = (openedBy: string) => {
     if (!composed || !(printing || resumable)) {
@@ -572,8 +642,28 @@ export function Shell(props: {
   const fullWindow = isFullWindow(page);
   const side = fullWindow ? "0px" : token.var("sizes.sidebar");
 
-  if (props.search) return props.search;
-
+  // Tolta quella in uso si passa a un'altra, meglio se risponde; senza, App torna alla ricerca
+  const forget = () => {
+    const next = nextPrinter(others);
+    // Senza la sua stampante non si riprende più: la domanda l'ha detto. Il documento era aperto solo per riprendere
+    if (deskResumable && !run.elsewhere) {
+      run.dismiss();
+      draft.clear();
+    }
+    if (next) props.printers.use(next);
+    props.printers.forget(id);
+  };
+  // L'elenco è lo stesso nella pillola e nella fascia della Scrivania
+  const switcher = {
+    active: props.printer,
+    others,
+    onUse: (p: SavedPrinter) => props.printers.use(p),
+    onAdd: openAdd,
+    // A finestra intera non si lascia il documento (si esce con Chiudi); nella sua pagina ci si è già
+    onDetails: fullWindow || page === "stampante" ? undefined : () => goInside("stampante"),
+    locked,
+  };
+  const ownName = props.printer.name || props.printers.all.length > 1 ? printerName(props.printer) : undefined;
   let content: ReactNode;
   switch (page) {
     case "editor":
@@ -647,6 +737,9 @@ export function Shell(props: {
             },
           }}
           onClose={() => (fromEditor.current && sheetsRun && cropAtRisk ? setCropAsked(true) : closeSheet())}
+          onTrash={() => void trashSheet()}
+          removing={removing}
+          under={adding}
         />
       );
       break;
@@ -659,6 +752,7 @@ export function Shell(props: {
           onReprint={reprint}
           onOpen={openDocument}
           reprintOff={reprintOff}
+          trash={trash}
         />
       );
       break;
@@ -669,6 +763,10 @@ export function Shell(props: {
           state={state}
           view={view}
           onScan={toScan}
+          switcher={{ ...switcher, pill: view.pill }}
+          onRename={(name) => props.printers.rename(id, name)}
+          onForget={forget}
+          resumable={!!deskResumable && !run.elsewhere}
           onSearch={onSearch}
           onManual={props.onManual}
           locked={locked}
@@ -691,15 +789,18 @@ export function Shell(props: {
           onDocuments={() => goInside("documenti")}
           onEdit={openDocument}
           onReprint={reprint}
+          trash={trash}
           reprintOff={reprintOff}
           // Con una stampa in corso il suo avviso è dove la si segue
           onTrouble={() => goInside(printing ? jobPage : "stampante")}
+          change={{ ...switcher, pill: view.pill, open: switching === "strip", setOpen: (open) => setSwitching(open ? "strip" : null) }}
+          suggested={suggested}
           resumable={deskResumable}
           onResume={() => {
             goInside(jobPage, RESUME_BUTTON);
             if (deskResumable?.auto) run.resume();
           }}
-          resumeOff={scanning ? "Puoi riprendere quando la scansione è finita." : undefined}
+          resumeOff={scanning ? "Puoi riprendere quando la scansione è finita." : resumeElsewhere(run)}
           onDismissResume={() => {
             run.dismiss();
             draft.clear();
@@ -747,7 +848,10 @@ export function Shell(props: {
       {!fullWindow && <Sidebar current={page} go={setPage} documents={archive.entries?.length ?? 0} />}
       {/* Al centro della barra del titolo, nello spazio accanto alla barra laterale */}
       <StatusPill
-        view={fullWindow ? view : { ...view, pill: pagePill(view) }}
+        {...switcher}
+        view={{ ...view, pill: namedPill(fullWindow ? view.pill : pagePill(view), ownName) }}
+        open={switching === "pill"}
+        setOpen={(open) => setSwitching(open ? "pill" : null)}
         wide={!fullWindow}
         onOpenJob={() => (page === "componi" && jobPage !== page ? void saveAndLeave(jobPage) : goInside(jobPage))}
         // Metà finestra più metà barra: lo spostamento quando l'editor prende
@@ -763,9 +867,25 @@ export function Shell(props: {
           {content}
         </div>
       )}
+      <UndoNotice text={trash.notice} onUndo={trash.undo} />
       <Dialog open={copyOpen && page === "scrivania"}>
         <CopySheet scanner={scanner} copy={copy} run={run} state={state} onClose={closeCopy} onAnother={anotherCopy} />
       </Dialog>
+      {/* Fuori dalla griglia: sopra tutto, anche la pillola */}
+      <div className={css({ position: "fixed", zIndex: 20 })}>
+        <Dialog open={adding}>
+          <AddPrinter
+            known={props.printers.all}
+            active={props.printer}
+            locked={locked}
+            onAdd={(p, use, status) => {
+              (use ? props.printers.use : props.printers.add)(p, status);
+              closeAdd();
+            }}
+            onClose={closeAdd}
+          />
+        </Dialog>
+      </div>
     </div>
   );
 }

@@ -52,6 +52,8 @@ export function useReveal(open: boolean, onOpened?: () => void): Reveal {
     setWas(open);
     setLeaving(!open && !still());
     if (open) setOpening((n) => n + 1);
+    // Senza movimento nasce già al suo posto: messo nell'effetto si vedrebbe un fotogramma dopo
+    if (open && still()) spring.set({ t: 1 });
   }
 
   // Vale solo l'ultimo movimento: riaperto durante l'uscita, quella non toglie più niente

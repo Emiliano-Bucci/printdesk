@@ -202,6 +202,7 @@ const ARRIVI_CON_RITAGLIO = [
   "arrivo-dopo-il-salvataggio: chiuso il documento col ritaglio, si apre il documento arrivato",
   "arrivo-dopo-il-salvataggio: «Apri il documento arrivato» chiede, Annulla tiene il ritaglio e la conferma lo apre",
   "arrivo-dopo-il-salvataggio: finché il ritaglio non è salvato il documento arrivato resta da parte",
+  "arrivo-dopo-aver-tolto-la-stampante: scartata la stampa a metà, il documento arrivato si apre",
 ];
 const MENU_PDF = [
   "menu-pdf-da-aggiungere: senza il servizio la pagina Stampante ha la scheda «Stampa con PrintDesk» con la riga e «Aggiungi al menu PDF»",

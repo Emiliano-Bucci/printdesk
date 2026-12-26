@@ -44,6 +44,17 @@ export const holdCapabilities = (page: Page) => holdCommand(page, "printer_capab
 
 export const composeInput = (page: Page) => page.getByLabel("Aggiungi un file al foglio");
 export const sheetStage = (page: Page) => page.getByRole("region", { name: "Foglio", exact: true });
+/** La barra dei comandi sotto quella del titolo */
+export const sheetBar = (page: Page) => page.getByRole("toolbar", { name: "Il foglio" });
+export const barButton = (page: Page, name: string) => sheetBar(page).getByRole("button", { name, exact: true });
+/** I tre puntini dell'elemento scelto, e una voce del menu aperto */
+export const elementDots = (page: Page) => theSheet(page).getByRole("button", { name: /^Azioni per / });
+export const menuAction = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
+export async function elementAction(page: Page, name: string) {
+  await elementDots(page).click();
+  await menuAction(page, name).click();
+}
+export const sheetDots = (page: Page, n: number) => sheetStrip(page).getByRole("button", { name: `Azioni per il foglio ${n}`, exact: true });
 export const theSheet = (page: Page) => page.locator("[data-sheet]");
 export const elementsOf = (page: Page) => theSheet(page).getByRole("img");
 export const sheetStrip = (page: Page) => page.getByRole("region", { name: "Fogli", exact: true });
@@ -117,7 +128,7 @@ export async function placePhoto(page: Page, at: { left: string; top: string }) 
   await expect(composePanel(page).getByLabel(/^Larghezza,/)).toHaveValue("150");
 }
 
-export const addButton = (page: Page) => sheetStage(page).getByRole("button", { name: "Aggiungi", exact: true });
+export const addButton = (page: Page) => sheetBar(page).getByRole("button", { name: "Aggiungi", exact: true });
 export const pagesDialog = (page: Page) => page.getByRole("dialog", { name: "Quali pagine?" });
 export const documentsDialog = (page: Page) => page.getByRole("dialog", { name: "Quale documento?" });
 

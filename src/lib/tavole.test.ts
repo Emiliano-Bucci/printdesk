@@ -1,6 +1,8 @@
 // Le tavole della contro-proposta (T2 del piano docs/plans/contro-proposta.md):
 // cambiano solo nei dati, e la struttura resta quella fotografata in
-// src/lib/__fixtures__/tavole-struttura.json prima del task. Il confronto dei
+// src/lib/__fixtures__/tavole-struttura.json prima del task. Le tavole di
+// Scrivania e Stampante sono rifotografate dopo il cambio stampante (T27 di
+// docs/plans/cambio-stampante.md), che le ha ridisegnate. Il confronto dei
 // dati con il catalogo sta in src/lib/__fixtures__/dati-tavole.ts.
 import { describe, expect, it } from "vitest";
 import { BOARDS, problemiDatiTavole } from "./__fixtures__/dati-tavole";

@@ -10,7 +10,7 @@ const careList = (page: Page) => page.getByRole("main").getByRole("region", { na
 async function openPrinter(page: Page) {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   await expect(page.getByRole("main").getByRole("heading", { name: "Pronta", exact: true })).toBeVisible();
   await expect(careList(page)).toBeVisible();
   // La voce lasciata (Scrivania) sfuma il colore: si aspetta la fine delle transizioni

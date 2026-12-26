@@ -22,6 +22,7 @@ import {
   test,
   zoneWord,
 } from "../fixtures";
+import { printerStrip } from "../aiuti/stampanti";
 import { printHeldAtSheet, printRejectedAtSheet } from "../aiuti/scrivania";
 import { snap } from "./aiuti";
 
@@ -37,14 +38,21 @@ const sentNames = async (page: Page) =>
   (await sentPages(page)).map((p) => p.jobName.replace(/^relazione\.pdf · | · #[0-9a-f]{4}$/g, ""));
 
 /**
- * La fascia sta in cima alla Scrivania (niente sopra, a parte il margine),
+ * La fascia sta in cima alla Scrivania (niente sopra, a parte il margine; con `underStrip` c'è prima la stampante in uso),
  * sopra le tre azioni, e i recenti, se ci sono, sotto le azioni; i suoi
  * pulsanti sono quelli da 38 px delle tavole della Scrivania
  */
-async function expectBandOnTop(page: Page, band: Locator, buttons: string[]) {
+async function expectBandOnTop(page: Page, band: Locator, buttons: string[], { underStrip = false } = {}) {
   const bandBox = (await band.boundingBox())!;
   const deskTop = (await desk(page).boundingBox())!.y;
-  expect(bandBox.y - deskTop).toBeLessThanOrEqual(40);
+  let above = deskTop;
+  if (underStrip) {
+    const strip = (await printerStrip(page).boundingBox())!;
+    expect(strip.y - deskTop).toBeLessThanOrEqual(40);
+    above = strip.y + strip.height;
+  }
+  expect(bandBox.y).toBeGreaterThanOrEqual(above);
+  expect(bandBox.y - above).toBeLessThanOrEqual(40);
   let tilesBottom = 0;
   for (const tile of [printTile(page), copyTile(page), scanTile(page)]) {
     await expect(tile).toBeVisible();
@@ -155,7 +163,7 @@ test.describe("schermate", () => {
       expect(bandBox.y + bandBox.height).toBeLessThanOrEqual((await tile.boundingBox())!.y);
     }
     await band.getByRole("button", { name: "Cosa controllare" }).click();
-    await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+    await expect(navItem(page, "Stampanti")).toHaveAttribute("aria-current", "page");
   });
 
   // T9/AC1 (catalogo, scrivania.md, «Stampa da riprendere»): la stampante
@@ -173,7 +181,7 @@ test.describe("schermate", () => {
     const band = deskBand(page, "relazione.pdf non è finita");
     await expect(band).toBeVisible();
     await expect(band).toContainText("È uscito 1 foglio su 3, poi la stampante ha rifiutato il documento.");
-    await expectBandOnTop(page, band, ["Lascia stare", "Riprendi dal foglio 2"]);
+    await expectBandOnTop(page, band, ["Lascia stare", "Riprendi dal foglio 2"], { underStrip: true });
     // La scheda di oggi non c'è più
     await expect(page.getByRole("region", { name: "La stampa di relazione.pdf non è finita" })).toHaveCount(0);
     await expect(desk(page).getByRole("button", { name: /^Torna alla stampa/ })).toHaveCount(0);

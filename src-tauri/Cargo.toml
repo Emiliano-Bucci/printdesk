@@ -1,6 +1,6 @@
 [package]
 name = "printdesk"
-version = "0.1.0"
+version = "0.1.1"
 description = "PrintDesk: stampa, scansione e stato per la HP OfficeJet 3833"
 authors = ["Emiliano"]
 edition = "2024"

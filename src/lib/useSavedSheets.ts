@@ -53,6 +53,14 @@ export interface SavedSheets {
   load: (opened: OpenedSheets) => void;
   /** Lascia il foglio, anche quello che non è salvato */
   close: () => void;
+  /**
+   * Lascia il foglio per eliminarlo: prima lo salva com'è, così dal Cestino torna intero, e non si risalva più da solo.
+   * null, e il foglio resta aperto, se non si riesce a salvarlo (le ultime modifiche si perderebbero) o se intanto
+   * `may` non vale più
+   */
+  discard: (may: () => boolean) => Promise<{ id: string; name: string } | null>;
+  /** Il suo id in Documenti; null finché non si salva */
+  id: string | null;
 }
 
 /** Legge una composizione da Documenti e apre i suoi file, o dice perché non si può */
@@ -222,6 +230,14 @@ export function useSavedSheets(work: CompositionState, archive: Pick<ArchiveStat
     clearWork();
   }, [become, clearWork]);
 
+  const discard = useCallback(async (may: () => boolean) => {
+    if (!(await flush()) || !may()) return null;
+    const { id, name } = doc.current;
+    if (id === null) return null;
+    close();
+    return { id, name };
+  }, [flush, close]);
+
   // Il nome si cambia in Documenti
   const listed = archive.entries?.find((e) => e.id === shown.id)?.name;
   const name = listed ?? shown.name;
@@ -231,5 +247,5 @@ export function useSavedSheets(work: CompositionState, archive: Pick<ArchiveStat
   }, [listed, shown.id]);
   const dirty = composition !== shown.composition;
   const status = shown.id === null && usedSources(composition).size === 0 ? "new" : !dirty ? "saved" : error ? "failed" : "pending";
-  return useMemo(() => ({ name, status, error: status === "failed" ? error : null, flush, adapt, load, close }), [name, status, error, flush, adapt, load, close]);
+  return useMemo(() => ({ id: shown.id, name, status, error: status === "failed" ? error : null, flush, adapt, load, close, discard }), [shown.id, name, status, error, flush, adapt, load, close, discard]);
 }

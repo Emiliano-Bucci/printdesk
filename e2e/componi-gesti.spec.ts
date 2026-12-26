@@ -1,14 +1,13 @@
 // Gli elementi sul foglio (T8 di docs/plans/composizione-foglio.md): i gesti del mouse, la tastiera, il pannello
 // Elemento e l'avviso di quello che esce dall'area stampabile.
 import type { Page } from "@playwright/test";
-import { composeInput, composePanel, elementsOf, expectDrawn, holdCapabilities, openCompose, PHOTO, placeMm, sheetStage, sheetStrip, theSheet } from "./aiuti/componi";
+import { barButton, composeInput, composePanel, elementAction, elementDots, elementsOf, expectDrawn, holdCapabilities, menuAction, openCompose, PHOTO, placeMm, sheetStage, sheetStrip, theSheet } from "./aiuti/componi";
 import { expect, makePdf, test } from "./fixtures";
 
 const elementButton = (page: Page, name = "mare.png") => theSheet(page).getByRole("button", { name: `Scegli ${name}` });
 const fieldOf = (page: Page, label: string) => composePanel(page).getByLabel(new RegExp(`^${label},`));
 const handle = (page: Page, name: string) => page.locator(`[data-handle="${name}"]`);
 const badge = (page: Page) => page.locator("[data-badge]");
-const tool = (page: Page, name: string) => sheetStage(page).getByRole("toolbar").getByRole("button", { name, exact: true });
 /** Pixel a video per un millimetro del foglio */
 const perMm = async (page: Page, width = 210) => (await theSheet(page).boundingBox())!.width / width;
 
@@ -61,9 +60,9 @@ test.describe("componi: gesti", () => {
     expect(at.x).toBeCloseTo(after[2], 0);
     expect(at.y).toBeCloseTo(after[3], 0);
     await expect(badge(page)).toHaveText("101,6 × 50,8 mm");
-    await tool(page, "Annulla").click();
+    await barButton(page, "Annulla").click();
     expect(await measures(page)).toEqual(before);
-    await expect(tool(page, "Ripeti")).toBeEnabled();
+    await expect(barButton(page, "Ripeti")).toBeEnabled();
   });
 
   test("un clic non sposta niente; vicino al centro del foglio si aggancia e si vedono le guide", async ({ page }) => {
@@ -95,9 +94,9 @@ test.describe("componi: gesti", () => {
     expect(locked.slice(2, 4)).toEqual([x, y]);
     // Un passo solo, e Annulla riporta le misure
     await page.keyboard.up("Meta");
-    await tool(page, "Annulla").click();
+    await barButton(page, "Annulla").click();
     expect((await measures(page)).slice(0, 4)).toEqual([w, h, x, y]);
-    await tool(page, "Ripeti").click();
+    await barButton(page, "Ripeti").click();
     expect(await measures(page)).toEqual(locked);
     await page.keyboard.down("Meta");
 
@@ -130,12 +129,12 @@ test.describe("componi: gesti", () => {
     // La misura è quella prima della rotazione
     await expect(fieldOf(page, "Larghezza")).toHaveValue("101,6");
 
-    await tool(page, "Annulla").click();
+    await barButton(page, "Annulla").click();
     await expect(fieldOf(page, "Rotazione")).toHaveValue("0");
-    await tool(page, "Ripeti").click();
+    await barButton(page, "Ripeti").click();
     await expect(fieldOf(page, "Rotazione")).toHaveValue("30");
 
-    await tool(page, "Gira a destra di 90°").click();
+    await elementAction(page, "Gira a destra");
     await expect(fieldOf(page, "Rotazione")).toHaveValue("120");
     await composePanel(page).getByRole("button", { name: "Raddrizza" }).click();
     await expect(fieldOf(page, "Rotazione")).toHaveValue("90");
@@ -145,7 +144,7 @@ test.describe("componi: gesti", () => {
     await expect(fieldOf(page, "Rotazione")).toHaveValue("120");
     await page.keyboard.press("Shift+Meta+z");
     await expect(fieldOf(page, "Rotazione")).toHaveValue("90");
-    await tool(page, "Gira a sinistra di 90°").click();
+    await elementAction(page, "Gira a sinistra");
     await expect(fieldOf(page, "Rotazione")).toHaveValue("0");
   });
 
@@ -179,13 +178,17 @@ test.describe("componi: gesti", () => {
     await expect(elementsOf(page)).toHaveCount(2);
     const order = () => elementsOf(page).evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
     await elementButton(page, "volantino.pdf").click();
-    await expect(tool(page, "Porta avanti")).toBeDisabled();
-    await tool(page, "Porta dietro").click();
+    await elementDots(page).click();
+    await expect(menuAction(page, "Porta avanti")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await elementAction(page, "Porta dietro");
     expect(await order()).toEqual(["volantino.pdf", "mare.png"]);
-    await expect(tool(page, "Porta dietro")).toBeDisabled();
+    await elementDots(page).click();
+    await expect(menuAction(page, "Porta dietro")).toBeDisabled();
+    await page.keyboard.press("Escape");
 
     await elementButton(page).click();
-    await tool(page, "Duplica").click();
+    await elementAction(page, "Duplica");
     await expect(elementsOf(page)).toHaveCount(3);
     // La copia, portata sotto l'originale e quasi in colonna, si allinea e dice quanto spazio c'è in mezzo
     const mm = await perMm(page);
@@ -243,8 +246,8 @@ test.describe("componi: tastiera", () => {
     await openCompose(page);
     await composeInput(page).setInputFiles(PHOTO);
     await expectDrawn(page, 1);
-    // Dalla barra il primo Tab utile porta sull'elemento, che diventa quello scelto
-    await tool(page, "Annulla").focus();
+    // Dopo la colonna dei fogli il primo Tab porta sull'elemento, che diventa quello scelto
+    await sheetStrip(page).getByRole("button", { name: "Foglio", exact: true }).focus();
     await page.keyboard.press("Tab");
     await expect(elementButton(page)).toBeFocused();
     await expect(elementButton(page)).toHaveAttribute("aria-pressed", "true");
@@ -266,7 +269,7 @@ test.describe("componi: tastiera", () => {
     await expect(elementsOf(page)).toHaveCount(1);
     // Il fuoco non si perde, e chi non vede lo sa
     await expect(theSheet(page)).toBeFocused();
-    await expect(page.getByText("mare.png, 2 di 2 eliminato dal foglio.")).toBeAttached();
+    await expect(page.getByText("mare.png, 2 di 2 tolto dal foglio.")).toBeAttached();
     await expect(composePanel(page).getByRole("tab")).toHaveCount(0);
     await page.keyboard.press("Meta+z");
     await expect(elementsOf(page)).toHaveCount(2);
@@ -312,7 +315,7 @@ test.describe("componi: tastiera", () => {
     await page.mouse.up();
     expect(await measures(page)).toEqual(before);
     // L'unico passo che resta è l'aggiunta della foto
-    await tool(page, "Annulla").click();
+    await barButton(page, "Annulla").click();
     await expect(page.getByText("Il foglio è vuoto")).toBeVisible();
   });
 });

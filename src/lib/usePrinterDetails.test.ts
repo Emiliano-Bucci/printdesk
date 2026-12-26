@@ -30,6 +30,40 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+suite("un'altra stampante", () => {
+  const other: SavedPrinter = { target: { host: "192.168.1.88" }, label: "Envy 6000", uuid: "u2" };
+  const mount = () => renderHook(({ p }) => usePrinterDetails(p, true), { initialProps: { p: printer } });
+
+  it("i dettagli di prima spariscono subito, e si leggono i suoi", async () => {
+    const { result, rerender } = mount();
+    await waitFor(() => expect(result.current.details).toEqual(details));
+    const theirs = { ...details, pages: { state: "ok" as const, value: 7 } };
+    mocked.printerDetails.mockResolvedValue(theirs);
+    rerender({ p: other });
+    expect(result.current.details).toBeNull();
+    await waitFor(() => expect(result.current.details).toEqual(theirs));
+    expect(mocked.printerDetails).toHaveBeenLastCalledWith(other.target, false);
+  });
+
+  it("una risposta di prima arrivata tardi non conta, né i dettagli né la pulizia", async () => {
+    let late!: (d: PrinterDetails) => void;
+    let cleaned!: (ms: number) => void;
+    mocked.printerDetails.mockReturnValueOnce(new Promise((r) => (late = r))).mockReturnValue(new Promise(() => {}));
+    mocked.runMaintenance.mockReturnValue(new Promise((r) => (cleaned = r)));
+    const { result, rerender } = mount();
+    act(() => void result.current.start("clean"));
+    expect(result.current.starting).toBe("clean");
+    rerender({ p: other });
+    expect(result.current.starting).toBeNull();
+    await act(async () => {
+      late(details);
+      cleaned(60_000);
+    });
+    expect(result.current.details).toBeNull();
+    expect(result.current.run).toBeNull();
+  });
+});
+
 suite("dettagli", () => {
   it("li legge solo con la pagina aperta", async () => {
     const { result, rerender } = renderHook(({ active }) => usePrinterDetails(printer, active), { initialProps: { active: false } });

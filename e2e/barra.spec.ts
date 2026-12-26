@@ -5,6 +5,7 @@
 // Tavole cp/scrivania-stato.html e cp/editor.html; catalogo sistema.md
 // («Cosa sparisce») ed editor.md («Cornice»).
 import type { Locator, Page } from "@playwright/test";
+import { setFullscreen } from "./aiuti/stampanti";
 import {
   chooseFiles,
   desk,
@@ -25,7 +26,7 @@ import {
   type Place,
 } from "./fixtures";
 
-const PLACES: Place[] = ["Scrivania", "Documenti", "Stampante"];
+const PLACES: Place[] = ["Scrivania", "Documenti", "Stampanti"];
 /** La larghezza della barra laterale nelle tavole (`.side`) */
 const SIDEBAR_WIDTH = 220;
 /** L'altezza della barra del titolo nelle tavole (`.bar`) */
@@ -78,7 +79,7 @@ test("barra laterale: solo le voci", async ({ page }) => {
   await expect(side.getByRole("heading")).toHaveCount(0);
 
   // Così in ogni pagina della barra
-  for (const place of ["Documenti", "Stampante"] as const) {
+  for (const place of ["Documenti", "Stampanti"] as const) {
     await goTo(page, place);
     expect(Math.round((await box(side)).width)).toBe(SIDEBAR_WIDTH);
     await expect(statusBlock(page)).toHaveCount(0);
@@ -190,4 +191,19 @@ test("barra stretta: non c'è più", async ({ page }) => {
   await goTo(page, "Documenti");
   await expect(navItem(page, "Documenti")).toHaveAttribute("aria-current", "page");
   expect(Math.round((await box(side)).width)).toBe(SIDEBAR_WIDTH);
+});
+
+test("barra: schermo intero", async ({ page }) => {
+  await openApp(page);
+  const first = navItem(page, "Scrivania");
+  expect((await box(first)).y).toBe(58);
+  await setFullscreen(page, true);
+  await expect.poll(async () => (await box(first)).y).toBe(12);
+  await chooseFiles(page, { name: "relazione.pdf", mimeType: "application/pdf", buffer: makePdf(2) });
+  await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
+  expect((await box(editorClose(page))).x).toBe(16);
+  await setFullscreen(page, false);
+  await expect.poll(async () => (await box(editorClose(page))).x).toBe(82);
+  await editorClose(page).click();
+  await expect.poll(async () => (await box(first)).y).toBe(58);
 });

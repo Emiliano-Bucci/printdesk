@@ -4,7 +4,7 @@
 // Riferimento: cp-scrivania-nuovoindirizzo.png qui accanto (e2e/aiuti/design.ts).
 //
 // La regione del catalogo (docs/design/catalogo/scrivania.md, «Nuovo
-// indirizzo») è 0,0,1120,470: barra laterale, barra del titolo con la pillola
+// indirizzo») è 0,0,1120,446: barra laterale, barra del titolo con la pillola
 // «Non risponde · all'indirizzo vecchio», la fascia blu «La stampante ha un
 // indirizzo nuovo» in cima con «No, lascia stare» e «Usa il nuovo
 // indirizzo», le tre azioni sotto e l'intestazione «Recenti». Si confronta
@@ -21,7 +21,7 @@ import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDO
 
 const BOARD = "cp/scrivania-nuovoindirizzo";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
-const REGION = { x: 0, y: 0, width: 1120, height: 470 };
+const REGION = { x: 0, y: 0, width: 1120, height: 446 };
 
 test("cp/scrivania-nuovoindirizzo: la stampante ha un indirizzo nuovo", async ({ page, browser }) => {
   const board = await boardParts(browser, BOARD, DESK_ACTIONS);

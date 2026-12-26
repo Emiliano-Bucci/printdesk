@@ -18,7 +18,7 @@ import {
   type ScanSettings,
 } from "../api";
 import { DEFAULT_SETTINGS, fitSettings, scanName, type ScanPhase } from "./scan";
-import { loadScanner, loadScanPrefs, saveScanner, saveScanPrefs, type SavedPrinter } from "./storage";
+import { loadScanner, loadScanPrefs, printerKey, saveScanner, saveScanPrefs, type SavedPrinter } from "./storage";
 
 export interface ScannerState {
   /** Indirizzo eSCL dello scanner; null finché non è trovato */
@@ -59,8 +59,9 @@ function phaseOf(e: ScanEvent, format: SaveFormat): ScanPhase {
 }
 
 export function useScanner(printer: SavedPrinter): ScannerState {
-  const host = printer.target.host;
-  const cached = useMemo(() => loadScanner(host), [host]);
+  // La stampante e il suo indirizzo: cambiando uno dei due si riparte
+  const place = `${printerKey(printer)}|${printer.target.host}`;
+  const cached = useMemo(() => loadScanner(printer), [place]);
   const [target, setTarget] = useState<Endpoint | null>(cached?.target ?? null);
   const [caps, setCaps] = useState<ScannerCapabilities | null>(cached?.caps ?? null);
   const [finding, setFinding] = useState(false);
@@ -69,7 +70,10 @@ export function useScanner(printer: SavedPrinter): ScannerState {
   const [phase, setPhase] = useState<ScanPhase | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
-  const loadStarted = useRef(false);
+  /** Dove si è cercato l'ultima volta (`place`) */
+  const searched = useRef<string | null>(null);
+  const placeRef = useRef(place);
+  placeRef.current = place;
   /** Cresce a ogni ricerca: il risultato di una ricerca superata si scarta */
   const generation = useRef(0);
   const scanning = useRef(false);
@@ -79,16 +83,17 @@ export function useScanner(printer: SavedPrinter): ScannerState {
   printerRef.current = printer;
 
   const reload = useCallback(async () => {
-    loadStarted.current = true;
+    const at = placeRef.current;
+    searched.current = at;
     const run = ++generation.current;
-    const current = () => run === generation.current;
+    const current = () => run === generation.current && placeRef.current === at;
     setFinding(true);
     setLoadError(null);
     const p = printerRef.current;
     try {
       // Indirizzo ricordato: di solito basta. Se non risponde, si cerca
       // di nuovo in rete.
-      let found = loadScanner(p.target.host)?.target ?? null;
+      let found = loadScanner(p)?.target ?? null;
       let read = found ? await scannerCapabilities(found).catch(() => null) : null;
       if (!found || !read) {
         found = (await findScanner(p.target)).target;
@@ -99,7 +104,7 @@ export function useScanner(printer: SavedPrinter): ScannerState {
       const same = found;
       setTarget((t) => (t && sameEndpoint(t, same, ESCL) ? t : same));
       setCaps(read);
-      saveScanner({ target: found, caps: read });
+      saveScanner(p, { target: found, caps: read });
     } catch (e) {
       if (current()) setLoadError(asCommandError(e));
     } finally {
@@ -107,20 +112,17 @@ export function useScanner(printer: SavedPrinter): ScannerState {
     }
   }, []);
 
-  // La stampante ha cambiato IP (un'altra rimonta le sezioni, App.tsx): si
-  // riparte da quello che si sa di lei e, se lo scanner era già stato
-  // cercato, lo si cerca di nuovo. Mai a metà scansione: il nuovo
-  // indirizzo si accetta solo a stampante libera (usePrinterStatus).
-  const shownHost = useRef(host);
-  useEffect(() => {
-    if (shownHost.current === host) return;
-    shownHost.current = host;
+  // Un'altra stampante, o la stessa a un altro indirizzo: si riparte da quello
+  // che si sa di lei, già in questo disegno. Mai a metà scansione: durante,
+  // la stampante non si cambia (Shell)
+  const [shownPlace, setShownPlace] = useState(place);
+  if (shownPlace !== place) {
+    setShownPlace(place);
     setTarget(cached?.target ?? null);
     setCaps(cached?.caps ?? null);
     setLoadError(null);
-    // reload() scarta anche il risultato di una ricerca ancora in corso
-    if (loadStarted.current) void reload();
-  }, [host, cached, reload]);
+    setFinding(false);
+  }
 
   // Si chiude l'app a metà: la scansione non deve restare appesa
   useEffect(
@@ -130,9 +132,11 @@ export function useScanner(printer: SavedPrinter): ScannerState {
     [],
   );
 
+  // Cambia con la stampante: chi ha lo scanner aperto (un effetto con `ensureLoaded`) cerca subito
+  // quello di adesso; a schermate chiuse si aspetta che serva
   const ensureLoaded = useCallback(() => {
-    if (!loadStarted.current) void reload();
-  }, [reload]);
+    if (searched.current !== place) void reload();
+  }, [place, reload]);
 
   const settings = useMemo(() => fitSettings(prefs.settings, caps), [prefs.settings, caps]);
 

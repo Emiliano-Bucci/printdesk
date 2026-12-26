@@ -58,6 +58,14 @@ async function openBoard(browser: Browser, board: string): Promise<Page> {
   return page;
 }
 
+/** La versione scritta nelle tavole */
+const BOARD_VERSION = "Versione 0.1.0";
+/** Cambia a ogni installazione: nelle immagini di confronto si scrive sempre quella delle tavole */
+export const writeBoardVersion = (page: Page) =>
+  page.evaluate((version) => {
+    for (const el of document.querySelectorAll("[data-version]")) el.textContent = version;
+  }, BOARD_VERSION);
+
 /** I semafori della finestra disegnati nella tavola: posizione e colore */
 export interface Light extends Box {
   color: string;
@@ -124,9 +132,11 @@ export function intersect(a: Box, b: Box): Box {
  * I semafori della finestra: nell'app li disegna macOS sopra la finestra
  * (titleBarStyle Overlay, tauri.conf.json), nel browser delle prove no. Si
  * disegnano sopra la pagina dove li mette la tavola, così il confronto
- * guarda l'app com'è nella sua finestra, non il buco dei pulsanti.
+ * guarda l'app com'è nella sua finestra, non il buco dei pulsanti. E la
+ * versione, che cambia a ogni installazione, si scrive come nella tavola.
  */
 export async function drawWindowButtons(page: Page, lights: Light[]) {
+  await writeBoardVersion(page);
   await page.evaluate((list) => {
     for (const l of list) {
       const dot = document.createElement("i");

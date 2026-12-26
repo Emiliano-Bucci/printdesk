@@ -24,7 +24,7 @@ test.describe("la misura degli spostamenti", () => {
     });
     const error = await layoutError(page);
     expect(error).toMatch(/elementi che si sono spostati/);
-    expect(error, "nomina quello che è sotto il banner").toMatch(/Stampa un file/);
+    expect(error, "nomina quello che è sotto il banner").toMatch(/Stampante in uso/);
     if (browserName === "chromium") {
       const cls = await page.evaluate(() => (window.__layout.flush(), window.__layout.cls));
       expect(cls, "anche il CLS del browser").toBeGreaterThan(0);

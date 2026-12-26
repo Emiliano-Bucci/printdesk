@@ -6,6 +6,7 @@ import type { Alert } from "../../lib/describe";
 import { haltFor } from "../../lib/halt";
 import { isRunning, pageMarks, type Duplex, type PageMark, type RunState } from "../../lib/printRun";
 import { pausedAt, sheetText } from "../../lib/runText";
+import { printerName } from "../../lib/storage";
 import type { PrinterStatusState } from "../../lib/usePrinterStatus";
 import type { PrintRun, TestSheet } from "../../lib/usePrintRun";
 import { DuplexCheck, DuplexSide, NO_ANSWERS, type Answers } from "./DuplexCheck";
@@ -105,6 +106,9 @@ export function RunCenter({
   );
 }
 
+/** Perché non si riprende: la stampa è di un'altra stampante */
+export const resumeElsewhere = (run: PrintRun) => (run.elsewhere ? `Puoi riprendere quando torni a usare ${printerName(run.elsewhere)}.` : undefined);
+
 /** Il pannello durante e dopo la stampa */
 export function RunSide({
   view: { run, rs, running, halt, testDone },
@@ -145,6 +149,7 @@ export function RunSide({
         onBack={onBack}
         onResume={run.resume}
         blocked={blocked}
+        elsewhere={resumeElsewhere(run)}
       />
     );
   }

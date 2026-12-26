@@ -8,5 +8,5 @@ test.use({ colorScheme: "dark" });
 
 test("componi/vuoto-scuro: il foglio vuoto, la colonna dei fogli e il pannello", async ({ page, browser }) => {
   await openCompose(page);
-  await expectComposeParts(page, browser, "vuoto-scuro", ["bar", "strip", "stage", "panel"]);
+  await expectComposeParts(page, browser, "vuoto-scuro", ["bar", "nav", "strip", "stage", "panel"]);
 });

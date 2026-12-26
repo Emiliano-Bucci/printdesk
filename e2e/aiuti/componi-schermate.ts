@@ -1,7 +1,7 @@
 // Le schermate del foglio da comporre, da un foglio nuovo già aperto: le stesse per la leggibilità e le transizioni.
 import type { Page } from "@playwright/test";
 import { expect, makePdf } from "../fixtures";
-import { addButton, addFrom, composeInput, composePanel, documentsDialog, expectDrawn, openScan, pagesDialog, PHOTO, placePhoto, putOnGlass, scanDialog, scanNow, sheetStrip, sheetThumbs, theSheet } from "./componi";
+import { addButton, addFrom, composeInput, composePanel, documentsDialog, elementAction, expectDrawn, openScan, pagesDialog, PHOTO, placePhoto, putOnGlass, scanDialog, scanNow, sheetStrip, sheetThumbs, theSheet } from "./componi";
 
 export async function openAddMenu(page: Page) {
   await addButton(page).click();
@@ -19,14 +19,13 @@ export async function turnPhoto(page: Page) {
   await expect(composePanel(page).getByRole("button", { name: "Raddrizza" })).toBeVisible();
 }
 
-export const cropTool = (page: Page) => page.getByRole("toolbar", { name: "Il foglio" }).getByRole("button", { name: "Ritaglia", exact: true });
 /** Una maniglia della cornice: da che parte sta sulla pagina non girata, per esempio "1,0" il lato a destra */
 export const cropHandle = (page: Page, at: string) => page.locator(`[data-crop-handle="${at}"]`);
 
 /** Le tavole ritaglia e ritagliata: della foto restano 110 × 80 mm, 15 mm più a destra; `applied`: il ritaglio è applicato */
 export async function cropPhoto(page: Page, applied = false) {
   await choosePhoto(page);
-  await cropTool(page).click();
+  await elementAction(page, "Ritaglia");
   for (const [label, value] of [["Larghezza", "135"], ["Altezza", "80"]]) {
     const field = composePanel(page).getByLabel(new RegExp(`^${label},`));
     await field.fill(value);

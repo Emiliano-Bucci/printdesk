@@ -139,33 +139,28 @@ test("ricerca: indirizzo che non risponde", async ({ page }) => {
   await expect(sections(page)).toHaveCount(0);
 });
 
-// T10/AC4: dalla stampante salvata alla ricerca, e di nuovo indietro
-test("ricerca: torna alla stampante di prima", async ({ page }) => {
+// La ricerca a tutto schermo solo senza stampanti: al primo avvio, o tolta l'ultima
+test("ricerca: tolta l'unica stampante si riparte da qui", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await goTo(page, "Stampante");
-  await page.getByRole("main").getByRole("button", { name: "Cambia stampante" }).click();
+  await goTo(page, "Stampanti");
+  await page.getByRole("button", { name: "Togli OfficeJet 3830" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Togli", exact: true }).click();
 
-  // La Ricerca di T10, con la sua via d'uscita
   await expect(searchTitle(page, "Ho trovato 1 stampante")).toBeVisible();
-  const back = page.getByRole("button", { name: "Torna alla stampante di prima" });
-  await expect(back).toBeVisible();
-  await back.click();
-
-  await expect(searchTitle(page, "Ho trovato 1 stampante")).toHaveCount(0);
+  await expect(sections(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Torna alla stampante di prima" })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("printdesk.printer"))).toBeNull();
+  await useThis(page).click();
   await expect(zoneWord(page)).toHaveText("Pronta");
-  await expect(sections(page).first()).toBeVisible();
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("printdesk.printer") ?? "null"));
-  expect(saved.target.host).toBe("192.168.1.20");
 });
 
-test("con la ricerca aperta ⌘O e il trascinamento non fanno niente", async ({ page }) => {
+test("con «Aggiungi stampante» aperta ⌘O e il trascinamento non fanno niente", async ({ page }) => {
   await openApp(page);
   await expect(zoneWord(page)).toHaveText("Pronta");
-  // «Cambia stampante» sta nella pagina Stampante (T6: il blocco di stato non c'è più)
-  await goTo(page, "Stampante");
-  await page.getByRole("main").getByRole("button", { name: "Cambia stampante" }).click();
-  await expect(sections(page)).toHaveCount(0);
+  await goTo(page, "Stampanti");
+  await page.getByRole("main").getByRole("button", { name: "Aggiungi stampante" }).click();
+  await expect(page.getByRole("dialog", { name: "Aggiungi stampante" })).toBeVisible();
 
   const choosers = countChoosers(page);
   await page.keyboard.press("Meta+O");

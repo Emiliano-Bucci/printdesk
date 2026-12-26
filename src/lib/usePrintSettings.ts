@@ -99,6 +99,13 @@ export function usePrintSettings(
   // La scelta «Senza bordi» in attesa delle carte: niente cambia finché non arrivano
   const [asking, setAsking] = useState(false);
   const [news, setNews] = useState<BorderlessNews | null>(null);
+  // Un'altra stampante: la domanda era per quella di prima, e anche la risposta
+  const [askedOf, setAskedOf] = useState(borderless.printer);
+  if (askedOf !== borderless.printer) {
+    setAskedOf(borderless.printer);
+    setAsking(false);
+    setNews(null);
+  }
   const [kept, setKept] = useState<{ subject: unknown; keys: ReadonlySet<keyof PrintSettings> } | null>(null);
 
   const borderlessOk = !!settings && !!choices && canBorderless(settings, choices);

@@ -6,7 +6,7 @@ import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDO
 
 const BOARD = "cp/scrivania-nonrisponde-scuro";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
-const REGION = { x: 0, y: 0, width: 1120, height: 470 };
+const REGION = { x: 0, y: 0, width: 1120, height: 446 };
 /** 10.33 a Roma: l'ultimo contatto salvato da openApp è alle 10.32 */
 const NOW = Date.parse("2026-12-15T10:33:00+01:00");
 

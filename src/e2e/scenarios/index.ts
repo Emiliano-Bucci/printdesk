@@ -15,6 +15,7 @@ import { PRINT_SCENARIOS } from "./print";
 import { PRINTER_SCENARIOS } from "./printer";
 import { SCAN_SCENARIOS } from "./scan";
 import type { Scenario } from "./scenario";
+import { STAMPANTI_SCENARIOS } from "./stampanti";
 
 export { ARCHIVE, ARCHIVE_24, PRINTS, PRINTS_NOW, SCAN_NOW } from "./archive";
 export { MB, SPACE_PRINTS, SPACE_SCAN } from "./archive";
@@ -39,6 +40,7 @@ export const SCENARIOS = {
   ...CP_SCANSIONE_SCENARIOS,
   ...CP_DOCUMENTI_SCENARIOS,
   ...CP_STAMPANTE_SCENARIOS,
+  ...STAMPANTI_SCENARIOS,
 } satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

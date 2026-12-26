@@ -45,7 +45,7 @@ async function openPrinter(page: Page, scenario: ScenarioName = "stampante-detta
   await openApp(page, { scenario });
   // La prima lettura è arrivata: negli scenari in risparmio energetico la pillola dice «A riposo»
   await expect(zoneWord(page)).not.toHaveText("Un attimo");
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   // Il titolo dello stato (T20): «A riposo» negli scenari in risparmio energetico
   await expect(page.getByRole("main").getByRole("heading", { name: /^(Pronta|A riposo)$/ })).toBeVisible();
 }
@@ -98,7 +98,7 @@ test("pulizia: prima la conferma con l'inchiostro, poi in corso, e gli altri asp
 
   // Tornando sulla pagina si vede ancora
   await goTo(page, "Documenti");
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   await expect(maintenanceRow(page, "Pulisci le testine")).toContainText("In corso: al massimo 3 minuti");
 
   // Intanto la scansione aspetta, e dice perché: nel pannello dell'editor in modalità scansione
@@ -165,7 +165,7 @@ test("durante una stampa i comandi sono spenti, e dicono perché", async ({ page
   await holdJobs(page, true);
   await printButton(page).click();
   await expect(firstSheetWaiting(page)).toBeVisible({ timeout: 10_000 });
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   for (const name of ["Pulisci le testine", "Allinea le cartucce", "Stampa una pagina di prova"]) {
     await expect(row(page, name)).toBeDisabled();
     await expect(row(page, name)).toContainText("Non durante una stampa");
@@ -227,7 +227,7 @@ test("senza risposta, fino alla fine del suo tempo la scansione aspetta; poi la 
   await scanButton(page).click();
   await expect(statusLine(page)).toHaveText("La stampante sta facendo la manutenzione: la scansione può partire quando ha finito.");
 
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   await page.clock.fastForward(151_000);
   await expect(result(page)).toContainText("Se è partito, dovrebbe aver finito: guarda se è uscito un foglio dalla stampante.");
   await expect(row(page, "Pulisci le testine")).toBeEnabled();
@@ -243,7 +243,7 @@ test("una scansione lasciata a metà nell'editor si ferma: tornati sulla pagina 
   await scanButton(page).click();
   // La parola della pillola (T6: lo stato è nella pillola)
   await expect(zoneWord(page)).toHaveText("In scansione");
-  await goTo(page, "Stampante");
+  await goTo(page, "Stampanti");
   await expect.poll(() => page.evaluate(() => window.__e2e.calls.filter((c) => c.cmd === "cancel_scan").length)).toBe(1);
   await holdJobs(page, false);
   for (const name of ["Pulisci le testine", "Allinea le cartucce", "Stampa una pagina di prova"]) {
@@ -298,21 +298,21 @@ test("stampante: stato e inchiostro", async ({ page }) => {
   await expect(printerTitle(page, "Pronta")).toBeVisible();
   await expect(main.getByText("Carta A4 nel vassoio, sportelli chiusi.", { exact: true })).toBeVisible();
 
-  // Le cartucce grandi (la tavola: 92 × 150 px), con percentuale, parola e pagine stimate
+  // Le cartucce grandi (la tavola: 58 × 94 px), con percentuale, parola e pagine stimate
   for (const [ink, level] of [
     ["Nero", 80],
     ["Colore", 12],
   ] as const) {
     await expect(cartridge(page, ink, level)).toBeVisible();
-    expect((await cartridge(page, ink, level).boundingBox())!.height, `la cartuccia ${ink} è grande`).toBeGreaterThanOrEqual(140);
+    expect((await cartridge(page, ink, level).boundingBox())!.height, `la cartuccia ${ink} è grande`).toBeGreaterThanOrEqual(90);
     await expect(main.getByText(`${level}%`, { exact: true })).toBeVisible();
     await expect(main.getByText(ink, { exact: true })).toBeVisible();
   }
   // Il nero, sopra la linea del 20%: le pagine stimate; il colore, sotto: «In esaurimento»
-  await expect(main.getByText(/^circa \d+ pagine$/)).toHaveCount(1);
+  await expect(main.getByText(/^≈ \d+ pagine$/)).toHaveCount(1);
   await expect(main.getByText("In esaurimento", { exact: true })).toBeVisible();
   await expect(
-    main.getByText("La linea tratteggiata è il 20%: lì ti avvisiamo. Le pagine sono una stima sulla resa delle cartucce HP 302.", { exact: true }),
+    main.getByText("Cartucce HP 302. Le pagine sono una stima sulla loro resa; la linea tratteggiata è il 20%: lì ti avvisiamo.", { exact: true }),
   ).toBeVisible();
 
   // Tutto questo sta a sinistra degli elenchi
@@ -356,9 +356,8 @@ test("stampante: elenchi", async ({ page }) => {
   const link = printerList(page, "Collegamento");
   await expect(link.getByText("Wi-Fi di casa, 192.168.1.20", { exact: true })).toBeVisible();
   await expect(link.getByText("Ultimo contatto adesso", { exact: true })).toBeVisible();
-  await expect(link.getByRole("button", { name: "Cambia stampante", exact: true })).toBeEnabled();
-  // «Cambia stampante» una volta sola in tutta la finestra
-  await expect(page.getByRole("button", { name: "Cambia stampante" })).toHaveCount(1);
+  // Si cambia dall'elenco a sinistra, non da qui
+  await expect(page.getByRole("button", { name: "Cambia stampante" })).toHaveCount(0);
   // Dettagli tecnici: una riga chiusa, con il sottotitolo
   await expect(technicalRow(page)).toBeVisible();
   await expect(technicalRow(page)).toHaveAttribute("aria-expanded", "false");

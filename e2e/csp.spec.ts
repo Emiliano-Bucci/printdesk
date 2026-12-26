@@ -157,8 +157,9 @@ test("la CSP è attiva: una richiesta verso internet viene bloccata", async ({ p
     }
   });
   expect(blocked).toBe(true);
-  const violations = await page.evaluate(() => (window as unknown as CspWindow).__violations);
-  expect(violations.some((v) => v.includes("connect-src") && v.includes("example.com"))).toBe(true);
+  // L'evento della violazione può arrivare un attimo dopo il rifiuto di fetch
+  const reported = () => page.evaluate(() => (window as unknown as CspWindow).__violations);
+  await expect.poll(async () => (await reported()).some((v) => v.includes("connect-src") && v.includes("example.com"))).toBe(true);
 });
 
 test("la favicon c'è nel build, in SVG e in ICO", async ({ page, request }) => {

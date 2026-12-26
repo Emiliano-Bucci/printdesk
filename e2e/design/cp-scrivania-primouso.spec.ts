@@ -4,7 +4,7 @@
 // (e2e/aiuti/design.ts).
 //
 // La regione del catalogo (docs/design/catalogo/scrivania.md, «Al primo uso,
-// senza recenti») è 0,0,1120,376: barra laterale, barra del titolo con la
+// senza recenti») è 0,0,1120,410: barra laterale, barra del titolo con la
 // pillola, le tre azioni e l'intestazione «Recenti» senza «Tutti i
 // documenti». Si confronta intera, con la tolleranza dell'AC.
 //
@@ -16,7 +16,7 @@ import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDO
 
 const BOARD = "cp/scrivania-primouso";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
-const REGION = { x: 0, y: 0, width: 1120, height: 376 };
+const REGION = { x: 0, y: 0, width: 1120, height: 410 };
 
 test("cp/scrivania-primouso: al primo uso, senza recenti", async ({ page, browser }) => {
   const board = await boardParts(browser, BOARD, DESK_ACTIONS);

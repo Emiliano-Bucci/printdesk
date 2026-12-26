@@ -244,72 +244,72 @@
     "impronta": "1dd305479407de"
   },
   "scrivania-cartafinita-scuro.html": {
-    "elementi": 676,
-    "impronta": "15d157973583a4"
+    "elementi": 746,
+    "impronta": "10a0996c629b64"
   },
   "scrivania-cartafinita.html": {
-    "elementi": 673,
-    "impronta": "016e5e2c97f0d8"
+    "elementi": 740,
+    "impronta": "0ac56323432246"
   },
   "scrivania-inchiostro-scuro.html": {
-    "elementi": 689,
-    "impronta": "0b1975ad4029b6"
+    "elementi": 756,
+    "impronta": "1ec61cfaa3c0a7"
   },
   "scrivania-inchiostro.html": {
-    "elementi": 686,
-    "impronta": "157df999d30306"
+    "elementi": 753,
+    "impronta": "13900b6a3816c3"
   },
   "scrivania-instampa-scuro.html": {
-    "elementi": 734,
-    "impronta": "1ea5af0803cbdb"
+    "elementi": 830,
+    "impronta": "058a7e9a64c514"
   },
   "scrivania-instampa.html": {
-    "elementi": 731,
-    "impronta": "0115ad06c580e3"
+    "elementi": 824,
+    "impronta": "19ecfedfe7a0ee"
   },
   "scrivania-nonrisponde-scuro.html": {
-    "elementi": 685,
-    "impronta": "0602d684265ad4"
+    "elementi": 702,
+    "impronta": "07ab3c3141a121"
   },
   "scrivania-nonrisponde.html": {
-    "elementi": 682,
-    "impronta": "13804f8ace2d69"
+    "elementi": 699,
+    "impronta": "1af04d25e76190"
   },
   "scrivania-nuovoindirizzo-scuro.html": {
-    "elementi": 685,
-    "impronta": "01160448e04077"
+    "elementi": 702,
+    "impronta": "1cb86c3313daa3"
   },
   "scrivania-nuovoindirizzo.html": {
-    "elementi": 682,
-    "impronta": "19d702294b9cce"
+    "elementi": 699,
+    "impronta": "0b701d5256fe10"
   },
   "scrivania-primouso-scuro.html": {
-    "elementi": 431,
-    "impronta": "0077fa570b6a4c"
+    "elementi": 498,
+    "impronta": "00c9068e3f4b2f"
   },
   "scrivania-primouso.html": {
-    "elementi": 428,
-    "impronta": "13025740b80743"
+    "elementi": 495,
+    "impronta": "163879869c571d"
   },
   "scrivania-ripresa-scuro.html": {
-    "elementi": 697,
-    "impronta": "0af8d893c38113"
+    "elementi": 764,
+    "impronta": "1394059e69103a"
   },
   "scrivania-ripresa.html": {
-    "elementi": 694,
-    "impronta": "08a4c9024c764c"
+    "elementi": 761,
+    "impronta": "1f1bcff705f47e"
   },
   "scrivania-scura.html": {
-    "elementi": 678,
-    "impronta": "14bf5ef7cf958b"
+    "elementi": 745,
+    "impronta": "05b27e931ada91"
   },
   "scrivania-stato-scuro.html": {
-    "elementi": 716,
-    "impronta": "01c2caaab941ff"
+    "elementi": 809,
+    "impronta": "0f6e438439c76a"
   },
   "scrivania-stato.html": {
-    "elementi": 713,
-    "impronta": "039f6e09dcf677"
+    "elementi": 806,
+    "impronta": "103db9f3e69def"
   },
   "scrivania-trascina-scuro.html": {
     "elementi": 690,
@@ -320,8 +320,8 @@
     "impronta": "114d33ae828cb1"
   },
   "scrivania.html": {
-    "elementi": 675,
-    "impronta": "1b0bfda1caaa25"
+    "elementi": 742,
+    "impronta": "0b55727c2cd57d"
   },
   "sistema-scuro.html": {
     "elementi": 413,
@@ -332,52 +332,52 @@
     "impronta": "1ba0aa4d75b6dc"
   },
   "stampante-dettagli-scuro.html": {
-    "elementi": 354,
-    "impronta": "0362e764b225f6"
+    "elementi": 414,
+    "impronta": "138d0adc983ea3"
   },
   "stampante-dettagli.html": {
-    "elementi": 351,
-    "impronta": "02b16340ec0a50"
+    "elementi": 411,
+    "impronta": "1573b02f6405c9"
   },
   "stampante-nonrisponde-scuro.html": {
-    "elementi": 224,
-    "impronta": "0491adac94a2be"
+    "elementi": 286,
+    "impronta": "1ed8108dd62e35"
   },
   "stampante-nonrisponde.html": {
-    "elementi": 221,
-    "impronta": "0d5238f82736e4"
+    "elementi": 283,
+    "impronta": "009c8ad6c4cae9"
   },
   "stampante-pulizia-scuro.html": {
-    "elementi": 333,
-    "impronta": "10890b4d6b31ae"
+    "elementi": 393,
+    "impronta": "027de466b2153a"
   },
   "stampante-pulizia.html": {
-    "elementi": 330,
-    "impronta": "1e78a024042fdd"
+    "elementi": 390,
+    "impronta": "0eb2945ea96dbb"
   },
   "stampante-puliziaincorso-scuro.html": {
-    "elementi": 331,
-    "impronta": "0efd8beaaa4af2"
+    "elementi": 391,
+    "impronta": "082e8f05642a0c"
   },
   "stampante-puliziaincorso.html": {
-    "elementi": 328,
-    "impronta": "1b3c836ffb6096"
+    "elementi": 388,
+    "impronta": "15fa7b07e1cdf5"
   },
   "stampante-riposo-scuro.html": {
-    "elementi": 327,
-    "impronta": "09cea76daf838e"
+    "elementi": 387,
+    "impronta": "1c61b0e86b1427"
   },
   "stampante-riposo.html": {
-    "elementi": 324,
-    "impronta": "191dc38941df33"
+    "elementi": 384,
+    "impronta": "1e43f10439776f"
   },
   "stampante-scuro.html": {
-    "elementi": 327,
-    "impronta": "09cea76daf838e"
+    "elementi": 387,
+    "impronta": "1c61b0e86b1427"
   },
   "stampante.html": {
-    "elementi": 324,
-    "impronta": "191dc38941df33"
+    "elementi": 384,
+    "impronta": "1e43f10439776f"
   },
   "stati-scuro.html": {
     "elementi": 486,

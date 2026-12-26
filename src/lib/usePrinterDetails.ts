@@ -2,7 +2,7 @@
 // è aperta, e fa partire i comandi (pulizia, allineamento, pagina di prova).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { asCommandError, printerDetails, runMaintenance, type CommandError, type MaintenanceCommand, type PrinterDetails } from "../api";
-import type { SavedPrinter } from "./storage";
+import { printerKey, type SavedPrinter } from "./storage";
 import { usePoll } from "./usePoll";
 
 // Nelle prove e2e il tempo scorre dieci volte più in fretta
@@ -47,9 +47,21 @@ export function usePrinterDetails(printer: SavedPrinter, active: boolean): Print
   const [failed, setFailed] = useState(false);
   const [run, setRun] = useState<MaintenanceRun | null>(null);
   const [starting, setStarting] = useState<MaintenanceCommand | null>(null);
+  // Un'altra stampante: i suoi dettagli sono da leggere, e la manutenzione di prima non è sua
+  const id = printerKey(printer);
+  const [shownFor, setShownFor] = useState(id);
+  if (shownFor !== id) {
+    setShownFor(id);
+    setDetails(null);
+    setFailed(false);
+    setRun(null);
+    setStarting(null);
+  }
+  const idRef = useRef(id);
+  idRef.current = id;
   const alive = useRef(true);
   // Lo stato arriva al render dopo: due clic nello stesso giro manderebbero due comandi
-  const startingRef = useRef(false);
+  const startingRef = useRef<string | null>(null);
   const targetRef = useRef(printer.target);
   targetRef.current = printer.target;
 
@@ -60,33 +72,36 @@ export function usePrinterDetails(printer: SavedPrinter, active: boolean): Print
     };
   }, []);
 
+  // Con `id` fra le dipendenze un'altra stampante fa ripartire il giro
   const read = useCallback(async (manual: boolean) => {
+    const current = () => alive.current && idRef.current === id;
     try {
       const d = await printerDetails(targetRef.current, manual);
-      if (alive.current) {
+      if (current()) {
         setDetails(d);
         setFailed(false);
       }
     } catch (e) {
       // Restano i dettagli di prima; maintenance.rs dice quando riprovare
-      if (alive.current) setFailed(true);
+      if (current()) setFailed(true);
       const err = asCommandError(e);
       if (err.retryInMs) return Math.max(err.retryInMs, DETAILS_MS);
     }
-  }, []);
+  }, [id]);
   const poll = usePoll(read, DETAILS_MS, active);
 
   const start = useCallback(
     async (command: MaintenanceCommand) => {
-      if (startingRef.current) return;
-      startingRef.current = true;
+      if (startingRef.current === id) return;
+      startingRef.current = id;
       setStarting(command);
+      const current = () => alive.current && idRef.current === id;
       try {
         const busyMs = await runMaintenance(targetRef.current, command);
         const now = Date.now();
-        if (alive.current) setRun({ command, phase: "running", since: now, until: now + busyMs, error: null });
+        if (current()) setRun({ command, phase: "running", since: now, until: now + busyMs, error: null });
       } catch (e) {
-        if (!alive.current) return;
+        if (!current()) return;
         const err = asCommandError(e);
         setRun(
           err.kind === "unsure"
@@ -94,11 +109,11 @@ export function usePrinterDetails(printer: SavedPrinter, active: boolean): Print
             : { command, phase: "failed", since: 0, until: 0, error: err },
         );
       } finally {
-        startingRef.current = false;
-        if (alive.current) setStarting(null);
+        if (startingRef.current === id) startingRef.current = null;
+        if (current()) setStarting(null);
       }
     },
-    [],
+    [id],
   );
 
   // Passato il tempo del comando, la stampante torna libera

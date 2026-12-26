@@ -1,28 +1,30 @@
 // Stampante (tavole cp/stampante.html, -dettagli, -riposo e -nonrisponde): a
-// sinistra il modello, lo stato come titolo con il pallino e la frase, le
+// sinistra le stampanti ricordate (tavola stampanti/pagina.html), lo stato come titolo con il pallino e la frase, le
 // cartucce grandi con la linea del 20% e la nota sulla stima. A destra
 // gli elenchi Manutenzione, Energia, Collegamento (con i dettagli tecnici richiudibili) e Dalle altre app; quando la stampante
 // non risponde, al loro posto «Proviamo a ritrovarla» (Trouble) e le cartucce
 // dell'ultimo contatto sbiadite. Pagine, firmware, rete e stand-by arrivano da
 // maintenance.rs (usePrinterDetails).
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ChevronDown, CircleAlert, ExternalLink, Info, Wifi } from "lucide-react";
-import { useId, useState } from "react";
+import { ChevronDown, CircleAlert, ExternalLink, Info, Pencil, Plus, Wifi, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, type Ref } from "react";
 import { css, cva } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { Endpoint, PrinterStatus } from "../api";
+import { ActivePrinter, OtherPrinters, printerCard, type SwitcherProps } from "../components/PrinterSwitcher";
+import { Question } from "../components/Question";
 import { Unfold } from "../components/Reveal";
 import { TRICOLOR } from "../components/StatusPill";
-import { formatContact, inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
+import { formatContact, inkPages, inkYield, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import { networkText, readValue, thousandsText } from "../lib/details";
-import type { SavedPrinter } from "../lib/storage";
+import { PRINTER_NAME_MAX, printerKey, printerModel, printerName, type SavedPrinter } from "../lib/storage";
 import type { PrinterDetailsState } from "../lib/usePrinterDetails";
 import type { PrinterStatusState } from "../lib/usePrinterStatus";
 import { webPanelUrl } from "../lib/webPanel";
 import { minutesLeft } from "../lib/maintenanceTime";
 import { MAINTENANCE_WORD, type PillTone, type StatusView } from "../lib/statusView";
-import { Pill, Spinner } from "../ui";
-import { ghost, ghostRaw, PrinterList, row, rowHint, rowIcon, rowRaw, rowText, rowTitle } from "./printer/list";
+import { boardGhostRaw, fieldRaw, Pill, Spinner } from "../ui";
+import { button, ghostRaw, PrinterList, row, rowHint, rowIcon, rowRaw, rowText, rowTitle } from "./printer/list";
 import { Maintenance } from "./printer/Maintenance";
 import { PdfService } from "./printer/PdfService";
 import { PowerSettings } from "./printer/PowerSettings";
@@ -33,6 +35,12 @@ interface Props {
   state: PrinterStatusState;
   /** Le stesse parole della pillola */
   view: StatusView;
+  /** L'elenco delle stampanti, lo stesso della pillola */
+  switcher: SwitcherProps;
+  onRename: (name: string) => void;
+  onForget: () => void;
+  /** C'è una sua stampa da riprendere: togliendola si perde */
+  resumable: boolean;
   onScan: () => void;
   /** Assente durante una stampa o una scansione */
   onSearch?: () => void;
@@ -46,9 +54,11 @@ interface Props {
 /** La frase sotto «A riposo» (tavola cp/stampante-riposo.html) */
 const ASLEEP = "Si sveglia da sola alla prossima stampa: ci mette qualche secondo in più.";
 
-export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual, locked, details, now: clock }: Props) {
+export function PrinterScreen({ printer, state, view, switcher, onRename, onForget, resumable, onScan, onSearch, onManual, locked, details, now: clock }: Props) {
   const silent = isSilent(state);
-  const last = state.status ?? state.lastGood;
+  // Cambiata o tolta la stampante il pulsante premuto se ne va: il fuoco va al titolo dell'elenco
+  const listTitle = useRef<HTMLHeadingElement>(null);
+  const toList = () => listTitle.current?.focus({ preventScroll: true });
   const d = details.details;
   const network = readValue(d?.network);
   const networkName = network ? networkText(network) : null;
@@ -70,12 +80,18 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
   return (
     <main className={page}>
       <div className={left}>
+        <Mine
+          title={listTitle}
+          switcher={{
+            ...switcher,
+            onUse: (p) => {
+              switcher.onUse(p);
+              toList();
+            },
+          }}
+        />
         <div>
-          {/* Il modello senza "series": "HP OfficeJet 3830" */}
-          <span data-selectable className={css({ fontSize: "13px", fontWeight: 600, color: "muted" })}>
-            {last?.model?.replace(/ series$/, "") ?? printer.label}
-          </span>
-          <div className={css({ display: "flex", alignItems: "center", gap: "10px", mt: "4px" })}>
+          <div className={css({ display: "flex", alignItems: "center", gap: "10px" })}>
             <span aria-hidden="true" className={dot({ tone: care ? "busy" : titleTone(view) })} />
             <h2 className={title}>
               {word}
@@ -95,16 +111,24 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
         </div>
         {view.inks.length > 0 && (
           <>
-            <div className={css({ display: "flex", flexDirection: "column", gap: "20px" })}>
+            <div className={css({ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" })}>
               {view.inks.map((ink) => (
                 <InkBlock key={ink.label} ink={ink} stale={view.stale} />
               ))}
             </div>
             <p className={css({ m: 0, fontSize: "13px", color: "muted" })}>
-              La linea tratteggiata è il {LOW_INK_PERCENT}%: lì ti avvisiamo. Le pagine sono una stima sulla resa delle cartucce HP 302.
+              {inkYield(view.inks)}; la linea tratteggiata è il {LOW_INK_PERCENT}%: lì ti avvisiamo.
             </p>
           </>
         )}
+        <Own key={printerKey(printer)} printer={printer} last={switcher.others.length === 0} onRename={onRename}
+          resumable={resumable}
+          onForget={() => {
+            onForget();
+            toList();
+          }}
+          locked={locked}
+        />
       </div>
 
       <div className={right}>
@@ -115,7 +139,7 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
             <Unfold open={hasAlerts(state)} gap={20}>
               <AlertTrouble state={state} />
             </Unfold>
-            <Maintenance details={details} locked={locked} now={now} />
+            <Maintenance key={printerKey(printer)} details={details} locked={locked} now={now} />
             <PowerSettings details={d} failed={details.failed} webPanel={webPanel} />
             <Connection
               printer={printer}
@@ -123,8 +147,6 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
               network={networkName}
               details={details}
               webPanel={webPanel}
-              onSearch={onSearch}
-              locked={locked}
             />
             <PdfService />
           </>
@@ -133,6 +155,132 @@ export function PrinterScreen({ printer, state, view, onScan, onSearch, onManual
     </main>
   );
 }
+
+/** Le stampanti ricordate: quella in uso, le altre, e «Aggiungi» */
+function Mine({ switcher, title }: { switcher: SwitcherProps; title: Ref<HTMLHeadingElement> }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id}>
+      <div className={css({ display: "flex", alignItems: "center", justifyContent: "space-between", mb: "6px" })}>
+        <h3 ref={title} id={id} tabIndex={-1} className={css({ outline: "none", m: 0, fontSize: "15px", fontWeight: 650, letterSpacing: "-.005em" })}>
+          Le tue stampanti
+        </h3>
+        <button type="button" tabIndex={0} aria-label="Aggiungi stampante" className={addAction} onClick={switcher.onAdd} disabled={!!switcher.locked} title={switcher.locked}>
+          <Plus size={16} strokeWidth={2} aria-hidden="true" />
+          Aggiungi
+        </button>
+      </div>
+      <ul className={printerCard}>
+        <ActivePrinter active={switcher.active} pill={switcher.pill} />
+        <OtherPrinters others={switcher.others} onUse={switcher.onUse} locked={switcher.locked} />
+      </ul>
+    </section>
+  );
+}
+
+/** Il nome di quella in uso, e toglierla dall'elenco */
+function Own({
+  printer,
+  last,
+  resumable,
+  onRename,
+  onForget,
+  locked,
+}: {
+  printer: SavedPrinter;
+  last: boolean;
+  resumable: boolean;
+  onRename: (name: string) => void;
+  onForget: () => void;
+  locked?: string;
+}) {
+  const name = printerName(printer);
+  const [value, setValue] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const renaming = value !== null;
+  // Il campo si apre con il nome già scelto; chiuso, il fuoco torna al pulsante
+  const wasRenaming = useRef(false);
+  useEffect(() => {
+    if (renaming) field.current?.select();
+    else if (wasRenaming.current) renameButton.current?.focus({ preventScroll: true });
+    wasRenaming.current = renaming;
+  }, [renaming]);
+  // Un lavoro partito nel frattempo: non si toglie più
+  useEffect(() => {
+    if (locked) setAsking(false);
+  }, [locked]);
+
+  if (renaming) {
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onRename(value);
+          setValue(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          setValue(null);
+        }}
+      >
+        <input
+          ref={field}
+          type="text"
+          aria-label="Nome della stampante"
+          placeholder={printerModel(printer)}
+          value={value}
+          maxLength={PRINTER_NAME_MAX}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => setValue(e.target.value)}
+          className={css(fieldRaw, { w: "100%", h: "38px", px: "12px", fontSize: "15px" })}
+        />
+        <div className={css({ display: "flex", gap: "8px", mt: "8px" })}>
+          <button type="submit" tabIndex={0} className={button}>
+            Salva
+          </button>
+          <button type="button" tabIndex={0} className={smallAction} onClick={() => setValue(null)}>
+            Annulla
+          </button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <div className={css({ position: "relative", display: "flex", gap: "18px", m: "-4px 0 0 -6px" })}>
+      <button ref={renameButton} type="button" tabIndex={0} title={`Rinomina ${name}`} className={smallAction} onClick={() => setValue(printer.name ?? "")}>
+        <Pencil size={15} strokeWidth={2} aria-hidden="true" className={css({ flexShrink: 0 })} />
+        <span className={css({ minW: 0, overflow: "hidden", textOverflow: "ellipsis" })}>Rinomina {name}</span>
+      </button>
+      <button ref={removeButton} type="button" tabIndex={0} aria-label={`Togli ${name}`} className={smallAction} style={{ flexShrink: 0 }} onClick={() => setAsking(true)} disabled={!!locked} title={locked}>
+        <X size={15} strokeWidth={2} aria-hidden="true" />
+        Togli
+      </button>
+      <Question
+        open={asking}
+        title={`Togliere ${name}?`}
+        text={`${last ? "È l'unica: per stampare ne sceglierai un'altra. I documenti salvati restano." : "Si passa a un'altra delle tue. Puoi riaggiungerla quando vuoi."}${resumable ? " La stampa rimasta a metà non si potrà più riprendere." : ""}`}
+        confirm="Togli"
+        onCancel={() => {
+          setAsking(false);
+          removeButton.current?.focus({ preventScroll: true });
+        }}
+        onConfirm={() => {
+          setAsking(false);
+          onForget();
+        }}
+        className={css({ bottom: "calc(100% + 8px)", left: "6px", zIndex: 2 })}
+      />
+    </div>
+  );
+}
+
+const smallAction = css(boardGhostRaw, { h: "30px", minH: "30px", px: "6px", minW: 0 });
+const addAction = css(boardGhostRaw, { h: "28px", minH: "28px", px: "6px" });
 
 /** Il colore del pallino del titolo: verde pronta, anche con l'inchiostro basso (lo dicono le cartucce) */
 function titleTone(view: StatusView): PillTone {
@@ -156,10 +304,10 @@ const page = css({
 const left = css({
   w: "380px",
   flexShrink: 0,
-  p: "28px 32px",
+  p: "24px 28px",
   display: "flex",
   flexDirection: "column",
-  gap: "22px",
+  gap: "20px",
   borderRight: "1px solid {colors.divider}",
   overflowY: "auto",
 });
@@ -201,7 +349,7 @@ function InkBlock({ ink, stale }: { ink: Ink; stale: boolean }) {
   const name = inkName(ink);
   const pages = inkPages(ink);
   return (
-    <div className={css({ display: "flex", alignItems: "flex-end", gap: "16px" })}>
+    <div className={css({ display: "flex", alignItems: "flex-end", gap: "12px", minW: 0 })}>
       <span
         role="img"
         aria-label={ink.level === null ? `${name}: livello sconosciuto` : `${name} al ${ink.level} per cento`}
@@ -219,11 +367,11 @@ function InkBlock({ ink, stale }: { ink: Ink; stale: boolean }) {
           style={{ bottom: `${LOW_INK_PERCENT}%` }}
         />
       </span>
-      <div className={css({ pb: "4px" })}>
-        <b className={css({ display: "block", fontSize: "40px", fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1, fontVariantNumeric: "tabular-nums" })}>
+      <div className={css({ minW: 0 })}>
+        <b className={css({ display: "block", fontSize: "26px", fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1, fontVariantNumeric: "tabular-nums" })}>
           {ink.level === null ? "—" : `${ink.level}%`}
         </b>
-        <b className={css({ display: "block", mt: "6px", fontSize: "15px", fontWeight: 700 })}>{name}</b>
+        <b className={css({ display: "block", mt: "5px", fontSize: "14px", fontWeight: 700 })}>{name}</b>
         {ink.low ? (
           <span className={css({ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12.5px", fontWeight: 550, color: "warningText" })}>
             <CircleAlert size={13} strokeWidth={2} aria-hidden="true" />
@@ -232,7 +380,7 @@ function InkBlock({ ink, stale }: { ink: Ink; stale: boolean }) {
         ) : (
           pages !== null && (
             <span className={css({ fontSize: "13px", color: "muted", fontVariantNumeric: "tabular-nums" })}>
-              {pages < 10 ? "meno di 10 pagine" : `circa ${pages} pagine`}
+              ≈ {pages} pagine
             </span>
           )
         )}
@@ -241,36 +389,32 @@ function InkBlock({ ink, stale }: { ink: Ink; stale: boolean }) {
   );
 }
 
-/** La cartuccia disegnata (`.cart` della tavola), alta 150 px */
+/** La cartuccia disegnata (`.cart` della tavola), alta 94 px */
 const cartridge = css({
   position: "relative",
   display: "block",
   flexShrink: 0,
-  w: "92px",
-  h: "150px",
-  borderRadius: "23px",
+  w: "58px",
+  h: "94px",
+  borderRadius: "15px",
   overflow: "hidden",
   bg: "cartridge.bg",
   boxShadow: "inset 0 0 0 1.5px {colors.ctl.lineHover}",
 });
 
-/** Rete, indirizzo e ultimo contatto, con «Cambia stampante»; sotto, chiusi, i dati per confrontare l'app con il pannello web */
+/** Rete, indirizzo e ultimo contatto; sotto, chiusi, i dati per confrontare l'app con il pannello web */
 function Connection({
   printer,
   state,
   network,
   details,
   webPanel,
-  onSearch,
-  locked,
 }: {
   printer: SavedPrinter;
   state: PrinterStatusState;
   network: string | null;
   details: PrinterDetailsState;
   webPanel: string | null;
-  onSearch?: () => void;
-  locked?: string;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -287,11 +431,6 @@ function Connection({
           </b>
           <span className={rowHint}>Ultimo contatto {contact}</span>
         </span>
-        {(onSearch || locked) && (
-          <button type="button" onClick={onSearch} disabled={!onSearch} title={onSearch ? undefined : locked} className={ghost}>
-            Cambia stampante
-          </button>
-        )}
       </li>
       <li>
         <button type="button" className={toggle} aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((o) => !o)}>

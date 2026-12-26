@@ -3,7 +3,7 @@
 // Riferimento: cp-scrivania.png qui accanto (e2e/aiuti/design.ts).
 //
 // La regione del catalogo (docs/design/catalogo/scrivania.md, «Con i
-// recenti») è 0,0,1120,376: barra laterale, barra del titolo con la pillola,
+// recenti») è 0,0,1120,410: barra laterale, barra del titolo con la pillola,
 // le tre azioni e l'intestazione «Recenti» con «Tutti i documenti». Lascia
 // fuori le miniature dei recenti, che l'app rende dai file. Si confronta
 // intera, con la tolleranza dell'AC.
@@ -18,7 +18,7 @@ import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDO
 
 const BOARD = "cp/scrivania";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
-const REGION = { x: 0, y: 0, width: 1120, height: 376 };
+const REGION = { x: 0, y: 0, width: 1120, height: 410 };
 
 test("cp/scrivania: pronta, con i recenti", async ({ page, browser }) => {
   const board = await boardParts(browser, BOARD, DESK_ACTIONS);

@@ -21,7 +21,7 @@ interface Props {
 const ITEMS: { id: Place; label: string; icon: LucideIcon }[] = [
   { id: "scrivania", label: "Scrivania", icon: House },
   { id: "documenti", label: "Documenti", icon: FolderOpen },
-  { id: "stampante", label: "Stampante", icon: Printer },
+  { id: "stampante", label: "Stampanti", icon: Printer },
 ];
 
 export function Sidebar({ current, go, documents }: Props) {
@@ -37,7 +37,7 @@ export function Sidebar({ current, go, documents }: Props) {
         color: "onPrussian",
         minH: 0,
         // In alto lo spazio per i pulsanti rosso/giallo/verde della finestra
-        p: "58px 12px 16px",
+        p: "var(--lights-top) 12px 16px",
       })}
     >
       {/* Da qui si trascina la finestra, come dalla barra del titolo accanto */}

@@ -27,7 +27,8 @@ const allDocuments = (page: Page) =>
     .getByRole("button", { name: "Tutti i documenti" })
     .or(recents(page).getByRole("link", { name: "Tutti i documenti" }));
 const reprintIn = (item: Locator) => item.getByRole("button", { name: /^Ristampa così/ });
-const editAndPrintIn = (item: Locator) => item.getByRole("button", { name: /^Modifica e stampa/ });
+/** I tre puntini: dentro ci sono Modifica e stampa, Mostra nel Finder ed Elimina */
+const moreIn = (item: Locator) => item.getByRole("button", { name: /^Azioni per/ });
 
 /**
  * Quanto si vede davvero un elemento: la sua opacità per quella di tutti i
@@ -143,9 +144,9 @@ test("scrivania: recenti", async ({ page }) => {
   // Via la riga di oggi
   await expect(section.getByText(/^Stampa · /)).toHaveCount(0);
 
-  // Ristampa così e Modifica e stampa si vedono senza il mouse sopra, accesi
+  // Ristampa così e i tre puntini si vedono senza il mouse sopra, accesi
   await page.mouse.move(0, 0);
-  for (const button of [reprintIn(relazione), editAndPrintIn(relazione)]) {
+  for (const button of [reprintIn(relazione), moreIn(relazione)]) {
     await expectShown(button);
     await expect(button).toBeEnabled();
   }
@@ -171,16 +172,13 @@ test("scrivania: recenti, spenti durante una stampa con il motivo", async ({ pag
   const relazione = recentItems(page).filter({ hasText: "relazione.pdf" });
   await expect(relazione).toHaveCount(1);
   await page.mouse.move(0, 0);
-  for (const button of [reprintIn(relazione), editAndPrintIn(relazione)]) {
-    await expectShown(button);
-    await expect(button).toBeDisabled();
-    await expect(button).toHaveAccessibleDescription(new RegExp(PRINTING));
-  }
+  await expectShown(reprintIn(relazione));
+  await expect(reprintIn(relazione)).toBeDisabled();
+  await expect(reprintIn(relazione)).toHaveAccessibleDescription(new RegExp(PRINTING));
 
   // Finita la stampa, si accendono
   await holdJobs(page, false);
   await expect(reprintIn(relazione)).toBeEnabled({ timeout: 20_000 });
-  await expect(editAndPrintIn(relazione)).toBeEnabled();
 });
 
 test("scrivania: primo uso", async ({ page }) => {

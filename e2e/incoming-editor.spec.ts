@@ -14,6 +14,7 @@ import {
   A4_300DPI,
   backend,
   editorTitle,
+  goTo,
   expect,
   makePdf,
   openApp,
@@ -26,7 +27,8 @@ import {
 } from "./fixtures";
 import { cropButton, cropHeading, cropPanel, cropSize, openCrop } from "./aiuti/ritaglio";
 import { editorClose } from "./aiuti/editor";
-import { firstSheetWaiting } from "./aiuti/stampa";
+import { CASA, remember, STUDIO } from "./aiuti/stampanti";
+import { firstSheetWaiting, rejectSheet, runTitle } from "./aiuti/stampa";
 
 // ——— I file che arrivano ———
 
@@ -308,4 +310,22 @@ test("arrivo-dopo-il-salvataggio: finché il ritaglio non è salvato il document
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
   await expect(notice(page)).toBeVisible();
   await expect(editorTitle(page, BOLLETTA)).toHaveCount(0);
+});
+
+// Con la stampante tolta se ne va anche il documento tenuto per riprendere: il suo ritaglio non ferma più chi arriva
+test("arrivo-dopo-aver-tolto-la-stampante: scartata la stampa a metà, il documento arrivato si apre", async ({ page }) => {
+  await remember(page, CASA, STUDIO);
+  await openPrint(page, { scenario: "stampanti-tre", savedPrinter: false });
+  await cropSquare(page);
+  await rejectSheet(page, 2);
+  await printButton(page).click();
+  await expect(runTitle(page, "Stampa non riuscita")).toBeVisible({ timeout: 15_000 });
+  await editorClose(page).click();
+  await goTo(page, "Stampanti");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: /^Togli / }).click();
+  await expect(main.getByRole("alertdialog")).toContainText("La stampa rimasta a metà non si potrà più riprendere.");
+  await main.getByRole("alertdialog").getByRole("button", { name: "Togli", exact: true }).click();
+  await deliver(page, [bolletta()]);
+  await expectArrivedOpened(page);
 });

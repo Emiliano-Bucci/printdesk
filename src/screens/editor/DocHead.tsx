@@ -47,8 +47,9 @@ export function DocHead({
           </div>
         </div>
       </div>
+      {/* Su due righe: fra la pillola e la versione c'è poco posto */}
       {printing && (
-        <span className={css({ ml: "auto", fontSize: "13px", color: "muted", flexShrink: 0 })}>La stampa continua anche se torni alla Scrivania</span>
+        <span className={css({ ml: "auto", w: "150px", textAlign: "right", fontSize: "12px", lineHeight: 1.3, color: "muted", flexShrink: 0 })}>La stampa continua anche se torni alla Scrivania</span>
       )}
     </header>
   );
@@ -57,7 +58,7 @@ export function DocHead({
 /** Metà del pulsante della pillola (StatusPill, 360 px) più lo spazio prima di lei */
 const PILL_HALF = "192px";
 /** I pulsanti rosso/giallo/verde della finestra, prima di Chiudi */
-const LIGHTS = "82px";
+const LIGHTS = "var(--lights-left)";
 
 const bar = css({
   position: "relative",
@@ -68,7 +69,8 @@ const bar = css({
   gap: "10px",
   minW: 0,
   h: "titleBar",
-  pr: "16px",
+  // A destra c'è la versione (Version)
+  pr: "108px",
   bg: "titleBar",
   borderBottom: "1px solid {colors.divider}",
   pl: LIGHTS,

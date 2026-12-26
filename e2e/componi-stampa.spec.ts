@@ -1,18 +1,6 @@
 // T11: la stampa dei fogli composti, dall'ordine delle pagine alla pausa, l'annullamento e la ripresa.
 import type { Page } from "@playwright/test";
-import {
-  composeInput,
-  composePanel,
-  elementsOf,
-  expectDrawn,
-  openCompose,
-  PHOTO,
-  placePhoto,
-  sheetStage,
-  sheetStrip,
-  sheetThumbs,
-  theSheet,
-} from "./aiuti/componi";
+import { barButton, composeInput, composePanel, elementsOf, expectDrawn, openCompose, PHOTO, placePhoto, sheetBar, sheetStage, sheetStrip, sheetThumbs, theSheet } from "./aiuti/componi";
 import { desk } from "./aiuti/scrivania";
 import {
   cancelRun,
@@ -149,7 +137,9 @@ test.describe("componi: stampa", () => {
     // Si guarda il foglio che si stampa, senza niente di scelto e senza comandi
     await expect(theSheet(page)).toHaveAttribute("aria-label", "Foglio 1");
     await expect(sheetStage(page)).toContainText("Sta stampando il foglio 1");
-    await expect(sheetStage(page).getByRole("button", { name: /^(Aggiungi|Annulla|Scegli|Elimina)/ })).toHaveCount(0);
+    await expect(sheetStage(page).getByRole("button", { name: /^(Scegli|Azioni)/ })).toHaveCount(0);
+    await expect(sheetBar(page).getByRole("button", { name: /^(Aggiungi|Annulla)/ })).toHaveCount(0);
+    await expect(barButton(page, "Elimina")).toBeDisabled();
     await expect(sheetStrip(page).getByRole("button", { name: /^(Foglio|Elimina|Sposta)/ })).toHaveCount(0);
     await page.keyboard.press("Tab");
     await page.keyboard.press("Delete");
@@ -208,7 +198,7 @@ test.describe("componi: stampa", () => {
     await runPanel(page).getByRole("button", { name: "Torna al foglio", exact: true }).click();
     await expectDrawn(page, 1);
     await expect.poll(() => elementsOf(page).first().boundingBox()).toEqual(before);
-    await expect(sheetStage(page).getByRole("button", { name: "Annulla", exact: true })).toBeEnabled();
+    await expect(barButton(page, "Annulla")).toBeEnabled();
     await print(page).click();
     await finished(page);
     expect(await jobs(page)).toEqual([1, 1].map(() => NAME));

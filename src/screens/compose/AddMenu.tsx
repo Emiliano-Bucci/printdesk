@@ -1,8 +1,9 @@
 // Il menu di «Aggiungi» (componi/aggiungi.html): da dove prendere quello che va sul foglio.
 import { ChevronDown, File, FolderOpen, Plus, ScanLine, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { css } from "../../../styled-system/css";
 import { Popover } from "../../components/Reveal";
+import { useMenu } from "../../lib/useMenu";
 import { buttonSecondaryRaw, Spinner } from "../../ui";
 
 /** Da dove si prende: un file del Mac, lo scanner, i documenti salvati */
@@ -16,58 +17,26 @@ export interface AddFrom {
 const MENU_LEFT = -6;
 
 export function AddMenu({ from, opening, disabled, button }: { from: AddFrom; opening: boolean; disabled: boolean; button: RefObject<HTMLButtonElement | null> }) {
-  const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  // La barra è centrata e cade a frazioni di pixel: il menu si allinea a quelli interi, se no il testo sfuma
+  // ⌘O apre la scelta del file (Compose)
+  const { open, setOpen, menu, close, onMenuKey, onButtonKey } = useMenu(button, (e) => e.metaKey && e.key.toLowerCase() === "o");
+  // I pulsanti prima di lui cadono a frazioni di pixel: il menu si allinea a quelli interi, se no il testo sfuma
   const [left, setLeft] = useState(MENU_LEFT);
   const items: { icon: LucideIcon; title: string; text: string; keys?: string; run?: () => void }[] = [
     { icon: File, title: "Un file", text: "PDF o foto dal Mac", keys: "⌘O", run: from.onFile },
     { icon: ScanLine, title: "Una scansione", text: "Dal vetro o dall'alimentatore", run: from.onScan },
     { icon: FolderOpen, title: "Un documento", text: "Stampe e scansioni salvate", run: from.onDocument },
   ];
-  const entries = () => Array.from(menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? []);
-
-  useEffect(() => {
-    if (!open) return;
-    entries()[0]?.focus({ preventScroll: true });
-    const onDown = (e: MouseEvent) => {
-      if (!(e.target instanceof Node && wrap.current?.contains(e.target))) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
-
   // Un file lasciato sulla finestra a menu aperto: finché si apre non se ne aggiungono altri
   useEffect(() => {
     if (opening) setOpen(false);
-  }, [opening]);
+  }, [opening, setOpen]);
 
   const show = () => {
     const x = wrap.current?.getBoundingClientRect().x ?? 0;
     setLeft(Math.round(x + MENU_LEFT) - x);
     setOpen(true);
   };
-  const close = () => {
-    setOpen(false);
-    button.current?.focus({ preventScroll: true });
-  };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      return close();
-    }
-    // ⌘O apre la scelta del file (Compose)
-    if (e.key === "Tab" || (e.metaKey && e.key.toLowerCase() === "o")) return close();
-    const all = entries();
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
-    if (to === undefined) return;
-    e.preventDefault();
-    all[(to + all.length) % all.length]?.focus({ preventScroll: true });
-  };
-
   return (
     <div ref={wrap} className={css({ position: "relative", display: "flex" })}>
       <button
@@ -78,18 +47,14 @@ export function AddMenu({ from, opening, disabled, button }: { from: AddFrom; op
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : show())}
-        onKeyDown={(e) => {
-          if (e.key !== "ArrowDown" || open) return;
-          e.preventDefault();
-          show();
-        }}
+        onKeyDown={onButtonKey(show)}
       >
         {opening ? <Spinner size={16} /> : <Plus size={16} strokeWidth={2} aria-hidden="true" />}
         Aggiungi
         <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
       </button>
       <div className={css({ position: "absolute", top: "38px", zIndex: 5 })} style={{ left }}>
-        <Popover open={open} ref={menu} role="menu" aria-label="Aggiungi" className={list} onKeyDown={onKey}>
+        <Popover open={open} ref={menu} role="menu" aria-label="Aggiungi" className={list} onKeyDown={onMenuKey}>
           {items.map(({ icon: Icon, title, text, keys, run }) => (
             <button
               key={title}

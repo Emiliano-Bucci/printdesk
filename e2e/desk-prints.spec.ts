@@ -50,8 +50,9 @@ const recentItems = (page: Page) => recents(page).getByRole("listitem");
 const reprintButton = (page: Page, name: string) => recents(page).getByRole("button", { name: `Ristampa così ${name}`, exact: true });
 /** "Apri <nome>": il pulsante di una scansione */
 const openButton = (page: Page, name: string) => recents(page).getByRole("button", { name: `Apri ${name}`, exact: true });
-/** "Modifica e stampa <nome>": il pulsante accanto a Ristampa così di una stampa */
-const editPrintButton = (page: Page, name: string) => recents(page).getByRole("button", { name: `Modifica e stampa ${name}`, exact: true });
+/** I tre puntini di un documento: il menu con Modifica e stampa */
+const moreButton = (page: Page, name: string) => recents(page).getByRole("button", { name: `Azioni per ${name}`, exact: true });
+const editPrint = (page: Page) => page.getByRole("menuitem", { name: "Modifica e stampa" });
 const allDocuments = (page: Page) => recents(page).getByRole("button", { name: "Tutti i documenti" });
 const finished = (page: Page) => expect(page.getByRole("heading", { name: "Stampa finita" })).toBeVisible({ timeout: 20_000 });
 const callsOf = async (page: Page, cmd: string) => (await backend(page, "calls")).filter((c) => c.cmd === cmd);
@@ -94,7 +95,7 @@ test("scrivania-recenti-con-stampe: i 4 documenti più recenti, scansioni e stam
 
   // La stampa ha i suoi due pulsanti; le scansioni hanno "Apri <nome>"
   await expect(reprintButton(page, "relazione.pdf")).toHaveCount(1);
-  await expect(editPrintButton(page, "relazione.pdf")).toHaveCount(1);
+  await expect(moreButton(page, "relazione.pdf")).toHaveCount(1);
   for (const name of ["Scansione 2026-12-15 09.40.pdf", "Bolletta luce.pdf", "Modulo iscrizione.pdf"]) await expect(openButton(page, name)).toHaveCount(1);
   await expect(recents(page).getByRole("button", { name: /^Ristampa così / })).toHaveCount(1);
 });
@@ -147,8 +148,9 @@ test("scrivania-modifica-stampa: l'editor si apre con il file e le impostazioni 
   await storePrint(page, RELAZIONE.id, saved, PDF);
 
   await recentItems(page).nth(0).hover();
-  await expect(editPrintButton(page, "relazione.pdf")).toBeEnabled();
-  await editPrintButton(page, "relazione.pdf").click();
+  await expect(moreButton(page, "relazione.pdf")).toBeEnabled();
+  await moreButton(page, "relazione.pdf").click();
+  await editPrint(page).click();
 
   // Il file di document_file, con il suo nome: un PDF di 3 pagine
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
@@ -176,15 +178,17 @@ test("scrivania-ristampa-spenta-durante-una-stampa: Ristampa così e Modifica e 
 
   // Dall'editor a finestra intera (T6): Chiudi, e la stampa continua
   await goTo(page, "Scrivania");
-  for (const button of [reprintButton(page, "relazione.pdf"), editPrintButton(page, "relazione.pdf")]) {
+  await moreButton(page, "relazione.pdf").click();
+  for (const button of [reprintButton(page, "relazione.pdf"), editPrint(page)]) {
     await expect(button).toBeDisabled();
     await expect(button).toHaveAttribute("title", PRINTING);
   }
+  await page.keyboard.press("Escape");
 
   // Finita la stampa, si accendono
   await holdJobs(page, false);
   await expect(reprintButton(page, "relazione.pdf")).toBeEnabled({ timeout: 20_000 });
-  await expect(editPrintButton(page, "relazione.pdf")).toBeEnabled();
+  await expect(moreButton(page, "relazione.pdf")).toBeEnabled();
   expect(await sentPages(page)).toHaveLength(3);
 });
 
@@ -243,7 +247,7 @@ test("scrivania-ristampa-un-clic-solo: due clic di fila su Ristampa così rilegg
 test("scrivania-azioni-stampa-da-tastiera: da Tutti i documenti, Tab porta a Ristampa così, a Modifica e stampa e poi ad Apri della scansione dopo", async ({ page }) => {
   await openDesk(page);
   await allDocuments(page).focus();
-  for (const button of [reprintButton(page, "relazione.pdf"), editPrintButton(page, "relazione.pdf"), openButton(page, "Scansione 2026-12-15 09.40.pdf")]) {
+  for (const button of [reprintButton(page, "relazione.pdf"), moreButton(page, "relazione.pdf"), openButton(page, "Scansione 2026-12-15 09.40.pdf")]) {
     await page.keyboard.press("Tab");
     await expect(button).toBeFocused();
   }
@@ -254,14 +258,15 @@ test("scrivania-modifica-stampa-focus-al-ritorno: chiuso l'editor aperto da Modi
   await storePrint(page, RELAZIONE.id, record({ order: [1, 2] }), PDF);
 
   await recentItems(page).nth(0).hover();
-  await expect(editPrintButton(page, "relazione.pdf")).toBeEnabled();
-  await editPrintButton(page, "relazione.pdf").click();
+  await expect(moreButton(page, "relazione.pdf")).toBeEnabled();
+  await moreButton(page, "relazione.pdf").click();
+  await editPrint(page).click();
   await expect(editorTitle(page, "relazione.pdf")).toBeVisible();
   await expect(main(page).getByText(/^3 pagine, .*dal Mac$/)).toBeVisible({ timeout: 10_000 });
 
   await main(page).getByRole("button", { name: "Chiudi", exact: true }).click();
   await expect(navItem(page, "Scrivania")).toHaveAttribute("aria-current", "page");
-  await expect(editPrintButton(page, "relazione.pdf")).toBeFocused();
+  await expect(moreButton(page, "relazione.pdf")).toBeFocused();
 });
 
 test("scrivania-modifica-nell-editor: con le stampe nei Recenti, Apri di una scansione chiama read_document con il suo id e apre l'editor", async ({
@@ -338,8 +343,8 @@ test("scrivania-ristampa-errore-se-ne-va-con-la-pagina: lasciata la Scrivania, a
   await expect(recents(page).getByRole("status")).toContainText(REOPEN_ERROR, { timeout: 10_000 });
 
   // Stampante non rilegge l'archivio: la riga la toglie la Scrivania andandosene
-  await navItem(page, "Stampante").click();
-  await expect(navItem(page, "Stampante")).toHaveAttribute("aria-current", "page");
+  await navItem(page, "Stampanti").click();
+  await expect(navItem(page, "Stampanti")).toHaveAttribute("aria-current", "page");
   await navItem(page, "Scrivania").click();
   await expect(recentItems(page)).toHaveCount(4);
   await expect(main(page).getByText(REOPEN_ERROR)).toHaveCount(0);

@@ -213,7 +213,7 @@ const RICERCA = [
   "primo avvio: ricerca, scelta della stampante, stato",
   "salvata con un fe80:: da una versione vecchia: si dimentica e si riparte dalla ricerca",
   "nessuna stampante in rete: lo dice a parole e propone l'indirizzo",
-  "con la ricerca aperta ⌘O e il trascinamento non fanno niente",
+  "con «Aggiungi stampante» aperta ⌘O e il trascinamento non fanno niente",
 ];
 
 it("test della ricerca nel loro file", () => {

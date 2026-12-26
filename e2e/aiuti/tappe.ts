@@ -33,6 +33,7 @@ import {
   zoneWord,
   type ScenarioName,
 } from "../fixtures";
+import { otherPrinter } from "./stampanti";
 import { composePanel, documentsDialog, openCompose, openScan, pagesDialog, scanDialog, sheetStrip } from "./componi";
 import { askDocument, askPages, cropPhoto, openAddMenu, photoOutside, scanSheet, turnPhoto, twoSheets } from "./componi-schermate";
 import { copySheet, copySource, holdWhenScanned, makeCopies, moreCopies, openCopySheet } from "./fotocopia";
@@ -49,8 +50,6 @@ export interface Destinazione {
   attesa: (page: Page) => Locator;
   /** Cosa si misura (un foglio o un riquadro aperto); senza, tutta l'app */
   radice?: (page: Page) => Locator;
-  /** La radice non ha controlli: la prova delle transizioni pretende che non ne compaiano */
-  senzaControlli?: true;
   /** I controlli visibili che il mouse non raggiunge, e va bene così */
   coperti?: RegExp;
 }
@@ -209,8 +208,7 @@ const riquadro = (schermata: string, prima: Destinazione["apri"], attesa: Destin
   radice: pillPanel,
 });
 
-/** Senza un lavoro da riaprire il riquadro ha solo testo */
-const riquadroSolo: Destinazione = { ...riquadro("riquadro della pillola", sullaScrivania), senzaControlli: true };
+const riquadroSolo = riquadro("riquadro della pillola", sullaScrivania);
 
 /** Il foglio da comporre, poi i passi di `poi` */
 const componi = (schermata: string, poi: (page: Page) => Promise<unknown>, attesa: Destinazione["attesa"] = composePanel, radice?: Destinazione["radice"]): Destinazione => ({
@@ -320,6 +318,8 @@ const PRONTA: Destinazione[] = [
 const ALIMENTATORE = [arrivo, fotocopia("fotocopia dall'alimentatore", true)];
 const CARTUCCE = [arrivo, stampante];
 const DOCUMENTI = [arrivo, documenti];
+/** L'avviso dell'altra stampante arriva dopo la ricerca, e porta via «Riprova ora» */
+const UN_ALTRA: Destinazione[] = [{ ...arrivo, attesa: otherPrinter }, documenti];
 const STAMPANTE = [arrivo, stampante];
 
 const DESTINAZIONI: Record<ScenarioName, Destinazione[]> = {
@@ -402,6 +402,13 @@ const DESTINAZIONI: Record<ScenarioName, Destinazione[]> = {
   "non-risponde-documenti": DOCUMENTI,
   "inchiostro-basso-documenti": DOCUMENTI,
   "nuovo-indirizzo-documenti": DOCUMENTI,
+  "stampanti-tre": DOCUMENTI,
+  "stampanti-fuori": UN_ALTRA,
+  "stampanti-studio": PRONTA,
+  "stampanti-envy": PRONTA,
+  "stampanti-nuove": DOCUMENTI,
+  "stampanti-fuori-envy": UN_ALTRA,
+  "stampanti-da-marta": DOCUMENTI,
   "cp-ricerca-due": [
     ricerca,
     {
