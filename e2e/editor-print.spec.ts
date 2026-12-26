@@ -21,6 +21,7 @@ import {
   openApp,
   openMoreOptions,
   openPrint,
+  pill,
   openSection,
   optionSwitch,
   printButton,
@@ -286,7 +287,16 @@ test.describe("la stampa in corso resta nell'editor", () => {
     await holdJobs(page, true);
     await printButton(page).click();
     await expect(firstPageWaiting(page)).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText("La stampa continua anche se torni alla Scrivania")).toBeVisible();
+    // Fra la pillola e la versione, senza finire sotto nessuna delle due, anche con la finestra più stretta
+    const note = page.getByText("La stampa continua anche se torni alla Scrivania");
+    await expect(note).toBeVisible();
+    for (const width of [1120, 960]) {
+      await page.setViewportSize({ width, height: 720 });
+      const [before, words, after] = await Promise.all([pill(page).locator("[data-part=face]"), note, page.locator("[data-version]")].map((l) => l.boundingBox()));
+      expect(words!.x, `dopo la pillola a ${width} px`).toBeGreaterThanOrEqual(before!.x + before!.width);
+      expect(words!.x + words!.width, `prima della versione a ${width} px`).toBeLessThanOrEqual(after!.x);
+    }
+    await page.setViewportSize({ width: 1120, height: 720 });
 
     await page.getByRole("main").getByRole("button", { name: "Chiudi", exact: true }).click();
     await expect(desk(page)).toBeVisible();

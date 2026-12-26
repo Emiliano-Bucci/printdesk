@@ -34,7 +34,7 @@ Nel foglio da comporre i comandi stanno in una barra bianca sotto quella del tit
   - AC2: un foglio eliminato non ricompare per il salvataggio automatico → unit `useSavedSheets: eliminato`
   - AC3: un foglio mai salvato e vuoto non ha niente da eliminare: il pulsante è spento → e2e `elimina: foglio nuovo`
   - AC4: il foglio che si sta stampando non si elimina, e lo dice → e2e `elimina: durante la stampa`
-- [ ] T31 — Tavole, movimento e leggibilità | file: design/proposte-ux/componi/, design/proposte-ux/recenti/, docs/design/catalogo/, e2e/design/, e2e/leggibilita/ | dipende da: T30, insieme a T27
+- [x] T31 — Tavole, movimento e leggibilità | file: design/proposte-ux/componi/, design/proposte-ux/recenti/, docs/design/catalogo/, e2e/design/, e2e/leggibilita/ | dipende da: T30, insieme a T27
   - AC1: le tavole del foglio e dei Recenti nel repo seguono il disegno nuovo, in chiaro e in scuro → e2e `e2e/design/componi-*`
   - AC2: menu con le molle in uso, subito con «Riduci movimento»; testo ad almeno 4,5:1 → e2e `animazioni`, `leggibilità`
 

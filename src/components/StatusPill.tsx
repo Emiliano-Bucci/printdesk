@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react";
 import { useId, useRef, type CSSProperties } from "react";
 import { css, cva, cx } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
-import { inkPages, LOW_INK_PERCENT, type Ink } from "../lib/describe";
+import { inkPages, inkYield, knownInks, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import type { StatusView } from "../lib/statusView";
 import { useDismiss } from "../lib/useDismiss";
 import { ActivePrinter, OtherPrinters, printerList, SwitcherFoot, type SwitcherProps } from "./PrinterSwitcher";
@@ -169,6 +169,7 @@ export function StatusPill({ view, open, setOpen, active, others, onUse, onAdd, 
             {inks.map((ink) => (
               <PanelInk key={ink.label} ink={ink} />
             ))}
+            {knownInks(inks) !== "all" && <p className={css({ gridColumn: "1 / -1", m: "2px -4px -2px", fontSize: "13px", color: "muted" })}>{inkYield(inks)}.</p>}
           </div>
         ) : (
           <p className={css({ m: 0, px: "10px", py: "14px", fontSize: "13px", color: "muted" })}>
@@ -210,7 +211,7 @@ function PanelInk({ ink }: { ink: Ink }) {
         <b className={css({ display: "block", fontSize: "18px", fontWeight: 650, lineHeight: 1.15, fontVariantNumeric: "tabular-nums", color: ink.low ? "error" : "text" })}>
           {ink.level === null ? "—" : `${ink.level}%`}
         </b>
-        <span className={css({ display: "block", fontSize: "13px", color: "muted", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" })}>
+        <span className={css({ display: "block", fontSize: "13px", lineHeight: "20px", pt: "1px", color: "muted", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" })}>
           {inkLabel(ink)}
           {pages !== null && `, ≈ ${pages} pagine`}
         </span>
@@ -312,8 +313,9 @@ const faceClass = css({
   border: "1px solid {colors.pill.border}",
   overflow: "hidden",
   transition: "background {durations.ctl} {easings.ctl}",
-  // Sopra il puntatore, e aperta, ha lo sfondo del sopra
-  "button:hover > &, button[aria-expanded=true] > &": { bg: "zone" },
+  "button:hover > &": { bg: "zone" },
+  // Aperta ha il bordo verde (stampanti/pillola.html)
+  "button[aria-expanded=true] > &": { borderColor: "primary" },
   "button:focus-visible > &": { outline: "2px solid", outlineColor: "primary", outlineOffset: "2px" },
 });
 

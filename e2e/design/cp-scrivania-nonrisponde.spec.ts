@@ -4,7 +4,7 @@
 // (e2e/aiuti/design.ts).
 //
 // La regione del catalogo (docs/design/catalogo/scrivania.md, «Non
-// risponde») è 0,0,1120,470: barra laterale, barra del titolo con la pillola
+// risponde») è 0,0,1120,446: barra laterale, barra del titolo con la pillola
 // «Non risponde · ultimo contatto alle 10.32», la fascia «La stampante non
 // risponde» con «Cosa controllare» e «Riprova ora» in cima, le tre azioni
 // sotto e l'intestazione «Recenti». Si confronta intera, con la tolleranza
@@ -22,7 +22,7 @@ import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDO
 
 const BOARD = "cp/scrivania-nonrisponde";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
-const REGION = { x: 0, y: 0, width: 1120, height: 470 };
+const REGION = { x: 0, y: 0, width: 1120, height: 446 };
 /** 10.33 a Roma: l'ultimo contatto salvato da openApp è alle 10.32 */
 const NOW = Date.parse("2026-12-15T10:33:00+01:00");
 

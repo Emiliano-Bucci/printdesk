@@ -174,22 +174,23 @@ const stripRaw = css.raw({
   border: "1px solid {colors.divider}",
 });
 const strip = css(stripRaw);
-const notice = css(stripRaw, { bg: "band.blu", borderColor: "band.bluBorder" });
+const notice = css(stripRaw, { bg: "band.blu", borderColor: "band.bluBorder", "& > :last-child": { ml: 0 } });
 const cut = { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 const name = css({ ...cut, fontSize: "15px" });
-const detail = css({ ...cut, fontSize: "13px", color: "muted" });
-const useThis = css(boardButtonRaw, buttonPrimaryRaw, { h: "36px", minH: "36px", fontSize: "14px", flexShrink: 0 });
+const detail = css({ ...cut, fontSize: "13px", lineHeight: "20px", pt: "1px", color: "muted" });
+const useThis = css(boardButtonRaw, buttonPrimaryRaw, { h: "36px", minH: "36px", px: "16px", fontSize: "14px", flexShrink: 0 });
 const changeButton = css(boardButtonRaw, buttonSecondaryRaw, {
   h: "36px",
   minH: "36px",
+  px: "16px",
   fontSize: "14px",
   "&[aria-expanded=true]:enabled": { boxShadow: "inset 0 0 0 1px {colors.primary}" },
 });
 const menu = css({
   position: "absolute",
   // Sotto la fascia, allineato al suo bordo destro
-  top: "calc(100% + 18px)",
-  right: "-11px",
+  top: "calc(100% + 19px)",
+  right: "-10px",
   zIndex: 11,
   w: "380px",
   // Con tante stampanti scorre, e non esce dalla finestra

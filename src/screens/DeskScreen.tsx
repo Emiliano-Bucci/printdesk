@@ -153,7 +153,9 @@ export function DeskScreen({
         )}
       </Unfold>
       {/* Se non risponde lo dice l'avviso qui sopra; con l'elenco aperto, o il fuoco su «Cambia», la fascia resta */}
-      {(!!instead || !view.silent || change.open || inStrip) && <PrinterStrip {...change} onFocusWithin={setInStrip} suggested={instead} inks={view.inks} stale={view.stale} />}
+      <Unfold open={!!instead || !view.silent || change.open || inStrip} gap={DESK_GAP}>
+        <PrinterStrip {...change} onFocusWithin={setInStrip} suggested={instead} inks={view.inks} stale={view.stale} />
+      </Unfold>
       {/* La stampa da riprendere è del documento, non della stampante: la sua fascia sta con le altre, in cima */}
       <Unfold open={!!(resumable && onResume && onDismissResume)} gap={DESK_GAP}>
         {resumable && onResume && onDismissResume && (

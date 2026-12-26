@@ -144,7 +144,7 @@ export function SwitcherFoot({ onAdd, onDetails, locked }: { onAdd: () => void; 
 }
 
 /** L'elenco in una scheda sua: nella pagina Stampanti e in «Aggiungi stampante» */
-export const printerCard = css({ listStyle: "none", m: 0, p: "4px", border: "1px solid {colors.divider}", borderRadius: "12px", bg: "card" });
+export const printerCard = css({ listStyle: "none", m: 0, p: "4px", border: "1px solid {colors.divider}", borderRadius: "12px", bg: "card", "& > li + li": { mt: "2px" } });
 export const printerList = css({ listStyle: "none", m: 0, p: 0 });
 /** L'icona della stampante nel quadratino verde chiaro (`.st .tl`) */
 export const printerTile = css({

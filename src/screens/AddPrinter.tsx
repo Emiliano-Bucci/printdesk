@@ -217,10 +217,10 @@ export function AddPrinter({
 
 const dialog = css({
   position: "absolute",
-  top: "min(112px, 15.5vh)",
+  top: "min(112px, 15.6vh)",
   left: "calc(50% - 250px)",
   w: "500px",
-  maxH: "calc(100vh - min(112px, 15.5vh) - 24px)",
+  maxH: "calc(100vh - min(112px, 15.6vh) - 24px)",
   overflowY: "auto",
   p: "22px",
   bg: "popover.bg",
@@ -232,9 +232,9 @@ const dialog = css({
   _focusVisible: { outline: "none" },
 });
 const ghost = css(boardGhostRaw, { px: "6px" });
-const closeButton = css(boardGhostRaw, { px: 0, w: "32px", color: "text" });
-const tall = { h: "38px", minH: "38px", fontSize: "14px" } as const;
+const closeButton = css(boardGhostRaw, { px: "6px", color: "muted" });
+const tall = { h: "38px", minH: "38px", px: "16px", fontSize: "14px" } as const;
 const secondary = css(boardButtonRaw, buttonSecondaryRaw, tall);
 const primary = css(boardButtonRaw, buttonPrimaryRaw, tall);
 const connectButton = secondary;
-const nameField = css(fieldRaw, { w: "100%", h: "40px", px: "12px", borderRadius: "9px", fontSize: "15px" });
+const nameField = css(fieldRaw, { w: "100%", h: "40px", minH: "40px", px: "12px", borderRadius: "9px", fontSize: "15px" });

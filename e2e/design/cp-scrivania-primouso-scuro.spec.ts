@@ -6,7 +6,7 @@ import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDO
 
 const BOARD = "cp/scrivania-primouso-scuro";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
-const REGION = { x: 0, y: 0, width: 1120, height: 376 };
+const REGION = { x: 0, y: 0, width: 1120, height: 410 };
 
 test.use({ colorScheme: "dark" });
 

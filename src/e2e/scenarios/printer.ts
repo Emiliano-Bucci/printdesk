@@ -51,7 +51,7 @@ export const CAPABILITIES: Capabilities = {
   monochrome: true,
 };
 
-const INKS_OK: PrinterStatus["markers"] = [
+export const INKS_OK: PrinterStatus["markers"] = [
   { name: "tri-color ink", kind: "color", colors: ["#00FFFF", "#FF00FF", "#FFFF00"], level: 70, lowLevel: 1 },
   { name: "black ink", kind: "black", colors: ["#000000"], level: 80, lowLevel: 1 },
 ];

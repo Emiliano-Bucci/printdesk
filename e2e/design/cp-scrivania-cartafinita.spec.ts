@@ -4,7 +4,7 @@
 // (e2e/aiuti/design.ts).
 //
 // La regione del catalogo (docs/design/catalogo/scrivania.md, «Carta
-// finita») è 0,0,1120,470: barra laterale, barra del titolo con la pillola
+// finita») è 0,0,1120,498: barra laterale, barra del titolo con la pillola
 // «Serve carta · relazione.pdf in pausa al foglio 2», la fascia rossa «Carta
 // finita» in cima, le tre azioni sotto e l'intestazione «Recenti». Con la
 // fascia i recenti scendono e la regione si allunga, così le miniature restano
@@ -23,7 +23,7 @@ import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDO
 
 const BOARD = "cp/scrivania-cartafinita";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
-const REGION = { x: 0, y: 0, width: 1120, height: 470 };
+const REGION = { x: 0, y: 0, width: 1120, height: 498 };
 
 test("cp/scrivania-cartafinita: carta finita durante una stampa", async ({ page, browser }) => {
   const board = await boardParts(browser, BOARD, DESK_ACTIONS);

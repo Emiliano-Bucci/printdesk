@@ -24,8 +24,7 @@ test.describe("transizioni: ogni controllo", () => {
         await cambiaTema(page, tema);
         const m = await senzaTransizione(page, dove);
         const provati = `controlli provati in «${tappa.nome}»: senza, la prova non misura niente`;
-        if (tappa.senzaControlli) expect(m.provati + m.coperti.length, `«${tappa.nome}» non ha controlli`).toBe(0);
-        else expect(m.provati, provati).toBeGreaterThan(0);
+        expect(m.provati, provati).toBeGreaterThan(0);
         test.info().annotations.push({ type: "controlli", description: `${tema}: ${m.provati} provati, ${m.coperti.length} coperti` });
         for (const c of m.coperti) if (!tappa.coperti?.test(c)) coperti.add(c);
         for (const p of m.problemi) mancano.add(`${p.controllo} | ${p.elemento} | ${p.proprieta} | ${p.difetto} | ${p.classi}`);

@@ -4,7 +4,7 @@
 // (e2e/aiuti/design.ts).
 //
 // La regione del catalogo (docs/design/catalogo/scrivania.md, «Inchiostro in
-// esaurimento») è 0,0,1120,470: barra laterale, barra del titolo con la
+// esaurimento») è 0,0,1120,498: barra laterale, barra del titolo con la
 // pillola «Pronta · colore al 12%», la fascia ambra «Colore quasi finito» in
 // cima, le tre azioni sotto e l'intestazione «Recenti».
 // Si confronta intera, con la tolleranza dell'AC.
@@ -19,7 +19,7 @@ import { boardParts, DESK_ACTIONS, drawWindowButtons, expectAroundActions, WINDO
 
 const BOARD = "cp/scrivania-inchiostro";
 /** Regione del catalogo, scrivania.md: x,y,larghezza,altezza */
-const REGION = { x: 0, y: 0, width: 1120, height: 470 };
+const REGION = { x: 0, y: 0, width: 1120, height: 498 };
 
 test("cp/scrivania-inchiostro: colore al 12%", async ({ page, browser }) => {
   const board = await boardParts(browser, BOARD, DESK_ACTIONS);

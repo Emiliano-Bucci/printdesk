@@ -1,6 +1,6 @@
 # componi
 
-Il foglio da comporre: si apre dalla Scrivania, dai Recenti e dall'editor, e si salva da solo in Documenti. Le tavole stanno in `design/proposte-ux/componi/` e `design/proposte-ux/recenti/`. I task sono quelli di `docs/plans/composizione-foglio.md`; la voce scura di tutte è T14.
+Il foglio da comporre: si apre dalla Scrivania, dai Recenti e dall'editor, e si salva da solo in Documenti. Le tavole stanno in `design/proposte-ux/componi/` e `design/proposte-ux/recenti/`. I task sono quelli di `docs/plans/composizione-foglio.md`; la voce scura di tutte è T14. La barra del foglio, i menu a tre puntini ed «Elimina» vengono da `docs/plans/barra-foglio.md` (T28–T31), e la loro voce scura è T31.
 
 La regione è la finestra intera, ma ogni spec confronta solo le parti che nella tavola non sono disegni (`e2e/aiuti/componi-design.ts`): barra, colonna, pannello, finestre. Il contenuto dei fogli resta fuori.
 
@@ -14,7 +14,7 @@ La regione è la finestra intera, ma ogni spec confronta solo le parti che nella
 - Task scuro: T14
 - Dati: nessuno
 - Testi: barra «Chiudi», «Foglio senza titolo» e «1 foglio, A4»; colonna «Fogli» con «Foglio»; sul foglio da dove prendere qualcosa; pannello «Foglio e stampa»
-- Layout: finestra intera: barra di 52 px, colonna dei fogli di 124 px, foglio al centro, pannello di 320 px
+- Layout: finestra intera: barra del titolo di 52 px con la pillola e la versione, sotto la barra del foglio (Chiudi, Aggiungi, Annulla e Ripeti a sinistra; nome ed Elimina a destra), colonna dei fogli di 124 px, foglio al centro, pannello di 320 px
 - Componenti: miniature dei fogli, menu «Aggiungi», Annulla e Ripeti, righe del pannello, scontrino
 - Stati: «Stampa» è spento finché non c'è niente; il bordo che la stampante non raggiunge è velato, con un filo tratteggiato
 - Spec: e2e/design/componi-vuoto.spec.ts
@@ -283,4 +283,72 @@ La regione è la finestra intera, ma ogni spec confronta solo le parti che nella
 - Note: si confrontano posto, misure e colori: documenti e miniature della tavola non sono quelli delle prove
 - Spec: e2e/design/recenti-b.spec.ts
 - Spec scuro: e2e/design/recenti-b.spec.ts
+- Fatto: sì
+
+### Il menu di un elemento
+- Tavola: `componi/elemento-menu.html`
+- Tavola scura: `componi/elemento-menu-scuro.html`
+- Scenario: pronta
+- Passi: aggiungere una foto e premere i tre puntini accanto al suo angolo
+- Regione: 0,0,1120,720
+- Task: T29
+- Task scuro: T31
+- Dati: nessuno
+- Testi: «Ritaglia», «Gira a sinistra», «Gira a destra», «Porta avanti», «Porta dietro», «Duplica», «Togli dal foglio» con Canc
+- Layout: riquadro di 236 px sotto i tre puntini, sopra dove non ci sta
+- Componenti: voci con icona e testo, fili fra i gruppi
+- Stati: «Porta avanti» e «Porta dietro» sono spente quando non c'è niente da scavalcare; «Togli» è in rosso; entra ed esce con la molla dei riquadri
+- Spec: e2e/design/componi-elemento-menu.spec.ts
+- Spec scuro: e2e/design/componi-elemento-menu-scuro.spec.ts
+- Fatto: sì
+
+### Il menu di un foglio
+- Tavola: `componi/fogli-menu.html`
+- Tavola scura: `componi/fogli-menu-scuro.html`
+- Scenario: pronta
+- Passi: aggiungere un secondo foglio e premere i tre puntini sulla miniatura del primo
+- Regione: 0,0,1120,720
+- Task: T29
+- Task scuro: T31
+- Dati: nessuno
+- Testi: «Sposta prima», «Sposta dopo», «Elimina il foglio»
+- Layout: riquadro di 236 px sotto i tre puntini della miniatura
+- Componenti: le stesse voci degli altri menu
+- Stati: sul primo foglio «Sposta prima» è spenta, sull'ultimo «Sposta dopo»; con un foglio solo i tre puntini non ci sono
+- Spec: e2e/design/componi-fogli-menu.spec.ts
+- Spec scuro: e2e/design/componi-fogli-menu-scuro.spec.ts
+- Fatto: sì
+
+### Eliminare il foglio aperto
+- Tavola: `componi/elimina.html`
+- Tavola scura: `componi/elimina-scuro.html`
+- Scenario: pronta
+- Passi: aggiungere una foto e premere «Elimina» a destra nella barra del foglio
+- Regione: 0,0,1120,720
+- Task: T30
+- Task scuro: T31
+- Dati: nessuno
+- Testi: «Spostare nel Cestino?», «Foglio senza titolo va nel Cestino del Mac: lo recuperi da lì finché non lo svuoti.», «Annulla», «Sposta nel Cestino»
+- Layout: riquadro di 290 px sotto il pulsante, allineato a destra
+- Componenti: la stessa domanda di Documenti
+- Stati: Esc e «Annulla» chiudono senza cambiare niente; dopo il sì l'avviso ha «Annulla»; un foglio mai salvato e vuoto non si elimina
+- Spec: e2e/design/componi-elimina.spec.ts
+- Spec scuro: e2e/design/componi-elimina-scuro.spec.ts
+- Fatto: sì
+
+### Il menu di un recente
+- Tavola: `recenti/menu.html`
+- Tavola scura: `recenti/menu-scuro.html`
+- Scenario: documenti-stampe
+- Passi: premere i tre puntini della prima scheda dei Recenti
+- Regione: 0,0,1120,720
+- Task: T30
+- Task scuro: T31
+- Dati: le stampe di `documenti-stampe`
+- Testi: «Modifica e stampa», «Mostra nel Finder», «Elimina»
+- Layout: riquadro di 236 px sotto i tre puntini, sopra dove non ci sta
+- Componenti: le stesse voci degli altri menu
+- Stati: una scansione non ha «Modifica e stampa»
+- Spec: e2e/design/recenti-menu.spec.ts
+- Spec scuro: e2e/design/recenti-menu-scuro.spec.ts
 - Fatto: sì

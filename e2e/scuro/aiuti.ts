@@ -21,6 +21,7 @@
 import type { Locator, Page } from "@playwright/test";
 import config from "../../panda.config";
 import { expect, sections, sidebar } from "../fixtures";
+import { writeBoardVersion } from "../aiuti/design";
 
 export const DARK = {
   zone: "#161C1A",
@@ -55,7 +56,10 @@ const EXEMPT = ".bg_paper, .bg_onPrimary";
 /** Ora e tempi relativi cambiano a ogni giro: si coprono negli screenshot (come in e2e/screens/aiuti.ts) */
 const moving = (page: Page) =>
   [page.getByText(/^Aggiornato alle/), page.getByText(/^Ultimo contatto /i)].map((l) => l.filter({ visible: true }));
-export const snap = (page: Page, name: string) => expect(page).toHaveScreenshot(`${name}.png`, { mask: moving(page) });
+export async function snap(page: Page, name: string) {
+  await writeBoardVersion(page);
+  await expect(page).toHaveScreenshot(`${name}.png`, { mask: moving(page) });
+}
 
 /** Un colore calcolato ("rgb(…)", "rgba(…)", "color(srgb …)") come #RRGGBB, o null se non è pieno */
 function hexOf(css: string): string | null {

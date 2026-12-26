@@ -67,6 +67,15 @@ export function knownInks(inks: readonly Ink[]): "all" | "some" | "none" {
   return known === 0 ? "none" : inks.every((i) => i.kind === "other" || i.cartridge === KNOWN) ? "all" : "some";
 }
 
+const YIELD = {
+  all: "Cartucce HP 302. Le pagine sono una stima sulla loro resa",
+  some: "Stimo le pagine solo della HP 302: dell'altra cartuccia non conosco la resa",
+  none: "Non conosco la resa di queste cartucce, quindi non stimo le pagine",
+};
+
+/** Da dove vengono le pagine stimate, o perché non ci sono (senza il punto: la frase può continuare) */
+export const inkYield = (inks: readonly Ink[]) => YIELD[knownInks(inks)];
+
 /** I livelli da cui stimare l'inchiostro di una stampa: null dove la resa non si conosce */
 export function estimableLevels(status: PrinterStatus | null): InkLevels {
   const inks = status ? describeInks(status.markers, status.model) : [];

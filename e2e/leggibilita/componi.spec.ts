@@ -1,8 +1,8 @@
 // La leggibilità del foglio da comporre, in chiaro e in scuro: un test per ogni voce del catalogo
-// (docs/design/catalogo/componi.md) con `Task scuro: T14` o T19. Come si misura sta in e2e/aiuti/leggibilita.ts.
+// (docs/design/catalogo/componi.md) con `Task scuro: T14`, T19 o T31. Come si misura sta in e2e/aiuti/leggibilita.ts.
 import type { Page } from "@playwright/test";
 import { PRINTS_NOW } from "../../src/e2e/scenarios";
-import { composePanel, composeTile, documentsDialog, openCompose, openScan, pagesDialog, scanDialog, sheetStrip, theSheet } from "../aiuti/componi";
+import { barButton, composePanel, composeTile, documentsDialog, elementDots, openCompose, openScan, pagesDialog, scanDialog, sheetDots, sheetStrip, theSheet } from "../aiuti/componi";
 import { askDocument, askPages, choosePhoto, cropPhoto, openAddMenu, photoOutside, scanSheet, turnPhoto, twoSheets } from "../aiuti/componi-schermate";
 import { provaLeggibilita, type Voce } from "../aiuti/leggibilita";
 import { desk, expect, openApp, openPrint, zoneWord } from "../fixtures";
@@ -101,4 +101,46 @@ provaLeggibilita(
     },
   ],
   tools,
+);
+
+// Uno dei tre puntini, o la domanda di Elimina, dentro la finestra e non nel foglio
+const actions = (page: Page) => page.getByRole("menu", { name: /^Azioni per/ });
+const question = (page: Page) => page.getByRole("alertdialog");
+const MENU: Voce[] = [
+  {
+    voce: "Il menu di un elemento",
+    apri: onSheet(async (p) => {
+      await choosePhoto(p);
+      await elementDots(p).click();
+    }, actions),
+  },
+  {
+    voce: "Il menu di un foglio",
+    apri: onSheet(async (p) => {
+      await twoSheets(p);
+      await sheetDots(p, 1).click();
+    }, actions),
+  },
+  {
+    voce: "Il menu di un recente",
+    apri: async (page) => {
+      await withRecents(page);
+      await desk(page).getByRole("button", { name: /^Azioni per/ }).first().click();
+      return [actions(page)];
+    },
+  },
+];
+provaLeggibilita("componi", MENU, actions);
+provaLeggibilita(
+  "componi",
+  [
+    {
+      voce: "Eliminare il foglio aperto",
+      apri: onSheet(async (p) => {
+        await choosePhoto(p);
+        await barButton(p, "Elimina").click();
+      }, question),
+    },
+  ],
+  question,
 );

@@ -68,7 +68,7 @@ export function SheetBar({
       </div>
       <span aria-hidden="true" className={separator} />
       <button type="button" className={dangerTool} disabled={!!trashOff} title={trashOff} onClick={(e) => onTrash(e.currentTarget)}>
-        <Trash size={16} strokeWidth={2} aria-hidden="true" />
+        <Trash size={18} strokeWidth={2} aria-hidden="true" />
         Elimina
       </button>
     </div>
@@ -101,4 +101,4 @@ const dangerTool = css(toolRaw, {
 const about = css({ flex: 1, minW: 0, px: "4px", textAlign: "right", lineHeight: 1.25 });
 const cut = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 const heading = css(titleRaw, cut, { m: 0, fontWeight: "700", fontSize: "14px", lineHeight: 1.25, letterSpacing: "normal", outline: "none" });
-const small = css(cut, { fontSize: "12px", color: "muted", fontVariantNumeric: "tabular-nums" });
+const small = css(cut, { fontSize: "12px", lineHeight: "18px", pt: "1px", color: "muted", fontVariantNumeric: "tabular-nums" });

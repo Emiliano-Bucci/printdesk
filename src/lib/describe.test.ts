@@ -1,6 +1,6 @@
 import { describe as suite, expect, it } from "vitest";
 import type { PrinterStatus } from "../api";
-import { blockingAlerts, describe, describeInks, estimableLevels, formatContact, inkPages, knownInks, lowInkNotice, printNotice } from "./describe";
+import { blockingAlerts, describe, describeInks, estimableLevels, formatContact, inkPages, inkYield, knownInks, lowInkNotice, printNotice } from "./describe";
 
 // Valori letti dalla HP OfficeJet 3833 vera con ipptool, il 2026-12-15
 const officejet: PrinterStatus = {
@@ -140,6 +140,7 @@ suite("cartucce: altre", () => {
     expect(d.inks.map(inkPages)).toEqual([null, null]);
     expect(d.inks.map((i) => i.note)).toEqual([null, null]);
     expect(knownInks(d.inks)).toBe("none");
+    expect(inkYield(d.inks)).toBe("Non conosco la resa di queste cartucce, quindi non stimo le pagine");
     expect(estimableLevels(status)).toEqual({ black: null, color: null });
     expect(d.alerts.find((a) => a.id === "low-ink")?.action).toBe("Tricromia al 12%: tieni pronta una cartuccia nuova.");
     expect(lowInkNotice(d.inks)).toMatchObject({ title: "Colore quasi finito", text: expect.stringMatching(/^Colore al 12%\. Stampa pure/) });
@@ -151,6 +152,7 @@ suite("cartucce: altre", () => {
     mixed.markers = mixed.markers.map((m) => (m.kind === "color" ? { ...m, number: "302XL" } : m));
     const d = describe(mixed);
     expect(knownInks(d.inks)).toBe("some");
+    expect(inkYield(d.inks)).toMatch(/^Stimo le pagine solo della HP 302/);
     expect(estimableLevels(mixed)).toEqual({ black: 30, color: null });
     const other = describeInks([{ ...officejet.markers[1], kind: "other", name: "Toner" }], officejet.model);
     expect(knownInks(other)).toBe("none");

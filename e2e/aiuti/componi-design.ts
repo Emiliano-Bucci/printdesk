@@ -3,31 +3,33 @@ import type { Browser, Page } from "@playwright/test";
 import { settle } from "../fixtures";
 import { boardParts, drawWindowButtons, expectPartMatches, type Box } from "./design";
 
-const COLUMNS = ".win > div:nth-child(3)";
+// Dopo i semafori, la barra del titolo e quella del foglio
+const COLUMNS = ".win > div:nth-child(4)";
 const CENTER = `${COLUMNS} > div:nth-child(2)`;
 
-type Part = "bar" | "pill" | "strip" | "stripHead" | "stripFoot" | "stage" | "tools" | "footer" | "panel" | "tabs" | "fields" | "band" | "menu" | "dialogHead" | "dialogBody" | "dialogSide" | "dialogFoot";
+type Part = "bar" | "nav" | "pill" | "strip" | "stripHead" | "stripFoot" | "stage" | "tools" | "footer" | "panel" | "tabs" | "fields" | "band" | "menu" | "dialogHead" | "dialogBody" | "dialogSide" | "dialogFoot";
 
 export async function expectComposeParts(page: Page, browser: Browser, board: string, parts: Part[], { focused = false } = {}) {
   const { png, boxes, lights } = await boardParts(browser, `componi/${board}`, {
     bar: ".bar",
     strip: `${COLUMNS} > div:nth-child(1)`,
     center: CENTER,
-    tools: `${CENTER} > .tb`,
+    nav: ".nav2",
     sheet: `${CENTER} .sheet`,
     // Nella tavola aggiungi il menu è l'ultimo
-    footer: `${CENTER} > div:nth-last-child(${parts.includes("menu") ? 2 : 1}) > span:first-child`,
+    footer: `${CENTER} > div:nth-last-child(${board.startsWith("aggiungi") && parts.includes("menu") ? 2 : 1}) > span:first-child`,
     panel: ".insp",
     // La fascia c'è solo in fuori-area: nelle altre tavole la parte non si chiede
     ...(parts.includes("band") && { band: `${CENTER} > .band` }),
     ...(parts.includes("menu") && { menu: ".pop" }),
     ...(parts.includes("dialogFoot") && { dialog: ".dlg", dialogEnd: ".dlg > div:last-child" }),
   });
-  const { bar, strip, center, footer } = boxes;
+  const { bar, nav, strip, center, footer } = boxes;
   const some = boxes as Partial<Record<string, Box>>;
   const dialog = some.dialog ?? boxes.panel;
   const clips: Record<Part, Box> = {
     bar,
+    nav,
     // La pillola e il resto della barra, senza il nome del documento
     pill: { ...bar, x: 380, width: bar.width - 380 },
     strip,
@@ -35,7 +37,8 @@ export async function expectComposeParts(page: Page, browser: Browser, board: st
     stripFoot: { ...strip, y: strip.y + strip.height - 60, height: 60 },
     // Senza la riga in fondo: lo zoom della tavola (89%) non è quello del suo foglio
     stage: { ...center, height: footer.y - center.y - 6 },
-    tools: { ...center, height: 56 },
+    // I comandi della barra del foglio, senza il nome del documento
+    tools: { ...nav, width: 600 },
     footer: { ...center, y: footer.y - 4, width: 300, height: footer.height + 8 },
     panel: boxes.panel,
     tabs: { ...boxes.panel, height: 56 },

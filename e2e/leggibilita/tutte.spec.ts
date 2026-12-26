@@ -181,9 +181,7 @@ test.describe("leggibilità: ogni scenario in chiaro e in scuro", () => {
         type: "controlli",
         description: `${conta.provati} provati, ${conta.gia} già misurati, ${conta.coperti.length} coperti: ${conta.coperti.join(", ")}`,
       });
-      if (!tappa.senzaControlli) {
-        expect.soft(controlli, `controlli misurati in «${tappa.nome}»: senza, la prova non misura niente`).toBeGreaterThan(0);
-      }
+      expect.soft(controlli, `controlli misurati in «${tappa.nome}»: senza, la prova non misura niente`).toBeGreaterThan(0);
       expect(problemi, `problemi di leggibilità in «${tappa.nome}»`).toEqual([]);
     });
   }

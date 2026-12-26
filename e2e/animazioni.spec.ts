@@ -3,11 +3,13 @@
 // nelle altre prove si saltano. Durano circa 0,2 s, quindi non si guardano da
 // fuori: un registratore nella pagina segna l'elemento a ogni fotogramma.
 import type { Page } from "@playwright/test";
+import { PRINTS_NOW } from "../src/e2e/scenarios";
 import { copySheet } from "./aiuti/fotocopia";
 import { expectMoves, expectStill, present, record, type Piece } from "./aiuti/movimento";
 import { addressField, searchTitle, writeAddress } from "./aiuti/ricerca";
+import { addPrinterDialog, CASA, changePrinter, MARTA, printersMenu, remember, STUDIO } from "./aiuti/stampanti";
 import { maintenanceButton, printerList, technicalRow } from "./aiuti/stampante";
-import { copyTile, docCard, docPanel, expect, goTo, openApp, pill, pillPanel, test, zoneWord } from "./fixtures";
+import { copyTile, docCard, docPanel, expect, goTo, openApp, pill, pillPanel, setScenario, test, zoneWord } from "./fixtures";
 
 // Ogni prova passa da più pagine e aspetta movimenti veri: a macchina carica serve più tempo
 test.describe.configure({ timeout: 90_000 });
@@ -16,8 +18,12 @@ const PILL_PANEL = '[role="dialog"][aria-label="Stato della stampante"]';
 const CONFIRM = '[role="group"][aria-label^="Conferma"]';
 const TECHNICAL = "li:has(> button[aria-expanded]) + li:not(:has(> button))";
 const VEIL = "div:has(> [role=dialog][aria-modal=true])";
+const PRINTERS = '[role="dialog"][aria-label="Cambia stampante"]';
 const QUESTION = "[role=alertdialog]";
 const TOAST = 'div[role=status]:has(> svg + span + button)';
+
+/** I tre puntini del primo recente */
+const dots = (page: Page) => page.getByRole("button", { name: /^Azioni per/ }).first();
 
 const PIECES: { where: (page: Page) => Promise<void>; pieces: Piece[] }[] = [
   {
@@ -42,6 +48,34 @@ const PIECES: { where: (page: Page) => Promise<void>; pieces: Piece[] }[] = [
       { name: "dettagli tecnici", selector: TECHNICAL, unfolds: true, open: (p) => technicalRow(p).click(), close: (p) => technicalRow(p).click() },
     ],
   },
+  {
+    where: async (page) => {
+      await remember(page, CASA, STUDIO, MARTA);
+      await openApp(page, { scenario: "stampanti-tre", savedPrinter: false, motion: true });
+      await expect(changePrinter(page)).toBeEnabled();
+    },
+    pieces: [
+      { name: "elenco delle stampanti", selector: PRINTERS, open: (p) => changePrinter(p).click(), close: (p) => p.keyboard.press("Escape") },
+      {
+        name: "Aggiungi stampante",
+        selector: VEIL,
+        open: async (p) => {
+          await changePrinter(p).click();
+          await printersMenu(p).getByRole("button", { name: "Aggiungi stampante" }).click();
+        },
+        close: (p) => addPrinterDialog(p).getByRole("button", { name: "Chiudi", exact: true }).click(),
+      },
+    ],
+  },
+  {
+    where: async (page) => {
+      await page.clock.setFixedTime(PRINTS_NOW);
+      await openApp(page, { scenario: "documenti-stampe", motion: true });
+      await expect(dots(page)).toBeVisible();
+    },
+    pieces: [{ name: "menu dei tre puntini", selector: "[role=menu]", open: (p) => dots(p).click(), close: (p) => p.keyboard.press("Escape") }],
+  },
+  // Ultimo: la prova continua da qui, con la domanda aperta
   {
     where: async (page) => {
       await openApp(page, { scenario: "documenti", motion: true });
@@ -114,6 +148,34 @@ test("animazioni: meno movimento", async ({ page }) => {
     expect(present(last).some((f) => f.gone && f.opacity < 1)).toBe(true);
   });
 });
+
+const strip = (name: string) => `main > div:has(section[aria-label="${name}"])`;
+/** La fascia della Scrivania se ne va quando la stampante tace, e torna quando risponde */
+const STRIP: Piece = {
+  name: "fascia della stampante",
+  selector: strip("Stampante in uso"),
+  open: async (p) => {
+    await setScenario(p, "stampanti-tre");
+    await p.getByRole("main").getByRole("button", { name: "Riprova ora" }).click();
+  },
+  close: (p) => setScenario(p, "non-risponde-documenti"),
+};
+
+for (const still of [false, true]) {
+  test(`animazioni: la fascia della stampante e l'avviso di un'altra${still ? ", con meno movimento" : ""}`, async ({ page }) => {
+    if (still) await page.emulateMedia({ reducedMotion: "reduce" });
+    await remember(page, CASA, STUDIO);
+    await openApp(page, { scenario: "non-risponde-documenti", savedPrinter: false, motion: true });
+    await expect(page.getByRole("main").getByRole("button", { name: "Riprova ora" })).toBeVisible();
+    // Quella dell'avvio finisce prima di uscire
+    await expect(page.locator(STRIP.selector)).toHaveCount(0);
+    await (still ? expectStill : expectMoves)(page, STRIP);
+
+    const notice = present(await record(page, strip("Un'altra stampante"), "aperto", () => setScenario(page, "stampanti-fuori")));
+    expect(notice.at(-1)).toMatchObject({ opacity: 1, moving: false });
+    expect(notice.some((f) => f.opacity < 1 || f.moving), "l'avviso entra con un movimento").toBe(!still);
+  });
+}
 
 /** Un gesto a movimento appena cominciato: nella pagina, due fotogrammi dopo il primo */
 const during = (page: Page, first: string, then: string) =>

@@ -47,8 +47,9 @@ export function DocHead({
           </div>
         </div>
       </div>
+      {/* Su due righe: fra la pillola e la versione c'è poco posto */}
       {printing && (
-        <span className={css({ ml: "auto", fontSize: "13px", color: "muted", flexShrink: 0 })}>La stampa continua anche se torni alla Scrivania</span>
+        <span className={css({ ml: "auto", w: "150px", textAlign: "right", fontSize: "12px", lineHeight: 1.3, color: "muted", flexShrink: 0 })}>La stampa continua anche se torni alla Scrivania</span>
       )}
     </header>
   );

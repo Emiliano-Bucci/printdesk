@@ -2,7 +2,7 @@
 
 La pagina Stampante: stato e inchiostro, Stampa con PrintDesk, Manutenzione, Energia, Collegamento, Dettagli tecnici, i problemi e il riposo. Le righe `Testi:`, `Layout:`, `Componenti:` e `Stati:` dicono cosa cambia fra l'app di oggi e la tavola chiara. Non ci sono anteprime di file: la regione è tutta la finestra.
 
-«Cambia stampante», che prima stava anche nel blocco di stato della barra laterale (tolto da T6), resta qui nella riga Collegamento.
+«Cambia stampante», che prima stava anche nel blocco di stato della barra laterale (tolto da T6), è uscita dalla riga Collegamento: ora le stampanti stanno in «Le tue stampanti», in cima alla colonna di sinistra, con «Rinomina» e «Togli» sotto le cartucce (`stampanti.md`, T24). Per fare posto le cartucce sono alte 94 px.
 
 ### Pronta
 - Tavola: `cp/stampante.html`

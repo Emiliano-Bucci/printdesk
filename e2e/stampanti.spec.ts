@@ -7,15 +7,18 @@ import { choosePhoto } from "./aiuti/componi-schermate";
 import { crookedSheet, cropPanel, cropSize, openCrop } from "./aiuti/ritaglio";
 import { firstSheetWaiting, rejectSheet, resumeRun, runTitle } from "./aiuti/stampa";
 import { backend, editorClose, editorTitle, expect, goTo, holdJobs, makePdf, openApp, openMoreOptions, openPrint, pill, pillDetail, pillPanel, pillWord, printButton, scanButton, sentPages, setScenario, test } from "./fixtures";
-import { CASA, MARTA, remember, STUDIO } from "./aiuti/stampanti";
+import {
+  addPrinterDialog as adding,
+  CASA,
+  changePrinter as change,
+  MARTA,
+  myPrinters as mine,
+  printersMenu as list,
+  printerStrip as strip,
+  remember,
+  STUDIO,
+} from "./aiuti/stampanti";
 
-
-const strip = (page: Page) => page.getByRole("region", { name: "Stampante in uso" });
-const change = (page: Page) => page.getByRole("main").getByRole("button", { name: "Cambia stampante" });
-const list = (page: Page) => page.getByRole("dialog", { name: "Cambia stampante" });
-const adding = (page: Page) => page.getByRole("dialog", { name: "Aggiungi stampante" });
-/** L'elenco nella pagina Stampanti */
-const mine = (page: Page) => page.getByRole("region", { name: "Le tue stampanti" });
 const use = (scope: ReturnType<typeof list>, name: string) => scope.getByRole("button", { name: `Usa ${name}`, exact: true });
 const callsOf = async (page: Page, cmd: string) => (await backend(page, "calls")).filter((c) => c.cmd === cmd);
 const hosts = async (page: Page) => (await sentPages(page)).map((p) => p.host);

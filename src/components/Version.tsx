@@ -2,7 +2,7 @@
 import { version } from "../../src-tauri/tauri.conf.json";
 import { css } from "../../styled-system/css";
 
-export const Version = () => <span className={place}>Versione {version}</span>;
+export const Version = () => <span data-version className={place}>Versione {version}</span>;
 
 const place = css({
   position: "fixed",

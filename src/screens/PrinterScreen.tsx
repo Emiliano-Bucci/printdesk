@@ -15,7 +15,7 @@ import { ActivePrinter, OtherPrinters, printerCard, type SwitcherProps } from ".
 import { Question } from "../components/Question";
 import { Unfold } from "../components/Reveal";
 import { TRICOLOR } from "../components/StatusPill";
-import { formatContact, inkPages, knownInks, LOW_INK_PERCENT, type Ink } from "../lib/describe";
+import { formatContact, inkPages, inkYield, LOW_INK_PERCENT, type Ink } from "../lib/describe";
 import { networkText, readValue, thousandsText } from "../lib/details";
 import { PRINTER_NAME_MAX, printerKey, printerModel, printerName, type SavedPrinter } from "../lib/storage";
 import type { PrinterDetailsState } from "../lib/usePrinterDetails";
@@ -117,7 +117,7 @@ export function PrinterScreen({ printer, state, view, switcher, onRename, onForg
               ))}
             </div>
             <p className={css({ m: 0, fontSize: "13px", color: "muted" })}>
-              {INK_NOTE[knownInks(view.inks)]} la linea tratteggiata è il {LOW_INK_PERCENT}%: lì ti avvisiamo.
+              {inkYield(view.inks)}; la linea tratteggiata è il {LOW_INK_PERCENT}%: lì ti avvisiamo.
             </p>
           </>
         )}
@@ -165,7 +165,7 @@ function Mine({ switcher, title }: { switcher: SwitcherProps; title: Ref<HTMLHea
         <h3 ref={title} id={id} tabIndex={-1} className={css({ outline: "none", m: 0, fontSize: "15px", fontWeight: 650, letterSpacing: "-.005em" })}>
           Le tue stampanti
         </h3>
-        <button type="button" tabIndex={0} aria-label="Aggiungi stampante" className={smallAction} onClick={switcher.onAdd} disabled={!!switcher.locked} title={switcher.locked}>
+        <button type="button" tabIndex={0} aria-label="Aggiungi stampante" className={addAction} onClick={switcher.onAdd} disabled={!!switcher.locked} title={switcher.locked}>
           <Plus size={16} strokeWidth={2} aria-hidden="true" />
           Aggiungi
         </button>
@@ -280,6 +280,7 @@ function Own({
 }
 
 const smallAction = css(boardGhostRaw, { h: "30px", minH: "30px", px: "6px", minW: 0 });
+const addAction = css(boardGhostRaw, { h: "28px", minH: "28px", px: "6px" });
 
 /** Il colore del pallino del titolo: verde pronta, anche con l'inchiostro basso (lo dicono le cartucce) */
 function titleTone(view: StatusView): PillTone {
@@ -336,12 +337,6 @@ const dot = cva({
     },
   },
 });
-
-const INK_NOTE = {
-  all: "Cartucce HP 302. Le pagine sono una stima sulla loro resa;",
-  some: "Stimo le pagine solo della HP 302: dell'altra cartuccia non conosco la resa;",
-  none: "Non conosco la resa di queste cartucce, quindi non stimo le pagine;",
-};
 
 /** "Nero", "Colore": la tricromia si chiama col suo colore */
 const inkName = (ink: Ink) => (ink.kind === "black" ? "Nero" : ink.kind === "color" ? "Colore" : ink.label);

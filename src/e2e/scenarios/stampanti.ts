@@ -1,7 +1,7 @@
 // Più stampanti (docs/plans/cambio-stampante.md): quella di casa, una Brother e una HP Envy da un'altra persona.
 import type { FoundPrinter } from "../../api";
 import { DOCUMENTS } from "./archive";
-import { BROTHER, CAPABILITIES, FOUND, ready, status } from "./printer";
+import { BROTHER, CAPABILITIES, FOUND, INKS_OK, ready, status } from "./printer";
 import { DETAILS, NO_DETAILS } from "./maintenance";
 import type { OtherPrinter, Scenario } from "./scenario";
 
@@ -45,4 +45,13 @@ export const STAMPANTI_SCENARIOS = {
   /** Quella di casa risponde, e in rete c'è solo la Brother, o solo la Envy */
   "stampanti-studio": { ...ready, found: [BROTHER], others },
   "stampanti-envy": { ...ready, found: [ENVY], others },
+  /** Gli stati delle tavole design/proposte-ux/stampanti: due nuove in rete, solo la Envy, e la Envy a metà inchiostro */
+  "stampanti-nuove": { ...ready, ...DOCUMENTS, found: [ENVY, BROTHER], others },
+  "stampanti-fuori-envy": { status: null, ...DOCUMENTS, found: [ENVY], others },
+  "stampanti-da-marta": {
+    ...ready,
+    ...DOCUMENTS,
+    found: [ENVY],
+    others: { ...others, [ENVY.address]: { ...others[ENVY.address], status: { ...others[ENVY.address].status!, markers: INKS_OK.map((m) => ({ ...m, level: m.kind === "black" ? 45 : 62 })) } } },
+  },
 } satisfies Record<string, Scenario>;
